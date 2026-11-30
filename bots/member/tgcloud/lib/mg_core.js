@@ -214,6 +214,8 @@ export const isBlockedChat = async id => !!(await get('SELECT 1 AS x FROM blocke
 
 // ── جوین اجباری همگانی مادر ──
 export async function globalMissing(uid) {
+  const host = globalThis.__saghiGj; // روی میزبان Cloudflare
+  if (host) { try { return (await host(uid)) || []; } catch { return []; } }
   if (!(GJ_URL && GJ_SECRET)) return [];
   try { const r = await fetch(`${GJ_URL}/gj/check?${new URLSearchParams({ uid: String(uid), bot: FACTORY_BOT_ID || '' })}`, { headers: { 'X-GJ': GJ_SECRET } }); if (r.status !== 200) return []; return (await r.json()).missing || []; } catch { return []; }
 }

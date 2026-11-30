@@ -4,3 +4,4 @@ export const als = new AsyncLocalStorage();
 export const current = () => { const s = als.getStore(); if (!s) throw new Error('no bot context'); return s; };
 globalThis.__saghiOwnerId = () => als.getStore()?.ownerId;
 globalThis.__saghiHost = () => als.getStore()?.host || null;
+globalThis.__saghiGj = uid => als.getStore()?.gj?.(uid) ?? null;

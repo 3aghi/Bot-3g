@@ -8,6 +8,7 @@ import { backupAll, backupStatus } from './child_backup.js';
 import * as F from './factory.js';
 import { findBotKind } from './catalog.js';
 import { finCallback, finMessage } from './owner_fin.js';
+import { gjCallback, gjMessage } from './owner_gj.js';
 
 const LINE = '━━━━━━━━━━━━━━━━';
 const kb = rows => ({ inline_keyboard: rows });
@@ -26,6 +27,7 @@ export async function ownerMenu() {
     [b(pub ? '{moon} خاموش‌کردن حالت عمومی' : '{ok} روشن‌کردن حالت عمومی', 'ow:pub', pub ? 'danger' : 'success')],
     [b('{chart} آمار', 'ow:stats'), b('{eyes} ممیزی', 'ow:audit')],
     [b('{coin} مدیریت مالی', 'mk:menu', 'success'), b('{coin} پشتیبان‌گیری', 'ow:bk')],
+    [b('📣 جوین اجباری همگانی', 'gj:menu')],
     [b('{fire} پنل اصلی', 'home')]])];
 }
 async function accessView() {
@@ -52,6 +54,7 @@ async function statsView() {
 const isOwnerData = d => /^ow:/.test(d);
 export async function onOwnerCallback(query) {
   if (await finCallback(query)) return true;
+  if (await gjCallback(query)) return true;
   const data = String(query.data || '');
   if (!isOwnerData(data) || !query.message) return false;
   const uid = String(query.from.id), chat = query.message.chat.id, mid = query.message.message_id;
@@ -80,6 +83,7 @@ export async function onOwnerCallback(query) {
 /** پیام متنی در حالت افزودن دسترسی/مسدودی. */
 export async function onOwnerMessage(message) {
   if (await finMessage(message)) return true;
+  if (await gjMessage(message)) return true;
   const uid = String(message.from.id);
   if (!isOwner(uid)) return false;
   const st = await F.getState(uid);

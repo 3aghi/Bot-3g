@@ -42,7 +42,8 @@ export class Bot extends DurableObject {
         stop: id => child(id).stop(),
         destroy: id => child(id).destroy(),
         stats: id => child(id).stats(),
-        setExpiry: (id, at) => child(id).setExpiry(at)
+        setExpiry: (id, at) => child(id).setExpiry(at),
+        setGlobalJoin: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setGlobalJoin(cfg)
       }
     };
   }
@@ -62,7 +63,37 @@ export class Bot extends DurableObject {
 
   // ── ربات فرزند ──
   async config() { return (await this.ctx.storage.get('cfg')) || null; }
-  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId }; }
+  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, gj: cfg.dir === 'member' ? uid => this.globalMissing(uid) : null }; }
+  // ── جوین اجباری همگانی مادر: تنظیمات در یک DO مشترک؛ عضویت با توکن ربات مادر بررسی می‌شود ──
+  async setGlobalJoin(v) {
+    const ch = (Array.isArray(v?.ch) ? v.ch : []).slice(0, 3).map(c => ({ chat_id: Number(c.chat_id), title: String(c.title || '').slice(0, 100), url: String(c.url || '').slice(0, 200) })).filter(c => c.chat_id);
+    await this.ctx.storage.put('gj', { on: !!v?.on, ch });
+    return true;
+  }
+  async getGlobalJoin() { return (await this.ctx.storage.get('gj')) || { on: false, ch: [] }; }
+  async globalMissing(uid) {
+    const t = Date.now();
+    if (!this.gjCache || t - this.gjCache.at > 30000) this.gjCache = { at: t, cfg: await this.env.BOTS.get(this.env.BOTS.idFromName('global')).getGlobalJoin(), seen: new Map() };
+    const { cfg, seen } = this.gjCache, missing = [];
+    if (!cfg.on) return missing;
+    for (const ch of cfg.ch) {
+      const key = `${uid}:${ch.chat_id}`;
+      let hit = seen.get(key);
+      if (!hit || t - hit.at > (hit.ok ? 30000 : 5000)) {
+        try {
+          const m = await callApi(apiBase(this.env), this.env.BOT_TOKEN, 'getChatMember', { chat_id: ch.chat_id, user_id: Number(uid) });
+          hit = { at: t, ok: ['creator', 'administrator', 'member'].includes(m.status) || (m.status === 'restricted' && m.is_member !== false) };
+        } catch (e) { // اگر مادر نتواند بررسی کند، کاربر گیر نمی‌افتد
+          if (!/participant_id_invalid|user not found/i.test(e?.description || '')) continue;
+          hit = { at: t, ok: false };
+        }
+        if (seen.size > 5000) seen.clear();
+        seen.set(key, hit);
+      }
+      if (!hit.ok) missing.push({ title: ch.title || 'کانال', url: ch.url });
+    }
+    return missing;
+  }
   async childUpdate(secret, update) {
     const cfg = await this.config();
     if (!cfg || !cfg.enabled) return 404;
@@ -276,6 +307,11 @@ export default {
         } catch (e) { out.error = e.code || e.message; }
         out.ms = Date.now() - t;
         return json(out);
+      }
+      if (path === '/host/gj') {
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        const b = await readJson(request) || {};
+        return json({ ok: true, result: await env.BOTS.get(env.BOTS.idFromName('global')).setGlobalJoin(b.cfg) });
       }
       const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver)$/.exec(path);
       if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host')

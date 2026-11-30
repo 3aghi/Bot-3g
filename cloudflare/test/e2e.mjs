@@ -43,7 +43,8 @@ const fake = http.createServer(async (req, res) => {
   else if (method === 'setWebhook') hooks.set(token, p);
   else if (method === 'deleteWebhook') hooks.delete(token);
   else if (method === 'getManagedBotToken') result = managed.get(p.user_id);
-  else if (method === 'getChatMember') result = { status: 'left', user: { id: p.user_id } };
+  else if (method === 'getChat' && p.chat_id === '@gj_two') result = { id: -100888, type: 'channel', title: 'کانال دوم', username: 'gj_two' };
+  else if (method === 'getChatMember') result = { status: p.chat_id === -100888 && p.user_id === idOf(MOTHER) ? 'administrator' : 'left', user: { id: p.user_id } };
   res.end(JSON.stringify({ ok: true, result }));
 });
 await new Promise(r => fake.listen(0, '127.0.0.1', r));
@@ -402,6 +403,25 @@ clear(); await click(MOTHER, PAYER, 'bp:go:tok:anonbot:30:stars'); await text(MO
 assert.ok(sent(MOTHER, /ربات ساخته و روشن شد/, PAYER) && hooks.has(tok(22)));
 assert.equal((await mini(PAYER, 'GET', '/api/mini/build/kinds')).result.wallet.stars, 80, 'یک بار ۴۰ استارز کم شد');
 ok('ساخت پولی داخل چت ربات مادر');
+// جوین اجباری همگانی: روی ممبرگیر اعمال و با خاموش‌شدن برداشته می‌شود
+{
+  const hostKey = createHash('sha256').update(MOTHER + ':host').digest('hex');
+  const setGj = on => post('/host/gj', { cfg: { on, ch: [{ chat_id: -100777, title: 'کانال همگانی', url: 'https://t.me/gj_chan' }] } }, { authorization: 'Bearer ' + hostKey });
+  assert.equal((await post('/host/gj', { cfg: {} }, { authorization: 'Bearer x' })).status, 403);
+  const T = tok(40), BID = String(idOf(T)), U = 555;
+  const pr = await (await post('/host/provision', { id: BID, cfg: { token: T, kind: 'member13', dir: 'member', ownerId: CREATOR, username: 'child40_bot', expiresAt: 0 } }, { authorization: 'Bearer ' + hostKey })).json(); assert.ok(pr.ok, pr.error);
+  assert.equal((await setGj(true)).status, 200);
+  clear(); await text(T, U, '/start'); noHandlerError();
+  assert.ok(sent(T, /gj_chan/, U), 'دکمهٔ عضویت'); assert.ok(calls.some(c => c.token === MOTHER && c.method === 'getChatMember' && c.p.chat_id === -100777), 'بررسی با ربات مادر');
+  clear(); await text(T, CREATOR, '/start'); assert.ok(!sent(T, /gj_chan/, CREATOR), 'مدیر ربات معاف است');
+  clear(); await click(MOTHER, OWNER, 'gj:menu'); await click(MOTHER, OWNER, 'gj:add'); await text(MOTHER, OWNER, '@gj_two'); noHandlerError();
+  assert.ok(sent(MOTHER, /کانال دوم/, OWNER), 'پنل مالک کانال را نشان می‌دهد');
+  const T2 = tok(41); // ربات دوم: حافظهٔ ۳۰ ثانیه‌ای ربات اول را دور می‌زند
+  await post('/host/provision', { id: String(idOf(T2)), cfg: { token: T2, kind: 'member13', dir: 'member', ownerId: CREATOR, username: 'child41_bot', expiresAt: 0 } }, { authorization: 'Bearer ' + hostKey });
+  clear(); await text(T2, 556, '/start'); assert.ok(sent(T2, /t\.me\/gj_two/, 556), 'کانالِ پنل به ربات فرزند رسید');
+  await click(MOTHER, OWNER, 'gj:toggle'); noHandlerError();
+  ok('جوین اجباری همگانی روی ممبرگیر و پنل مالک');
+}
 
 for (const p of ['/api/mini/wallet', '/api/mini/income', '/api/mini/fun/state', '/api/mini/pvp/lobby']) { r = await mini(PAYER, 'GET', p); assert.ok(r.ok, p + ': ' + r.error); }
 for (const p of ['/api/mini/admin/fun', '/api/mini/admin/pvp', '/api/mini/admin/pvp/ai', '/api/mini/admin/report', '/api/mini/admin/pricing', '/api/mini/admin/coupons', '/api/mini/admin']) { r = await mini(OWNER, 'GET', p); assert.ok(r.ok, p + ': ' + r.error); }
