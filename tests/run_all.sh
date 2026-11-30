@@ -37,6 +37,7 @@ $N tests/test_child_backup.mjs
 $N tests/test_groupmgr.mjs
 $N tests/test_member.mjs
 $N tests/test_money_safety.mjs
+$N tests/test_wide.mjs
 $N tests/test_contest.mjs
 $N tests/test_stars.mjs
 bash tests/run_parity.sh 7 11 23

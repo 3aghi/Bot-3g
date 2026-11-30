@@ -10,6 +10,7 @@ import { accessGrants, bannedUsers, factorySettings, auditLog } from '../schema.
 import { homeText, homeKeyboard } from '../lib/ui.js';
 import * as WAL from '../lib/wallet/core.js';
 import { walletCommand } from '../lib/owner_wallet.js';
+import { wideMessage } from '../lib/wide_chat.js';
 import { handleSuccessfulPayment } from '../lib/mini/payments.js';
 import { runProbe } from '../lib/probe.js';
 import { sendRich } from '../lib/emoji.js';
@@ -122,6 +123,7 @@ export default async function(message) {
   }
   if(!(await isAllowed(telegramId))) return send(chatId,'{warn} دسترسی شما به کارخانه فعال نیست.');
   if(await onFactoryMessage(message)) return;
+  if(await wideMessage(message)) return;
   if(await onOwnerMessage(message)) return;
   await send(chatId,'پیامت دریافت شد. برای پنل اصلی /start را بفرست.');
 }

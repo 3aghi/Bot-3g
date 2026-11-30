@@ -368,6 +368,8 @@ export async function marketPay(uid, owner, cur, amt, note = '') {
     return true;
   }, `market ${uid}->${owner} ${cur} ${amt}`);
 }
+/** واریز درآمد/برگشتِ «ممبر گسترده». */
+export async function wideCredit(uid, cur, amt, source, note, kind) { await ensureUser(uid); return withTx(kind, async t => { await credit(t, toInt(uid), cur, toInt(amt), source, 0, note, 'wide', kind); return true; }); }
 export async function refund(uid, cur, used) { return withTx('refund', t => restore(t, toInt(uid), cur, used, 'refund'), `refund ${uid} ${cur}`); }
 
 /** انتقال با کمیسیون مالک. خروجی: [ok, پیام, net, fee]. */

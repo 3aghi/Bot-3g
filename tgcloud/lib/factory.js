@@ -126,6 +126,7 @@ export async function upgradeBot(userId, id, tier, cur, days = 0) {
     try {
       if (expiresAt !== (sub.expiresAt || 0)) await h.setExpiry(fresh.deploymentRef, expiresAt);
       await db.update(childBots).set({ configJson: JSON.stringify({ ...sub, tier, expiresAt }), updatedAt: nowSeconds() }).where(eq(childBots.id, fresh.id)).run();
+      if (h.setTier) await h.setTier(fresh.deploymentRef, tier);
       if (fresh.status === 'running') await h.start(fresh.deploymentRef);
     } catch (e) { await W.refund(Number(userId), cur, used); throw e; }
     await audit(userId, 'child_bot.upgraded', fresh.id, { tier, days: opt.days, cur });
@@ -174,7 +175,7 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
       sub = { tier: q.mode === 'exempt' ? 'pro' : 'normal', expiresAt: q.mode === 'paid' && q.days ? nowSeconds() + q.days * 86400 : 0 };
     }
     try {
-      await h.provision(ref, { token, kind: kind.id, dir: RUNNABLE[kind.id], ownerId: Number(userId), username: bot.username || '', expiresAt: sub.expiresAt || 0 });
+      await h.provision(ref, { token, kind: kind.id, dir: RUNNABLE[kind.id], ownerId: Number(userId), username: bot.username || '', expiresAt: sub.expiresAt || 0, tier: sub.tier || 'normal' });
       const now = nowSeconds();
       const values = { botUsername: bot.username || '', status: 'running', displayName: safeText(bot.first_name || kind.name, 64), configJson: JSON.stringify(sub), updatedAt: now };
       if (old) await db.update(childBots).set(values).where(eq(childBots.id, old.id)).run();

@@ -43,7 +43,9 @@ export class Bot extends DurableObject {
         destroy: id => child(id).destroy(),
         stats: id => child(id).stats(),
         setExpiry: (id, at) => child(id).setExpiry(at),
-        setGlobalJoin: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setGlobalJoin(cfg)
+        setGlobalJoin: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setGlobalJoin(cfg),
+        setWide: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setWide(cfg),
+        setTier: (id, tier) => child(id).setTier(tier)
       }
     };
   }
@@ -63,8 +65,63 @@ export class Bot extends DurableObject {
 
   // ── ربات فرزند ──
   async config() { return (await this.ctx.storage.get('cfg')) || null; }
-  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, gj: cfg.dir === 'member' ? uid => this.globalMissing(uid) : null }; }
+  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : null }; }
   // ── جوین اجباری همگانی مادر: تنظیمات در یک DO مشترک؛ عضویت با توکن ربات مادر بررسی می‌شود ──
+  async setWide(v) {
+    const row = c => ({ id: Number(c?.id) || 0, chat_id: Number(c?.chat_id) || 0, title: String(c?.title || '').slice(0, 100) });
+    await this.ctx.storage.put('wd', { on: !!v?.on, main: v?.main ? row(v.main) : null, queue: (Array.isArray(v?.queue) ? v.queue : []).slice(0, 20).map(row) });
+    return true;
+  }
+  async getWide() { return (await this.ctx.storage.get('wd')) || { on: false, main: null, queue: [] }; }
+  async setTier(tier) {
+    const cfg = await this.config(); if (!cfg) return false;
+    await this.ctx.storage.put('cfg', { ...cfg, tier: String(tier || '') });
+    return true;
+  }
+  /** عضویت با توکن ربات مادر؛ null یعنی نمی‌شود فهمید (آن‌وقت کاربر گیر نمی‌افتد). */
+  async motherSees(chatId, uid) {
+    this.seen ||= new Map();
+    const key = `${uid}:${chatId}`, t = Date.now(), hit = this.seen.get(key);
+    if (hit && t - hit.at < (hit.ok ? 30000 : 5000)) return hit.ok;
+    let ok;
+    try {
+      const m = await callApi(apiBase(this.env), this.env.BOT_TOKEN, 'getChatMember', { chat_id: chatId, user_id: Number(uid) });
+      ok = ['creator', 'administrator', 'member'].includes(m.status) || (m.status === 'restricted' && m.is_member !== false);
+    } catch (e) {
+      if (!/participant_id_invalid|user not found/i.test(e?.description || '')) return null;
+      ok = false;
+    }
+    if (this.seen.size > 5000) this.seen.clear();
+    this.seen.set(key, { at: t, ok });
+    return ok;
+  }
+  /** لینک مخصوص این ربات برای یک کمپین گسترده؛ نام لینک را مادر برای شمارش ورود می‌خواند. */
+  async wideLink(cfg, camp) {
+    const key = `wl:${camp.id}`; let url = await this.ctx.storage.get(key);
+    if (!url) {
+      try { url = (await callApi(apiBase(this.env), this.env.BOT_TOKEN, 'createChatInviteLink', { chat_id: camp.chat_id, name: `w${camp.id}_${cfg.botId}_0` })).invite_link; }
+      catch (e) { console.error('wide link failed', camp.id, e?.description || e?.message); return null; }
+      await this.ctx.storage.put(key, url);
+    }
+    return url;
+  }
+  /** ممبرگیر: جوین اجباری همگانی؛ در سطح رایگان، سفارش گستردهٔ اول صف جای آن را می‌گیرد، وگرنه کانال اصلی هم اضافه می‌شود. */
+  async memberMissing(cfg, uid) {
+    const base = await this.globalMissing(uid);
+    if (cfg.tier !== 'normal') return base;
+    const t = Date.now();
+    if (!this.wdCache || t - this.wdCache.at > 30000) this.wdCache = { at: t, v: await this.env.BOTS.get(this.env.BOTS.idFromName('global')).getWide() };
+    const wd = this.wdCache.v;
+    if (!wd.on) return base;
+    const item = async camp => {
+      if ((await this.motherSees(camp.chat_id, uid)) !== false) return null;
+      const url = await this.wideLink(cfg, camp);
+      return url ? { title: camp.title || 'کانال', url } : null;
+    };
+    for (const camp of wd.queue) { const x = await item(camp); if (x) return [x]; }
+    const main = wd.main && await item(wd.main);
+    return main ? [...base, main] : base;
+  }
   async setGlobalJoin(v) {
     const ch = (Array.isArray(v?.ch) ? v.ch : []).slice(0, 3).map(c => ({ chat_id: Number(c.chat_id), title: String(c.title || '').slice(0, 100), url: String(c.url || '').slice(0, 200) })).filter(c => c.chat_id);
     await this.ctx.storage.put('gj', { on: !!v?.on, ch });
@@ -73,25 +130,10 @@ export class Bot extends DurableObject {
   async getGlobalJoin() { return (await this.ctx.storage.get('gj')) || { on: false, ch: [] }; }
   async globalMissing(uid) {
     const t = Date.now();
-    if (!this.gjCache || t - this.gjCache.at > 30000) this.gjCache = { at: t, cfg: await this.env.BOTS.get(this.env.BOTS.idFromName('global')).getGlobalJoin(), seen: new Map() };
-    const { cfg, seen } = this.gjCache, missing = [];
+    if (!this.gjCache || t - this.gjCache.at > 30000) this.gjCache = { at: t, cfg: await this.env.BOTS.get(this.env.BOTS.idFromName('global')).getGlobalJoin() };
+    const { cfg } = this.gjCache, missing = [];
     if (!cfg.on) return missing;
-    for (const ch of cfg.ch) {
-      const key = `${uid}:${ch.chat_id}`;
-      let hit = seen.get(key);
-      if (!hit || t - hit.at > (hit.ok ? 30000 : 5000)) {
-        try {
-          const m = await callApi(apiBase(this.env), this.env.BOT_TOKEN, 'getChatMember', { chat_id: ch.chat_id, user_id: Number(uid) });
-          hit = { at: t, ok: ['creator', 'administrator', 'member'].includes(m.status) || (m.status === 'restricted' && m.is_member !== false) };
-        } catch (e) { // اگر مادر نتواند بررسی کند، کاربر گیر نمی‌افتد
-          if (!/participant_id_invalid|user not found/i.test(e?.description || '')) continue;
-          hit = { at: t, ok: false };
-        }
-        if (seen.size > 5000) seen.clear();
-        seen.set(key, hit);
-      }
-      if (!hit.ok) missing.push({ title: ch.title || 'کانال', url: ch.url });
-    }
+    for (const ch of cfg.ch) if ((await this.motherSees(ch.chat_id, uid)) === false) missing.push({ title: ch.title || 'کانال', url: ch.url });
     return missing;
   }
   async childUpdate(secret, update) {
@@ -171,9 +213,9 @@ export class Bot extends DurableObject {
       }
     }
   }
-  async provision(botId, { token, kind, dir, ownerId, username, keepStopped, expiresAt }, origin) {
+  async provision(botId, { token, kind, dir, ownerId, username, keepStopped, expiresAt, tier }, origin) {
     if (!KINDS[dir]) throw new Error('unknown bot kind');
-    const cfg = { botId: String(botId), kind, dir, ownerId: Number(ownerId), username, expiresAt: Number(expiresAt) || 0, enabled: !keepStopped, token: await seal(master(this.env), token) };
+    const cfg = { botId: String(botId), kind, dir, tier: String(tier || ''), ownerId: Number(ownerId), username, expiresAt: Number(expiresAt) || 0, enabled: !keepStopped, token: await seal(master(this.env), token) };
     const old = await this.config();
     this.run(KINDS[dir], {}, () => {}); // ساخت جدول‌ها
     await this.ctx.storage.put('cfg', cfg);
@@ -308,12 +350,13 @@ export default {
         out.ms = Date.now() - t;
         return json(out);
       }
-      if (path === '/host/gj') {
+      if (path === '/host/gj' || path === '/host/wd') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
-        return json({ ok: true, result: await env.BOTS.get(env.BOTS.idFromName('global')).setGlobalJoin(b.cfg) });
+        const g = env.BOTS.get(env.BOTS.idFromName('global'));
+        return json({ ok: true, result: path === '/host/wd' ? await g.setWide(b.cfg) : await g.setGlobalJoin(b.cfg) });
       }
-      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver)$/.exec(path);
+      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver|setTier)$/.exec(path);
       if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host')
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
@@ -329,6 +372,7 @@ export default {
             : o === 'cfg' ? await c.dumpCfg()
             : o === 'restoreCfg' ? await c.restoreCfg(b.id, b.cfg, origin)
             : o === 'deliver' ? await c.deliver(b.payload)
+            : o === 'setTier' ? await c.setTier(b.tier)
             : o === 'restoreRows' ? await c.restoreRows(b.table, b.columns, b.rows)
             : await c[o]();
           return json({ ok: true, result: result ?? null });

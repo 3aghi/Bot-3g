@@ -201,7 +201,7 @@ export async function onManagedBot(update) {
   if (row) { // توکن یا مالک عوض شده است
     const h = F.host(); if (!h) return;
     const token = await api.getManagedBotToken({ user_id: bot.id });
-    await h.provision(row.deploymentRef, { expiresAt: F.subscription(row).expiresAt || 0, token, kind: row.kind, dir: F.RUNNABLE[row.kind], ownerId: Number(uid), username: bot.username || row.botUsername, keepStopped: row.status !== 'running' });
+    await h.provision(row.deploymentRef, { expiresAt: F.subscription(row).expiresAt || 0, token, kind: row.kind, dir: F.RUNNABLE[row.kind], tier: F.tierOf(row), ownerId: Number(uid), username: bot.username || row.botUsername, keepStopped: row.status !== 'running' });
     await db.update(childBots).set({ ownerTelegramId: uid, botUsername: bot.username || row.botUsername }).where(eq(childBots.id, row.id)).run();
     return;
   }

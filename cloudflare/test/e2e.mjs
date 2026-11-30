@@ -44,6 +44,9 @@ const fake = http.createServer(async (req, res) => {
   else if (method === 'deleteWebhook') hooks.delete(token);
   else if (method === 'getManagedBotToken') result = managed.get(p.user_id);
   else if (method === 'getChat' && p.chat_id === '@gj_two') result = { id: -100888, type: 'channel', title: 'کانال دوم', username: 'gj_two' };
+  else if (method === 'getChat' && p.chat_id === '@wd_main') result = { id: -100999, type: 'channel', title: 'کانال اصلی', username: 'wd_main' };
+  else if (method === 'createChatInviteLink') result = { invite_link: 'https://t.me/+' + p.name, name: p.name };
+  else if (method === 'getChatMember' && p.chat_id === -100999 && p.user_id === idOf(MOTHER)) result = { status: 'administrator', can_invite_users: true };
   else if (method === 'getChatMember') result = { status: p.chat_id === -100888 && p.user_id === idOf(MOTHER) ? 'administrator' : 'left', user: { id: p.user_id } };
   res.end(JSON.stringify({ ok: true, result }));
 });
@@ -421,6 +424,20 @@ ok('ساخت پولی داخل چت ربات مادر');
   clear(); await text(T2, 556, '/start'); assert.ok(sent(T2, /t\.me\/gj_two/, 556), 'کانالِ پنل به ربات فرزند رسید');
   await click(MOTHER, OWNER, 'gj:toggle'); noHandlerError();
   ok('جوین اجباری همگانی روی ممبرگیر و پنل مالک');
+  // ممبر گسترده: ثبت کانال اصلی، توزیع در ممبرگیر رایگان و شمارش ورود
+  clear(); await click(MOTHER, OWNER, 'wd:own'); await click(MOTHER, OWNER, 'wd:o:main'); await text(MOTHER, OWNER, '@wd_main'); await click(MOTHER, OWNER, 'wd:o:tog'); noHandlerError();
+  const T3 = tok(42), B3 = String(idOf(T3));
+  await post('/host/provision', { id: B3, cfg: { token: T3, kind: 'member13', dir: 'member', ownerId: CREATOR, username: 'child42_bot', expiresAt: 0, tier: 'normal' } }, { authorization: 'Bearer ' + hostKey });
+  clear(); await text(T3, 600, '/start'); noHandlerError();
+  const made = calls.find(c => c.method === 'createChatInviteLink'); assert.ok(made && made.token === MOTHER && new RegExp(`^w\\d+_${B3}_0$`).test(made.p.name), 'لینک مخصوص ربات');
+  assert.ok(sent(T3, /\+w/, 600), 'کاربر ربات رایگان لینک گسترده می‌بیند');
+  clear(); await text(T2, 601, '/start'); assert.ok(!sent(T2, /\+w/, 601), 'ربات بدون سطح رایگان تبلیغ نمی‌گیرد');
+  clear(); await click(MOTHER, CREATOR, 'wd:link'); noHandlerError();
+  const mine = calls.find(c => c.method === 'createChatInviteLink').p.name;
+  await to(MOTHER, { chat_member: { chat: { id: -100999, type: 'channel' }, from: user(602), date: 1, old_chat_member: { status: 'left', user: user(602) }, new_chat_member: { status: 'member', user: user(602) }, invite_link: { invite_link: 'x', name: mine, creator: { id: idOf(MOTHER) } } } }); noHandlerError();
+  const wd = await mini(CREATOR, 'GET', '/api/mini/wide'); assert.ok(wd.ok, wd.error); assert.equal(wd.result.stats.total, 1);
+  await click(MOTHER, OWNER, 'wd:o:tog'); noHandlerError();
+  ok('ممبر گسترده: توزیع در ممبرگیر رایگان و شمارش ورود');
 }
 
 for (const p of ['/api/mini/wallet', '/api/mini/income', '/api/mini/fun/state', '/api/mini/pvp/lobby']) { r = await mini(PAYER, 'GET', p); assert.ok(r.ok, p + ': ' + r.error); }

@@ -63,6 +63,16 @@ export const mkTx = table('mk_tx', {
 export const mkDeposits = table('mk_deposits', {
   ref_id: text().primaryKey(), user_id: integer().notNull(), cur: text().notNull(), amount: integer().notNull(), memo: text().default(''), created_at: text().notNull()
 });
+export const mkWdCampaigns = table('mk_wd_campaigns', {
+  id: integer().primaryKey({ autoIncrement: true }), chat_id: text().notNull(), title: text().notNull().default(''), url: text().notNull().default(''),
+  owner_uid: integer().notNull().default(0), target: integer().notNull().default(0), delivered: integer().notNull().default(0),
+  status: text().notNull().default('active'), cur: text().notNull().default(''), paid: integer().notNull().default(0), created_at: text().notNull()
+});
+export const mkWdJoins = table('mk_wd_joins', {
+  key: text().primaryKey(), campaign_id: integer().notNull(), creator_uid: integer().notNull(), bot_id: integer().notNull().default(0),
+  joiner_id: integer().notNull(), joined_at: integer().notNull(), left_at: integer().notNull().default(0), paid: integer().notNull().default(0)
+});
+export const mkWdLinks = table('mk_wd_links', { key: text().primaryKey(), url: text().notNull() });
 export const mkCoupons = table('mk_coupons', {
   code: text().primaryKey(), pct: integer().notNull(), max_uses: integer().notNull().default(0), used: integer().notNull().default(0),
   expires_at: text().notNull().default(''), active: integer().notNull().default(1), created_at: text().notNull()

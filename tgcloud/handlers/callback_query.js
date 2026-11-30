@@ -6,6 +6,7 @@ import { isAllowed, isOwner } from '../lib/access.js';
 import { homeText, homeKeyboard, backKb } from '../lib/ui.js';
 import { editRich } from '../lib/emoji.js';
 import { onFactoryCallback } from '../lib/factory_chat.js';
+import { wideCallback } from '../lib/wide_chat.js';
 import { clearState } from '../lib/factory.js';
 import * as WAL from '../lib/wallet/core.js';
 import { decideWithdrawal } from '../lib/mini/wallet_routes.js';
@@ -20,6 +21,7 @@ export default async function(query) {
   const uid=String(query.from?.id??''), data=String(query.data??'');
   if(!(await isAllowed(uid))) return api.answerCallbackQuery({callback_query_id:query.id,text:'❗️ دسترسی شما فعال نیست.',show_alert:true});
   if(await onFactoryCallback(query)) return;
+  if(await wideCallback(query)) return;
   if(await onOwnerCallback(query)) return;
   try {
     if(data==='home') {

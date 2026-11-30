@@ -42,5 +42,7 @@ export const remoteHost = {
   restoreCfg: (id, cfg) => call('restoreCfg', { id, cfg }),
   restoreRows: (id, table, columns, rows) => call('restoreRows', { id, table, columns, rows }),
   deliver: (id, payload) => call('deliver', { id, payload }),
-  setGlobalJoin: cfg => call('gj', { cfg })
+  setGlobalJoin: cfg => call('gj', { cfg }),
+  setWide: cfg => call('wd', { cfg }),
+  setTier: (id, tier) => call('setTier', { id, tier })
 };
