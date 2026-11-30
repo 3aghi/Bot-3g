@@ -127,10 +127,18 @@ export class Bot extends DurableObject {
     await this.armExpiry(next);
   }
   async hook(token, cfg, origin, dropPending) {
-    await callApi(apiBase(this.env), token, 'setWebhook', {
+    const body = {
       url: `${origin}/hook/${cfg.botId}`, secret_token: await hookSecret(this.env, cfg.botId),
       allowed_updates: Object.keys(KINDS[cfg.dir].handlers), drop_pending_updates: dropPending
-    });
+    };
+    // DNS تلگرام گاهی برای workers.dev موقتاً خطا می‌دهد («Failed to resolve host»)؛ چند بار با فاصله دوباره امتحان می‌کنیم.
+    for (let i = 0; ; i++) {
+      try { return await callApi(apiBase(this.env), token, 'setWebhook', body); }
+      catch (e) {
+        if (i >= 4 || !/resolve host|name resolution|timed? ?out|temporar|connection/i.test(String(e?.message || e))) throw e;
+        await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+      }
+    }
   }
   async provision(botId, { token, kind, dir, ownerId, username, keepStopped, expiresAt }, origin) {
     if (!KINDS[dir]) throw new Error('unknown bot kind');
