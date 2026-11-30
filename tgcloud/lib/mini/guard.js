@@ -1,0 +1,56 @@
+// احراز هویت و محدودیت نرخ برای مسیرهای مینی‌اپ (معادل guard() در factory_miniapp.py).
+import { api, db } from 'sdk';
+import { auditLog } from '../../schema.js';
+import * as W from '../wallet/core.js';
+import { get, ret, epoch } from '../wallet/sql.js';
+import { FACTORY_OWNER_ID } from '../access.js';
+
+export class MiniError extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
+export const err = (msg, status = 400) => { throw new MiniError(msg, status); };
+export const OWNER = Number(FACTORY_OWNER_ID);
+
+// محدودیت: ۴۰ درخواست نوشتنی در ۶۰ ثانیه برای هر کاربر (در DB، چون هر فراخوانی Serverless حافظهٔ مشترک ندارد).
+async function limited(uid, limit = 40, window = 60) {
+  const now = epoch();
+  const [r] = await ret(
+    `INSERT INTO mk_rate(user_id,window_start,n) VALUES(:u,:now,1)
+     ON CONFLICT(user_id) DO UPDATE SET n=CASE WHEN mk_rate.window_start<:cut THEN 1 ELSE mk_rate.n+1 END,
+       window_start=CASE WHEN mk_rate.window_start<:cut THEN :now ELSE mk_rate.window_start END RETURNING n`,
+    { u: uid, now, cut: now - window });
+  return Number(r?.n || 0) > limit;
+}
+
+/** initData تأییدشدهٔ پلتفرم ← { u, uid }. write=true یعنی عملیات نوشتنی (محدودیت نرخ). */
+export async function guard(ctx, write = false, ensure = true) {
+  const u = ctx?.initData?.user;
+  if (!u || !u.id) err('احراز هویت تلگرام معتبر نیست؛ مینی‌اپ را دوباره از داخل ربات مادر باز کن.', 401);
+  const uid = Number(u.id);
+  if (ensure) await W.ensureUser(uid);
+  if (await W.isBanned(uid)) err('حساب شما مسدود است.', 403);
+  if (write && uid !== OWNER && (await limited(uid))) err('درخواست‌ها زیاد است؛ کمی صبر کن.', 429);
+  return { u, uid };
+}
+export function ownerOnly(uid) { if (Number(uid) !== OWNER) err('فقط مالک کارخانه.', 403); }
+
+// اعلان به کاربر (خطا نادیده گرفته می‌شود، مثل tell() نسخهٔ ۳۲).
+export async function tell(uid, text, reply_markup) {
+  try { await api.sendMessage({ chat_id: Number(uid), text, parse_mode: 'HTML', ...(reply_markup ? { reply_markup } : {}) }); } catch { /* کاربر ربات را بلاک کرده */ }
+}
+export const esc = x => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export async function audit(actor, action, target, detail) {
+  // با سازندهٔ DSL نوشته می‌شود تا به نام فیزیکی ستون‌ها وابسته نباشد.
+  await db.insert(auditLog).values({ actorTelegramId: String(actor), action, target: target == null ? null : String(target), detailJson: JSON.stringify({ detail: detail ?? '' }), createdAt: epoch() }).run();
+}
+
+let _mu = null;
+export async function motherUsername() {
+  if (_mu) return _mu;
+  const cached = await get("SELECT value FROM mk_settings WHERE key='mother_username'");
+  if (cached?.value) return (_mu = cached.value);
+  try { const me = await api.getMe(); _mu = me.username || ''; if (_mu) await W.setSetting('mother_username', _mu); } catch { _mu = ''; }
+  return _mu;
+}
+
+// آدرس TON: همان regexهای factory_ton.valid_address
+export const validAddress = a => { a = String(a || '').trim(); return /^[A-Za-z0-9_-]{48}$/.test(a) || /^-?\d:[0-9a-fA-F]{64}$/.test(a); };

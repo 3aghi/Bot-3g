@@ -1,0 +1,70 @@
+"use strict";
+let tg=window.Telegram&&window.Telegram.WebApp;
+function getInit(){try{const w=window.Telegram&&window.Telegram.WebApp;if(w&&w.initData)return w.initData}catch(e){}try{const h=new URLSearchParams(location.hash.slice(1));const d=h.get("tgWebAppData");if(d){try{sessionStorage.setItem("tgi",d)}catch(e){}return d}}catch(e){}try{return sessionStorage.getItem("tgi")||""}catch(e){}return ""}
+(function(){let tried=0;function boot(){const s=document.createElement("script");s.src=tried?"https://telegram.org/js/telegram-web-app.js":"/app/tg.js";s.async=true;s.onerror=function(){if(!tried++)boot()};s.onload=function(){tg=window.Telegram&&window.Telegram.WebApp;try{tg&&tg.ready&&tg.ready();tg&&tg.expand&&tg.expand()}catch(e){}try{window.__tgReady&&window.__tgReady()}catch(e){}};document.head.appendChild(s)}boot()})();
+window.addEventListener("error",function(e){const a=document.getElementById("app");if(a&&a.dataset.loading)a.innerHTML='<div class="error">خطای جاوااسکریپت: '+String(e.message||e).replace(/</g,"&lt;")+'</div>'});
+setTimeout(function(){const a=document.getElementById("app");if(a&&a.dataset.loading)a.innerHTML='<div class="error">پاسخی از سرور نیامد. اینترنت/فیلترشکن را چک کن و دوباره باز کن.</div>'},15000);
+
+/* ───── ثابت‌ها ───── */
+const KIND_ICON={member13:"users-plus",selfbot:"bolt-sq",gifthunter:"target",groupmgr:"shield-check",saghipool:"coins",mediabot:"film",anonbot:"ghost",contest:"trophy",storebuilder:"bag",gamebot:"gamepad",ultrabot:"star",reactionbot:"heart",uploader:"cloud-up"};
+const TX_LABEL={deposit:"شارژ",referral:"پاداش زیرمجموعه",transfer_in:"انتقال دریافتی",transfer_out:"انتقال ارسالی",purchase:"خرید",withdraw_hold:"درخواست برداشت",withdraw_reject:"بازگشت برداشت",restore:"بازگشت وجه",refund:"بازگشت وجه",admin_add:"شارژ مدیر",admin_sub:"کسر مدیر",commission:"کمیسیون",wide_claim:"درآمد گسترده",game_win:"برد بازی",wide_refund:"بازگشت کمپین"};
+const TX_ICON={deposit:"down",referral:"gift",transfer_in:"inbox",transfer_out:"send",purchase:"bag",withdraw_hold:"up",withdraw_reject:"undo",restore:"undo",refund:"undo",admin_add:"plus",admin_sub:"minus",commission:"percent",wide_claim:"globe",game_win:"trophy",wide_refund:"undo"};
+const WD_STATUS={pending:["در انتظار","warn"],paid:["پرداخت شد","good"],rejected:["رد شد","bad"]};
+const ORD_ST={paid:["در انتظار تحویل","warn"],delivered:["تحویل شد","good"],refunded:["برگشت خورد","off"],failed:["ناموفق","bad"]};
+const CN={ton:"تون",stars:"استارز"};
+const S={tab:"home",me:null,ov:null,bots:[],wallet:null,wide:null,income:null,admin:null,market:null,amarket:null,pricing:null,coupons:null,fun:null,duel:null,funadm:null,duelAdm:null,game:null,report:null,aorders:null,kinds:null,
+ bsub:"new",bq:"",bflt:"all",kind:null,wz:null,msub:"shop",mq:"",win:null,prod:null,selAcc:null,selTier:"normal",asub:"wd",aoflt:"",aouser:"",rdays:30,rcur:"ton",
+ detail:null,lg:null,tcAddr:"",tcBal:null,tcFail:false};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fa=n=>Number(n||0).toLocaleString("fa-IR");
+const tonF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:3});
+const starF=x=>Number(x||0).toLocaleString("en-US");
+const noEmoji=s=>String(s==null?"":s).replace(/[\u{1F000}-\u{1FFFF}☀-➿⬀-⯿←-⇿️‍]/gu,"").replace(/\s+/g," ").trim();
+const I=(n,c)=>'<svg class="ic '+(c||"")+'" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
+const kI=(k,c)=>I(KIND_ICON[k]||"bot",c);
+const curI=c=>I(c==="ton"?"ton":"star","c-"+c);
+const money=(c,x)=>'<span class="money">'+(c==="ton"?tonF(x):starF(x))+curI(c)+'</span>';
+const moneyT=(c,x)=>(c==="ton"?tonF(x):starF(x))+" "+CN[c];
+const bdi=s=>'<bdi dir="ltr">'+esc(s)+'</bdi>';
+const short=a=>a&&a.length>16?a.slice(0,7)+"…"+a.slice(-6):(a||"");
+const skel=(n,h)=>Array.from({length:n||3},()=>'<div class="skel" style="height:'+(h||64)+'px"></div>').join("");
+const empty=(ic,t)=>'<div class="empty">'+I(ic||"package")+t+'</div>';
+function when(s){try{const d=new Date(s);if(isNaN(d))return s||"";return d.toLocaleDateString("fa-IR")+" "+d.toLocaleTimeString("fa-IR",{hour:"2-digit",minute:"2-digit"})}catch(e){return s||""}}
+function dayF(s){try{return new Date(s+"T00:00:00").toLocaleDateString("fa-IR",{month:"numeric",day:"numeric"})}catch(e){return s}}
+
+async function api(path,body){const o={headers:{Authorization:"tma "+getInit()}};if(body!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}const r=await fetch(path,o);let j={};try{j=await r.json()}catch(e){}if(!r.ok)throw Error(j.error||"خطا در ارتباط با سرور");return j}
+function toast(t,err){const old=$(".toast");if(old)old.remove();const d=document.createElement("div");d.className="toast"+(err?" err":"");d.textContent=t;document.body.appendChild(d);try{tg&&tg.HapticFeedback&&tg.HapticFeedback.notificationOccurred(err?"error":"success")}catch(e){}setTimeout(()=>d.remove(),3400)}
+function copy(t){try{navigator.clipboard.writeText(t).then(()=>toast("کپی شد"),()=>fb())}catch(e){fb()}function fb(){const i=document.createElement("input");i.value=t;document.body.appendChild(i);i.select();try{document.execCommand("copy");toast("کپی شد")}catch(e){toast("کپی نشد",1)}i.remove()}}
+function share(url,text){const u="https://t.me/share/url?url="+encodeURIComponent(url)+"&text="+encodeURIComponent(text||"");if(tg&&tg.openTelegramLink)tg.openTelegramLink(u);else window.open(u,"_blank")}
+function ask(msg,cb){if(tg&&tg.showConfirm)tg.showConfirm(msg,ok=>ok&&cb());else if(confirm(msg))cb()}
+function sheet(title,html,sub){closeSheet();const l=$("#layer");l.innerHTML='<div class="sheetbg" data-a="bg"><div class="sheet"><div class="grab"></div><h3>'+title+'</h3>'+(sub?'<div class="muted" style="margin-bottom:6px">'+sub+'</div>':"")+html+'</div></div>'}
+function closeSheet(){$("#layer").innerHTML=""}
+function busy(btn,on){if(!btn)return;btn.disabled=!!on;if(on){btn.dataset.t=btn.innerHTML;btn.innerHTML='<span class="spin"></span>'}else if(btn.dataset.t)btn.innerHTML=btn.dataset.t}
+async function run(btn,fn){busy(btn,1);try{await fn()}catch(e){toast(e.message,1)}finally{busy(btn,0)}}
+function seg(items,cur,act){return '<div class="seg">'+items.map(i=>'<button class="'+(i[0]===cur?"on":"")+'" data-a="'+act+'" data-v="'+i[0]+'">'+(i[2]?I(i[2]):"")+i[1]+'</button>').join("")+'</div>'}
+function chips(items,cur,act,scroll){return '<div class="chips'+(scroll?" scroll":"")+'">'+items.map(i=>'<button class="chip '+(i[0]===cur?"on":"")+'" data-a="'+act+'" data-v="'+i[0]+'">'+i[1]+'</button>').join("")+'</div>'}
+function searchBox(id,val,ph,act){return '<div class="search">'+I("search")+'<input id="'+id+'" class="rtl" data-s="'+act+'" placeholder="'+esc(ph)+'" value="'+esc(val)+'" autocomplete="off"></div>'}
+function note(t,warn,ic){return '<div class="note'+(warn?" warn":"")+'">'+I(ic||(warn?"warn":"info"))+'<div>'+t+'</div></div>'}
+function pillF(label,cls){return '<span class="pill '+(cls||"")+'">'+label+'</span>'}
+
+/* ───── TON Connect ───── */
+let tc=null,tcLoading=false;
+function commentBoc(text){const t=new TextEncoder().encode(text);if(t.length>120)throw Error("ممو طولانی است");const data=new Uint8Array(4+t.length);data.set(t,4);const cell=[0,data.length*2].concat(Array.from(data));const boc=[0xb5,0xee,0x9c,0x72,1,1,1,1,0,cell.length,0].concat(cell);return btoa(String.fromCharCode.apply(null,boc))}
+function loadTC(){if(tc||tcLoading)return;tcLoading=true;const s=document.createElement("script");s.src="https://unpkg.com/@tonconnect/ui@2.0.9/dist/tonconnect-ui.min.js";s.async=true;s.onload=initTC;s.onerror=()=>{S.tcFail=true};document.head.appendChild(s)}
+function initTC(){try{tc=new TON_CONNECT_UI.TonConnectUI({manifestUrl:location.origin+"/tonconnect-manifest.json",actionsConfiguration:{twaReturnUrl:"https://t.me/"+((S.me&&S.me.mother_username)||"")}});tc.onStatusChange(onWallet)}catch(e){S.tcFail=true}}
+async function onWallet(w){if(!w||!w.account)return;let a=w.account.address;try{a=TON_CONNECT_UI.toUserFriendlyAddress(a,w.account.chain==="-3")}catch(e){}S.tcAddr=a;fetchBal(a);if(S.me&&S.me.ton_wallet!==a){try{await api("/api/mini/wallet/address",{address:a});S.me.ton_wallet=a;if(S.wallet)S.wallet.ton_wallet=a;toast("کیف پول متصل شد");render()}catch(e){toast(e.message,1)}}else render()}
+async function fetchBal(a){try{const r=await fetch("https://toncenter.com/api/v2/getAddressBalance?address="+encodeURIComponent(a));const j=await r.json();if(j.ok){S.tcBal=Number(j.result)/1e9;render()}}catch(e){}}
+function connectWallet(){if(tc){tc.openModal()}else if(S.tcFail){manualAddr()}else{loadTC();toast("در حال آماده‌سازی اتصال…");setTimeout(()=>{if(tc)tc.openModal();else manualAddr()},2500)}}
+function manualAddr(){sheet(I("wallet")+"ثبت آدرس کیف پول تون",'<div class="field"><label>آدرس کیف پول (شروع با UQ یا EQ)</label><input id="f_addr" placeholder="UQ…" autocomplete="off"></div><button class="btn full" data-a="saveAddr">ذخیره آدرس</button>','اتصال خودکار در دسترس نیست؛ آدرس را دستی وارد کن.')}
+async function disconnectWallet(){try{if(tc&&tc.connected)await tc.disconnect()}catch(e){}try{await api("/api/mini/wallet/address",{address:""});S.me.ton_wallet="";if(S.wallet)S.wallet.ton_wallet="";S.tcAddr="";S.tcBal=null;toast("اتصال قطع شد");render()}catch(e){toast(e.message,1)}}
+
+/* ───── بارگذاری داده ───── */
+async function load(){try{const [me,ov,bs]=await Promise.all([api("/api/mini/me"),api("/api/mini/overview"),api("/api/mini/bots")]);S.me=me;S.ov=ov;S.bots=bs.bots;render();loadTC()}catch(e){const a=$("#app");delete a.dataset.loading;a.innerHTML='<div class="error">'+esc(e.message)+'<p class="muted">مینی‌اپ را از دکمهٔ «پنل کارخانه» داخل ربات مادر باز کن.</p></div>'}}
+async function ensure(k,url,force){if(S[k]&&!force)return;if(S["_l"+k])return;S["_l"+k]=1;try{S[k]=await api(url);S["_l"+k]=0;render()}catch(e){S["_l"+k]=0;S[k]=null;toast(e.message,1)}}
+const LOAD={wallet:()=>ensure("wallet","/api/mini/wallet"),wide:()=>ensure("wide","/api/mini/wide"),income:()=>ensure("income","/api/mini/income"),market:()=>ensure("market","/api/mini/market"),amarket:()=>ensure("amarket","/api/mini/admin/market"),admin:()=>ensure("admin","/api/mini/admin"),
+ kinds:()=>ensure("kinds","/api/mini/build/kinds"),pricing:()=>ensure("pricing","/api/mini/admin/pricing"),coupons:()=>ensure("coupons","/api/mini/admin/coupons"),funadm:()=>ensure("funadm","/api/mini/admin/fun"),report:()=>ensure("report","/api/mini/admin/report?days="+S.rdays),
+ aorders:()=>ensure("aorders","/api/mini/admin/orders?status="+encodeURIComponent(S.aoflt)+"&user="+encodeURIComponent(S.aouser))};
+async function reloadMe(){try{S.me=await api("/api/mini/me")}catch(e){}}
+async function reloadBots(){try{const [ov,bs]=await Promise.all([api("/api/mini/overview"),api("/api/mini/bots")]);S.ov=ov;S.bots=bs.bots}catch(e){}}
+async function afterMoney(){S.wallet=null;S.income=null;await reloadMe();try{S.wallet=await api("/api/mini/wallet")}catch(e){}render()}

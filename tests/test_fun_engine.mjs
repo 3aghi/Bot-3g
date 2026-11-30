@@ -1,0 +1,38 @@
+// Regression تست موتور انفجار؛ پایداری بین invocationها، هاش تعهد، شرط/برداشت/لغو و جداسازی کیف پول.
+import assert from 'node:assert/strict';
+import { rmSync,existsSync } from 'node:fs';
+import { openDb } from './mock-sdk.mjs';
+import { get } from '../tgcloud/lib/wallet/sql.js';
+const path='/tmp/saghi-fun-engine.db';for(const s of ['', '-wal','-shm'])if(existsSync(path+s))rmSync(path+s);
+openDb(path);
+const mini=(await import('../tgcloud/endpoints/mini.js')).default;
+const OWNER=7535343420, USER=20261128;
+const ctx=id=>({initData:{user:{id,first_name:'Tester',username:'tester'}}});
+const call=(id,m,p,b)=>mini({m,p,b},ctx(id));
+const reject=(fn,re)=>assert.rejects(fn,e=>re.test(e.message));
+await reject(()=>call(55,'GET','/api/mini/admin/fun'),/فقط مالک/);
+await call(OWNER,'POST','/api/mini/admin/fun',{action:'event',grant:1000,max_bet:500});
+let st=await call(USER,'GET','/api/mini/fun/state');
+assert.equal(st.coins,1000);assert.equal(st.phase,'betting');assert.equal(st.enabled,true);
+const firstRound=st.round, hash=st.hash;
+st=await call(USER,'POST','/api/mini/fun/bet',{amount:'100',auto:'2'});
+assert.equal(st.ok,true);assert.equal(st.state.coins,900);assert.equal(st.state.my.amount,100);
+st=await call(USER,'GET','/api/mini/fun/state');
+assert.equal(st.round,firstRound);assert.equal(st.hash,hash);assert.equal(st.my.amount,100);
+await reject(()=>call(USER,'POST','/api/mini/fun/bet',{amount:1}),/قبلاً شرط/);
+st=await call(USER,'POST','/api/mini/fun/next',{amount:50,auto:1.5});
+assert.equal(st.state.next.amount,50);
+st=await call(USER,'POST','/api/mini/fun/next',{cancel:true});
+assert.equal(st.state.next,undefined);
+await reject(()=>call(USER,'POST','/api/mini/fun/cashout',{}),/نمی‌شود برداشت/);
+const adm=await call(OWNER,'GET','/api/mini/admin/fun');
+assert.equal(adm.players,1);assert.equal(adm.circulation,900);
+await call(OWNER,'POST','/api/mini/admin/fun',{action:'reset'});
+st=await call(USER,'GET','/api/mini/fun/state');
+assert.equal(st.coins,0);assert.equal(st.bets.length,0);
+assert.equal(st.hash,hash);
+assert.equal((await call(USER,'GET','/api/mini/wallet')).balances.stars,0);
+for(let i=0;i<41;i++){try{await call(333333,'POST','/api/mini/fun/next',{amount:1});if(i===40)assert.fail('expected 41st game write to be rate limited');}catch(e){if(i===40)assert.match(e.message,/درخواست‌ها زیاد است/);else assert.match(e.message,/سکهٔ سرگرمی کافی نیست/);}}
+assert.equal(await get('SELECT n FROM mk_rate WHERE user_id=:u',{u:333333}),null);
+assert.equal((await get('SELECT n FROM fun_rate WHERE user_id=:u',{u:333333})).n,41);
+console.log('Fun engine: persistence, hash, betting, queue, access, reset, wallet isolation and game rate limit OK');

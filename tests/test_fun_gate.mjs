@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { rmSync,existsSync } from 'node:fs';
+import { openDb,setApi } from './mock-sdk.mjs';
+const path='/tmp/saghi-fun-gate.db';for(const s of ['', '-wal','-shm'])if(existsSync(path+s))rmSync(path+s);openDb(path);
+let fail=false;
+setApi(async(method,p)=>{if(method==='getChatMember'){if(fail)throw Object.assign(new Error('not admin'),{name:'BadRequest'});return {status:p.user_id===102?'left':'member'};}if(method==='getChat')return {first_name:'Saqi',last_name:'User'};throw new Error('unexpected '+method);});
+const mini=(await import('../tgcloud/endpoints/mini.js')).default,OWNER=7535343420;
+const ctx=id=>({initData:{user:{id,first_name:'OldName',last_name:''}}}),call=(id,m,p,b)=>mini({m,p,b},ctx(id));
+await call(OWNER,'POST','/api/mini/admin/pvp',{game:'gate',channels:'https://t.me/testchannel',tag:'Saqi'});
+let lobby=await call(102,'GET','/api/mini/pvp/lobby');assert.equal(lobby.gate.ok,false);assert.equal(lobby.gate.channels[0].joined,false);await assert.rejects(()=>call(102,'GET','/api/mini/pvp/chess/state'),/عضو کانال‌های اجباری شو/);
+let s=await call(101,'GET','/api/mini/fun/state');assert.equal(s.gate,undefined);assert.equal(s.phase,'off');
+s=await call(102,'GET','/api/mini/fun/state');assert.equal(s.gate.ok,false);assert.equal(s.gate.channels[0].joined,false);
+fail=true;s=await call(103,'GET','/api/mini/fun/state');assert.equal(s.gate,undefined);
+const admin=await call(OWNER,'GET','/api/mini/admin/pvp');assert.ok(admin.gate.errors['@testchannel']);
+console.log('Fun gate: membership, refreshed name, cache and Telegram API fail-open behavior OK');

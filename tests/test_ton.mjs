@@ -1,0 +1,76 @@
+// آزمون واریز TON: تطبیق memo، یک‌بار‌مصرف بودن، بدون‌تطبیق، حداقل، مسدود، جایگزینی ارائه‌دهنده، فاصلهٔ بین بررسی‌ها.
+import assert from 'node:assert/strict';
+import { rmSync, existsSync } from 'node:fs';
+const M = await import('./mock-sdk.mjs');
+const path = '/tmp/claude-0/-home-claude/bd378857-6767-51be-a188-7a68bfe98591/scratchpad/ton.db';
+for (const s of ['', '-wal', '-shm']) if (existsSync(path + s)) rmSync(path + s);
+M.openDb(path);
+let OFF = 0; const BASE = Date.now(); Date.now = () => BASE + OFF * 1000;
+M.setApi(async () => ({ ok: true }));
+const W = await import('../tgcloud/lib/wallet/core.js');
+const T = await import('../tgcloud/lib/mini/ton_poll.js');
+const mini = (await import('../tgcloud/endpoints/mini.js')).default;
+const OWNER = 7535343420, ADDR = 'UQ' + 'b'.repeat(46);
+let pass = 0; const ok = n => { pass++; console.log('  ✓', n); };
+
+assert.equal(T.canonHash('AQIDBA=='), '01020304'); assert.equal(T.canonHash('AQID-A_8'.slice(0, 8)), T.canonHash('AQID+A/8'));
+assert.equal(T.canonHash('ABCDEF' + '0'.repeat(58)), ('abcdef' + '0'.repeat(58)));
+ok('canonHash: base64/base64url/hex مثل پایتون');
+
+await W.setSetting('ton_address', ADDR); await W.setSetting('min_dep_ton', '0.5'); await W.setSetting('ref_pct', '10');
+await W.ensureUser(1); await W.ensureUser(2, 1);
+const memo2 = (await W.user(2)).memo, memo1 = (await W.user(1)).memo;
+const tx = (h, v, c, src = 'EQsrc') => ({ transaction_id: { hash: h }, utime: 1, in_msg: { value: String(v), source: src, message: c } });
+let calls = [], mode = 'v2';
+M.setFetch(async url => {
+  calls.push(url);
+  const json = async () => {
+    if (url.includes('/api/v2/') && mode === 'v2') return { ok: true, result: [
+      tx('h'.repeat(1) + '1'.repeat(63), 2e9, memo2),            // معتبر
+      tx('2'.repeat(64), 1e8, memo2),                            // کمتر از حداقل
+      tx('3'.repeat(64), 3e9, 'SBF-ZZZZZZ'),                     // memo ناشناس
+      tx('4'.repeat(64), 3e9, 'hello'),                          // کامنت دیگر → نادیده
+      tx('5'.repeat(64), 0, memo2), tx('6'.repeat(64), 3e9, memo2, null)  // مبلغ صفر / بدون مبدأ
+    ] };
+    if (url.includes('/api/v2/')) throw new Error('down');
+    return { transactions: [{ hash: '7'.repeat(64), now: 1, in_msg: { value: '4000000000', source: 'EQx', message_content: { decoded: { type: 'text_comment', comment: memo1.toLowerCase() } } } }] };
+  };
+  if (mode === 'v3' && url.includes('/api/v2/')) return { status: 502, json: async () => ({ error: 'bad gateway' }) };
+  return { status: 200, json };
+});
+// 'h'+'1'*63 معتبر hex نیست → hash عیناً کوچک‌شده/تبدیل می‌شود؛ مهم یکتایی است
+const n1 = await T.pollIfDue(20);
+assert.equal(n1, 1); assert.equal(await W.balance(2, 'ton'), 2e9); assert.equal(await W.balance(1, 'ton'), 2e8, 'پاداش ۱۰٪ دعوت‌کننده');
+assert.equal((await M.db.get('SELECT COUNT(*) AS n FROM mk_unmatched')).n, 2);
+const owner = M.calls.filter(c => c.m === 'sendMessage' && c.p.chat_id === OWNER);
+assert.equal(owner.filter(c => /بدون تطبیق/.test(c.p.text)).length, 2);
+ok('واریز معتبر شارژ شد + پاداش دعوت؛ کم‌تر از حداقل و memo ناشناس «بدون تطبیق»؛ کامنت دیگر/مبلغ صفر/بدون مبدأ نادیده');
+
+// فاصلهٔ حداقل
+const c0 = calls.length; assert.equal(await T.pollIfDue(20), null); assert.equal(calls.length, c0);
+ok('بررسی مجدد زیر ۲۰ ثانیه انجام نمی‌شود (فشار به API ندارد)');
+// دوباره بعد از فاصله: هیچ شارژ تکراری و هیچ اعلان تکراری
+OFF += 25; M.calls.length = 0;
+assert.equal(await T.pollIfDue(20), 0); assert.equal(await W.balance(2, 'ton'), 2e9);
+assert.equal(M.calls.filter(c => /بدون تطبیق/.test(c.p?.text || '')).length, 0);
+ok('بررسی بعدی: همان تراکنش‌ها دوباره شارژ/اعلان نمی‌شوند');
+// جایگزینی ارائه‌دهنده + memo حروف کوچک
+mode = 'v3'; OFF += 25; calls = [];
+assert.equal(await T.pollIfDue(20), 1); assert.equal(await W.balance(1, 'ton'), 2e8 + 4e9);
+assert.ok(calls.some(u => u.includes('/api/v3/')));
+assert.equal((await T.pollStatus()).provider, 'toncenter-v3');
+ok('اگر toncenter v2 خراب باشد v3 جایگزین می‌شود؛ memo با حروف کوچک هم تطبیق می‌خورد');
+// همهٔ ارائه‌دهنده‌ها خراب → خطا ثبت، شارژی نه
+M.setFetch(async () => { throw new Error('net'); }); OFF += 25;
+assert.equal(await T.pollIfDue(20), null); assert.match((await T.pollStatus()).err, /toncenter-v2/);
+ok('قطعی همهٔ ارائه‌دهنده‌ها: خطا برای مالک ثبت می‌شود و بدون شارژ اشتباه');
+// هم‌زمانی: ۸ درخواست هم‌زمان → فقط یک بررسی
+OFF += 25; let hits = 0; M.setFetch(async () => { hits++; return { status: 200, json: async () => ({ ok: true, result: [] }) }; });
+await Promise.all(Array.from({ length: 8 }, () => T.pollIfDue(20)));
+assert.equal(hits, 1); ok('۸ بررسی هم‌زمان → فقط یک تماس به API');
+// از مسیر مینی‌اپ
+OFF += 25;
+const r = await mini({ m: 'POST', p: '/api/mini/deposit/check' }, { initData: { user: { id: 2, first_name: 'b' } } });
+assert.equal(r.checked, true); assert.equal(r.wallet.balances.ton, 2);
+ok('مسیر deposit/check مینی‌اپ کار می‌کند');
+console.log(`\n${pass} آزمون TON سبز`);

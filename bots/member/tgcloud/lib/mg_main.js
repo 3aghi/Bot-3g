@@ -1,0 +1,34 @@
+// روتر اصلی ممبرگیر.
+import * as C from './mg_core.js';
+import * as U from './mg_user.js';
+import * as A from './mg_admin.js';
+const { all, get, run, now, send, answer, getS, kvGet, kvSet } = C;
+
+export async function janitor() {
+  const t = now(), last = Number(await getS('_jan_at', '0')) || 0; if (t - last < 120) return;
+  if (!(await all("INSERT INTO settings(key,value) VALUES('_jan_at',:t) ON CONFLICT(key) DO UPDATE SET value=:t WHERE CAST(settings.value AS INTEGER)=:l RETURNING key", { t: String(t), l: last })).length) return;
+  for (const o of await all("SELECT id,expire_refund FROM orders WHERE status='open' AND expires_at>0 AND expires_at<=:t LIMIT 20", { t })) await C.cancelOrder(o.id, 'expired', '⏳ مهلت آگهی تمام شد.', !!o.expire_refund);
+  await run('DELETE FROM kv WHERE until>0 AND until<:t', { t });
+}
+export async function onMessage(m) {
+  if (!m.chat || m.chat.type !== 'private' || !m.from || m.from.is_bot) return;
+  await janitor();
+  const c = { uid: m.from.id, chat: m.chat.id, m }, text = (m.text || '').trim();
+  if (await C.isBanned(c.uid)) return;
+  if (m.contact) return U.onContact(c, m);
+  if (/^\/start(\s|$)/.test(text)) return U.start(c, m);
+  if (!(await C.user(c.uid))) await C.upsert(m.from);
+  if (/^\/(panel|admin)(@\w+)?$/.test(text) && (await C.isAdmin(c.uid))) { await U.stClear(c.uid); const [t, k] = await A.homeView(); return send(c.chat, t, k); }
+  if (/^\/(menu|home)(@\w+)?$/.test(text)) { const [t, k] = await U.homeScreen(c.uid); await U.stClear(c.uid); return send(c.chat, t, k); }
+  if (await A.adminText(c, m)) return;
+  if ((await U.onText(c, m)) !== false) return;
+  const [t, k] = await U.homeScreen(c.uid); return send(c.chat, t, k);
+}
+export async function onCallback(q) {
+  if (!q.message || !q.data) return answer(q);
+  await janitor();
+  const c = { uid: q.from.id, chat: q.message.chat.id, q };
+  if (q.data.startsWith('admin:')) return A.adminCb(c);
+  if (!(await C.user(c.uid))) await C.upsert(q.from);
+  if (!(await U.onCb(c))) return answer(q);
+}

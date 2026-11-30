@@ -1,0 +1,272 @@
+// میزبان کارخانه: یک Worker برای ربات مادر، همهٔ ربات‌های فرزند و مینی‌اپ.
+// هر ربات یک Durable Object جدا با دیتابیس SQLite خودش دارد.
+import { DurableObject } from 'cloudflare:workers';
+import { als } from './context.js';
+import { migrate } from './sdk-db.js';
+import { callApi, EndpointError } from './sdk.js';
+import { MOTHER, KINDS } from './registry.js';
+import { hmac, sha256, safeEqual, seal, open, verifyInitData } from './secure.js';
+
+import { accountOp } from './mt.js';
+const master = env => env.MASTER_KEY || env.BOT_TOKEN;
+const apiBase = env => env.TELEGRAM_API_BASE || 'https://api.telegram.org';
+const hookSecret = (env, id) => hmac(master(env), 'hook:' + id);
+
+export class Bot extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.locks = new Map();
+    this.migrated = new Set();
+  }
+  async withLock(key, fn) {
+    const prev = this.locks.get(key) || Promise.resolve();
+    const next = prev.catch(() => {}).then(fn);
+    this.locks.set(key, next);
+    try { return await next; } finally { if (this.locks.get(key) === next) this.locks.delete(key); }
+  }
+  run(module, store, fn) {
+    if (!this.migrated.has(module)) { migrate(this.ctx.storage.sql, module.schema); this.migrated.add(module); }
+    return als.run({ sql: this.ctx.storage.sql, apiBase: apiBase(this.env), account: (op, args) => accountOp(this.env, master(this.env), op, args), ...store }, fn);
+  }
+
+  // ── ربات مادر ──
+  motherStore(origin) {
+    const child = id => this.env.BOTS.get(this.env.BOTS.idFromName('bot:' + id));
+    return {
+      token: this.env.BOT_TOKEN,
+      host: {
+        publicUrl: origin, apiBase: apiBase(this.env),
+        lock: (key, fn) => this.withLock(key, fn),
+        provision: (id, cfg) => child(id).provision(id, cfg, origin),
+        start: id => child(id).start(origin),
+        stop: id => child(id).stop(),
+        destroy: id => child(id).destroy(),
+        stats: id => child(id).stats(),
+        setExpiry: (id, at) => child(id).setExpiry(at)
+      }
+    };
+  }
+  async motherUpdate(update, origin) {
+    return this.dispatch(MOTHER, this.motherStore(origin), update);
+  }
+  async motherEndpoint(name, input, initData, origin) {
+    const fn = MOTHER.endpoints[name];
+    if (!fn) return { ok: false, error: 'مسیر پیدا نشد.' };
+    try { return { ok: true, result: await this.run(MOTHER, this.motherStore(origin), () => fn(input, { initData })) }; }
+    catch (e) {
+      if (e instanceof EndpointError) return { ok: false, error: e.message };
+      console.error('endpoint failed', name, e?.message || e);
+      return { ok: false, error: 'خطای موقت؛ دوباره تلاش کن.' };
+    }
+  }
+
+  // ── ربات فرزند ──
+  async config() { return (await this.ctx.storage.get('cfg')) || null; }
+  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId }; }
+  async childUpdate(secret, update) {
+    const cfg = await this.config();
+    if (!cfg || !cfg.enabled) return 404;
+    if (!safeEqual(secret, await hookSecret(this.env, cfg.botId))) return 403;
+    if (cfg.expiresAt && cfg.expiresAt < Date.now() / 1000) { // اشتراک تمام شده: فقط به مالک اطلاع می‌دهیم
+      if (update?.message?.chat?.id === cfg.ownerId) {
+        try { await callApi(apiBase(this.env), (await this.childStore(cfg)).token, 'sendMessage', { chat_id: cfg.ownerId, text: '⌛️ اشتراک این ربات تمام شده است. از مینی‌اپ کارخانه تمدید کن.' }); } catch { /* نادیده */ }
+      }
+      return 200;
+    }
+    await this.dispatch(KINDS[cfg.dir], await this.childStore(cfg), update);
+    if (KINDS[cfg.dir].tick) await this.arm();
+    return 200;
+  }
+  // ── کار دوره‌ای ربات فرزند (آلارم Durable Object) ──
+  async arm() { if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm((Math.floor(Date.now() / 60000) + 1) * 60000 + 500); }
+  async alarm() {
+    const cfg = await this.config(); if (!cfg || !cfg.enabled) return;
+    const kind = KINDS[cfg.dir]; if (!kind?.tick) return;
+    if (cfg.expiresAt && cfg.expiresAt < Date.now() / 1000) return this.cleanup(cfg);
+    let again = true; // خطای موقت زنجیرهٔ آلارم را قطع نکند
+    try { again = await this.run(kind, await this.childStore(cfg), () => kind.tick()); }
+    catch (e) { console.error('tick failed', cfg.botId, e?.message || e); }
+    if (again) await this.arm();
+  }
+  async cleanup(cfg) {
+    const kind = KINDS[cfg.dir]; if (!kind?.cleanup) return;
+    try { await this.run(kind, await this.childStore(cfg), () => kind.cleanup()); }
+    catch (e) { console.error('cleanup failed', cfg.botId, e?.message || e); }
+  }
+  async setExpiry(expiresAt) {
+    const cfg = await this.config(); if (!cfg) throw new Error('bot not provisioned');
+    await this.ctx.storage.put('cfg', { ...cfg, expiresAt: Number(expiresAt) || 0 });
+    if (cfg.enabled && KINDS[cfg.dir].tick) await this.arm();
+  }
+  async hook(token, cfg, origin, dropPending) {
+    await callApi(apiBase(this.env), token, 'setWebhook', {
+      url: `${origin}/hook/${cfg.botId}`, secret_token: await hookSecret(this.env, cfg.botId),
+      allowed_updates: Object.keys(KINDS[cfg.dir].handlers), drop_pending_updates: dropPending
+    });
+  }
+  async provision(botId, { token, kind, dir, ownerId, username, keepStopped, expiresAt }, origin) {
+    if (!KINDS[dir]) throw new Error('unknown bot kind');
+    const cfg = { botId: String(botId), kind, dir, ownerId: Number(ownerId), username, expiresAt: Number(expiresAt) || 0, enabled: !keepStopped, token: await seal(master(this.env), token) };
+    const old = await this.config();
+    this.run(KINDS[dir], {}, () => {}); // ساخت جدول‌ها
+    await this.ctx.storage.put('cfg', cfg);
+    if (cfg.enabled) {
+      try { await this.hook(token, cfg, origin, !old); }
+      catch (e) { if (old) await this.ctx.storage.put('cfg', old); else await this.ctx.storage.delete('cfg'); throw new Error(e.description || e.message); }
+    }
+    try { await callApi(apiBase(this.env), token, 'setMyCommands', { commands: KINDS[dir].commands }); } catch { /* اختیاری */ }
+  }
+  async start(origin) {
+    const cfg = await this.config(); if (!cfg) throw new Error('bot not provisioned');
+    await this.hook(await open(master(this.env), cfg.token), cfg, origin, false);
+    await this.ctx.storage.put('cfg', { ...cfg, enabled: true });
+    if (KINDS[cfg.dir].tick) await this.arm();
+  }
+  async removeHook(cfg) {
+    try { await callApi(apiBase(this.env), await open(master(this.env), cfg.token), 'deleteWebhook', {}); }
+    catch (e) { console.error('deleteWebhook failed', cfg.botId, e?.description || ''); } // توکن باطل‌شده نباید حذف را قفل کند
+  }
+  async stop() {
+    const cfg = await this.config(); if (!cfg) return;
+    await this.ctx.storage.put('cfg', { ...cfg, enabled: false });
+    await this.ctx.storage.deleteAlarm();
+    await this.cleanup(cfg);
+    await this.removeHook(cfg);
+  }
+  async destroy() {
+    const cfg = await this.config(); if (cfg) {
+      await this.cleanup(cfg);
+      const kind = KINDS[cfg.dir];
+      if (kind?.purge) { try { await this.run(kind, await this.childStore(cfg), () => kind.purge()); } catch (e) { console.error('purge failed', cfg.botId, e?.message || e); } }
+      await this.removeHook(cfg);
+    }
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.migrated.clear();
+  }
+  // ── پشتیبان‌گیری: ربات مادر (Serverless) داده را می‌خواند و در دیتابیس تلگرام نگه می‌دارد ──
+  // جدول account (شماره، API HASH، نشست) هرگز وارد پشتیبان نمی‌شود؛ بعد از بازیابی باید دوباره وارد شد.
+  userTables() {
+    return this.ctx.storage.sql.exec("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf\\_%' ESCAPE '\\' AND name NOT LIKE '\\_\\_%' ESCAPE '\\'").toArray().map(r => r.name).filter(n => n !== 'account');
+  }
+  async dumpTables() {
+    return this.userTables().map(name => ({ name, count: this.ctx.storage.sql.exec(`SELECT COUNT(*) AS n FROM "${name}"`).one().n }));
+  }
+  async dumpRows(table, offset, limit) {
+    if (!this.userTables().includes(table)) throw new Error('unknown table');
+    const cur = this.ctx.storage.sql.exec(`SELECT * FROM "${table}" ORDER BY rowid LIMIT ? OFFSET ?`, Math.min(Number(limit) || 200, 500), Math.max(0, Number(offset) || 0));
+    return { columns: cur.columnNames, rows: cur.raw().toArray() };
+  }
+  async dumpCfg() { return await this.config(); }
+  async restoreCfg(botId, cfg, origin) {
+    if (!cfg || !KINDS[cfg.dir] || String(cfg.botId) !== String(botId)) throw new Error('bad backup');
+    this.run(KINDS[cfg.dir], {}, () => {});
+    await this.ctx.storage.put('cfg', cfg);
+    if (cfg.enabled) await this.hook(await open(master(this.env), cfg.token), cfg, origin, false);
+  }
+  async restoreRows(table, columns, rows) {
+    if (table === 'account') return 0;
+    if (!this.userTables().includes(table)) throw new Error('unknown table');
+    const have = new Set(this.ctx.storage.sql.exec(`PRAGMA table_info("${table}")`).toArray().map(r => r.name));
+    if (!Array.isArray(columns) || !columns.every(c => have.has(c))) throw new Error('column mismatch');
+    const q = `INSERT OR REPLACE INTO "${table}"(${columns.map(c => `"${c}"`).join(',')}) VALUES(${columns.map(() => '?').join(',')})`;
+    for (const r of rows) this.ctx.storage.sql.exec(q, ...r);
+    return rows.length;
+  }
+  async stats() {
+    const count = t => { try { return this.ctx.storage.sql.exec(`SELECT COUNT(*) AS n FROM ${t}`).one().n; } catch { return 0; } };
+    return { users: count('users'), groups: count('groups'), activity: 0, items: [] };
+  }
+
+  async dispatch(module, store, update) {
+    const type = Object.keys(module.handlers).find(k => update?.[k]);
+    if (!type) return;
+    try { await this.run(module, store, () => module.handlers[type](update[type])); }
+    catch (e) { console.error('handler failed', type, e?.message || e); } // 200 برمی‌گردانیم تا تلگرام همان update را بی‌نهایت تکرار نکند
+  }
+}
+
+const mother = env => env.BOTS.get(env.BOTS.idFromName('mother'));
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+const readJson = async req => { try { return await req.json(); } catch { return null; } };
+
+async function setup(env, origin) {
+  const call = (m, p) => callApi(apiBase(env), env.BOT_TOKEN, m, p);
+  await call('setWebhook', { url: `${origin}/hook/mother`, secret_token: await hookSecret(env, 'mother'), allowed_updates: Object.keys(MOTHER.handlers) });
+  await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'پنل کارخانه', web_app: { url: origin + '/' } } });
+  await call('setMyCommands', { commands: [{ command: 'start', description: 'پنل اصلی' }, { command: 'factory', description: 'ساخت ربات' }, { command: 'mybots', description: 'ربات‌های من' }] });
+  const me = await call('getMe');
+  return { ok: true, bot: me.username, managedBots: Boolean(me.can_manage_bots) };
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url), path = url.pathname, origin = env.PUBLIC_URL || url.origin;
+    if (!env.BOT_TOKEN) return json({ ok: false, error: 'BOT_TOKEN secret is not set' }, 500);
+
+    if (request.method === 'POST') {
+      if (path === '/setup') {
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(env.BOT_TOKEN + ':setup'))) return json({ ok: false }, 403);
+        try { return json(await setup(env, origin)); } catch (e) { return json({ ok: false, error: e.description || e.message }, 502); }
+      }
+      const hook = /^\/hook\/(mother|\d{5,15})$/.exec(path);
+      if (hook) {
+        const secret = request.headers.get('x-telegram-bot-api-secret-token');
+        const update = await readJson(request);
+        if (hook[1] === 'mother') {
+          if (!safeEqual(secret, await hookSecret(env, 'mother'))) return json({ ok: false }, 403);
+          await mother(env).motherUpdate(update, origin);
+          return json({ ok: true });
+        }
+        const status = await env.BOTS.get(env.BOTS.idFromName('bot:' + hook[1])).childUpdate(secret, update);
+        return json({ ok: status === 200 }, status);
+      }
+      if (path === '/host/mtcheck') { // مسیر واقعی MTProto بدون هیچ اکانتی: اتصال، استفادهٔ دوباره از نشست، و خطای تلگرام
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        const t = Date.now(), key = master(env), creds = { apiId: 1, apiHash: '0'.repeat(32) }, out = { ok: true, reached: false };
+        try {
+          const a = await accountOp(env, key, 'ping', creds); out.reached = true; out.dc = a.dc;
+          const b = await accountOp(env, key, 'ping', { ...creds, session: a.session }); out.sessionReuse = b.dc === a.dc;
+          try { await accountOp(env, key, 'sendCode', { ...creds, phone: '+10000000000', session: b.session }); out.sendCode = 'unexpected-success'; }
+          catch (e) { out.sendCode = e.code; }
+        } catch (e) { out.error = e.code || e.message; }
+        out.ms = Date.now() - t;
+        return json(out);
+      }
+      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows)$/.exec(path);
+      if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host')
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        const b = await readJson(request) || {};
+        if (!/^\d{5,15}$/.test(String(b.id || ''))) return json({ ok: false, error: 'bad id' }, 400);
+        const c = env.BOTS.get(env.BOTS.idFromName('bot:' + b.id));
+        try {
+          const o = op[1];
+          const result = o === 'provision' ? await c.provision(b.id, b.cfg || {}, origin)
+            : o === 'start' ? await c.start(origin)
+            : o === 'setExpiry' ? await c.setExpiry(b.at)
+            : o === 'tables' ? await c.dumpTables()
+            : o === 'rows' ? await c.dumpRows(b.table, b.offset, b.limit)
+            : o === 'cfg' ? await c.dumpCfg()
+            : o === 'restoreCfg' ? await c.restoreCfg(b.id, b.cfg, origin)
+            : o === 'restoreRows' ? await c.restoreRows(b.table, b.columns, b.rows)
+            : await c[o]();
+          return json({ ok: true, result: result ?? null });
+        } catch (e) { return json({ ok: false, error: String(e?.message || e).slice(0, 200) }, 200); }
+      }
+      if (path === '/api/mini') {
+        const initData = await verifyInitData(request.headers.get('x-init-data'), env.BOT_TOKEN);
+        if (!initData) return json({ ok: false, error: 'احراز هویت تلگرام معتبر نیست؛ مینی‌اپ را دوباره از داخل ربات باز کن.' }, 401);
+        return json(await mother(env).motherEndpoint('mini', await readJson(request), initData, origin));
+      }
+      return json({ ok: false }, 404);
+    }
+
+    if (path === '/tonconnect-manifest.json') return new Response(JSON.stringify({ url: origin, name: 'Saghi Bot Factory', iconUrl: origin + '/icon.png' }), { headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' } });
+    if (path === '/health') return json({ ok: true });
+    const asset = await env.ASSETS.fetch(request);
+    if (!(asset.headers.get('content-type') || '').includes('text/html')) return asset;
+    const page = new HTMLRewriter().on('head', { element: el => el.prepend('<script>window.__SAGHI_HTTP=1</script>', { html: true }) }).transform(asset);
+    page.headers.set('referrer-policy', 'no-referrer');
+    return page;
+  }
+};

@@ -1,0 +1,6 @@
+import { table, integer, text, real } from 'sdk/db';
+export const settings = table('settings', { key: text().primaryKey(), value: text().notNull() });
+export const kv = table('kv', { k: text().primaryKey(), v: text().notNull(), until: integer().notNull().default(0) });
+const n = () => integer().notNull().default(0);
+const one = () => integer().notNull().default(1);
+export const users = table('users', { id: integer().primaryKey(), name: text().notNull().default(''), money: integer().notNull().default(20), bank: n(), bank_day: n(), power: one(), speed: one(), quality: one(), belly: integer().notNull().default(100), hunger: real().notNull().default(100), unc: real().notNull().default(0), calc: n(), food: n(), daily_key: n(), streak: n(), saqi: text().notNull().default('') });

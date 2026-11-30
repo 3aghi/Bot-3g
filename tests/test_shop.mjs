@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
+import { openDb } from './mock-sdk.mjs';
+import * as W from '../tgcloud/lib/wallet/core.js';
+import { run, nowIso } from '../tgcloud/lib/wallet/sql.js';
+
+const path = '/tmp/saghi-shop.db';
+for (const s of ['', '-wal', '-shm']) rmSync(path + s, { force: true });
+openDb(path);
+const mini = (await import('../tgcloud/endpoints/mini.js')).default;
+const OWNER = 7535343420, USER = 55555555, OTHER = 66666666;
+const call = (id, m, p, b, q) => mini({ m, p, b, q }, { initData: { user: { id, first_name: 'T' } } });
+await W.ensureUser(OWNER); await W.ensureUser(USER);
+await W.deposit(USER, 'stars', 100, 'shop-seed');
+const addBot = (owner, name) => run("INSERT INTO child_bots(ownerTelegramId,kind,displayName,botUsername,status,createdAt,updatedAt) VALUES(:o,'groupmgr',:n,:n,'running',1,1)", { o: String(owner), n: name });
+await addBot(OWNER, 'mine_bot'); await addBot(OTHER, 'other_bot');
+
+await assert.rejects(() => call(USER, 'GET', '/api/mini/admin/market'), /مالک/);
+await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/market/product', { bot_id: 2, title: 'x', stars: '1' }), /خودِ مالک/);
+await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/market/product', { bot_id: 1, title: 'x' }), /حداقل یک قیمت/);
+let r = await call(OWNER, 'POST', '/api/mini/admin/market/product', { bot_id: 1, title: 'اشتراک ۳۰ روزه', stars: '40', prompt: 'لینک گروه' });
+const pid = r.state.bots[0].products[0].id;
+assert.equal(r.state.bots.length, 1);
+let m = await call(USER, 'GET', '/api/mini/market');
+assert.equal(m.windows.length, 1); assert.equal(m.windows[0].products[0].stars, 40);
+
+await assert.rejects(() => call(USER, 'POST', '/api/mini/market/buy', { product_id: pid, cur: 'stars' }), /لینک گروه/);
+await assert.rejects(() => call(USER, 'POST', '/api/mini/market/buy', { product_id: pid, cur: 'ton', field: 'g' }), /فروخته نمی‌شود/);
+r = await call(USER, 'POST', '/api/mini/market/buy', { product_id: pid, cur: 'stars', field: '@g' });
+assert.equal(r.order.status, 'paid'); assert.equal(await W.balance(USER, 'stars'), 60);
+const first = r.order.id;
+r = await call(OWNER, 'POST', `/api/mini/admin/market/order/${first}`, { done: false });
+assert.equal(await W.balance(USER, 'stars'), 100); assert.equal(r.state.orders.length, 0);
+await assert.rejects(() => call(OWNER, 'POST', `/api/mini/admin/market/order/${first}`, { done: false }), /قبلاً/);
+assert.equal(await W.balance(USER, 'stars'), 100);
+r = await call(USER, 'POST', '/api/mini/market/buy', { product_id: pid, cur: 'stars', field: '@g' });
+await call(OWNER, 'POST', `/api/mini/admin/market/order/${r.order.id}`, { done: true });
+assert.equal(await W.balance(USER, 'stars'), 60);
+await assert.rejects(() => call(USER, 'POST', `/api/mini/admin/market/order/${r.order.id}`, { done: false }), /مالک/);
+const o = await call(OWNER, 'GET', '/api/mini/admin/orders', {}, { status: 'delivered', user: String(USER) });
+assert.equal(o.orders.length, 1);
+await call(OWNER, 'POST', '/api/mini/admin/market/product', { bot_id: 1, id: pid, delete: true });
+await assert.rejects(() => call(USER, 'POST', '/api/mini/market/buy', { product_id: pid, cur: 'stars', field: 'x' }), /در دسترس نیست/);
+console.log('Shop: owner-only products, buy, refund once, delivery, order filter OK');

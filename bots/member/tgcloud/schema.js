@@ -1,0 +1,25 @@
+import { table, integer, text, real } from 'sdk/db';
+
+export const settings = table('settings', { key: text().primaryKey(), value: text().notNull() });
+export const kv = table('kv', { k: text().primaryKey(), v: text().notNull(), until: integer().notNull().default(0) });
+export const users = table('users', {
+  id: integer().primaryKey(), username: text(), first_name: text().notNull().default(''), balance: real().notNull().default(0),
+  referred_by: integer(), referral_paid: integer().notNull().default(0), first_seen: integer().notNull().default(0), last_seen: integer().notNull().default(0),
+  active: integer().notNull().default(1), phone_verified: integer().notNull().default(0), captcha_verified: integer().notNull().default(0),
+  is_premium: integer().notNull().default(0), banned: integer().notNull().default(0), level: integer().notNull().default(1), memo: text().unique()
+});
+export const admins = table('admins', { user_id: integer().primaryKey(), added_by: integer(), created_at: integer().notNull().default(0) });
+export const required_channels = table('required_channels', { id: integer().primaryKey({ autoIncrement: true }), chat_id: text().notNull().unique(), title: text().notNull().default(''), username: text().notNull().default(''), invite_link: text().notNull().default('') });
+export const orders = table('orders', {
+  id: integer().primaryKey({ autoIncrement: true }), buyer_id: integer().notNull(), target_chat_id: text().notNull(), target_title: text().notNull().default(''), target_username: text().notNull().default(''),
+  target_type: text().notNull().default('channel'), description: text().notNull().default(''), quantity: integer().notNull(), price_per_member: real().notNull(), remaining: integer().notNull(),
+  status: text().notNull().default('open'), created_at: integer().notNull(), closed_at: integer(), close_reason: text().notNull().default(''), invite_link: text().notNull().default(''),
+  receipt_chat: text().notNull().default(''), receipt_msg: integer().notNull().default(0), expires_at: integer().notNull().default(0), expire_refund: integer().notNull().default(1)
+});
+export const order_claims = table('order_claims', { id: integer().primaryKey({ autoIncrement: true }), k: text().notNull().unique(), order_id: integer().notNull(), worker_id: integer().notNull(), claimed_at: integer().notNull() });
+export const transactions = table('transactions', { id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), amount: real().notNull(), kind: text().notNull(), ref: text().notNull().default(''), created_at: integer().notNull() });
+export const blocked_chats = table('blocked_chats', { chat_id: text().primaryKey(), title: text().notNull().default(''), created_at: integer().notNull().default(0) });
+export const ton_tx = table('ton_tx', { hash: text().primaryKey(), user_id: integer(), ton: real().notNull().default(0), usd: real().notNull().default(0), memo: text().notNull().default(''), status: text().notNull().default('paid'), created_at: integer().notNull().default(0) });
+export const daily_claims = table('daily_claims', { k: text().primaryKey(), user_id: integer().notNull(), claim_date: text().notNull(), amount: real().notNull(), created_at: integer().notNull() });
+export const level_rewards = table('level_rewards', { k: text().primaryKey(), user_id: integer().notNull(), level: integer().notNull(), amount: real().notNull(), created_at: integer().notNull() });
+export const audit = table('audit', { id: integer().primaryKey({ autoIncrement: true }), actor_id: integer(), action: text().notNull(), details: text().notNull().default(''), created_at: integer().notNull() });

@@ -1,0 +1,120 @@
+// دریافت واریز TON — پورت factory_ton.py + process_txs/poll_once از factory_market.py (v32).
+// Serverless کرون/حلقهٔ پس‌زمینه ندارد؛ بررسی «به‌درخواست» انجام می‌شود (باز شدن کیف پول، بعد از ارسال تراکنش) با فاصلهٔ حداقل چند ثانیه و فقط یک بررسی‌کنندهٔ هم‌زمان.
+import { fetch } from 'sdk';
+import * as W from '../wallet/core.js';
+import { ret, get, epoch } from '../wallet/sql.js';
+import { OWNER, tell, esc, validAddress } from './guard.js';
+
+const API_V2 = 'https://toncenter.com/api/v2/getTransactions';
+const API_V3 = 'https://toncenter.com/api/v3/transactions';
+const API_TONAPI = 'https://tonapi.io/v2/blockchain/accounts/{addr}/transactions';
+const TIMEOUT_MS = 8000;
+
+export function canonHash(h) {
+  h = String(h || '').trim();
+  if (/^[0-9a-fA-F]{64}$/.test(h)) return h.toLowerCase();
+  try {
+    const b = atob((h + '='.repeat((4 - (h.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    return [...b].map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  } catch { return h; }
+}
+const b64Text = t => { try { const b = atob(t + '='.repeat((4 - (t.length % 4)) % 4)); return new TextDecoder().decode(Uint8Array.from(b, c => c.charCodeAt(0))); } catch { return ''; } };
+
+async function getJson(url, params, headers) {
+  const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+  let timer;
+  const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS); });
+  let r;
+  try { r = await Promise.race([fetch(url + qs, headers ? { headers } : undefined), timeout]); } finally { clearTimeout(timer); }
+  let data;
+  try { data = await r.json(); } catch { throw new Error(`HTTP ${r.status} پاسخ نامعتبر`); }
+  if (r.status >= 400) throw new Error(`HTTP ${r.status}: ${String(data?.error || JSON.stringify(data)).slice(0, 80)}`);
+  return data;
+}
+async function v2(address, limit, key) {
+  const params = { address, limit: String(limit), archival: 'false' }; if (key) params.api_key = key;
+  const data = await getJson(API_V2, params);
+  if (!data.ok) throw new Error(String(data.error || 'toncenter').slice(0, 80));
+  return (data.result || []).map(tx => {
+    const inm = tx.in_msg || {}; let comment = inm.message || '';
+    if (!comment) { const md = inm.msg_data || {}; if (md['@type'] === 'msg.dataText') comment = b64Text(md.text || ''); }
+    return { hash: (tx.transaction_id || {}).hash, utime: Number(tx.utime || 0), value: inm.value, src: inm.source, comment: typeof comment === 'string' ? comment : '' };
+  });
+}
+async function v3(address, limit, key) {
+  const data = await getJson(API_V3, { account: address, limit: String(limit), sort: 'desc' }, key ? { 'X-API-Key': key } : null);
+  return (data.transactions || []).map(tx => {
+    const inm = tx.in_msg || {}, mc = inm.message_content || {}, dec = mc.decoded || {};
+    let comment = dec.type === 'text_comment' ? dec.comment : '';
+    if (!comment && mc.body == null && inm.comment) comment = inm.comment;
+    return { hash: tx.hash, utime: Number(tx.now || 0), value: inm.value, src: inm.source, comment: comment || '' };
+  });
+}
+async function tonapi(address, limit) {
+  const data = await getJson(API_TONAPI.replace('{addr}', address), { limit: String(limit) });
+  return (data.transactions || []).map(tx => {
+    const inm = tx.in_msg || {}; const src = inm.source && typeof inm.source === 'object' ? inm.source.address : inm.source;
+    return { hash: tx.hash, utime: Number(tx.utime || 0), value: inm.value, src, comment: (inm.decoded_body || {}).text || '' };
+  });
+}
+export async function fetchTxs(address, limit = 60, key = '') {
+  const errs = [];
+  for (const [name, fn] of [['toncenter-v2', v2], ['toncenter-v3', v3], ['tonapi', tonapi]]) {
+    try { const res = await fn(address, limit, key); await W.setSetting('ton_poll_provider', name); await W.setSetting('ton_poll_err', ''); return res; }
+    catch (e) { errs.push(`${name}: ${String(e.message || e).slice(0, 60)}`); }
+  }
+  await W.setSetting('ton_poll_err', errs.join(' | '));
+  throw new Error(errs.join(' | '));
+}
+/** [hash, nanoton, comment, utime] فقط برای واریز ورودی با مبلغ مثبت. */
+export function parseIncoming(tx) {
+  const value = Number.parseInt(tx?.value || 0, 10);
+  if (!Number.isFinite(value) || value <= 0 || !tx.src || !tx.hash) return null;
+  return [canonHash(tx.hash), value, String(tx.comment || '').trim(), Number(tx.utime || 0)];
+}
+
+export async function afterDeposit(uid, cur, amt, res) {
+  if (res?.bonus) { const [rid, b] = res.bonus; await tell(rid, `🎁 <b>پاداش زیرمجموعه</b>\nیکی از دوستانت کیف پولش را شارژ کرد.\n➕ <b>${W.human(cur, b)}</b> به حساب تو اضافه شد.`); }
+  await tell(OWNER, `💰 شارژ: کاربر <code>${uid}</code> — ${W.human(cur, amt)}`);
+}
+
+export async function processTxs(txs) {
+  const prefix = ((await W.setting('memo_prefix')) || 'SBF').toUpperCase() + '-';
+  const minTon = W.toUnits('ton', await W.setting('min_dep_ton')) || 0;
+  let n = 0;
+  for (const tx of txs) {
+    const p = parseIncoming(tx); if (!p) continue;
+    const [hsh, value, comment] = p;
+    const memo = comment.trim().toUpperCase();
+    if (!memo.startsWith(prefix) || (await W.depositSeen('ton:' + hsh))) continue;
+    const u = await W.userByMemo(memo);
+    if (!u || u.banned || value < minTon) {
+      if (await W.unmatched('ton:' + hsh, value, comment))
+        await tell(OWNER, `💎 واریز بدون تطبیق/کمتر از حداقل: <b>${W.tonStr(value)}</b> تون\nکامنت: <code>${esc(comment.slice(0, 60)) || '-'}</code>\nهش: <code>${hsh.slice(0, 20)}…</code>\nدر صورت نیاز از «مدیریت کاربر» دستی شارژ کنید.`);
+      continue;
+    }
+    const res = await W.deposit(u.user_id, 'ton', value, 'ton:' + hsh, memo);
+    if (res === null) continue;
+    n++;
+    await tell(u.user_id, `💎 <b>شارژ موفق</b>\nواریز: <b>${W.tonStr(value)}</b> تون\nموجودی: ${await W.header(u.user_id)}`);
+    await afterDeposit(u.user_id, 'ton', value, res);
+  }
+  return n;
+}
+
+/** فقط اگر از آخرین بررسی ≥ minGap ثانیه گذشته و کسی هم‌زمان بررسی نمی‌کند. خروجی: تعداد واریز جدید یا null (بررسی نشد). */
+export async function pollIfDue(minGap = 20) {
+  const addr = (await W.setting('ton_address')).trim();
+  if (!validAddress(addr)) return null;
+  const now = epoch();
+  const claim = await ret(
+    "INSERT INTO mk_settings(key,value) VALUES('ton_poll_at',:n) ON CONFLICT(key) DO UPDATE SET value=:n WHERE CAST(mk_settings.value AS INTEGER)<:cut RETURNING key",
+    { n: String(now), cut: now - minGap });
+  if (!claim.length) return null;
+  try { return await processTxs(await fetchTxs(addr, 60, await W.setting('toncenter_key'))); }
+  catch { return null; }
+}
+export async function pollStatus() {
+  const g = async k => (await get('SELECT value FROM mk_settings WHERE key=:k', { k }))?.value || '';
+  return { at: Number(await g('ton_poll_at')) || 0, provider: await g('ton_poll_provider'), err: await g('ton_poll_err') };
+}

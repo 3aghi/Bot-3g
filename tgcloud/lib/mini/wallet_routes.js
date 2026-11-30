@@ -1,0 +1,152 @@
+// مسیرهای کیف پول مینی‌اپ — پورت وفادار بخش «profile / wallet» و «owner panel (withdraw)» از factory_miniapp.py (v32).
+import { api } from 'sdk';
+import * as W from '../wallet/core.js';
+import { all } from '../wallet/sql.js';
+import { pollIfDue, pollStatus } from './ton_poll.js';
+import { importChunk, importVerify } from './import_v32.js';
+import { guard, ownerOnly, err, tell, esc, audit, motherUsername, validAddress, OWNER } from './guard.js';
+
+const NANO = W.NANO;
+const conv = (cur, v) => (cur === 'ton' ? v / NANO : v);
+const fmtTx = r => ({ id: r.id, cur: r.cur, amount: r.amount, kind: r.kind, note: r.note, created_at: r.created_at });
+
+export async function walletState(uid) {
+  const u = (await W.user(uid)) || {};
+  const b = await W.balances(uid);
+  const history = (await W.history(uid, 40)).map(fmtTx);
+  const wds = (await all('SELECT * FROM mk_withdrawals WHERE user_id=:u ORDER BY id DESC LIMIT 20', { u: uid }))
+    .map(r => ({ id: r.id, cur: r.cur, amount: r.amount, fee: r.fee, net: r.net, address: r.address, status: r.status, created_at: r.created_at }));
+  const addr = (await W.setting('ton_address')).trim();
+  return {
+    balances: { ton: b.ton / NANO, stars: b.stars },
+    memo: u.memo || '', ton_wallet: u.ton_wallet || '', lock: await W.starsLock(uid),
+    history, withdrawals: wds,
+    deposit: { ton_address: validAddress(addr) ? addr : '', min_ton: await W.setting('min_dep_ton'), min_stars: await W.setting('min_dep_stars') },
+    limits: {
+      xf_fee_ton: await W.pct('xf_fee_ton'), xf_fee_stars: await W.pct('xf_fee_stars'), wd_fee_ton: await W.pct('wd_fee_ton'), wd_fee_stars: await W.pct('wd_fee_stars'),
+      min_xf_ton: await W.setting('min_xf_ton'), min_xf_stars: await W.setting('min_xf_stars'), min_wd_ton: await W.setting('min_wd_ton'), min_wd_stars: await W.setting('min_wd_stars')
+    }
+  };
+}
+
+export async function me(ctx) {
+  const { u, uid } = await guard(ctx);
+  await pollIfDue(20);
+  const st = await walletState(uid);
+  const ref = await W.referralStats(uid);
+  const mu = await motherUsername();
+  return {
+    id: uid, features: { market: true }, first_name: u.first_name || '', username: u.username || '', mother_username: mu,
+    is_factory_owner: OWNER === uid, wallet: { ton: st.balances.ton, stars: st.balances.stars, history: st.history.slice(0, 8) },
+    memo: st.memo, ton_wallet: st.ton_wallet,
+    ref_link: mu ? `https://t.me/${mu}?start=ref_${uid}` : '', ref_count: ref.count,
+    ref_earned: { ton: ref.earned.ton / NANO, stars: ref.earned.stars }, ref_pct: await W.pct('ref_pct')
+  };
+}
+export async function walletGet(ctx) { const { uid } = await guard(ctx); await pollIfDue(20); return walletState(uid); }
+export async function depositCheck(ctx) { const { uid } = await guard(ctx, true); const n = await pollIfDue(5); return { checked: n !== null, found: n || 0, wallet: await walletState(uid) }; }
+
+export async function walletAddress(ctx, _q, d) {
+  const { uid } = await guard(ctx, true);
+  const a = String(d.address ?? '').trim();
+  if (a && !validAddress(a)) err('آدرس کیف پول تون معتبر نیست.');
+  await W.setWallet(uid, a);
+  return { ok: true, ton_wallet: a };
+}
+
+export async function transfer(ctx, _q, d) {
+  const { u, uid } = await guard(ctx, true);
+  const cur = d.cur;
+  if (!W.CURS.includes(cur)) err('ارز نامعتبر است.');
+  const amt = W.toUnits(cur, d.amount ?? '');
+  if (!amt) err('مبلغ نامعتبر است.' + (cur === 'stars' ? ' (استارز باید عدد صحیح باشد)' : ''));
+  const toRaw = String(d.to ?? '').trim();
+  let to;
+  if (/^\d{1,15}$/.test(toRaw)) to = parseInt(toRaw, 10);
+  else { const tu = await W.userByMemo(toRaw); to = tu ? Number(tu.user_id) : 0; }
+  if (!to) err('گیرنده پیدا نشد. آیدی عددی تلگرام یا «کد کیف پول» او را وارد کن.');
+  const [ok, msg, net, fee] = await W.transfer(uid, to, cur, amt);
+  if (!ok) err(msg);
+  await audit(uid, 'mini_transfer', null, `${cur} ${amt} -> ${to}`);
+  await tell(to, `📥 <b>دریافت انتقال</b>\n${esc(u.first_name || uid)} برایت <b>${W.human(cur, net)}</b> فرستاد.`);
+  return { ok: true, net: conv(cur, net), fee: conv(cur, fee), wallet: (await walletState(uid)).balances };
+}
+
+export async function depositStars(ctx, _q, d) {
+  const { uid } = await guard(ctx, true);
+  const n = W.toUnits('stars', d.amount ?? '');
+  const mn = W.toUnits('stars', await W.setting('min_dep_stars')) || 1;
+  if (!n || n < mn || n > 100000) err(`یک عدد صحیح بین ${mn} تا 100000 وارد کن.`);
+  let link;
+  try {
+    link = await api.createInvoiceLink({ title: 'شارژ کیف پول', description: `شارژ ${n} ⭐ در کیف پول ربات مادر`, payload: `dep:${uid}:${n}`,
+      currency: 'XTR', prices: [{ label: 'شارژ', amount: n }], provider_token: '' });
+  } catch (e) { err('ساخت فاکتور ناموفق بود: ' + String(e?.description || e?.message || e).slice(0, 80)); }
+  return { link };
+}
+
+export async function withdraw(ctx, _q, d) {
+  const { u, uid } = await guard(ctx, true);
+  const cur = d.cur;
+  if (!W.CURS.includes(cur)) err('ارز نامعتبر است.');
+  const amt = W.toUnits(cur, d.amount ?? '');
+  if (!amt) err('مبلغ نامعتبر است.');
+  const usr = (await W.user(uid)) || {};
+  const addr = cur === 'ton' ? (usr.ton_wallet || '') : '🎁 گیفت';
+  if (cur === 'ton' && !validAddress(addr)) err('اول کیف پول تون خودت را به مینی‌اپ وصل کن.');
+  const [ok, msg, wid] = await W.requestWithdraw(uid, cur, amt, addr);
+  if (!ok) err(msg);
+  const w = await W.withdrawal(wid);
+  const lines = [`💸 <b>درخواست برداشت #${wid}</b> (مینی‌اپ)`, `👤 کاربر: <code>${uid}</code> ${esc(u.first_name || '')}`,
+    `💰 ${W.human(cur, w.amount)} | کمیسیون ${W.human(cur, w.fee)} | <b>پرداخت: ${W.human(cur, w.net)}</b>`];
+  lines.push(cur === 'ton' ? `👛 آدرس: <code>${esc(w.address)}</code>` : '🎁 نوع برداشت: <b>گیفت استارز</b> (گیفت را برای کاربر بفرست)');
+  lines.push('', '🔎 <b>منشأ این مبلغ:</b>', ...W.traceLines(w.trace, cur));
+  await tell(OWNER, lines.join('\n'), { inline_keyboard: [[{ text: '✅ پرداخت شد', callback_data: `mk:wdok:${wid}`, style: 'success' }, { text: '❌ رد و بازگشت', callback_data: `mk:wdno:${wid}`, style: 'danger' }]] });
+  await audit(uid, 'mini_withdraw', null, `${cur} ${amt}`);
+  return { ok: true, id: wid, wallet: await walletState(uid) };
+}
+
+// ───── owner: پنل برداشت‌ها ─────
+export async function adminGet(ctx) {
+  const { uid } = await guard(ctx); ownerOnly(uid);
+  const t = await W.totals();
+  const pend = [];
+  for (const w of await W.pendingWithdrawals(50)) {
+    const full = await W.withdrawal(w.id);
+    pend.push({ id: w.id, user_id: w.user_id, cur: w.cur, amount: conv(w.cur, w.amount), fee: conv(w.cur, w.fee), net: conv(w.cur, w.net), address: w.address, created_at: w.created_at,
+      trace: W.traceLines(full.trace, w.cur).map(l => l.replace(/<[^>]+>/g, '')) });
+  }
+  return { totals: { ton: t.balances.ton / NANO, stars: t.balances.stars, users: t.users, pending: t.pending, dep_ton: t.deposits.ton / NANO, dep_stars: t.deposits.stars }, pending: pend, hold_days: await W.holdDays(), ton_poll: await pollStatus(), open_ops: (await W.openOps()).length };
+}
+export async function adminHold(ctx, _q, d) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const x = Number(d.days);
+  if (!Number.isFinite(x)) err('عدد نامعتبر است.');
+  const n = Math.trunc(x);
+  if (!(n >= 0 && n <= 90)) err('بین ۰ تا ۹۰ روز.');
+  await W.setSetting('stars_hold_days', String(n));
+  return { ok: true, hold_days: n };
+}
+export async function decideWithdrawal(uid, wid, approve) {
+  const w = await W.decideWithdraw(wid, approve);
+  if (!w) return null;
+  await tell(w.user_id, (approve ? '✅ <b>برداشت پرداخت شد</b>\n' : '❌ <b>برداشت رد شد</b>\n') +
+    `درخواست #${w.id} — ${W.human(w.cur, approve ? w.net : w.amount)}` + (approve ? '' : '\nمبلغ به کیف پولت برگشت.'));
+  await audit(uid, approve ? 'mini_wd_ok' : 'mini_wd_no', null, String(wid));
+  return w;
+}
+export async function adminDecide(ctx, _q, d, params) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const wid = parseInt(params.wid, 10);
+  if (!Number.isInteger(wid)) err('شناسه نامعتبر');
+  if (!(await decideWithdrawal(uid, wid, !!d.approve))) err('این درخواست قبلاً تعیین تکلیف شده.');
+  return { ok: true };
+}
+
+export async function adminImport(ctx, _q, d) {
+  const { uid } = await guard(ctx, true, false); ownerOnly(uid); // بدون ساخت خودکار حساب: memo مالک باید همان v32 بماند
+  if (d.verify) return importVerify();
+  const r = await importChunk(uid, d);
+  await audit(uid, 'import_v32', d.table, `${r.inserted}/${(d.rows || []).length}`);
+  return r;
+}

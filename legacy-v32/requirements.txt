@@ -1,0 +1,14 @@
+aiogram>=3.24,<4
+python-dotenv>=1.1,<2
+aiohttp>=3.12,<4
+kurigram>=2.2.26
+tgcrypto>=1.2.5
+pytz>=2024.1
+python-telegram-bot[job-queue]>=22.8,<23
+Telethon>=1.43,<2
+cryptg>=0.4
+tzdata>=2024.1
+# وابستگی‌های قدیمی (گروه‌منیجر/شکار گیفت)؛ ربات‌های جدید فقط از sqlite3 استاندارد استفاده می‌کنند
+SQLAlchemy>=2.0.43,<3
+aiosqlite>=0.21,<1
+pydantic-settings>=2.10,<3

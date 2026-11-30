@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+*.db
+*.db-wal
+*.db-shm
+.env
+.tgcloud/*
+cloudflare/.wrangler/
+cloudflare/.dev.vars

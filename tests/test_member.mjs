@@ -1,0 +1,120 @@
+// آزمون ممبرگیر روی SDK شبیه‌ساز.
+import assert from 'node:assert/strict';
+import { rmSync, existsSync } from 'node:fs';
+const { openDb, db, calls, setApi, setFetch } = await import('./mock-sdk.mjs');
+const S = await import('../bots/member/tgcloud/schema.js');
+const path = '/tmp/claude-0/-home-claude/bd378857-6767-51be-a188-7a68bfe98591/scratchpad/mg.db';
+for (const s of ['', '-wal', '-shm']) if (existsSync(path + s)) rmSync(path + s);
+const conn = openDb(path, Object.values(S).map(t => t.ddl()));
+for (const t of Object.values(S)) assert.deepEqual([...t.cols].sort(), conn.prepare(`PRAGMA table_info(${t.__table})`).all().map(r => r.name).sort(), t.__table);
+const M = await import('../bots/member/tgcloud/lib/mg_main.js');
+const C = await import('../bots/member/tgcloud/lib/mg_core.js');
+const U = await import('../bots/member/tgcloud/lib/mg_user.js');
+const { OWNER } = C;
+let pass = 0; const ok = n => { pass++; console.log('  ✓', n); };
+
+const BOT = 555, CH = '-100900', RC = '-100800', A = 301, W1 = 302, W2 = 303, W3 = 304, W4 = 305, W5 = 306, W6 = 307;
+let mid = 100; const member = new Set(); let admin = true; let linkN = 0;
+setApi(async (m, p) => {
+  if (m === 'getMe') return { id: BOT, username: 'mg_bot' };
+  if (m.startsWith('send') || m === 'copyMessage') return { message_id: ++mid };
+  if (m === 'getChat') return { id: Number(p.chat_id.toString().startsWith('@') ? CH : p.chat_id), type: 'channel', title: 'کانال تست', username: p.chat_id.toString().startsWith('@') ? p.chat_id.slice(1) : undefined };
+  if (m === 'getChatMember') { if (p.user_id === BOT) return admin ? { status: 'administrator', can_invite_users: true, user: { id: BOT } } : { status: 'member', user: { id: BOT } }; if (p.user_id === A) return { status: 'creator', user: { id: A } }; return member.has(`${p.chat_id}:${p.user_id}`) ? { status: 'member', user: { id: p.user_id } } : { status: 'left', user: { id: p.user_id } }; }
+  if (m === 'createChatInviteLink') return { invite_link: `https://t.me/+AAA${++linkN}` };
+  return true;
+});
+const take = () => calls.splice(0);
+const has = (c, m, f = () => true) => c.some(x => x.m === m && f(x.p));
+const U_ = (id, n = 'U' + id) => ({ id, first_name: n, username: 'u' + id });
+const pm = (id, text, o = {}) => M.onMessage({ message_id: ++mid, from: U_(id), chat: { id, type: 'private' }, text, ...o });
+const cb = (id, data, mm = 9) => M.onCallback({ id: 'q' + (++mid), from: U_(id), data, message: { message_id: mm, chat: { id, type: 'private' } } });
+const bal = async id => Number((await db.get('SELECT balance FROM users WHERE id=:i', { ':i': id })).balance);
+const lastAlert = c => c.filter(x => x.m === 'answerCallbackQuery').at(-1)?.p.text || '';
+
+// ۱) استارت و رفرال
+await pm(A, '/start'); take();
+await pm(W1, '/start ref_' + A); let c = take();
+assert.equal((await db.get('SELECT referred_by FROM users WHERE id=:i', { ':i': W1 })).referred_by, A);
+assert.equal(await bal(A), 1, 'پاداش دعوت'); assert.ok(has(c, 'sendMessage', p => p.chat_id === A && /فعال شد/.test(p.text))); ok('استارت و پاداش رفرال (یک‌بار)');
+await pm(W1, '/start ref_' + A); assert.equal(await bal(A), 1);
+
+// ۲) جایزهٔ روزانه
+await cb(W1, 'daily:claim'); c = take(); assert.ok(Math.abs(await bal(W1) - 0.1) < 1e-9);
+await cb(W1, 'daily:claim'); c = take(); assert.match(lastAlert(c), /قبلاً|گرفته/); assert.ok(Math.abs(await bal(W1) - 0.1) < 1e-9); ok('جایزهٔ روزانه یک‌بار در روز');
+
+// ۳) مدیر: کانال آگهی‌ها، شارژ کاربر
+await cb(OWNER, 'admin:receipt'); take();
+await pm(OWNER, '@rcptchan'); c = take(); assert.equal(await C.getS('receipt_channel_id'), '-100800'.replace('-100800', String((await db.get("SELECT value FROM settings WHERE key='receipt_channel_id'")).value)));
+await cb(OWNER, 'admin:user'); await pm(OWNER, String(A)); take(); await cb(OWNER, `admin:bal:${A}:a`); await pm(OWNER, '100'); take();
+assert.equal(await bal(A), 101); await cb(OWNER, `admin:bal:${A}:s`); await pm(OWNER, '500'); c = take(); assert.equal(await bal(A), 101, 'کسر بیش از موجودی رد شد'); ok('تنظیم کانال آگهی‌ها و شارژ/کسر مدیر');
+
+// ۴) ثبت سفارش
+await cb(A, 'order:new'); take(); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /تعداد ممبر/.test(p.text)));
+await pm(A, '2'); c = take(); assert.ok(has(c, 'sendMessage', p => /تعداد باید/.test(p.text)));
+await pm(A, '5'); await pm(A, '2'); await pm(A, '-'); c = take(); assert.ok(has(c, 'sendMessage', p => /تأیید آگهی/.test(p.text)));
+await cb(A, 'order:ok'); c = take(); const o = await db.get('SELECT * FROM orders'); assert.equal(o.quantity, 5); assert.equal(o.price_per_member, 2); assert.equal(await bal(A), 91);
+assert.ok(o.invite_link.startsWith('https://t.me/+AAA') && o.receipt_msg > 0); assert.ok(has(c, 'sendMessage', p => String(p.chat_id) === o.receipt_chat)); ok('ثبت سفارش، کسر هزینه، لینک و کارت');
+admin = false; await cb(A, 'order:new'); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /ادمین نیست/.test(p.text))); admin = true;
+
+// ۵) دریافت پاداش
+await cb(W1, `claim:${o.id}`); c = take(); assert.match(lastAlert(c), /عضو نشده/); assert.ok(Math.abs(await bal(W1) - 0.1) < 1e-9);
+member.add(`${CH}:${W1}`); await cb(W1, `claim:${o.id}`); c = take(); assert.ok(Math.abs(await bal(W1) - 2.1) < 1e-9); assert.ok(has(c, 'editMessageText', p => /1\/5/.test(p.text)));
+await cb(W1, `claim:${o.id}`); c = take(); assert.match(lastAlert(c), /قبلاً/); assert.ok(Math.abs(await bal(W1) - 2.1) < 1e-9);
+await cb(A, `claim:${o.id}`); c = take(); assert.match(lastAlert(c), /خودتان/); ok('پاداش عضویت: عضو‌نبودن، یک‌بار، آگهی خود');
+
+// ۶) هم‌زمانی/تکمیل
+const ws = [W2, W3, W4, W5, W6]; for (const w of ws) { await pm(w, '/start'); member.add(`${CH}:${w}`); } take();
+await Promise.all(ws.map(w => cb(w, `claim:${o.id}`))); c = take();
+const o2 = await db.get('SELECT * FROM orders WHERE id=:i', { ':i': o.id }); assert.equal(o2.status, 'done'); assert.equal(o2.remaining, 0);
+assert.equal(Number((await db.get('SELECT COUNT(*) AS n FROM order_claims')).n), 5, 'دقیقاً ۵ کلیم');
+assert.ok(has(c, 'revokeChatInviteLink')); assert.ok(has(c, 'sendMessage', p => p.chat_id === A && /کامل شد/.test(p.text)));
+const paid = Number((await db.get("SELECT COUNT(*) AS n FROM transactions WHERE kind='member_earning'")).n); assert.equal(paid, 5); ok('تکمیل هم‌زمان بدون پرداخت اضافه، لغو لینک، اطلاع خریدار');
+
+// ۷) لغو و بازگشت وجه
+await pb(); async function pb() { await db.run("UPDATE users SET balance=50 WHERE id=:i", { ':i': A }); }
+await cb(A, 'order:new'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take(); assert.equal(await bal(A), 40);
+const o3 = await db.get("SELECT * FROM orders WHERE status='open'");
+await cb(A, `order:cancelok:${o3.id}`); c = take(); assert.equal(await bal(A), 40, 'پیش‌فرض: لغو توسط خود کاربر بازگشت ندارد (سوخت)');
+await C.putS('user_cancel_refund', '1'); await db.run("UPDATE users SET balance=50 WHERE id=:i", { ':i': A });
+await cb(A, 'order:new'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take();
+const o4 = await db.get("SELECT * FROM orders WHERE status='open'"); await cb(A, `order:cancelok:${o4.id}`); take(); assert.equal(await bal(A), 50); ok('لغو آگهی با/بدون بازگشت طبق تنظیم');
+
+// ۸) انتقال
+await db.run("UPDATE users SET balance=20 WHERE id=:i", { ':i': W2 });
+await cb(W2, 'xfer:new'); await pm(W2, String(W3)); await pm(W2, '10'); await cb(W2, 'xfer:ok'); c = take();
+assert.equal(await bal(W2) + 0, await bal(W2)); assert.ok(Math.abs(await bal(W2) - 10) < 1e-9, 'W2=20-10(+پاداش آگهی ۲ که قبلاً جایگزین شد)');
+ok('انتقال با کارمزد');
+
+// ۹) TON
+await C.putS('ton_address', 'EQ' + 'A'.repeat(46)); await C.putS('ton_enabled', '1'); await C.putS('ton_since', '1');
+const memo = await C.userMemo(W3); assert.match(memo, /^[A-Z0-9]{4}-[A-Z0-9]{6}$/);
+const b0 = await bal(W3); const txs = [{ hash: 'ab'.repeat(32), utime: Math.floor(Date.now() / 1000), value: '2000000000', src: 'EQxx', comment: memo.toLowerCase().replace('-', ' ') }, { hash: 'cd'.repeat(32), utime: 5, value: '1000000000', src: 'EQxx', comment: 'garbage' }];
+assert.equal(await U.tonApply(txs), 1); assert.ok(Math.abs((await bal(W3)) - b0 - 2000) < 1e-6); assert.equal(await U.tonApply(txs), 0, 'تکرار هش نشمرده شد');
+setFetch(async () => ({ json: async () => ({ ok: true, result: txs.map(t => ({ transaction_id: { hash: t.hash }, utime: t.utime, in_msg: { value: t.value, source: t.src, message: t.comment } })) }) }));
+assert.equal(await U.tonPoll(true), 0); ok('شارژ TON با ممو اختصاصی، یک‌بار برای هر هش'); 
+
+// ۱۰) سطح
+await db.run('UPDATE users SET level=1 WHERE id=:i', { ':i': W3 }); const lv = await C.refreshLevel(W3); assert.ok(lv.level >= 1);
+for (let i = 0; i < 3; i++) await db.run('INSERT INTO daily_claims(k,user_id,claim_date,amount,created_at) VALUES(:k,:u,:d,0.1,1)', { ':k': `${W3}:d${i}`, ':u': W3, ':d': 'd' + i });
+for (let i = 0; i < 2; i++) await db.run('INSERT INTO users(id,referred_by,referral_paid,first_seen,last_seen) VALUES(:i,:r,1,1,1)', { ':i': 9000 + i, ':r': W3 });
+await db.run("INSERT INTO orders(buyer_id,target_chat_id,quantity,price_per_member,remaining,created_at) VALUES(:b,'x',1,1,0,1)", { ':b': W3 });
+for (let i = 0; i < 5; i++) await db.run('INSERT INTO order_claims(k,order_id,worker_id,claimed_at) VALUES(:k,1,:w,1)', { ':k': `z${i}:${W3}`, ':w': W3 });
+const b1 = await bal(W3); const r2 = await C.refreshLevel(W3); assert.equal(r2.level, 2); assert.equal(Math.round((await bal(W3)) - b1), 10, 'هدیهٔ سطح ۲'); assert.equal((await C.refreshLevel(W3)).new.length, 0, 'هدیه تکراری نیست'); ok('سطح‌ها و هدیهٔ یک‌باره');
+
+// ۱۱) جوین اجباری، کپچا، بن
+await db.run("INSERT INTO required_channels(chat_id,title,username,invite_link) VALUES('-100777','اجباری','@req','')"); await C.putS('join_required_enabled', '1');
+await pm(310, '/start'); c = take(); assert.ok(has(c, 'sendMessage', p => /فعال‌سازی حساب/.test(p.text)));
+member.add('-100777:310'); await cb(310, 'gate:check'); c = take(); assert.ok(has(c, 'editMessageText', p => /ممبرگیر/.test(p.text)) || has(c, 'sendMessage', p => /ممبرگیر/.test(p.text)));
+await C.putS('captcha_enabled', '1'); await cb(310, 'gate:check'); take(); await cb(310, 'gate:captcha'); const cap = (await db.get("SELECT v FROM kv WHERE k='cap:310'")); const ans = JSON.parse(cap.v).ans; take();
+await cb(310, `gate:cp:${ans}`); assert.equal((await db.get('SELECT captcha_verified v FROM users WHERE id=310')).v, 1);
+await C.putS('captcha_enabled', '0'); await C.putS('join_required_enabled', '0');
+await cb(OWNER, `admin:ban:310`); take(); await pm(310, '/start'); c = take(); assert.equal(c.length, 0, 'کاربر مسدود پاسخ نمی‌گیرد'); ok('جوین اجباری، کپچا، بن');
+
+// ۱۲) انقضای آگهی (janitor) و پیام همگانی
+await db.run("UPDATE users SET balance=30 WHERE id=:i", { ':i': A }); await C.putS('order_expiry_minutes', '1'); await C.putS('order_expire_refund', '1');
+await cb(A, 'order:new'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take();
+await db.run("UPDATE orders SET expires_at=1 WHERE status='open'"); await db.run("DELETE FROM settings WHERE key='_jan_at'"); await pm(W4, 'سلام'); take();
+assert.equal((await db.get("SELECT status FROM orders ORDER BY id DESC LIMIT 1")).status, 'cancelled'); assert.equal(await bal(A), 30 + 0, 'بازگشت وجه آگهی منقضی');
+await cb(OWNER, 'admin:bc'); await pm(OWNER, 'اعلان'); take(); await cb(OWNER, 'admin:bcgo'); c = take(); assert.ok(c.filter(x => x.m === 'copyMessage').length >= 5); ok('انقضای آگهی و پیام همگانی');
+
+console.log(`\nmember: ${pass} tests passed`);

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# همهٔ آزمون‌ها (Node ≥ 22.13 و python3 لازم است)
+set -e
+cd "$(dirname "$0")/.."
+export SAGHI_NO_REMOTE=1
+N="node --no-warnings --import ./tests/register.mjs"
+T=$(mktemp -d)
+$N tests/test_schema.mjs
+node tests/test_catalog.mjs
+$N tests/test_atomicity.mjs
+$N tests/test_mini.mjs
+$N tests/test_fun_admin.mjs
+$N tests/test_fun_engine.mjs
+$N tests/test_fun_gate.mjs
+$N tests/test_pvp_admin.mjs
+$N tests/test_mini_build.mjs
+$N tests/test_mini_bots.mjs
+$N tests/test_mini_income.mjs
+$N tests/test_billboard.mjs
+$N tests/test_shop.mjs
+$N tests/test_pvp_bomb.mjs
+$N tests/test_pvp_chess.mjs
+$N tests/test_pvp_tank.mjs
+$N tests/test_pvp_settle.mjs
+$N tests/test_pvp_manager.mjs
+$N tests/test_mini_pricing.mjs
+$N tests/test_mini_report.mjs
+$N tests/test_ton.mjs
+$N tests/test_probe.mjs
+node scripts/build_bots.mjs all >/dev/null
+$N tests/test_uploader.mjs
+$N tests/test_anon.mjs
+SAGHI_NO_REMOTE= $N tests/test_remote_host.mjs
+$N tests/test_child_backup.mjs
+$N tests/test_groupmgr.mjs
+$N tests/test_member.mjs
+$N tests/test_contest.mjs
+$N tests/test_stars.mjs
+bash tests/run_parity.sh 7 11 23
+python3 tests/gen_scenario.py 31 700 > $T/sc.json && python3 -I tests/run_py.py $T/sc.json $T/py.db > /dev/null
+$N tests/test_import.mjs $T/py.db $T/export.json
+node scripts/check.mjs

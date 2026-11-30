@@ -1,0 +1,17 @@
+{
+  "name": "saghi-bot-factory-serverless",
+  "version": "37.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "deploy": "tgcloud push",
+    "migrate": "tgcloud migrate",
+    "test:all": "bash tests/run_all.sh",
+    "test:host": "node cloudflare/test/e2e.mjs",
+    "test:ui": "SAGHI_NO_REMOTE=1 node --no-warnings --import ./tests/register.mjs tests/ui_billboard_games.mjs /tmp/ui-out"
+  },
+  "devDependencies": {
+    "@tgcloud/cli": "^0.2.0"
+  }
+}

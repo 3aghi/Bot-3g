@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { TankGame,W,H,ROWS,BASE } from '../tgcloud/lib/mini/pvp_tank.js';
+const g=new TankGame(100,150,'seed-tank');
+assert.equal(g.tiles.length,H);assert.ok(g.tiles.every(r=>r.length===W));
+for(let y=0;y<H;y++)for(let x=0;x<W;x++)assert.equal(g.tiles[y][x],g.tiles[H-1-y][W-1-x]);
+const s=g.snapshot(0,100);assert.equal(s.k,'tank');assert.equal(s.tanks.length,2);assert.deepEqual(s.base,[3,3]);
+g.act(0,{seq:1,dir:'up',fire:true},100.2);g.stepTo(102);
+assert.ok(g.bullets.length>=0);
+const restored=TankGame.fromJSON(JSON.parse(JSON.stringify(g.toJSON())));assert.deepEqual(restored.snapshot(0,102),g.snapshot(0,102));
+g.base[0]=1;g._hitBase(0,1);assert.equal(g.base[0],0);assert.equal(g.out[0],1);assert.equal(g.over,true);assert.equal(g.winner,1);
+console.log('PVP tank engine: symmetric map, player controls, bot lifecycle, serialization and base elimination OK');

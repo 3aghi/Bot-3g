@@ -1,0 +1,56 @@
+import { onOwnerCallback, ownerMenu } from '../lib/owner_chat.js';
+import { api, db } from 'sdk';
+import { eq } from 'sdk/db';
+import { childBots, factoryJobs } from '../schema.js';
+import { isAllowed, isOwner } from '../lib/access.js';
+import { homeText, homeKeyboard, backKb } from '../lib/ui.js';
+import { editRich } from '../lib/emoji.js';
+import { onFactoryCallback } from '../lib/factory_chat.js';
+import { clearState } from '../lib/factory.js';
+import * as WAL from '../lib/wallet/core.js';
+import { decideWithdrawal } from '../lib/mini/wallet_routes.js';
+
+async function edit(query,text,reply_markup) {
+  const m=query.message;
+  if(!m?.chat?.id || !m?.message_id) return;
+  await editRich(m.chat.id,m.message_id,text,reply_markup);
+}
+export default async function(query) {
+  if(!query?.id) return;
+  const uid=String(query.from?.id??''), data=String(query.data??'');
+  if(!(await isAllowed(uid))) return api.answerCallbackQuery({callback_query_id:query.id,text:'❗️ دسترسی شما فعال نیست.',show_alert:true});
+  if(await onFactoryCallback(query)) return;
+  if(await onOwnerCallback(query)) return;
+  try {
+    if(data==='home') {
+      await clearState(uid);
+      const mine=await db.select().from(childBots).where(eq(childBots.ownerTelegramId,uid)).limit(500).all();
+      let stats=null;
+      if(isOwner(uid)) {
+        const all=await db.select().from(childBots).limit(500).all();
+        const jobs=await db.select().from(factoryJobs).where(eq(factoryJobs.state,'awaiting_provisioning')).limit(500).all();
+        stats={total:all.length,pending:jobs.length};
+      }
+      await edit(query,homeText(query.from,mine.length,stats),homeKeyboard(query.from));
+    } else if(/^mk:wd(ok|no):\d+$/.test(data)) {
+      if(!isOwner(uid)) return api.answerCallbackQuery({callback_query_id:query.id,text:'فقط مالک کارخانه.',show_alert:true});
+      const approve=data.startsWith('mk:wdok:');
+      const w=await decideWithdrawal(Number(uid), parseInt(data.split(':')[2],10), approve);
+      if(!w) return api.answerCallbackQuery({callback_query_id:query.id,text:'این درخواست قبلاً تعیین تکلیف شده.',show_alert:true});
+      await api.answerCallbackQuery({callback_query_id:query.id,text:'✅ ثبت شد'});
+      try { await api.editMessageReplyMarkup({chat_id:query.message.chat.id,message_id:query.message.message_id,reply_markup:{inline_keyboard:[]}}); } catch {}
+      return;
+    } else if(data==='help') {
+      await edit(query,'{bolt} راهنمای کارخانه ساقی\n━━━━━━━━━━━━━━━━\n/start — پنل اصلی\n/factory — ساخت ربات\n/mybots — ربات‌های من\n\nساخت خودکار (بدون توکن) یا ساخت با توکن، هر دو از دکمهٔ «ساخت ربات».',backKb());
+    } else if(data==='owner' && isOwner(uid)) {
+      await edit(query,...(await ownerMenu()));
+    } else {
+      await api.answerCallbackQuery({callback_query_id:query.id,text:'این بخش هنوز منتقل نشده است.'});
+      return;
+    }
+    await api.answerCallbackQuery({callback_query_id:query.id});
+  } catch(error) {
+    await api.answerCallbackQuery({callback_query_id:query.id,text:'خطای موقت؛ دوباره تلاش کن.',show_alert:true});
+    throw error;
+  }
+}

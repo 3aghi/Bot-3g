@@ -1,0 +1,96 @@
+// پنل مدیریت ممبرگیر (مالک/ادمین‌ها).
+import * as C from './mg_core.js';
+import { show, stGet, stSet, stClear } from './mg_user.js';
+const { all, get, run, now, esc, send, answer, tg, getS, putS, kvGet, kvSet, kvDel, ownerId, money, B, K, P, HOME, S, Sf, F, user, isAdmin } = C;
+
+const NUM = [['referral_reward', '👥 پاداش هر دعوت (🦄)'], ['referral_premium_bonus', '⭐ پاداش اضافهٔ دعوت پرمیوم (🦄)'], ['first_login_reward', '🎁 پاداش ورود (🦄)'], ['daily_reward_amount', '🎁 مقدار جایزهٔ روزانه (🦄)'], ['level_bonus_mult', '🏅 ضریب بونوس سطح‌ها'],
+  ['transfer_fee_pct', '💸 کارمزد انتقال (٪)'], ['transfer_min', '🔄 حداقل انتقال (🦄)'], ['member_min_price', '📉 حداقل قیمت هر عضو'], ['member_max_price', '📈 حداکثر قیمت هر عضو'], ['member_min_qty', '🔻 حداقل تعداد آگهی'], ['member_max_qty', '🔺 حداکثر تعداد آگهی'],
+  ['tax_pct', '🏛 مالیات سفارش (٪، سوخت)'], ['order_expiry_minutes', '⏳ مهلت آگهی (دقیقه؛ ۰=ندارد)'], ['ton_rate', '💱 نرخ: هر 1 TON چند 🦄'], ['ton_min', '📉 حداقل واریز TON']];
+const FLAGS = [['daily_reward_enabled', '🎁 جایزهٔ روزانه'], ['transfer_enabled', '🔄 انتقال بین کاربران'], ['user_cancel_refund', '💸 بازگشت یونی با لغو توسط خود کاربر'], ['order_expire_refund', '↩️ بازگشت یونی آگهی منقضی'], ['levels_enabled', '🏅 سطح‌ها'],
+  ['join_required_enabled', '📢 جوین اجباری'], ['captcha_enabled', '🧩 کپچا'], ['phone_enabled', '📱 تأیید شماره'], ['ton_enabled', '🦄 شارژ با TON']];
+const TXT = { ton_address: '👛 آدرس کیف پول TON', toncenter_key: '🔑 کلید toncenter (اختیاری)', support_target: '🆘 پشتیبانی (@یوزرنیم/لینک/آیدی)' };
+const onoff = v => (v ? '✅' : '⛔');
+
+async function homeView() {
+  const n = async (q, p) => Number((await get(q, p)).n || 0), t24 = now() - 86400;
+  const st = { users: await n('SELECT COUNT(*) AS n FROM users'), a24: await n('SELECT COUNT(*) AS n FROM users WHERE last_seen>:t', { t: t24 }), open: await n("SELECT COUNT(*) AS n FROM orders WHERE status='open'"), done: await n("SELECT COUNT(*) AS n FROM orders WHERE status='done'"),
+    joins: await n('SELECT COUNT(*) AS n FROM order_claims'), paid: await n("SELECT COALESCE(SUM(amount),0) AS n FROM transactions WHERE kind='member_earning'"), bal: await n('SELECT COALESCE(SUM(balance),0) AS n FROM users'), ton: await n("SELECT COALESCE(SUM(usd),0) AS n FROM ton_tx WHERE status='paid'"), ban: await n('SELECT COUNT(*) AS n FROM users WHERE banned=1'), bl: await n('SELECT COUNT(*) AS n FROM blocked_chats') };
+  return [P('⚙️ پنل مالک ممبرگیری', `👥 کاربران: <b>${st.users}</b> | فعال ۲۴ساعت: <b>${st.a24}</b>`, `📦 آگهی باز: <b>${st.open}</b> | تکمیل‌شده: <b>${st.done}</b>`, `✅ عضویت‌های تأییدشده: <b>${st.joins}</b> | پرداختی به اعضا: <b>${money(st.paid)}🦄</b>`, `💳 مجموع موجودی کاربران: <b>${money(st.bal)}🦄</b> | شارژ TON: <b>${money(st.ton)}🦄</b>`, `🚫 کاربر مسدود: <b>${st.ban}</b> | چت مسدود: <b>${st.bl}</b>`),
+    K([B('👤 کاربران', 'admin:user'), B('📦 آگهی‌ها', 'admin:orders')], [B('🎁 اعداد و پاداش‌ها', 'admin:money', 'success'), B('⚙️ تنظیمات', 'admin:settings', 'success')], [B('📢 جوین اجباری', 'admin:gates'), B('🧾 کانال آگهی‌ها', 'admin:receipt')], [B('🚫 چت‌های مسدود', 'admin:blocks'), B('🧾 لاگ', 'admin:audit')], [B('📣 پیام همگانی', 'admin:bc'), ...(ownerId() ? [B('🛡 ادمین‌ها', 'admin:admins')] : [])], [B('🏠 منوی کاربری', 'home', 'danger')])];
+}
+async function moneyView() { const rows = []; for (const [k, l] of NUM) rows.push([B(`${l}: ${money(await Sf(k))}`.slice(0, 60), `admin:set:${k}`)]); rows.push([B('🔙 پنل', 'admin:home', 'danger')]); return [P('🎁 اعداد و پاداش‌ها', 'روی هر مورد بزنید و عدد جدید را بفرستید.'), K(...rows)]; }
+async function settingsView() {
+  const rows = []; for (const [k, l] of FLAGS) rows.push([B(`${onoff(await F(k))} ${l}`, `admin:flag:${k}`)]);
+  for (const [k, l] of Object.entries(TXT)) rows.push([B(`${l}${(await getS(k, '')) ? ' ✓' : ''}`, `admin:txt:${k}`)]);
+  rows.push([B('🔙 پنل', 'admin:home', 'danger')]); return [P('⚙️ تنظیمات', 'روشن/خاموش کنید یا مقدار را تنظیم کنید.'), K(...rows)];
+}
+async function userCard(id) {
+  const u = await user(id); if (!u) return ['❌ کاربر پیدا نشد.', K([B('🔙', 'admin:user', 'danger')])];
+  const s = await C.summary(id);
+  return [P('👤 کاربر', `🆔 <code>${u.id}</code> ${u.username ? '@' + u.username : ''}\nنام: ${esc(u.first_name)}`, `🦄 موجودی: <b>${money(u.balance)}🦄</b> • 🏅 سطح ${u.level}`, `📢 عضویت: ${s.joined} • 👥 دوستان: ${s.refs}/${s.refs_all}`, `وضعیت: ${u.banned ? '🚫 مسدود' : '🟢 عادی'}`),
+    K([B('➕ افزودن یونی', `admin:bal:${id}:a`, 'success'), B('➖ کسر یونی', `admin:bal:${id}:s`, 'danger')], [B(u.banned ? '✅ رفع مسدودی' : '🚫 مسدود کردن', `admin:ban:${id}`, u.banned ? 'success' : 'danger')], [B('🔙 کاربران', 'admin:user', 'danger')])];
+}
+
+export async function adminCb(c) {
+  const uid = c.uid; if (!(await isAdmin(uid))) { await answer(c.q, '⛔', true); return true; }
+  const a = c.q.data.split(':'), x = a[1]; await answer(c.q);
+  const V = async (t, k) => show(c, t, k);
+  if (x === 'home') { await stClear(uid); const [t, k] = await homeView(); return V(t, k); }
+  if (x === 'money') { const [t, k] = await moneyView(); return V(t, k); }
+  if (x === 'settings') { const [t, k] = await settingsView(); return V(t, k); }
+  if (x === 'flag') { const k = a[2]; if (FLAGS.some(f => f[0] === k)) { await putS(k, (await F(k)) ? '0' : '1'); if (k === 'ton_enabled' && (await F(k)) && !Number(await getS('ton_since', '0'))) await putS('ton_since', now()); await C.audit(uid, 'flag', k); } const [t, kk] = await settingsView(); return V(t, kk); }
+  if (x === 'set') { const k = a[2]; if (!NUM.some(n => n[0] === k)) return true; await stSet(uid, 'aset', { k }); return V(P('✏️ مقدار جدید', `${NUM.find(n => n[0] === k)[1]}\nفعلی: <b>${money(await Sf(k))}</b>`, { hint: 'عدد جدید را بفرستید:' }), K([B('❌ انصراف', 'admin:money', 'danger')])); }
+  if (x === 'txt') { const k = a[2]; if (!TXT[k]) return true; await stSet(uid, 'atxt', { k }); return V(P('✏️ ' + TXT[k], `فعلی: <code>${esc((await getS(k, '')) || '—')}</code>`, { hint: 'مقدار جدید را بفرستید (برای پاک کردن «-»):' }), K([B('❌ انصراف', 'admin:settings', 'danger')])); }
+  if (x === 'user') { await stSet(uid, 'auser'); return V(P('👤 کاربران', { hint: 'آیدی عددی یا @username کاربر را بفرستید:' }), K([B('🔙 پنل', 'admin:home', 'danger')])); }
+  if (x === 'ucard') { const [t, k] = await userCard(Number(a[2])); return V(t, k); }
+  if (x === 'bal') { await stSet(uid, 'abal', { id: Number(a[2]), sign: a[3] }); return V(P(a[3] === 'a' ? '➕ افزودن یونی' : '➖ کسر یونی', `کاربر <code>${a[2]}</code>`, { hint: 'مقدار را بفرستید:' }), K([B('❌ انصراف', `admin:ucard:${a[2]}`, 'danger')])); }
+  if (x === 'ban') { const id = Number(a[2]), u = await user(id); if (u) { await run('UPDATE users SET banned=:b WHERE id=:i', { b: u.banned ? 0 : 1, i: id }); await C.audit(uid, 'ban', `${id}:${u.banned ? 0 : 1}`); } const [t, k] = await userCard(id); return V(t, k); }
+  if (x === 'orders') { const rows = await all('SELECT * FROM orders ORDER BY id DESC LIMIT 10'); return V(P('📦 آخرین آگهی‌ها', rows.length ? 'برای مدیریت یکی را بزنید:' : 'آگهی‌ای نیست.'), K(...rows.map(o => [B(`${{ open: '🟢', done: '✅', cancelled: '⛔' }[o.status]} #${o.id} · ${C.filled(o)}/${o.quantity} · ${o.target_title.slice(0, 14)}`, `order:view:${o.id}`)]), [B('🔙 پنل', 'admin:home', 'danger')])); }
+  if (x === 'blockchat') { const o = await C.orderRow(Number(a[2])); if (!o) return true; const n = await C.blockChatAndClose(o.target_chat_id, o.target_title); await C.audit(uid, 'blockchat', o.target_chat_id); return V(P('🚫 چت مسدود شد', `«${esc(o.target_title)}» بلاک و ${n} آگهی بازش با بازگشت وجه بسته شد.`), K([B('🔙 پنل', 'admin:home', 'danger')])); }
+  if (x === 'blocks') { const rows = await all('SELECT * FROM blocked_chats ORDER BY created_at DESC LIMIT 15'); return V(P('🚫 چت‌های مسدود', rows.length ? 'برای رفع مسدودی بزنید:' : 'موردی نیست.'), K(...rows.map(b => [B(`✅ ${b.title || b.chat_id}`.slice(0, 40), `admin:unblock:${b.chat_id}`)]), [B('🔙 پنل', 'admin:home', 'danger')])); }
+  if (x === 'unblock') { await run('DELETE FROM blocked_chats WHERE chat_id=:c', { c: a.slice(2).join(':') }); const rows = await all('SELECT * FROM blocked_chats LIMIT 15'); return V(P('🚫 چت‌های مسدود', rows.length ? 'برای رفع مسدودی بزنید:' : 'موردی نیست.'), K(...rows.map(b => [B(`✅ ${b.title || b.chat_id}`.slice(0, 40), `admin:unblock:${b.chat_id}`)]), [B('🔙 پنل', 'admin:home', 'danger')])); }
+  if (x === 'audit') { const rows = await all('SELECT * FROM audit ORDER BY id DESC LIMIT 20'); return V(P('🧾 لاگ مدیریت', ...(rows.map(r => `<code>${new Date((r.created_at + 12600) * 1000).toISOString().slice(5, 16).replace('T', ' ')}</code> ${r.actor_id} · ${esc(r.action)} · ${esc(r.details).slice(0, 40)}`)), ''), K([B('🔙 پنل', 'admin:home', 'danger')])); }
+  if (x === 'receipt') { await stSet(uid, 'arcpt'); return V(P('🧾 کانال آگهی‌ها', `فعلی: <code>${esc((await getS('receipt_channel_id', '')) || '—')}</code>`, { hint: 'ربات باید در کانال ادمین (با دسترسی ارسال پیام) باشد. @username یا آیدی عددی کانال، یا یک پیام فورواردشده بفرستید:' }), K([B('🗑 حذف کانال', 'admin:rcpt:del'), B('🔙 پنل', 'admin:home', 'danger')])); }
+  if (x === 'rcpt') { await putS('receipt_channel_id', ''); await putS('receipt_channel_url', ''); const [t, k] = await homeView(); return V(t, k); }
+  if (x === 'gates') { const rows = await all('SELECT * FROM required_channels ORDER BY id'); return V(P('📢 جوین اجباری', `وضعیت: ${(await F('join_required_enabled')) ? 'روشن ✅' : 'خاموش ⛔ (از تنظیمات)'}`, ...rows.map((r, i) => `${i + 1}. ${esc(r.title)} ${r.username}`)), K(...rows.map(r => [B(`🗑 ${r.title}`.slice(0, 40), `admin:gdel:${r.id}`, 'danger')]), [B('➕ افزودن کانال', 'admin:gadd', 'success')], [B('🔙 پنل', 'admin:home', 'danger')])); }
+  if (x === 'gdel') { await run('DELETE FROM required_channels WHERE id=:i', { i: Number(a[2]) }); a[1] = 'gates'; c.q.data = 'admin:gates'; return adminCb(c); }
+  if (x === 'gadd') { await stSet(uid, 'agate'); return V(P('➕ کانال جوین اجباری', { hint: 'ربات باید در آن کانال ادمین باشد. @username، آیدی عددی یا یک پیام فورواردشده بفرستید:' }), K([B('❌ انصراف', 'admin:gates', 'danger')])); }
+  if (x === 'bc') { await stSet(uid, 'abc'); return V(P('📣 پیام همگانی', { hint: 'پیامی که برای همهٔ کاربران ارسال شود را بفرستید:' }), K([B('❌ انصراف', 'admin:home', 'danger')])); }
+  if (x === 'bcgo') return bcStep(c);
+  if (x === 'admins') {
+    if (uid !== ownerId()) return true; if (a[2] === 'd') await run('DELETE FROM admins WHERE user_id=:u', { u: Number(a[3]) });
+    if (a[2] === 'a') { await stSet(uid, 'aadm'); return V(P('🛡 افزودن ادمین', { hint: 'آیدی عددی ادمین جدید را بفرستید:' }), K([B('❌ انصراف', 'admin:admins', 'danger')])); }
+    const l = await all('SELECT user_id FROM admins'); return V(P('🛡 ادمین‌ها', 'ادمین‌ها به پنل مدیریت دسترسی دارند.'), K(...l.map(r => [B(`🗑 ${r.user_id}`, `admin:admins:d:${r.user_id}`, 'danger')]), [B('➕ افزودن', 'admin:admins:a', 'success')], [B('🔙 پنل', 'admin:home', 'danger')]));
+  }
+  return true;
+}
+async function bcStep(c) {
+  const j = await kvGet('bc'); if (!j) return send(c.chat, '📣 ارسال فعالی نیست.');
+  const ids = await all('SELECT id FROM users WHERE active=1 AND id>:c ORDER BY id LIMIT 25', { c: j.cursor });
+  for (const u of ids) { const r = await tg('copyMessage', { chat_id: u.id, from_chat_id: j.from, message_id: j.mid }); if (r.ok) j.ok++; else { j.bad++; if (/blocked|deactivated|chat not found/i.test(r.err || '')) await run('UPDATE users SET active=0 WHERE id=:i', { i: u.id }); } j.cursor = u.id; }
+  if (ids.length < 25) { await kvDel('bc'); return show(c, P('📣 ارسال همگانی تمام شد', `✅ موفق: ${j.ok} • ❌ ناموفق: ${j.bad}`), K([B('🔙 پنل', 'admin:home', 'danger')])); }
+  await kvSet('bc', j, 86400); return show(c, P('📣 در حال ارسال…', `✅ ${j.ok} • ❌ ${j.bad}`, { hint: 'برای دستهٔ بعد (۲۵ نفر) دکمه را بزنید.' }), K([B('▶️ ادامه ارسال', 'admin:bcgo', 'success')]));
+}
+
+/** متن‌های ادمین (FSM). true اگر مصرف شد. */
+export async function adminText(c, m) {
+  if (!(await isAdmin(c.uid))) return false; const st = await stGet(c.uid), t = (m.text || '').trim(); if (!st.s || !st.s.startsWith('a')) return false;
+  const back = d => K([B('🔙', d, 'danger')]);
+  if (st.s === 'aset') { const v = Number(t.replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))); if (!Number.isFinite(v) || v < 0) { await send(c.chat, '❌ عدد نامعتبر.'); return true; } await putS(st.d.k, String(v)); await C.audit(c.uid, 'set', `${st.d.k}=${v}`); await stClear(c.uid); const [tt, k] = await moneyView(); await send(c.chat, '✅ ذخیره شد.\n\n' + tt, k); return true; }
+  if (st.s === 'atxt') { const v = t === '-' ? '' : t; await putS(st.d.k, v); if (st.d.k === 'ton_address' && v && !/^[A-Za-z0-9_\-]{48}$|^-?\d:[0-9a-fA-F]{64}$/.test(v)) await send(c.chat, '⚠️ قالب آدرس TON معتبر به نظر نمی‌رسد؛ ذخیره شد ولی شارژ تا اصلاح آدرس کار نمی‌کند.'); await C.audit(c.uid, 'txt', st.d.k); await stClear(c.uid); const [tt, k] = await settingsView(); await send(c.chat, '✅ ذخیره شد.\n\n' + tt, k); return true; }
+  if (st.s === 'auser') { const u = await C.findUser(t); if (!u) { await send(c.chat, '❌ کاربر پیدا نشد.'); return true; } await stClear(c.uid); const [tt, k] = await userCard(u.id); await send(c.chat, tt, k); return true; }
+  if (st.s === 'abal') { const v = Number(t.replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))); if (!Number.isFinite(v) || v <= 0) { await send(c.chat, '❌ مقدار نامعتبر.'); return true; } const ok = await C.adjust(st.d.id, st.d.sign === 'a' ? v : -v, st.d.sign === 'a' ? 'admin_add' : 'admin_sub', c.uid); if (!ok) { await send(c.chat, ok === null ? '❌ کاربر نیست.' : '❌ موجودی کاربر کافی نیست.'); return true; } await C.audit(c.uid, 'balance', `${st.d.id} ${st.d.sign}${v}`); await stClear(c.uid); const [tt, k] = await userCard(st.d.id); await send(c.chat, '✅ انجام شد.\n\n' + tt, k); return true; }
+  if (st.s === 'arcpt' || st.s === 'agate') {
+    const [info, err] = await C.resolveTarget(m); if (!info) { await send(c.chat, '❌ ' + err); return true; }
+    const [ok, why] = await C.botAdminState(info.id); if (!ok) { await send(c.chat, `❌ ${why}\nربات را ادمین کنید و دوباره بفرستید.`); return true; }
+    const chat = await tg('getChat', { chat_id: info.id }); let link = (chat.r && chat.r.invite_link) || '';
+    if (info.username) link = `https://t.me/${info.username.slice(1)}`; else if (!link) { const l = await tg('exportChatInviteLink', { chat_id: info.id }); link = l.ok ? l.r : ''; }
+    if (st.s === 'arcpt') { await putS('receipt_channel_id', info.id); await putS('receipt_channel_url', link); await C.audit(c.uid, 'receipt', info.id); await stClear(c.uid); const [tt, k] = await homeView(); await send(c.chat, `✅ کانال آگهی‌ها: ${esc(info.title)}\n\n` + tt, k); return true; }
+    await run('INSERT INTO required_channels(chat_id,title,username,invite_link) VALUES(:c,:t,:u,:l) ON CONFLICT(chat_id) DO UPDATE SET title=:t,username=:u,invite_link=:l', { c: info.id, t: info.title, u: info.username, l: link }); await C.audit(c.uid, 'gate_add', info.id); await stClear(c.uid);
+    await send(c.chat, `✅ ${esc(info.title)} به جوین اجباری اضافه شد.\n(برای اعمال، «جوین اجباری» را از تنظیمات روشن کنید.)`, K([B('📢 جوین اجباری', 'admin:gates')])); return true;
+  }
+  if (st.s === 'aadm') { if (c.uid !== ownerId() || !/^\d{5,}$/.test(t)) { await send(c.chat, '❌ آیدی عددی بفرستید.'); return true; } await run('INSERT OR IGNORE INTO admins(user_id,added_by,created_at) VALUES(:u,:a,:t)', { u: Number(t), a: c.uid, t: now() }); await stClear(c.uid); await send(c.chat, '✅ ادمین اضافه شد.', K([B('🛡 ادمین‌ها', 'admin:admins')])); return true; }
+  if (st.s === 'abc') { await stClear(c.uid); await kvSet('bc', { from: c.uid, mid: m.message_id, cursor: 0, ok: 0, bad: 0 }, 86400); await send(c.chat, '📣 پیام ثبت شد. برای شروع ارسال بزنید:', K([B('🚀 شروع ارسال', 'admin:bcgo', 'success')], [B('❌ انصراف', 'admin:home', 'danger')])); return true; }
+  return false;
+}
+export { homeView };

@@ -1,0 +1,10 @@
+import { table, integer, text, real } from 'sdk/db';
+export const settings = table('settings', { key: text().primaryKey(), value: text().notNull() });
+export const kv = table('kv', { k: text().primaryKey(), v: text().notNull(), until: integer().notNull().default(0) });
+const n = () => integer().notNull().default(0);
+export const users = table('users', { id: integer().primaryKey(), name: text().notNull().default(''), coins: n(), pts: n(), acc: n(), streak: n(), daily_key: n(), lossd: n(), lossk: n() });
+export const groups = table('groups', { id: integer().primaryKey(), title: text().notNull().default(''), off: n(), pts: n() });
+export const gstat = table('gstat', { k: text().primaryKey(), gid: integer().notNull(), uid: integer().notNull(), pts: n(), last: n() });
+export const duels = table('duels', { id: integer().primaryKey({ autoIncrement: true }), gid: integer().notNull(), a: integer().notNull(), b: integer().notNull(), bet: integer().notNull(), done: n(), ts: n() });
+export const gifts = table('gifts', { id: integer().primaryKey({ autoIncrement: true }), gid: integer().notNull(), amount: integer().notNull(), remaining: integer().notNull(), ts: n() });
+export const claims = table('claims', { k: text().primaryKey() });

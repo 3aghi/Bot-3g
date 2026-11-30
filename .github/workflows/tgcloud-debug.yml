@@ -1,0 +1,45 @@
+name: Debug run on Telegram Serverless
+
+on:
+  workflow_dispatch:
+    inputs:
+      module:
+        description: 'Module to run, e.g. handlers/message'
+        default: 'handlers/message'
+      text:
+        description: 'Message text to simulate from the owner'
+        default: '/start'
+      payload:
+        description: 'Optional raw JSON payload (overrides text)'
+        default: ''
+      cli:
+        description: 'Optional: run `tgcloud <cli>` instead (e.g. webhook, status)'
+        default: ''
+      ctx:
+        description: 'Optional JSON5 context passed as --ctx (e.g. {initData:{user:{id:7535343420}}})'
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install
+      - name: Run module in the cloud
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+          MODULE: ${{ inputs.module }}
+          TEXT: ${{ inputs.text }}
+          RAW: ${{ inputs.payload }}
+          CTX: ${{ inputs.ctx }}
+          CLI: ${{ inputs.cli }}
+        run: |
+          if [ -n "$CLI" ]; then npx tgcloud $CLI 2>&1; exit 0; fi
+          if [ -n "$RAW" ]; then PAYLOAD="$RAW"; else PAYLOAD=$(node -e 'console.log(JSON.stringify({message_id:1,date:1,from:{id:7535343420,is_bot:false,first_name:"Owner"},chat:{id:7535343420,type:"private"},text:process.env.TEXT}))'); fi
+          if [ -n "$CTX" ]; then npx tgcloud run --ctx "$CTX" "$MODULE" "$PAYLOAD" 2>&1; else npx tgcloud run "$MODULE" "$PAYLOAD" 2>&1; fi

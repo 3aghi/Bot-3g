@@ -1,0 +1,101 @@
+import { table, integer, text, real } from 'sdk/db';
+
+// Telegram Serverless: every bot deployment owns an independent SQLite database.
+// Foreign keys are deliberately avoided; ownership is checked in every query.
+export const factoryUsers = table('factory_users', {
+  id: integer().primaryKey(), telegramId: text().notNull().unique(), username: text(),
+  firstName: text(), role: text().notNull().default('user'), status: text().notNull().default('active'),
+  createdAt: integer().notNull(), updatedAt: integer().notNull()
+});
+export const accessGrants = table('access_grants', {
+  telegramId: text().primaryKey(), grantedBy: text().notNull(), createdAt: integer().notNull()
+});
+export const bannedUsers = table('banned_users', {
+  telegramId: text().primaryKey(), reason: text().notNull().default(''), bannedBy: text().notNull(), createdAt: integer().notNull()
+});
+export const childBots = table('child_bots', {
+  id: integer().primaryKey({ autoIncrement: true }), ownerTelegramId: text().notNull(),
+  kind: text().notNull(), displayName: text().notNull(), botUsername: text(),
+  deploymentRef: text(), status: text().notNull().default('draft'), configJson: text().notNull().default('{}'),
+  createdAt: integer().notNull(), updatedAt: integer().notNull()
+});
+export const walletAccounts = table('wallet_accounts', {
+  telegramId: text().primaryKey(), balance: integer().notNull().default(0), currency: text().notNull().default('COIN'),
+  updatedAt: integer().notNull()
+});
+export const walletLedger = table('wallet_ledger', {
+  id: integer().primaryKey({ autoIncrement: true }), telegramId: text().notNull(), idempotencyKey: text().notNull().unique(),
+  direction: text().notNull(), amount: integer().notNull(), balanceAfter: integer().notNull(), reason: text().notNull(), createdAt: integer().notNull()
+});
+export const factoryJobs = table('factory_jobs', {
+  id: integer().primaryKey({ autoIncrement: true }), ownerTelegramId: text().notNull(), kind: text().notNull(),
+  state: text().notNull().default('queued'), payloadJson: text().notNull().default('{}'), errorCode: text(),
+  createdAt: integer().notNull(), updatedAt: integer().notNull()
+});
+export const auditLog = table('audit_log', {
+  id: integer().primaryKey({ autoIncrement: true }), actorTelegramId: text().notNull(), action: text().notNull(),
+  target: text(), detailJson: text().notNull().default('{}'), createdAt: integer().notNull()
+});
+export const factorySettings = table('factory_settings', {
+  key: text().primaryKey(), value: text().notNull(), updatedAt: integer().notNull()
+});
+export const conversationStates = table('conversation_states', {
+  telegramId: text().primaryKey(), state: text().notNull(), payloadJson: text().notNull().default('{}'), expiresAt: integer().notNull(), updatedAt: integer().notNull()
+});
+
+
+// ───────── کیف پول (v37) — همان جدول‌ها و ستون‌های factory_wallet.py نسخهٔ ۳۲ (نام snake_case عمداً حفظ شده تا SQL خام و واردکردن داده یکی باشد) ─────────
+// نکتهٔ مهم: Serverless کلید خارجی ندارد و تراکنش SQL مستند نیست؛ یکتایی/اتمیک‌بودن در lib/wallet/sql.js تضمین می‌شود.
+export const mkSettings = table('mk_settings', { key: text().primaryKey(), value: text().notNull() });
+export const mkUsers = table('mk_users', {
+  user_id: integer().primaryKey(), ref_by: integer(), ton_wallet: text().default(''), memo: text().unique(),
+  banned: integer().notNull().default(0), created_at: text().notNull()
+});
+export const mkLots = table('mk_lots', {
+  id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), cur: text().notNull(), amount: integer().notNull(),
+  remaining: integer().notNull(), source: text().notNull(), src_user: integer().notNull().default(0), note: text().notNull().default(''),
+  created_at: text().notNull(), hold_until: integer().notNull().default(0)
+});
+export const mkTx = table('mk_tx', {
+  id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), cur: text().notNull(), amount: integer().notNull(),
+  kind: text().notNull(), ref: text().notNull().default(''), note: text().notNull().default(''), created_at: text().notNull()
+});
+export const mkDeposits = table('mk_deposits', {
+  ref_id: text().primaryKey(), user_id: integer().notNull(), cur: text().notNull(), amount: integer().notNull(), memo: text().default(''), created_at: text().notNull()
+});
+export const mkCoupons = table('mk_coupons', {
+  code: text().primaryKey(), pct: integer().notNull(), max_uses: integer().notNull().default(0), used: integer().notNull().default(0),
+  expires_at: text().notNull().default(''), active: integer().notNull().default(1), created_at: text().notNull()
+});
+// در v32 کلید اصلی ترکیبی (code,user_id) بود؛ این‌جا یکتایی با قفل کیف پول در couponUse تضمین می‌شود.
+export const mkCouponUses = table('mk_coupon_uses', { code: text().notNull(), user_id: integer().notNull(), ts: text().notNull() });
+export const mkUnmatched = table('mk_unmatched', { ref_id: text().primaryKey(), amount: integer().notNull(), comment: text(), created_at: text().notNull() });
+export const mkWithdrawals = table('mk_withdrawals', {
+  id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), cur: text().notNull(), amount: integer().notNull(),
+  fee: integer().notNull(), net: integer().notNull(), address: text().default(''), status: text().notNull().default('pending'),
+  trace: text().notNull().default('[]'), created_at: text().notNull(), decided_at: text()
+});
+export const funCoins = table('fun_coins', { user_id: integer().primaryKey(), balance: integer().notNull().default(0), epoch: integer().notNull().default(0) });
+export const funRuntime = table('fun_runtime', { id: integer().primaryKey(), data: text().notNull(), version: integer().notNull().default(0), updated_at: integer().notNull() });
+export const funLocks = table('fun_locks', { key: text().primaryKey(), token: text().notNull(), until: integer().notNull() });
+export const funRate = table('fun_rate', { user_id: integer().primaryKey(), window_start: integer().notNull(), n: integer().notNull().default(0) });
+export const pvpSettlements = table('pvp_settlements', { id: text().primaryKey(), payload: text().notNull(), created_at: integer().notNull() });
+export const pvpMatches = table('pvp_matches', { id: integer().primaryKey({ autoIncrement: true }), game: text().notNull(), status: text().notNull(), p1: integer(), p2: integer(), cur1: text(), cur2: text(), stake1: integer(), stake2: integer(), used1: text(), used2: text(), winner: integer(), tax_stars: integer().notNull().default(0), tax_ton: integer().notNull().default(0), reason: text(), created_at: real(), ended_at: real(), link: text(), taxpct: real() });
+// جدول‌های کمکی Serverless
+export const mkLocks = table('mk_locks', { key: text().primaryKey(), token: text().notNull(), until: integer().notNull() });
+export const mkOps = table('mk_ops', {
+  id: integer().primaryKey({ autoIncrement: true }), kind: text().notNull(), info: text().notNull().default(''), state: text().notNull().default('open'), created_at: text().notNull()
+});
+export const mkRate = table('mk_rate', { user_id: integer().primaryKey(), window_start: integer().notNull(), n: integer().notNull() });
+
+// بازار ربات‌های مالک (معادل factory_shop.py)
+export const shopProducts = table('shop_products', {
+  id: integer().primaryKey({ autoIncrement: true }), bot_id: integer().notNull(), title: text().notNull(),
+  descr: text().notNull().default(''), ton: integer().notNull().default(0), stars: integer().notNull().default(0),
+  prompt: text().notNull().default(''), active: integer().notNull().default(1), created_at: text().notNull()
+});
+export const shopOrders = table('shop_orders', {
+  id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), bot_id: integer().notNull(), product_id: integer().notNull(),
+  title: text().notNull(), cur: text().notNull(), amount: integer().notNull(), field: text().notNull().default(''),
+  status: text().notNull(), result: text().notNull().default(''), trace: text().notNull().default('[]'), created_at: text().notNull(), done_at: text()
+});

@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { rmSync,existsSync } from 'node:fs';
+import { openDb } from './mock-sdk.mjs';
+import { run } from '../tgcloud/lib/wallet/sql.js';
+const path='/tmp/saghi-mini-income.db';for(const s of ['', '-wal','-shm'])if(existsSync(path+s))rmSync(path+s);openDb(path);
+const mini=(await import('../tgcloud/endpoints/mini.js')).default,USER=44444444;
+const ctx={initData:{user:{id:USER,first_name:'Test'}}},call=(m,p,b)=>mini({m,p,b},ctx);
+const now=new Date().toISOString();
+await run("INSERT INTO mk_lots(user_id,cur,amount,remaining,source,src_user,note,created_at,hold_until) VALUES(:u,'stars',500,500,'referral',1,'ref reward',:t,0)",{u:USER,t:now});
+await run("INSERT INTO mk_deposits(ref_id,user_id,cur,amount,memo,created_at) VALUES('dep1',:u,'stars',200,'','2026-11-28T00:00:00Z')",{u:USER});
+await run("INSERT INTO mk_withdrawals(user_id,cur,amount,fee,net,address,status,trace,created_at) VALUES(:u,'stars',100,0,100,'gift','paid','[]','2026-11-28T00:00:00Z')",{u:USER});
+const r=await call('GET','/api/mini/income');
+assert.equal(r.by_source.referral.stars,500);assert.equal(r.deposited.stars,200);assert.equal(r.withdrawn.stars,100);
+assert.equal(r.ref.earned_stars,500);assert.equal(r.wide,null);assert.ok(Array.isArray(r.tx));
+console.log('Mini App income, deposits, paid withdrawals and referral totals OK');

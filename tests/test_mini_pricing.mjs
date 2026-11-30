@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { rmSync,existsSync } from 'node:fs';
+import { openDb } from './mock-sdk.mjs';
+import { setting } from '../tgcloud/lib/wallet/core.js';
+const path='/tmp/saghi-mini-pricing.db';for(const s of ['', '-wal','-shm'])if(existsSync(path+s))rmSync(path+s);openDb(path);
+const mini=(await import('../tgcloud/endpoints/mini.js')).default,OWNER=7535343420,USER=44444444;
+const ctx=id=>({initData:{user:{id,first_name:'Test'}}}),call=(id,m,p,b)=>mini({m,p,b},ctx(id));
+await assert.rejects(()=>call(USER,'GET','/api/mini/admin/pricing'),/فقط مالک/);
+let s=await call(OWNER,'GET','/api/mini/admin/pricing');assert.equal(s.kinds.length,13);
+const saved=await call(OWNER,'POST','/api/mini/admin/pricing',{items:[{key:'build:anonbot',ton:'0.5',stars:'20'}],plans:[{kind:'selfbot',tier:'normal',rows:[{days:7,ton:'1.2',stars:'50'}]}],free_days:{member13:45}});
+assert.equal(saved.ok,true);assert.equal(await setting('build:anonbot:ton'),'0.5');assert.equal(await setting('free_days:member13'),'45');
+await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/pricing',{plans:[{kind:'selfbot',tier:'normal',rows:[{days:7,ton:'0',stars:'0'}]}]}),/حداقل یک قیمت/);
+assert.equal(await setting('build:anonbot:ton'),'0.5');
+console.log('Mini App pricing: owner gate, catalog, build prices, plans and free days OK');

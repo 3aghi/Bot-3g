@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { ChessGame,Position,idx,sq } from '../tgcloud/lib/mini/pvp_chess.js';
+const g=new ChessGame(100,600);
+assert.equal(g.legal().length,20);assert.equal(g.snapshot(0,100).legal.length,20);
+g.act(0,{move:'e2e4'},101);assert.equal(g.pos.b[idx('e4')],'P');assert.equal(g.side(),1);
+g.act(1,{move:'e7e5'},102);g.act(0,{move:'g1f3'},103);
+assert.equal(g.moves.join(' '),'e2e4 e7e5 g1f3');
+assert.throws(()=>g.act(1,{move:'e1e2'},104),/قانونی نیست|نوبت تو نیست/);
+const saved=ChessGame.fromJSON(JSON.parse(JSON.stringify(g.toJSON())));assert.deepEqual(saved.snapshot(1,104).board,g.snapshot(1,104).board);
+assert.equal(idx('a8'),0);assert.equal(sq(63),'h1');
+const p=new Position();p.b=Array(64).fill('.');p.b[idx('a1')]='K';p.b[idx('h8')]='k';p.b[idx('a2')]='B';p.turn='w';p.castle.clear();p.rep.clear();p._count();assert.equal(p.insufficient(),true);
+const mate=new ChessGame(0,600);mate.pos.b=Array(64).fill('.');mate.pos.b[idx('f6')]='K';mate.pos.b[idx('g7')]='Q';mate.pos.b[idx('h8')]='k';mate.pos.turn='b';mate.pos.castle.clear();mate.pos.ep=null;mate.pos.half=0;mate.pos.full=1;mate.pos.rep.clear();mate.pos._count();mate._legal=null;mate._status();assert.equal(mate.over,true);assert.equal(mate.reason,'mate');assert.equal(mate.winner,0);
+console.log('PVP chess engine: legal moves, clocks, serialization, insufficient material and mate OK');

@@ -1,0 +1,20 @@
+name: Webhook experiment (test bot)
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'set = point test bot at Serverless webhook, info = show getWebhookInfo'
+        default: info
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      TEST_BOT: ${{ secrets.BOT_TOKEN }}
+    steps:
+      - run: |
+          if [ "${{ inputs.action }}" = "set" ]; then
+            curl -sS "https://api.telegram.org/bot$TEST_BOT/setWebhook" --data-urlencode "url=https://cloud.telegram.org/app8749032453/webhook" --data-urlencode 'allowed_updates=["message"]'; echo
+          fi
+          if [ "${{ inputs.action }}" = "delete" ]; then curl -sS "https://api.telegram.org/bot$TEST_BOT/deleteWebhook?drop_pending_updates=true"; echo; fi
+          curl -sS "https://api.telegram.org/bot$TEST_BOT/getWebhookInfo"; echo
+          curl -sS "https://api.telegram.org/bot$TEST_BOT/getMe"; echo

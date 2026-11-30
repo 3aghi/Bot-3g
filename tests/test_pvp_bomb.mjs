@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { BombGame,GW,GH } from '../tgcloud/lib/mini/pvp_bomb.js';
+const g=new BombGame(100,150,'seed-1');
+assert.equal(g.tiles.length,GH);assert.ok(g.tiles.every(r=>r.length===GW));
+for(let y=0;y<GH;y++)for(let x=0;x<GW;x++)assert.equal(g.tiles[y][x],g.tiles[GH-1-y][GW-1-x]);
+const s=g.snapshot(0,100);assert.equal(s.k,'bomb');assert.equal(s.players.length,2);
+const restored=BombGame.fromJSON(JSON.parse(JSON.stringify(g.toJSON())));assert.deepEqual(restored.snapshot(0,100),g.snapshot(0,100));
+g.act(0,{seq:1,dir:'right'},100.3);g.stepTo(100.6);assert.ok(g.p[0].x>=1);
+g.act(0,{seq:2,dir:'',bomb:true,bx:g.p[0].x,by:g.p[0].y},100.7);assert.equal(g.bombs.length,1);
+g.act(0,{seq:3,dir:'left'},100.8);g.stepTo(101.1);assert.equal(g.p[0].x,1);
+g.stepTo(103.2);assert.ok(g.fx.some(x=>x[1]==='boom'));
+g.sd_start=1000;g.stepTo(260,4000);assert.equal(g.over,true);assert.equal(g.winner,-1);assert.equal(g.reason,'timeout');
+console.log('PVP bomb engine: map symmetry, movement, bomb fuse, effects and timeout OK');

@@ -1,0 +1,19 @@
+import { table, integer, text } from 'sdk/db';
+
+export const settings = table('settings', { key: text().primaryKey(), value: text().notNull() });
+export const kv = table('kv', { k: text().primaryKey(), v: text().notNull(), until: integer().notNull().default(0) });
+// دسترسی کاربران (مالک همیشه دسترسی دارد). until=0 یعنی بدون انقضا
+export const users = table('users', { uid: integer().primaryKey(), name: text().notNull().default(''), allowed: integer().notNull().default(0), until: integer().notNull().default(0), ts: integer().notNull().default(0) });
+export const selfs = table('selfs', {
+  uid: integer().primaryKey(), conn: text().notNull().default(''), rights: text().notNull().default('{}'), first_name: text().notNull().default(''), last_name: text().notNull().default(''),
+  enabled: integer().notNull().default(1), ar_on: integer().notNull().default(1), away_on: integer().notNull().default(0), away_text: text().notNull().default(''),
+  clock_on: integer().notNull().default(0), clock_last: text().notNull().default(''), style: text().notNull().default(''), hour: integer().notNull().default(0), sent: integer().notNull().default(0)
+});
+export const replies = table('replies', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), keyword: text().notNull(), answer: text().notNull(), exact: integer().notNull().default(0) });
+// فقط زمان آخرین پیام منشی به هر مخاطب؛ متن هیچ پیامی ذخیره نمی‌شود.
+export const away_seen = table('away_seen', { k: text().primaryKey(), ts: integer().notNull() });
+// اکانت اختیاری مالک (نشست رمزنگاری‌شده) و قابلیت‌های آن
+export const account = table('account', { id: integer().primaryKey(), api_id: integer().notNull().default(0), api_hash: text().notNull().default(''), phone: text().notNull().default(''), session: text().notNull().default(''), ready: integer().notNull().default(0) });
+export const acfx = table('acfx', { id: integer().primaryKey(), name_on: integer().notNull().default(0), bio_on: integer().notNull().default(0), first_name: text().notNull().default(''), last_name: text().notNull().default(''), about: text().notNull().default(''), last: text().notNull().default('') });
+// روابط (عشق/رفیق/دشمن) برای هر مخاطب: پیام او را با جملهٔ همان رابطه جواب می‌دهد
+export const rels = table('rels', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), target: integer().notNull(), rel: text().notNull(), gender: text().notNull().default('male'), name: text().notNull().default('') });

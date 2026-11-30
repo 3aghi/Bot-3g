@@ -1,0 +1,111 @@
+// اتصال اختیاری اکانت شخصی (MTProto) از داخل Worker: WebSocket به web.telegram.org با mtcute.
+// هر عملیات: وصل → درخواست → قطع. نشست فقط «رمزنگاری‌شده» به کد ربات‌ها داده می‌شود و رشتهٔ خام آن از این فایل بیرون نمی‌رود.
+// در آزمون (env.MT_FAKE_URL) به‌جای تلگرام، یک سرور ساختگی HTTP صدا زده می‌شود.
+import { BaseTelegramClient } from '@mtcute/core/client.js';
+import { MemoryStorage, ObfuscatedPacketCodec, IntermediatePacketCodec } from '@mtcute/core';
+import { BaseCryptoProvider } from '@mtcute/core/utils.js';
+import { sendCode, signIn, checkPassword } from '@mtcute/core/methods.js';
+import { connectWs } from '@fuman/net';
+import * as W from '@mtcute/wasm';
+import wasmModule from '@mtcute/wasm/mtcute.wasm';
+import { seal, open } from './secure.js';
+
+const SUB = { 1: 'pluto', 2: 'venus', 3: 'aurora', 4: 'vesta', 5: 'flora' };
+class ArraySocket extends WebSocket { constructor(url, protocols) { super(url, protocols); this.binaryType = 'arraybuffer'; } }
+
+class Crypto extends BaseCryptoProvider {
+  initialize() { W.initSync(wasmModule); }
+  sha1(d) { return W.sha1(d); }
+  sha256(d) { return W.sha256(d); }
+  createAesCtr(key, iv) { const c = W.createCtr256(key, iv); return { process: d => W.ctr256(c, d), close: () => W.freeCtr256(c) }; }
+  createAesIge(key, iv) { return { encrypt: d => W.ige256Encrypt(d, key, iv), decrypt: d => W.ige256Decrypt(d, key, iv) }; }
+  gzip(d, max) { return W.deflateMaxSize(d, max); }
+  gunzip(d) { return W.gunzip(d); }
+  inflate(d, max) { return W.inflate(d, max); }
+  async pbkdf2(password, salt, iterations, keylen = 64) {
+    const k = await crypto.subtle.importKey('raw', password, 'PBKDF2', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-512' }, k, keylen * 8));
+  }
+  async hmacSha256(data, key) {
+    const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
+  }
+  randomFill(buf) { for (let i = 0; i < buf.length; i += 65536) crypto.getRandomValues(buf.subarray(i, i + 65536)); }
+}
+const platform = { getDeviceModel: () => 'Saghi Host', getDefaultLogLevel: () => 0, onNetworkChanged: () => () => {}, isOnline: () => true, log: () => {}, beforeExit: () => () => {} };
+const transport = {
+  connect: (dc, signal) => connectWs({ url: `wss://${SUB[dc.id]}.web.telegram.org/apiws`, implementation: ArraySocket, protocols: 'binary' }, signal),
+  packetCodec: () => new ObfuscatedPacketCodec(new IntermediatePacketCodec())
+};
+
+export class AccountError extends Error { constructor(code) { super(code); this.code = code; } }
+
+async function withClient({ apiId, apiHash, session }, fn) {
+  const tg = new BaseTelegramClient({ apiId: Number(apiId), apiHash: String(apiHash), storage: new MemoryStorage(), crypto: new Crypto(), transport, platform, logLevel: 0, disableUpdates: true });
+  let timer;
+  try {
+    return await Promise.race([
+      (async () => { if (session) await tg.importSession(session, true); await tg.connect(); return fn(tg); })(),
+      new Promise((_, no) => { timer = setTimeout(() => no(new AccountError('TIMEOUT')), 25000); })
+    ]);
+  } finally { clearTimeout(timer); try { await tg.destroy(); } catch { /* نادیده */ } }
+}
+const num = v => (v === null || v === undefined ? 0 : Number(v.toString()));
+
+// هر عملیات فقط JSON ساده برمی‌گرداند.
+const OPS = {
+  async ping(tg) { const r = await tg.call({ _: 'help.getNearestDc' }); return { dc: r.thisDc, country: r.country }; },
+  async sendCode(tg, a) { const r = await sendCode(tg, { phone: a.phone }); return { hash: r.phoneCodeHash, type: r.type }; },
+  async signIn(tg, a) { await signIn(tg, { phone: a.phone, phoneCodeHash: a.hash, phoneCode: a.code }); return {}; },
+  async password(tg, a) { await checkPassword(tg, { password: a.password }); return {}; },
+  async me(tg) { const [u] = await tg.call({ _: 'users.getUsers', id: [{ _: 'inputUserSelf' }] }); return { id: num(u.id), first: u.firstName || '', last: u.lastName || '' }; },
+  async about(tg) { const r = await tg.call({ _: 'users.getFullUser', id: { _: 'inputUserSelf' } }); return { about: r.fullUser.about || '' }; },
+  async profile(tg, a) {
+    const q = { _: 'account.updateProfile' };
+    for (const [k, t] of [['first', 'firstName'], ['last', 'lastName'], ['about', 'about']]) if (a[k] !== undefined) q[t] = String(a[k]);
+    await tg.call(q); return {};
+  },
+  async logout(tg) { await tg.call({ _: 'auth.logOut' }); return {}; },
+  // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان
+  async giftScan(tg, a) {
+    const max = Number(a.max) || 0;
+    const all = await tg.call({ _: 'payments.getStarGifts', hash: 0 });
+    const types = (all.gifts || []).filter(g => num(g.availabilityResale) > 0 && num(g.resellMinStars) <= max);
+    const start = (Number(a.cursor) || 0) % (types.length || 1), items = [];
+    for (let i = 0; i < Math.min(3, types.length); i++) {
+      const g = types[(start + i) % types.length];
+      const r = await tg.call({ _: 'payments.getResaleStarGifts', sortByPrice: true, giftId: g.id, offset: '', limit: 10 });
+      for (const u of r.gifts || []) {
+        const stars = num((u.resellAmount || []).find(x => x._ === 'starsAmount')?.amount);
+        if (u.slug && stars > 0 && stars <= max) items.push({ slug: u.slug, title: u.title || '', num: u.num || 0, stars });
+      }
+    }
+    return { types: types.length, cursor: start + 3, items };
+  }
+};
+
+async function fake(url, op, args) {
+  const r = await (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op, args }) })).json();
+  if (!r.ok) throw new AccountError(r.error);
+  return { result: r.result || {}, session: r.session };
+}
+
+/** args.session همیشه رمزنگاری‌شده است؛ خروجی هم نشست تازهٔ رمزنگاری‌شده دارد. */
+export async function accountOp(env, key, op, args = {}) {
+  if (!Object.hasOwn(OPS, op)) throw new AccountError('UNKNOWN_OP');
+  const raw = args.session ? await open(key, args.session) : '';
+  let out;
+  if (env.MT_FAKE_URL) out = await fake(env.MT_FAKE_URL, op, { ...args, session: raw });
+  else {
+    try {
+      out = await withClient({ ...args, session: raw }, async tg => {
+        const result = await OPS[op](tg, args);
+        let session; try { session = await tg.exportSession(); } catch { /* هنوز کلید ندارد */ }
+        return { result, session };
+      });
+    } catch (e) {
+      throw new AccountError(String(e?.text || e?.code || e?.message || e).slice(0, 120));
+    }
+  }
+  return { ...out.result, session: out.session ? await seal(key, out.session) : args.session || '' };
+}

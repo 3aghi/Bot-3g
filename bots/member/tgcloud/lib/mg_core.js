@@ -1,0 +1,323 @@
+// هستهٔ ممبرگیر (پورت member13_db/core/levels): کاربر، یونی، سطح، شرایط ورود، آگهی و پاداش.
+import { all, get, run, now, esc, btn, kb, panel as kpanel, send, edit, answer, tg, getS, putS, flag as kflag, kvGet, kvSet, kvDel, botUsername, ownerId, randomChars } from './kit.js';
+import { GJ_URL, GJ_SECRET, FACTORY_BOT_ID } from '../config.js';
+import { fetch } from 'sdk';
+export { all, get, run, now, esc, send, edit, answer, tg, getS, putS, kvGet, kvSet, kvDel, botUsername, ownerId };
+
+export const EPS = 1e-9;
+export const money = x => { const s = Number(x).toFixed(4).replace(/0+$/, '').replace(/\.$/, ''); return s || '0'; };
+export const B = (t, d, s = 'primary', url) => btn(t, d, s, url);
+export const K = kb;
+export const P = (title, ...lines) => { const l = lines[lines.length - 1]; const hint = l && typeof l === 'object' ? (lines.pop(), l.hint || null) : null; return kpanel(title, lines, hint); };
+export const HOME = () => B('🏠 منو', 'home', 'danger');
+export const BACKB = (d = 'home', t = '🔙 بازگشت') => K([B(t, d, 'danger')]);
+export const bar = (d, t, w = 10) => { t = Math.max(+t, 1); const n = Math.round(w * Math.min(d, t) / t); return '▰'.repeat(n) + '▱'.repeat(w - n) + ` ${Math.floor(100 * Math.min(d, t) / t)}%`; };
+
+// ── تنظیمات ──
+export const DEF = {
+  referral_reward: '1', referral_premium_bonus: '0', first_login_reward: '0', daily_reward_enabled: '1', daily_reward_amount: '0.1', level_bonus_mult: '1', levels_enabled: '1',
+  transfer_enabled: '1', transfer_fee_pct: '10', transfer_min: '1', member_min_price: '0.1', member_max_price: '100', member_min_qty: '5', member_max_qty: '100000',
+  tax_pct: '0', user_cancel_refund: '0', ton_enabled: '0', ton_rate: '1000', ton_min: '0.01', order_expiry_minutes: '0', order_expire_refund: '1',
+  join_required_enabled: '0', captcha_enabled: '0', phone_enabled: '0'
+};
+export const S = k => getS(k, DEF[k] ?? '');
+export const Sf = async k => { const v = parseFloat(await S(k)); return Number.isFinite(v) ? v : parseFloat(DEF[k] ?? '0') || 0; };
+export const F = async k => (await S(k)) === '1';
+export const isAdmin = async uid => uid === ownerId() || !!(await get('SELECT 1 AS x FROM admins WHERE user_id=:u', { u: uid }));
+export const audit = (actor, action, details = '') => run('INSERT INTO audit(actor_id,action,details,created_at) VALUES(:a,:b,:d,:t)', { a: actor, b: action, d: String(details).slice(0, 500), t: now() });
+
+// ── کاربر ──
+export const user = id => get('SELECT * FROM users WHERE id=:i', { i: id });
+export async function upsert(u, ref = null) {
+  const t = now(), prem = u.is_premium ? 1 : 0;
+  if (await user(u.id)) { await run('UPDATE users SET username=:n,first_name=:f,last_seen=:t,active=1,is_premium=:p WHERE id=:i', { n: u.username || null, f: u.first_name || '', t, p: prem, i: u.id }); return false; }
+  if (ref === u.id) ref = null;
+  const ins = await all('INSERT OR IGNORE INTO users(id,username,first_name,referred_by,first_seen,last_seen,is_premium) VALUES(:i,:n,:f,:r,:t,:t,:p) RETURNING id', { i: u.id, n: u.username || null, f: u.first_name || '', r: ref, t, p: prem });
+  return ins.length === 1;
+}
+export const bal = async uid => Number((await user(uid))?.balance || 0);
+export const tx = (uid, amount, kind, ref = '') => run('INSERT INTO transactions(user_id,amount,kind,ref,created_at) VALUES(:u,:a,:k,:r,:t)', { u: uid, a: amount, k: kind, r: String(ref), t: now() });
+export async function addBal(uid, amt, kind, ref = '') { await run('UPDATE users SET balance=balance+:a WHERE id=:u', { a: amt, u: uid }); await tx(uid, amt, kind, ref); }
+export const spend = async (uid, amt) => (await all('UPDATE users SET balance=balance-:a WHERE id=:u AND balance>=:m RETURNING id', { a: amt, u: uid, m: amt - EPS })).length === 1;
+export async function adjust(uid, delta, kind, ref = '') { // مدیر؛ منفی نمی‌شود
+  if (!(await user(uid))) return null;
+  if (delta < 0) { if (!(await spend(uid, -delta))) return false; await tx(uid, delta, kind, ref); return true; }
+  await addBal(uid, delta, kind, ref); return true;
+}
+export const isBanned = async uid => !!(await user(uid))?.banned;
+export async function findUser(ref) {
+  ref = String(ref || '').trim();
+  if (/^-?\d+$/.test(ref)) return user(Number(ref));
+  if (ref.startsWith('@')) return get('SELECT * FROM users WHERE LOWER(username)=:n', { n: ref.slice(1).toLowerCase() });
+  return null;
+}
+
+// ── سطح‌ها (member13_levels) ──
+export const MAX_LEVEL = 30, METRICS = ['daily', 'refs', 'joins', 'orders', 'ton', 'premium'];
+export const LABELS = { daily: '🎁 دریافت جایزهٔ روزانه', refs: '👥 دعوت دوست (عادی)', joins: '📢 شرکت در آگهی‌ها', orders: '🛒 ثبت سفارش', ton: '👛 شارژ با TON', premium: '⭐ دعوت کاربر پرمیوم' };
+export const UNITS = { daily: 'بار', refs: 'نفر', joins: 'آگهی', orders: 'سفارش', ton: 'TON', premium: 'نفر' };
+const FIXED = { 2: [3, 2, 5, 1, 0, 0], 3: [5, 3, 12, 2, 0, 0], 4: [11, 10, 50, 8, 0, 0], 5: [20, 50, 101, 51, 1, 10] };
+const GROWTH = { daily: 1.12, refs: 1.16, joins: 1.16, orders: 1.16, ton: 1.13, premium: 1.16 };
+const nice = x => { x = Math.ceil(x); return x >= 1000 ? Math.round(x / 50) * 50 : x >= 200 ? Math.round(x / 10) * 10 : x >= 50 ? Math.round(x / 5) * 5 : x; };
+export const REQ = (() => {
+  const t = { 1: Object.fromEntries(METRICS.map(m => [m, 0])) };
+  for (let n = 2; n <= MAX_LEVEL; n++) {
+    if (FIXED[n]) { t[n] = Object.fromEntries(METRICS.map((m, i) => [m, FIXED[n][i]])); continue; }
+    const row = {}; for (const [i, m] of METRICS.entries()) { const v = FIXED[5][i] * GROWTH[m] ** (n - 5); row[m] = Math.max(m === 'ton' ? Math.round(v * 10) / 10 : nice(v), t[n - 1][m]); }
+    t[n] = row;
+  }
+  return t;
+})();
+const GIFT = { 2: 10, 3: 30, 4: 50, 5: 60 }, PCT = { 2: 0.05, 3: 0.12, 4: 0.24, 5: 0.30 };
+export const defGift = n => (n <= 1 ? 0 : GIFT[n] ?? 60 + 10 * (n - 5));
+export const defPct = n => (n <= 1 ? 0 : PCT[n] ?? Math.round((0.30 + 0.05 * (n - 5)) * 100) / 100);
+export const met = (st, n) => METRICS.every(m => Number(st[m] || 0) + EPS >= REQ[n][m]);
+export const levelFor = st => { let l = 1; for (let n = 2; n <= MAX_LEVEL; n++) { if (met(st, n)) l = n; else break; } return l; };
+export const progress = (st, n) => METRICS.filter(m => REQ[n][m]).map(m => [m, Number(st[m] || 0), REQ[n][m], Number(st[m] || 0) + EPS >= REQ[n][m]]);
+export async function giftOf(n) { const r = await getS(`lvl_gift_${n}`, ''); const v = parseFloat(r); return r !== '' && Number.isFinite(v) ? v : defGift(n); }
+export async function pctOf(n) { const r = await getS(`lvl_pct_${n}`, ''); const v = parseFloat(r); return r !== '' && Number.isFinite(v) ? v : defPct(n); }
+export async function pctEff(n) { return n > 1 && (await F('levels_enabled')) ? Math.max(0, (await pctOf(n)) * (await Sf('level_bonus_mult'))) : 0; }
+export async function levelStats(uid) {
+  const n = async (q, p) => Number((await get(q, p)).n || 0);
+  return {
+    daily: await n('SELECT COUNT(*) AS n FROM daily_claims WHERE user_id=:u', { u: uid }), refs: await n('SELECT COUNT(*) AS n FROM users WHERE referred_by=:u AND referral_paid=1', { u: uid }),
+    joins: await n('SELECT COUNT(*) AS n FROM order_claims WHERE worker_id=:u', { u: uid }),
+    orders: await n("SELECT COUNT(*) AS n FROM orders WHERE buyer_id=:u AND (status!='cancelled' OR (close_reason='expired' AND remaining<quantity))", { u: uid }),
+    ton: await n("SELECT COALESCE(SUM(ton),0) AS n FROM ton_tx WHERE user_id=:u AND status='paid'", { u: uid }), premium: await n('SELECT COUNT(*) AS n FROM users WHERE referred_by=:u AND referral_paid=1 AND is_premium=1', { u: uid })
+  };
+}
+/** سطح را می‌سنجد؛ هدیهٔ هر سطح فقط یک‌بار (کلید یکتا). */
+export async function refreshLevel(uid) {
+  const u = await user(uid); if (!u) return { level: 1, old: 1, new: [] };
+  const old = u.level || 1, st = await levelStats(uid);
+  if (!(await F('levels_enabled'))) return { level: old, old, new: [], stats: st };
+  const target = Math.max(old, levelFor(st)), gained = [];
+  for (let n = 2; n <= target; n++) {
+    const gift = await giftOf(n);
+    const ins = await all('INSERT OR IGNORE INTO level_rewards(k,user_id,level,amount,created_at) VALUES(:k,:u,:l,:a,:t) RETURNING k', { k: `${uid}:${n}`, u: uid, l: n, a: gift, t: now() });
+    if (!ins.length) continue;
+    if (gift > 0) await addBal(uid, gift, 'level_gift', `level:${n}`);
+    gained.push([n, gift]);
+  }
+  if (target !== old) await run('UPDATE users SET level=:l WHERE id=:u', { l: target, u: uid });
+  return { level: target, old, new: gained, stats: st };
+}
+export async function announceLevel(uid) {
+  let res; try { res = await refreshLevel(uid); } catch { return null; }
+  if (res.new.length) {
+    const total = res.new.reduce((a, [, g]) => a + g, 0), pct = await pctEff(res.level), lines = [`🏅 تبریک! به <b>سطح ${res.level}</b> رسیدید.`];
+    if (total > 0) lines.push(`🎁 هدیهٔ سطح: <b>${money(total)}🦄</b> به موجودی شما اضافه شد.`);
+    if (pct > 0) lines.push(`✨ از حالا روی هر یونیِ رایگان <b>${money(pct)}٪</b> بونوس می‌گیرید.`);
+    await send(uid, P('🏅 ارتقای سطح', ...lines), K([B('🏅 سطح من', 'lvl:me', 'success')], [HOME()]));
+  }
+  return res;
+}
+/** بونوس سطح روی درآمد رایگان. */
+export async function applyBonus(uid, amount, ref) {
+  if (amount <= 0) return 0;
+  const lvl = (await user(uid))?.level || 1, pct = await pctEff(lvl);
+  if (pct <= 0) return 0;
+  const b = Math.round(amount * pct / 100 * 1e6) / 1e6; if (b <= 0) return 0;
+  await addBal(uid, b, 'level_bonus', ref); return b;
+}
+
+// ── جایزه روزانه / رفرال ──
+export const tehranDay = () => new Date(Date.now() + 12600e3).toISOString().slice(0, 10);
+export async function claimDaily(uid) {
+  if (!(await F('daily_reward_enabled'))) return { status: 'disabled' };
+  if (!(await user(uid))) return { status: 'no_user' };
+  const day = tehranDay(), amount = Math.max(0.1, Math.round((await Sf('daily_reward_amount')) * 100) / 100);
+  const ins = await all('INSERT OR IGNORE INTO daily_claims(k,user_id,claim_date,amount,created_at) VALUES(:k,:u,:d,:a,:t) RETURNING k', { k: `${uid}:${day}`, u: uid, d: day, a: amount, t: now() });
+  if (!ins.length) return { status: 'claimed' };
+  await addBal(uid, amount, 'daily_reward', day);
+  return { status: 'ok', amount, bonus: await applyBonus(uid, amount, `daily:${day}`) };
+}
+export const dailyDone = async uid => !!(await get('SELECT 1 AS x FROM daily_claims WHERE k=:k', { k: `${uid}:${tehranDay()}` }));
+export async function payReferral(uid) {
+  const u = await user(uid); if (!u || !u.referred_by || u.referred_by === uid) return null;
+  if (!(await all('UPDATE users SET referral_paid=1 WHERE id=:i AND referral_paid=0 RETURNING id', { i: uid })).length) return null;
+  const ref = u.referred_by; if (!(await user(ref))) return null;
+  const reward = await Sf('referral_reward'), prem = u.is_premium ? await Sf('referral_premium_bonus') : 0; let lb = 0;
+  if (reward > 0) { await addBal(ref, reward, 'referral', uid); lb += await applyBonus(ref, reward, `referral:${uid}`); }
+  if (prem > 0) { await addBal(ref, prem, 'referral_premium', uid); lb += await applyBonus(ref, prem, `referral_premium:${uid}`); }
+  return [ref, Math.round((reward + prem + lb) * 1e6) / 1e6, { premium_bonus: prem, level_bonus: lb }];
+}
+export async function summary(uid) {
+  const n = async (q, p = { u: uid }) => Number((await get(q, p)).n || 0);
+  return {
+    earned: await n("SELECT COALESCE(SUM(amount),0) AS n FROM transactions WHERE user_id=:u AND kind IN ('member_earning','referral','referral_premium','first_login','daily_reward','level_bonus','level_gift')"),
+    joined: await n('SELECT COUNT(*) AS n FROM order_claims WHERE worker_id=:u'), refs: await n('SELECT COUNT(*) AS n FROM users WHERE referred_by=:u AND referral_paid=1'),
+    refs_all: await n('SELECT COUNT(*) AS n FROM users WHERE referred_by=:u'), refs_premium: await n('SELECT COUNT(*) AS n FROM users WHERE referred_by=:u AND referral_paid=1 AND is_premium=1'),
+    orders_open: await n("SELECT COUNT(*) AS n FROM orders WHERE buyer_id=:u AND status='open'")
+  };
+}
+export async function transfer(src, dst, amount, feePct) {
+  amount = Math.round(amount * 1e6) / 1e6; const fee = Math.round(amount * feePct / 100 * 1e6) / 1e6, net = Math.round((amount - fee) * 1e6) / 1e6;
+  if (src === dst) return { ok: false, code: 'self' };
+  const d = await user(dst); if (!d) return { ok: false, code: 'no_user' }; if (d.banned) return { ok: false, code: 'banned' };
+  if (!(await spend(src, amount))) return { ok: false, code: 'balance' };
+  await addBal(dst, net, 'transfer_in', src); await tx(src, -amount, 'transfer_out', `${dst}|fee=${fee}`);
+  return { ok: true, sent: amount, fee, received: net };
+}
+
+// ── ممو TON اختصاصی ──
+const MEMO_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export async function memoPrefix() { let p = await getS('memo_prefix', ''); if (!p) { await all("INSERT OR IGNORE INTO settings(key,value) VALUES('memo_prefix',:v) RETURNING key", { v: randomChars(MEMO_ABC, 4) }); p = await getS('memo_prefix', ''); } return p; }
+export const normMemo = t => { t = String(t || '').replace(/[\s‌‏‎]/g, '').toUpperCase(); if (/^[A-Z0-9]{10}$/.test(t)) t = t.slice(0, 4) + '-' + t.slice(4); return /^[A-Z0-9]{4}-[A-Z0-9]{6}$/.test(t) ? t : ''; };
+export async function userMemo(uid) {
+  const u = await user(uid); if (!u) return null; if (u.memo) return u.memo;
+  const pre = await memoPrefix();
+  for (let i = 0; i < 20; i++) { const m = `${pre}-${randomChars(MEMO_ABC, 6)}`; try { await run('UPDATE users SET memo=:m WHERE id=:u AND memo IS NULL', { m, u: uid }); } catch { continue; } const r = await user(uid); if (r.memo) return r.memo; }
+  return null;
+}
+
+// ── عضویت / ادمین بودن ──
+const MEMBER = new Set(['member', 'administrator', 'creator', 'restricted']);
+/** true/false؛ null اگر استعلام ممکن نبود. */
+export async function isJoined(chat, uid) {
+  const r = await tg('getChatMember', { chat_id: chat, user_id: uid });
+  if (!r.ok) return /participant_id_invalid|user not found/i.test(r.err || '') ? false : null;
+  return MEMBER.has(r.r.status) && !(r.r.status === 'restricted' && r.r.is_member === false);
+}
+// بدون کش سراسری: چند ربات ممکن است در یک isolate باشند (میزبان getMe را برای هر ربات کش می‌کند).
+export const me = async () => (await tg('getMe', {})).r;
+export async function botAdminState(chat) {
+  const r = await tg('getChatMember', { chat_id: chat, user_id: (await me()).id });
+  if (!r.ok) return [false, 'ربات در این چت عضو نیست.'];
+  const m = r.r; if (m.status === 'creator') return [true, ''];
+  if (m.status !== 'administrator') return [false, MEMBER.has(m.status) ? 'ربات فقط عضو است و ادمین نیست.' : 'ربات در این چت نیست.'];
+  if (m.can_invite_users === false) return [false, 'ربات ادمین است اما دسترسی «دعوت کاربران» ندارد.'];
+  return [true, ''];
+}
+export async function userIsChatAdmin(chat, uid) { const r = await tg('getChatMember', { chat_id: chat, user_id: uid }); return r.ok && (r.r.status === 'creator' || r.r.status === 'administrator'); }
+export const chatInfo = ch => ({ id: String(ch.id), title: ch.title || (ch.username ? '@' + ch.username : String(ch.id)), username: ch.username ? '@' + ch.username : '', type: ch.type === 'channel' ? 'channel' : 'group' });
+export function parseRef(text) {
+  const s = String(text || '').trim();
+  if (/^@\w{3,}$/.test(s) || /^-?\d{5,}$/.test(s)) return ['ref', s];
+  const m = s.replace(/^https?:\/\//i, '').match(/^(?:t\.me|telegram\.me)\/(.+)$/i);
+  if (m) { const tail = m[1].split('?')[0].replace(/\/+$/, ''); if (tail.startsWith('+') || tail.startsWith('joinchat')) return ['invite', s]; if (tail.startsWith('c/')) { const p = tail.split('/'); if (/^\d+$/.test(p[1] || '')) return ['ref', '-100' + p[1]]; } if (tail && !tail.includes('/')) return ['ref', '@' + tail]; }
+  return ['unknown', s];
+}
+export async function resolveTarget(m) {
+  const o = m.forward_origin, ch = (o && (o.chat || o.sender_chat)) || m.forward_from_chat || null;
+  if (ch) return [chatInfo(ch), null];
+  const [kind, val] = parseRef(m.text);
+  if (kind === 'invite') return [null, 'لینک خصوصی (+...) آیدی چت را نمی‌دهد. یک پیام از آن کانال/گروه را اینجا فوروارد کنید یا آیدی عددی‌اش را بفرستید.'];
+  if (kind !== 'ref') return [null, 'ورودی نامعتبر است. @username، لینک عمومی، آیدی عددی یا یک پیام فورواردشده بفرستید.'];
+  const r = await tg('getChat', { chat_id: val });
+  if (!r.ok) return [null, 'چتی با این مشخصات پیدا نشد. اگر خصوصی است، ربات را ادمین کنید و یک پیام از آن فوروارد کنید.'];
+  if (!['channel', 'supergroup', 'group'].includes(r.r.type)) return [null, 'فقط کانال یا گروه قابل قبول است.'];
+  return [chatInfo(r.r), null];
+}
+export const isBlockedChat = async id => !!(await get('SELECT 1 AS x FROM blocked_chats WHERE chat_id=:c', { c: String(id) }));
+
+// ── جوین اجباری همگانی مادر ──
+export async function globalMissing(uid) {
+  if (!(GJ_URL && GJ_SECRET)) return [];
+  try { const r = await fetch(`${GJ_URL}/gj/check?${new URLSearchParams({ uid: String(uid), bot: FACTORY_BOT_ID || '' })}`, { headers: { 'X-GJ': GJ_SECRET } }); if (r.status !== 200) return []; return (await r.json()).missing || []; } catch { return []; }
+}
+// ── شرایط ورود ──
+export async function missingGates(uid) {
+  if (await isAdmin(uid)) return [];
+  const miss = [];
+  if ((await globalMissing(uid)).length) miss.push('join');
+  if (!miss.length && (await F('join_required_enabled'))) for (const ch of await all('SELECT * FROM required_channels')) if ((await isJoined(ch.chat_id, uid)) === false) { miss.push('join'); break; }
+  const u = await user(uid); if (!u) return miss.length ? ['join'] : [];
+  if ((await F('captcha_enabled')) && !u.captcha_verified) miss.push('captcha');
+  if ((await F('phone_enabled')) && !u.phone_verified) miss.push('phone');
+  return miss;
+}
+export async function gatePrompt(uid, miss) {
+  const rows = [], lines = [];
+  if (miss.includes('join')) {
+    lines.push('🟢 عضویت در کانال‌های زیر');
+    for (const ch of await globalMissing(uid)) if (ch.url) rows.push([B('🟢 عضویت در ' + (ch.title || 'کانال'), null, 'success', ch.url)]);
+    if (await F('join_required_enabled')) for (const ch of await all('SELECT * FROM required_channels')) { const url = ch.invite_link || (ch.username ? 'https://t.me/' + ch.username.slice(1) : ''); if (url) rows.push([B('🟢 عضویت در ' + (ch.title || 'کانال'), null, 'success', url)]); }
+  }
+  if (miss.includes('captcha')) { lines.push('🧩 حل کپچا'); rows.push([B('🧩 حل کپچا', 'gate:captcha')]); }
+  if (miss.includes('phone')) { lines.push('📱 تأیید شماره'); rows.push([B('📱 تأیید شماره', 'gate:phone')]); }
+  rows.push([B('🔄 بررسی مجدد', 'gate:check', 'success')]);
+  return [P('🔒 فعال‌سازی حساب', 'برای استفاده از ربات این موارد را کامل کنید:', ...lines.map(l => '• ' + l), { hint: 'بعد از انجام، «بررسی مجدد» را بزنید.' }), K(...rows)];
+}
+
+// ── آگهی‌ها ──
+export const orderRow = id => get('SELECT * FROM orders WHERE id=:i', { i: id });
+export const filled = o => o.quantity - o.remaining;
+const STATUS = { open: '🟢 <b>فعال</b>', done: '✅ <b>تکمیل شد</b> — لینک این آگهی غیرفعال شد', cancelled: '⛔ <b>بسته شد</b> — لینک این آگهی غیرفعال شد' };
+export function orderText(o, steps = true) {
+  const f = filled(o), lines = [`🎯 ${o.target_type === 'channel' ? 'کانال' : 'گروه'}: <b>${esc(o.target_title)}</b>`, `🦄 پاداش هر عضو: <b>${money(o.price_per_member)}🦄</b>`, `👥 پیشرفت: <b>${f}/${o.quantity}</b>`, bar(f, o.quantity)];
+  if (o.description) lines.push(`📝 ${esc(o.description)}`);
+  lines.push(STATUS[o.status] || o.status);
+  return P(`📢 آگهی عضویت #${o.id}`, ...lines, steps && o.status === 'open' ? { hint: '① روی «عضویت» بزنید و جوین شوید\n② برگردید و «دریافت پاداش» را بزنید' } : {});
+}
+export function orderKb(o, uname, inBot = false, back = null) {
+  const rows = [];
+  if (o.status === 'open') {
+    const top = []; if (o.invite_link) top.push(B('🟢 عضویت در ' + (o.target_type === 'channel' ? 'کانال' : 'گروه'), null, 'success', o.invite_link)); top.push(B('🦄 دریافت پاداش', `claim:${o.id}`));
+    rows.push(top); const sec = [];
+    if (!inBot && uname) { sec.push(B('🤖 ورود به ربات', null, 'primary', `https://t.me/${uname}?start=ad_${o.id}`)); sec.push(B('🚩 گزارش', null, 'danger', `https://t.me/${uname}?start=rep_${o.id}`)); }
+    if (inBot) { sec.push(B('🚩 گزارش', `ad:report:${o.id}`, 'danger')); if (back) sec.push(B('🔙 بازگشت', back, 'danger')); }
+    rows.push(sec);
+  } else if (!inBot && uname) rows.push([B('🤖 ورود به ربات', null, 'primary', `https://t.me/${uname}`)]);
+  else if (inBot && back) rows.push([B('🔙 بازگشت', back, 'danger')]);
+  return K(...rows);
+}
+export async function createOrder(buyer, t, desc, qty, price) {
+  const pool = Math.round(qty * price * 1e6) / 1e6, taxPct = Math.max(0, await Sf('tax_pct')), tax = Math.round(pool * taxPct / 100 * 1e6) / 1e6, total = Math.round((pool + tax) * 1e6) / 1e6;
+  if (!(await spend(buyer, total))) return null;
+  const mins = await Sf('order_expiry_minutes'), exp = mins > 0 ? now() + Math.round(mins * 60) : 0;
+  const ins = await all('INSERT INTO orders(buyer_id,target_chat_id,target_title,target_username,target_type,description,quantity,price_per_member,remaining,created_at,expires_at,expire_refund) VALUES(:b,:c,:t,:u,:y,:d,:q,:p,:q,:n,:e,:r) RETURNING id',
+    { b: buyer, c: String(t.id), t: t.title, u: t.username, y: t.type, d: desc, q: qty, p: price, n: now(), e: exp, r: (await F('order_expire_refund')) ? 1 : 0 });
+  const oid = ins[0].id;
+  await tx(buyer, -pool, 'order_hold', oid); if (tax > EPS) await tx(buyer, -tax, 'tax_burn', `order:${oid}`);
+  return oid;
+}
+export async function closeOrder(oid, status, reason = '', refundAllowed = true) {
+  const r = await all("UPDATE orders SET status=:s,closed_at=:t,close_reason=:r,remaining=CASE WHEN :s='done' THEN 0 ELSE remaining END WHERE id=:i AND status='open' RETURNING *", { s: status, t: now(), r: reason, i: oid });
+  if (!r.length) return null;
+  const o = r[0]; let refund = status === 'done' ? 0 : Math.round(o.remaining * o.price_per_member * 1e6) / 1e6, burned = 0;
+  if (!refundAllowed && refund > 0) { burned = refund; refund = 0; await tx(o.buyer_id, 0, 'order_burn', `${oid}:${burned}`); }
+  if (refund > EPS) await addBal(o.buyer_id, refund, 'order_refund', oid);
+  return { order: o, refund, burned };
+}
+export async function claimOrder(oid, uid) {
+  const o = await orderRow(oid); if (!o) return { code: 'no_order' };
+  if (o.status !== 'open' || o.remaining <= 0) return { code: 'closed', order: o };
+  if (o.buyer_id === uid) return { code: 'own', order: o };
+  const c = await all('INSERT OR IGNORE INTO order_claims(k,order_id,worker_id,claimed_at) VALUES(:k,:o,:w,:t) RETURNING id', { k: `${oid}:${uid}`, o: oid, w: uid, t: now() });
+  if (!c.length) return { code: 'already', order: o };
+  const u = await all("UPDATE orders SET remaining=remaining-1,status=CASE WHEN remaining-1<=0 THEN 'done' ELSE status END,closed_at=CASE WHEN remaining-1<=0 THEN :t ELSE closed_at END WHERE id=:o AND status='open' AND remaining>0 RETURNING remaining", { t: now(), o: oid });
+  if (!u.length) { await run('DELETE FROM order_claims WHERE id=:i', { i: c[0].id }); return { code: 'closed', order: o }; }
+  await addBal(uid, o.price_per_member, 'member_earning', oid);
+  const bonus = await applyBonus(uid, o.price_per_member, `order:${oid}`);
+  return { code: 'ok', reward: o.price_per_member, bonus, balance: await bal(uid), done: u[0].remaining <= 0, order: await orderRow(oid) };
+}
+export async function postReceipt(oid) {
+  const rc = await getS('receipt_channel_id', ''); if (!rc) return false;
+  const o = await orderRow(oid), r = await send(rc, orderText(o), orderKb(o, (await me()).username));
+  if (!r.ok) return false;
+  await run('UPDATE orders SET receipt_chat=:c,receipt_msg=:m WHERE id=:i', { c: rc, m: r.r.message_id, i: oid }); return true;
+}
+export async function pushCard(oid) {
+  const o = await orderRow(oid); if (!o || !o.receipt_msg) return;
+  await tg('editMessageText', { chat_id: o.receipt_chat, message_id: o.receipt_msg, text: orderText(o), parse_mode: 'HTML', reply_markup: orderKb(o, (await me()).username) });
+}
+export async function finishOrder(oid, extra = '') {
+  const o = await orderRow(oid); if (!o) return;
+  if (o.invite_link) await tg('revokeChatInviteLink', { chat_id: o.target_chat_id, invite_link: o.invite_link });
+  await pushCard(oid);
+  await send(o.buyer_id, o.status === 'done' ? `✅ آگهی <b>#${oid}</b> برای «${esc(o.target_title)}» کامل شد (${o.quantity}/${o.quantity}) و لینکش غیرفعال شد.` : `⛔ آگهی <b>#${oid}</b> برای «${esc(o.target_title)}» بسته شد.` + (extra ? '\n' + extra : ''));
+}
+export async function cancelOrder(oid, reason, extra = '', refundAllowed = true) {
+  const r = await closeOrder(oid, 'cancelled', reason, refundAllowed); if (!r) return null;
+  let note = r.refund > 0 ? `💸 ${money(r.refund)}🦄 به موجودی شما برگشت.` : ''; if (r.burned > 0) note += `🔥 ${money(r.burned)}🦄 باقی‌مانده طبق قوانین سوخت و برنگشت.`;
+  await finishOrder(oid, (note + (extra ? '\n' + extra : '')).trim()); return r.refund;
+}
+export async function blockChatAndClose(chat, title = '') {
+  await run('INSERT INTO blocked_chats(chat_id,title,created_at) VALUES(:c,:t,:n) ON CONFLICT(chat_id) DO UPDATE SET title=:t', { c: String(chat), t: title, n: now() });
+  let n = 0; for (const o of await all("SELECT id FROM orders WHERE target_chat_id=:c AND status='open'", { c: String(chat) })) if ((await cancelOrder(o.id, 'chat_blocked', 'این کانال/گروه توسط مدیریت مسدود شد.')) !== null) n++;
+  return n;
+}
+export const cancelNotice = async () => ((await F('user_cancel_refund')) ? '💸 اگر خودتان آگهی را لغو کنید، یونیِ باقی‌ماندهٔ آگهی به موجودی‌تان برمی‌گردد.' : '🔥 اگر خودتان آگهی را لغو کنید، یونیِ باقی‌مانده <b>برنمی‌گردد</b>.');
+export const cancelRefundOk = async (actor, owner) => (actor !== owner ? true : await F('user_cancel_refund'));
+export { OWNER } from './kit.js'; // مقدار ثابت config؛ در کد از ownerId() استفاده شود

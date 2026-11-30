@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { rmSync,existsSync } from 'node:fs';
+import { openDb } from './mock-sdk.mjs';
+import { run } from '../tgcloud/lib/wallet/sql.js';
+const path='/tmp/saghi-mini-report.db';for(const s of ['', '-wal','-shm'])if(existsSync(path+s))rmSync(path+s);openDb(path);
+const mini=(await import('../tgcloud/endpoints/mini.js')).default,OWNER=7535343420,USER=44444444;
+const ctx=id=>({initData:{user:{id,first_name:'Test'}}}),call=(id,m,p,q)=>mini({m,p,q},ctx(id));
+const now=new Date().toISOString();
+await run("INSERT INTO mk_tx(user_id,cur,amount,kind,ref,note,created_at) VALUES(:u,'stars',-100,'purchase','build:anonbot','build:anonbot',:t)",{u:USER,t:now});
+await run("INSERT INTO mk_tx(user_id,cur,amount,kind,ref,note,created_at) VALUES(:u,'stars',20,'refund','build:anonbot','refund',:t)",{u:USER,t:now});
+await run("INSERT INTO mk_deposits(ref_id,user_id,cur,amount,memo,created_at) VALUES('dep',:u,'stars',500,'',:t)",{u:USER,t:now});
+await assert.rejects(()=>call(USER,'GET','/api/mini/admin/report'),/فقط مالک/);
+const r=await call(OWNER,'GET','/api/mini/admin/report',{days:30});
+assert.equal(r.gross.stars,100);assert.equal(r.refunds.stars,20);assert.equal(r.net.stars,80);assert.equal(r.deposits.stars,500);assert.equal(r.market_available,false);assert.equal(r.days,30);
+console.log('Mini App owner income report: purchases, refunds, deposits and access OK');

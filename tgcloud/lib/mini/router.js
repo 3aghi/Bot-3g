@@ -1,0 +1,86 @@
+// مسیریاب مینی‌اپ: رابط v32 همان مسیرهای /api/mini/... را صدا می‌زند؛ این‌جا به توابع Serverless نگاشت می‌شوند.
+import { err, guard } from './guard.js';
+import * as WR from './wallet_routes.js';
+import * as FA from './fun_admin.js';
+import * as PA from './pvp_routes.js';
+import * as BR from './build_routes.js';
+import * as MB from './bot_routes.js';
+import * as IR from './income_routes.js';
+import * as WD from './wide_routes.js';
+import * as PR from './pricing_routes.js';
+import * as RR from './report_routes.js';
+import * as BB from './billboard_routes.js';
+import * as SH from './shop_routes.js';
+
+// [method, pattern, handler]. بخش‌های منتقل‌نشده صریحاً NOT_PORTED برمی‌گردانند (نه داده‌ی جعلی).
+const ROUTES = [
+  ['GET', '/api/mini/me', WR.me],
+  ['GET', '/api/mini/overview', MB.overview],
+  ['GET', '/api/mini/bots', MB.bots],
+  ['GET', '/api/mini/income', IR.income],
+  ['GET', '/api/mini/wide', WD.wideGet],
+  ['GET', '/api/mini/market', SH.marketGet],
+  ['POST', '/api/mini/market/buy', SH.marketBuy],
+  ['GET', '/api/mini/admin/market', SH.adminMarketGet],
+  ['POST', '/api/mini/admin/market/product', SH.adminProduct],
+  ['POST', '/api/mini/admin/market/order/:oid', SH.adminOrderDecide],
+  ['GET', '/api/mini/admin/orders', SH.adminOrders],
+  ['GET', '/api/mini/billboards', BB.billboardPublic],
+  ['POST', '/api/mini/billboards/rent', BB.billboardRent],
+  ['GET', '/api/mini/admin/billboards', BB.billboardAdminGet],
+  ['POST', '/api/mini/admin/billboards', BB.billboardAdminPost],
+  ['GET', '/api/mini/bots/:bot_id', MB.botDetail],
+  ['POST', '/api/mini/bots/:bot_id/action', MB.botAction],
+  ['POST', '/api/mini/bots/:bot_id/renew', MB.botRenew],
+  ['POST', '/api/mini/bots/:bot_id/upgrade', MB.botUpgrade],
+  ['GET', '/api/mini/wallet', WR.walletGet],
+  ['POST', '/api/mini/wallet/address', WR.walletAddress],
+  ['POST', '/api/mini/transfer', WR.transfer],
+  ['POST', '/api/mini/deposit/stars', WR.depositStars],
+  ['POST', '/api/mini/deposit/check', WR.depositCheck],
+  ['POST', '/api/mini/withdraw', WR.withdraw],
+  ['GET', '/api/mini/admin', WR.adminGet],
+  ['POST', '/api/mini/admin/hold', WR.adminHold],
+  ['POST', '/api/mini/admin/withdraw/:wid', WR.adminDecide],
+  ['POST', '/api/mini/admin/import', WR.adminImport],
+  ['GET', '/api/mini/fun/state', FA.funStateRoute],
+  ['POST', '/api/mini/fun/bet', FA.funBetRoute],
+  ['POST', '/api/mini/fun/next', FA.funNextRoute],
+  ['POST', '/api/mini/fun/cashout', FA.funCashRoute],
+  ['GET', '/api/mini/admin/fun', FA.adminGet],
+  ['POST', '/api/mini/admin/fun', FA.adminPost],
+  ['GET', '/api/mini/pvp/lobby', PA.pvpLobbyRoute],
+  ['GET', '/api/mini/pvp/:game/state', PA.pvpStateRoute],
+  ['POST', '/api/mini/pvp/:game/join', PA.pvpJoinRoute],
+  ['POST', '/api/mini/pvp/:game/act', PA.pvpActRoute],
+  ['POST', '/api/mini/pvp/:game/cancel', PA.pvpCancelRoute],
+  ['POST', '/api/mini/pvp/:game/link', PA.pvpLinkCreateRoute],
+  ['GET', '/api/mini/pvp/link/:code', PA.pvpLinkInfoRoute],
+  ['POST', '/api/mini/pvp/link/:code/join', PA.pvpLinkJoinRoute],
+  ['GET', '/api/mini/admin/pvp', PA.pvpAdminGet],
+  ['POST', '/api/mini/admin/pvp', PA.pvpAdminPost],
+  ['GET', '/api/mini/admin/pvp/ai', PA.pvpAiGet],
+  ['POST', '/api/mini/admin/pvp/ai', PA.pvpAiPost],
+  ['GET', '/api/mini/build/kinds', MB.kinds],
+  ['POST', '/api/mini/build/quote', BR.quotePost],
+  ['POST', '/api/mini/build/token', MB.buildToken],
+  ['POST', '/api/mini/build/create', MB.buildCreate],
+  ['POST', '/api/mini/build/managed', MB.buildManaged],
+  ['GET', '/api/mini/admin/report', RR.report],
+  ['GET', '/api/mini/admin/pricing', PR.pricingGet],
+  ['POST', '/api/mini/admin/pricing', PR.pricingPost],
+  ['GET', '/api/mini/admin/coupons', BR.couponsGet],
+  ['POST', '/api/mini/admin/coupon', BR.couponPost]
+];
+const compiled = ROUTES.map(([m, p, h]) => ({ m, h, names: [...p.matchAll(/:(\w+)/g)].map(x => x[1]), re: new RegExp('^' + p.replace(/:\w+/g, '([^/]+)') + '$') }));
+
+export async function dispatch(ctx, method, path, query, body) {
+  for (const r of compiled) {
+    if (r.m !== method) continue;
+    const m = r.re.exec(path);
+    if (!m) continue;
+    const params = Object.fromEntries(r.names.map((n, i) => [n, decodeURIComponent(m[i + 1])]));
+    return r.h(ctx, query || {}, body && typeof body === 'object' ? body : {}, params);
+  }
+  err('این بخش هنوز آماده نیست و به نسخهٔ Serverless منتقل نشده است.', 501);
+}
