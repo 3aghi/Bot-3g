@@ -395,6 +395,13 @@ assert.equal((await mini(PAYER, 'GET', `/api/mini/bots/${paid}`)).result.left, '
 r = await mini(PAYER, 'POST', `/api/mini/bots/${paid}/renew`, { days: 30, cur: 'stars' }); assert.equal(r.ok, false);
 clear(); await text(tok(21), PAYER, '/start'); noHandlerError(); assert.ok(sent(tok(21), /./, PAYER));
 ok('ساخت پولی از کیف پول و تمدید اشتراک');
+// ساخت پولی داخل چت مادر
+await to(MOTHER, { message: { message_id: ++mid, date: 1, from: user(PAYER), chat: { id: PAYER, type: 'private' }, successful_payment: { currency: 'XTR', total_amount: 100, invoice_payload: `dep:${PAYER}:100`, telegram_payment_charge_id: 'CH-e2e-chat' } } });
+clear(); await click(MOTHER, PAYER, 'nb:tok:anonbot'); noHandlerError(); assert.ok(sent(MOTHER, /bp:go:tok:anonbot:30:stars/, PAYER), 'صفحهٔ پرداخت');
+clear(); await click(MOTHER, PAYER, 'bp:go:tok:anonbot:30:stars'); await text(MOTHER, PAYER, tok(22)); noHandlerError();
+assert.ok(sent(MOTHER, /ربات ساخته و روشن شد/, PAYER) && hooks.has(tok(22)));
+assert.equal((await mini(PAYER, 'GET', '/api/mini/build/kinds')).result.wallet.stars, 80, 'یک بار ۴۰ استارز کم شد');
+ok('ساخت پولی داخل چت ربات مادر');
 
 for (const p of ['/api/mini/wallet', '/api/mini/income', '/api/mini/fun/state', '/api/mini/pvp/lobby']) { r = await mini(PAYER, 'GET', p); assert.ok(r.ok, p + ': ' + r.error); }
 for (const p of ['/api/mini/admin/fun', '/api/mini/admin/pvp', '/api/mini/admin/pvp/ai', '/api/mini/admin/report', '/api/mini/admin/pricing', '/api/mini/admin/coupons', '/api/mini/admin']) { r = await mini(OWNER, 'GET', p); assert.ok(r.ok, p + ': ' + r.error); }

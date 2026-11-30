@@ -15,7 +15,7 @@ const kb = rows => ({ inline_keyboard: rows });
 const home = () => [b('{fire} پنل اصلی', 'home')];
 const show = (q, text, markup) => editRich(q.message.chat.id, q.message.message_id, text, markup);
 const ON = { running: '🟢 روشن', stopped: '⚪️ خاموش' };
-const isFactoryData = d => /^(newmenu|factory|mine|kind:|nb:|bt:|wal)/.test(d);
+const isFactoryData = d => /^(newmenu|factory|mine|kind:|nb:|bp:|bt:|wal)/.test(d);
 
 export function kindsView() {
   const ready = F.runnableKinds(), rows = [[b('{users} ساخت ربات ممبرگیر', 'kind:member13', 'success')]];
@@ -57,6 +57,29 @@ function botView(row) {
 const doneView = r => [`{ok} ربات ساخته و روشن شد\n${LINE}\n@${lit(r.username)} — ${r.kind.name}\n\n۱) وارد ربات شو و /start بزن.\n۲) تو مالک آن هستی و دکمهٔ پنل مدیریت را می‌بینی.` + (r.kind.id === 'member13' ? '\n۳) در پنل، «کانال آگهی‌ها» را تنظیم کن و ربات را در آن ادمین کن.' : ''),
   kb([[{ text: '↗️ رفتن به ربات', url: `https://t.me/${r.username}?start=1` }], [b('{bot} ربات‌های من', 'mine')], home()])];
 
+// پرداخت داخل چت (معادل bp:* پایتون): انتخاب مدت و ارز؛ پول فقط وقتی کم می‌شود که ربات ساخته شود.
+async function checkoutView(uid, kindId, via, days, cur) {
+  const q = await F.buildQuote(uid, kindId, { days }), bal = await W.balances(Number(uid)), kind = findBotKind(kindId);
+  const plans = await W.planOptions(kindId, 'normal');
+  const state = (d, c) => `${via}:${kindId}:${d}:${c}`;
+  const rows = [];
+  for (let i = 0; i < plans.length; i += 2) rows.push(plans.slice(i, i + 2).map(o => b(`${o.days === q.days ? '✅ ' : ''}${o.days} روز`, `bp:v:${state(o.days, cur)}`, 'primary')));
+  rows.push(W.CURS.map(c => b(`${c === cur ? '✅ ' : ''}پرداخت با ${W.ICON[c]}`, `bp:v:${state(q.days, c)}`, q.totals[c]?.ok ? 'success' : 'danger')));
+  rows.push([b('✅ پرداخت و ادامه', `bp:go:${state(q.days, cur)}`, 'success')], [b('{back} انصراف', 'newmenu', 'danger')]);
+  const lines = W.CURS.map(c => `${W.ICON[c]} قیمت: ${q.totals[c]?.ok ? W.human(c, q.totals[c].units) : 'در این ارز موجود نیست'} (موجودی ${W.human(c, bal[c])})`);
+  return [`🧾 ساخت «${kind.name}»\n${LINE}\n${q.days ? `📅 مدت اشتراک: ${q.days} روز\n` : ''}${lines.join('\n')}\n\nبرای شارژ کیف پول از مینی‌اپ استفاده کن. اگر ساخت ناموفق باشد هزینه برمی‌گردد.`, kb(rows)];
+}
+const firstCur = async (uid, kindId) => { const q = await F.buildQuote(uid, kindId); return W.CURS.find(c => q.totals[c]?.ok) || W.CURS[0]; };
+const isPaid = async (uid, kindId) => (await F.buildQuote(uid, kindId)).mode === 'paid';
+
+const askToken = q => show(q, `{link} توکن ربات را بفرست\n${LINE}\n۱) در @BotFather دستور /newbot را بزن.\n۲) توکن را کپی کن و همین‌جا بفرست.\n\n{warn} پیام توکن بلافاصله پاک می‌شود. اگر این ربات جای دیگری وصل است، از آن‌جا قطع می‌شود.`, kb([[b('{back} انصراف', 'newmenu', 'danger')]]));
+
+async function managedPrompt(uid, kind, chatId, order) {
+  const p = await F.prepareManaged(uid, kind, order);
+  await sendRich(chatId, `{bolt} دکمهٔ پایین صفحه را بزن، نام و آیدی ربات را تأیید کن.\nبقیه‌اش خودکار است.\n\nاگر دکمه را نمی‌بینی، تلگرام را به‌روز کن یا از این لینک استفاده کن:\n${p.link}`,
+    { keyboard: [[{ text: '⚡️ ساخت ربات در تلگرام', request_managed_bot: { request_id: (Date.now() % 2000000000) | 0, suggested_name: p.name, suggested_username: p.username } }], [{ text: 'انصراف' }]], resize_keyboard: true, one_time_keyboard: true });
+}
+
 /** true یعنی این کلیک مربوط به کارخانه بود و پاسخ داده شد. */
 export async function onFactoryCallback(query) {
   const data = String(query.data || ''), uid = String(query.from.id);
@@ -71,20 +94,38 @@ export async function onFactoryCallback(query) {
       if (!kind || !F.RUNNABLE[kind.id]) { await ack('این نوع هنوز آمادهٔ ساخت نیست.', true); return true; }
       await show(query, ...kindView(kind));
     } else if (data.startsWith('nb:auto:')) {
-      const kind = data.slice(8), p = await F.prepareManaged(uid, kind);
-      await sendRich(query.message.chat.id, `{bolt} دکمهٔ پایین صفحه را بزن، نام و آیدی ربات را تأیید کن.\nبقیه‌اش خودکار است.\n\nاگر دکمه را نمی‌بینی، تلگرام را به‌روز کن یا از این لینک استفاده کن:\n${p.link}`,
-        { keyboard: [[{ text: '⚡️ ساخت ربات در تلگرام', request_managed_bot: { request_id: (Date.now() % 2000000000) | 0, suggested_name: p.name, suggested_username: p.username } }], [{ text: 'انصراف' }]], resize_keyboard: true, one_time_keyboard: true });
+      const kind = data.slice(8);
+      if (!F.RUNNABLE[kind]) throw new F.FactoryError('نوع ربات نامعتبر است.');
+      if (await isPaid(uid, kind)) await show(query, ...(await checkoutView(uid, kind, 'auto', 0, await firstCur(uid, kind))));
+      else await managedPrompt(uid, kind, query.message.chat.id);
     } else if (data.startsWith('nb:tok:')) {
       const kind = data.slice(7);
       if (!F.RUNNABLE[kind]) throw new F.FactoryError('نوع ربات نامعتبر است.');
-      if ((await F.buildQuote(uid, kind)).mode === 'paid') throw new F.FactoryError('این ربات پولی است؛ آن را از مینی‌اپ (دکمهٔ «Open App») بساز.');
-      await F.checkQuota(uid);
-      await F.setState(uid, 'token', { kind });
-      await show(query, `{link} توکن ربات را بفرست\n${LINE}\n۱) در @BotFather دستور /newbot را بزن.\n۲) توکن را کپی کن و همین‌جا بفرست.\n\n{warn} پیام توکن بلافاصله پاک می‌شود. اگر این ربات جای دیگری وصل است، از آن‌جا قطع می‌شود.`, kb([[b('{back} انصراف', 'newmenu', 'danger')]]));
+      if (await isPaid(uid, kind)) await show(query, ...(await checkoutView(uid, kind, 'tok', 0, await firstCur(uid, kind))));
+      else { await F.checkQuota(uid); await F.setState(uid, 'token', { kind }); await askToken(query); }
+    } else if (data.startsWith('bp:')) {
+      const [, op, via, kind, days, cur] = data.split(':');
+      if (!F.RUNNABLE[kind] || !W.CURS.includes(cur) || !['tok', 'auto', 'adopt'].includes(via)) throw new F.FactoryError('انتخاب نامعتبر است؛ از اول شروع کن.');
+      if (op === 'v') await show(query, ...(await checkoutView(uid, kind, via, Number(days), cur)));
+      else {
+        const q = await F.buildQuote(uid, kind, { days: Number(days) }), t = q.totals[cur];
+        if (q.mode !== 'paid' || q.days !== Number(days) || !t?.ok) throw new F.FactoryError('قیمت یا مدت عوض شده؛ دوباره انتخاب کن.');
+        if ((await W.balances(Number(uid)))[cur] < t.units) { await ack(`موجودی کافی نیست؛ ${W.human(cur, t.units)} لازم است. اول کیف پول را شارژ کن.`, true); return true; }
+        const order = { cur, days: q.days };
+        if (via === 'tok') { await F.setState(uid, 'token', { kind, order }); await askToken(query); }
+        else if (via === 'auto') await managedPrompt(uid, kind, query.message.chat.id, order);
+        else {
+          const st = await F.getState(uid);
+          if (st?.state !== 'adopt') throw new F.FactoryError('منقضی شده؛ دوباره از «ساخت ربات» شروع کن.');
+          await finishManaged(uid, kind, st.data.botId, query.message.chat.id, order);
+        }
+      }
     } else if (data.startsWith('nb:adopt:')) {
-      const st = await F.getState(uid);
+      const st = await F.getState(uid), kind = data.slice(9);
       if (st?.state !== 'adopt') { await ack('منقضی شده؛ دوباره از «ساخت ربات» شروع کن.', true); return true; }
-      await finishManaged(uid, data.slice(9), st.data.botId, query.message.chat.id);
+      const order = st.data.kind === kind ? st.data.order : null;
+      if (!order?.cur && await isPaid(uid, kind)) await show(query, ...(await checkoutView(uid, kind, 'adopt', 0, await firstCur(uid, kind))));
+      else await finishManaged(uid, kind, st.data.botId, query.message.chat.id, order || {});
     } else {
       const [, action, id, arg] = data.split(':');
       if (action === 'ren') await show(query, ...(await renewView(uid, id)));
@@ -128,7 +169,7 @@ export async function onFactoryMessage(message) {
   if (st?.state !== 'token') return false;
   try { await api.deleteMessage({ chat_id: chatId, message_id: message.message_id }); } catch { /* دسترسی حذف نبود */ }
   try {
-    const r = await F.createBot(uid, st.data.kind, text);
+    const r = await F.createBot(uid, st.data.kind, text, st.data.order || {});
     await F.clearState(uid);
     await sendRich(chatId, ...doneView(r));
   } catch (e) {
@@ -138,16 +179,16 @@ export async function onFactoryMessage(message) {
   return true;
 }
 
-async function finishManaged(uid, kind, botId, chatId = Number(uid)) {
+async function finishManaged(uid, kind, botId, chatId = Number(uid), order = {}) {
   try {
     const token = await api.getManagedBotToken({ user_id: Number(botId) });
-    const r = await F.createBot(uid, kind, token);
+    const r = await F.createBot(uid, kind, token, order);
     await F.clearState(uid);
     await sendRich(chatId, '{ok} ربات از تلگرام تحویل گرفته شد.', { remove_keyboard: true });
     await sendRich(chatId, ...doneView(r));
   } catch (e) {
     console.error('managed bot failed', botId, e?.message || e);
-    await F.setState(uid, 'adopt', { botId }, 3600);
+    await F.setState(uid, 'adopt', { botId, kind, order }, 3600);
     await sendRich(chatId, `{err} ${lit(e instanceof F.FactoryError ? e.message : 'تحویل گرفتن توکن ناموفق بود.')}`, kb([[b('{repeat} تلاش دوباره', `nb:adopt:${kind}`, 'success')], home()]));
   }
 }
@@ -166,7 +207,7 @@ export async function onManagedBot(update) {
   }
   if (!(await isAllowed(uid))) return;
   const st = await F.getState(uid);
-  if (st?.state === 'managed') return finishManaged(uid, st.data.kind, bot.id);
+  if (st?.state === 'managed') return finishManaged(uid, st.data.kind, bot.id, Number(uid), st.data.order || {});
   await F.setState(uid, 'adopt', { botId: bot.id }, 3600);
   await sendRich(Number(uid), `{bot} ربات @${lit(bot.username || '')} ساخته شد. چه کاری انجام دهد؟`, kb(F.runnableKinds().map(k => [b(k.name, `nb:adopt:${k.id}`, 'primary')])));
 }
