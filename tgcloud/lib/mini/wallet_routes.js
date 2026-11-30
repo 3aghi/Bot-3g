@@ -3,6 +3,7 @@ import { api } from 'sdk';
 import * as W from '../wallet/core.js';
 import { all } from '../wallet/sql.js';
 import { pollIfDue, pollStatus } from './ton_poll.js';
+import { applySetting } from '../wallet/owner_settings.js';
 import { importChunk, importVerify } from './import_v32.js';
 import { guard, ownerOnly, err, tell, esc, audit, motherUsername, validAddress, OWNER } from './guard.js';
 
@@ -116,7 +117,7 @@ export async function adminGet(ctx) {
     pend.push({ id: w.id, user_id: w.user_id, cur: w.cur, amount: conv(w.cur, w.amount), fee: conv(w.cur, w.fee), net: conv(w.cur, w.net), address: w.address, created_at: w.created_at,
       trace: W.traceLines(full.trace, w.cur).map(l => l.replace(/<[^>]+>/g, '')) });
   }
-  return { totals: { ton: t.balances.ton / NANO, stars: t.balances.stars, users: t.users, pending: t.pending, dep_ton: t.deposits.ton / NANO, dep_stars: t.deposits.stars }, pending: pend, hold_days: await W.holdDays(), ton_poll: await pollStatus(), open_ops: (await W.openOps()).length };
+  return { totals: { ton: t.balances.ton / NANO, stars: t.balances.stars, users: t.users, pending: t.pending, dep_ton: t.deposits.ton / NANO, dep_stars: t.deposits.stars }, pending: pend, hold_days: await W.holdDays(), wallet_cfg: { ton_address: (await W.setting('ton_address')).trim(), memo_prefix: await W.setting('memo_prefix'), has_key: !!(await W.setting('toncenter_key')) }, ton_poll: await pollStatus(), open_ops: (await W.openOps()).length };
 }
 export async function adminHold(ctx, _q, d) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
@@ -149,4 +150,19 @@ export async function adminImport(ctx, _q, d) {
   const r = await importChunk(uid, d);
   await audit(uid, 'import_v32', d.table, `${r.inserted}/${(d.rows || []).length}`);
   return r;
+}
+
+/** مالک: ثبت آدرس ولت دریافت شارژ، پیشوند ممو و کلید toncenter (معادل «⚙️ ولت و کمیسیون» پایتون). */
+export async function adminWalletCfg(ctx, _q, d) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const out = {};
+  for (const key of ['ton_address', 'memo_prefix', 'toncenter_key']) {
+    if (d[key] === undefined || d[key] === null || String(d[key]).trim() === '') continue;
+    const e = await applySetting(key, d[key]);
+    if (e) err(e);
+    out[key] = 1;
+  }
+  if (!Object.keys(out).length) err('چیزی برای ذخیره نیست.');
+  await audit(uid, 'mini_wallet_cfg', null, Object.keys(out).join(','));
+  return { ok: true, saved: Object.keys(out) };
 }

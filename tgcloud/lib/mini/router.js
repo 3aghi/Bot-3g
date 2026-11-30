@@ -41,6 +41,7 @@ const ROUTES = [
   ['POST', '/api/mini/withdraw', WR.withdraw],
   ['GET', '/api/mini/admin', WR.adminGet],
   ['POST', '/api/mini/admin/hold', WR.adminHold],
+  ['POST', '/api/mini/admin/wallet', WR.adminWalletCfg],
   ['POST', '/api/mini/admin/withdraw/:wid', WR.adminDecide],
   ['POST', '/api/mini/admin/import', WR.adminImport],
   ['GET', '/api/mini/fun/state', FA.funStateRoute],

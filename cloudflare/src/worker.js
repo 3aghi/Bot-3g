@@ -193,7 +193,7 @@ const readJson = async req => { try { return await req.json(); } catch { return 
 async function setup(env, origin) {
   const call = (m, p) => callApi(apiBase(env), env.BOT_TOKEN, m, p);
   await call('setWebhook', { url: `${origin}/hook/mother`, secret_token: await hookSecret(env, 'mother'), allowed_updates: Object.keys(MOTHER.handlers) });
-  await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'پنل کارخانه', web_app: { url: origin + '/' } } });
+  await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Open App', web_app: { url: origin + '/' } } });
   await call('setMyCommands', { commands: [{ command: 'start', description: 'پنل اصلی' }, { command: 'factory', description: 'ساخت ربات' }, { command: 'mybots', description: 'ربات‌های من' }] });
   const me = await call('getMe');
   return { ok: true, bot: me.username, managedBots: Boolean(me.can_manage_bots) };

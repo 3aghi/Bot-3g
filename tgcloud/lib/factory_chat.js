@@ -77,7 +77,7 @@ export async function onFactoryCallback(query) {
     } else if (data.startsWith('nb:tok:')) {
       const kind = data.slice(7);
       if (!F.RUNNABLE[kind]) throw new F.FactoryError('نوع ربات نامعتبر است.');
-      if ((await F.buildQuote(uid, kind)).mode === 'paid') throw new F.FactoryError('این ربات پولی است؛ آن را از مینی‌اپ (دکمهٔ «پنل کارخانه») بساز.');
+      if ((await F.buildQuote(uid, kind)).mode === 'paid') throw new F.FactoryError('این ربات پولی است؛ آن را از مینی‌اپ (دکمهٔ «Open App») بساز.');
       await F.checkQuota(uid);
       await F.setState(uid, 'token', { kind });
       await show(query, `{link} توکن ربات را بفرست\n${LINE}\n۱) در @BotFather دستور /newbot را بزن.\n۲) توکن را کپی کن و همین‌جا بفرست.\n\n{warn} پیام توکن بلافاصله پاک می‌شود. اگر این ربات جای دیگری وصل است، از آن‌جا قطع می‌شود.`, kb([[b('{back} انصراف', 'newmenu', 'danger')]]));

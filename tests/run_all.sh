@@ -24,6 +24,7 @@ $N tests/test_pvp_tank.mjs
 $N tests/test_pvp_settle.mjs
 $N tests/test_pvp_manager.mjs
 $N tests/test_mini_pricing.mjs
+$N tests/test_owner_fin.mjs
 $N tests/test_mini_report.mjs
 $N tests/test_ton.mjs
 $N tests/test_probe.mjs
