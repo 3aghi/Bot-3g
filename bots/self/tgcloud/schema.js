@@ -3,7 +3,7 @@ import { table, integer, text } from 'sdk/db';
 export const settings = table('settings', { key: text().primaryKey(), value: text().notNull() });
 export const kv = table('kv', { k: text().primaryKey(), v: text().notNull(), until: integer().notNull().default(0) });
 // دسترسی کاربران (مالک همیشه دسترسی دارد). until=0 یعنی بدون انقضا
-export const users = table('users', { uid: integer().primaryKey(), name: text().notNull().default(''), allowed: integer().notNull().default(0), until: integer().notNull().default(0), ts: integer().notNull().default(0) });
+export const users = table('users', { uid: integer().primaryKey(), name: text().notNull().default(''), allowed: integer().notNull().default(0), until: integer().notNull().default(0), ts: integer().notNull().default(0), tier: text().notNull().default('normal') });
 export const selfs = table('selfs', {
   uid: integer().primaryKey(), conn: text().notNull().default(''), rights: text().notNull().default('{}'), first_name: text().notNull().default(''), last_name: text().notNull().default(''),
   enabled: integer().notNull().default(1), ar_on: integer().notNull().default(1), away_on: integer().notNull().default(0), away_text: text().notNull().default(''),

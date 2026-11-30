@@ -209,6 +209,12 @@ ok('حذف ربات');
   // کاربر بدون دسترسی حتی با اتصال هم سرویس نمی‌گیرد؛ بعد از دسترسی می‌گیرد
   await connect(FRIEND, 'conn-2'); await click(T, FRIEND, 's:add'); clear(); await click(T, FRIEND, 's:grant'); assert.ok(!sent(T, /آیدی عددی/, FRIEND));
   await click(T, OWNER, 's:grant'); clear(); await text(T, OWNER, `${FRIEND} 30`); noHandlerError(); assert.ok(sent(T, /فعال شد/, FRIEND));
+  { // پلن‌ها: ثبت پلن با دسترسی، نمایش، سقف
+    await click(T, OWNER, 's:grant'); clear(); await text(T, OWNER, `${FRIEND} 30 vip`); noHandlerError();
+    clear(); await click(T, OWNER, 's:own'); assert.ok(sent(T, /VIP/, OWNER), 'پلن در فهرست مالک');
+    await click(T, OWNER, 's:grant'); clear(); await text(T, OWNER, `${FRIEND} 30 bogus extra more`); assert.ok(sent(T, /قالب/, OWNER));
+    await click(T, OWNER, 's:grant'); await text(T, OWNER, `${FRIEND} 30`); noHandlerError();
+  }
   { // پایش اشتراک: گزارش، CSV، تمدید گروهی، سوییچ هشدار؛ غیرمالک ممنوع
     clear(); await click(T, FRIEND, 's:rep'); assert.ok(!sent(T, /گزارش سلف‌ساز/, FRIEND));
     clear(); await click(T, OWNER, 's:rep'); noHandlerError(); assert.ok(sent(T, /گزارش سلف‌ساز/, OWNER));
