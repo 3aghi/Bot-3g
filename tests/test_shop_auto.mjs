@@ -43,4 +43,8 @@ r = await call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 
 globalThis.__saghiHost = () => null; process.env.SAGHI_NO_REMOTE = '1';
 const bal = (await call(BUYER, 'GET', '/api/mini/market')).wallet; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: pro.id, cur: 'stars' }), /میزبان|دسترس/);
 assert.deepEqual((await call(BUYER, 'GET', '/api/mini/market')).wallet, bal);
+const { applyShopPrice } = await import('../tgcloud/lib/owner_fin.js');
+assert.equal(await applyShopPrice(`sp:${coin.id}:ton`, '0.75'), null); assert.equal((await get('SELECT ton FROM shop_products WHERE id=:i', { i: coin.id })).ton, 0.75 * W.NANO);
+assert.match(await applyShopPrice(`sp:${coin.id}:ton`, '0'), /حداقل یک قیمت/);
+assert.match(await applyShopPrice(`sp:${coin.id}:stars`, '1.5'), /نامعتبر/); assert.match(await applyShopPrice('sp:abc:ton', '1'), /نامعتبر/);
 console.log('Market auto-delivery: self plans (4 tiers), anon coin, group manual, refunds on failure OK');
