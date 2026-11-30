@@ -39,9 +39,6 @@ jobs:
     if: github.event_name != 'pull_request'
     needs: verify
     runs-on: ubuntu-latest
-    env:
-      # بعد از تنظیم Cloudflare، انتشار خودکار Serverless رد می‌شود (انتشار دستی همچنان ممکن است).
-      SKIP_SERVERLESS: ${{ github.event_name == 'push' && secrets.CLOUDFLARE_API_TOKEN != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -52,7 +49,6 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Require TGCloud credential
-        if: env.SKIP_SERVERLESS != 'true'
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
         run: |
@@ -61,12 +57,10 @@ jobs:
             exit 1
           fi
       - name: Deploy modules and Mini App
-        if: env.SKIP_SERVERLESS != 'true'
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
         run: npx tgcloud push --force
       - name: Apply database migrations safely
-        if: env.SKIP_SERVERLESS != 'true'
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
         run: npx tgcloud migrate --safe
