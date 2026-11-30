@@ -40,5 +40,6 @@ export const remoteHost = {
   rows: (id, table, offset, limit) => call('rows', { id, table, offset, limit }),
   cfg: id => call('cfg', { id }),
   restoreCfg: (id, cfg) => call('restoreCfg', { id, cfg }),
-  restoreRows: (id, table, columns, rows) => call('restoreRows', { id, table, columns, rows })
+  restoreRows: (id, table, columns, rows) => call('restoreRows', { id, table, columns, rows }),
+  deliver: (id, payload) => call('deliver', { id, payload })
 };

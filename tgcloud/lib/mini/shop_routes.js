@@ -1,15 +1,27 @@
 // بازار ربات‌های مالک؛ معادل factory_shop.py نسخهٔ ۳۲.
-// تفاوت صادقانه: تحویل خودکار (پلن سلف / فعال‌سازی مدیریت گروه) هنوز نیست؛ همهٔ سفارش‌ها با تأیید مالک تحویل می‌شوند.
+// تحویل: «selfbot» (اشتراک سلف، خودکار داخل ربات سلفِ مالک)، «coin» (ارز ♥️ ربات ناشناس، خودکار) و «manual» (با تأیید مالک؛ مثل مدیریت گروه و ممبر).
+// تفاوت صادقانه با v32: اکانت سلف فعلاً «خودِ کاربر تلگرام» (Business) است نه اکانت با شمارهٔ ورود؛ فعال‌سازی خودکار مدیریت گروه هنوز نیست (دستی).
 import * as W from '../wallet/core.js';
 import { all, get, run, ret, nowIso } from '../wallet/sql.js';
 import { findBotKind } from '../catalog.js';
+import * as F from '../factory.js';
 import { guard, ownerOnly, err, audit, tell, esc, OWNER } from './guard.js';
 
+export const TIERS = ['normal', 'pro', 'promax', 'vip'];
+export const TIER_FA = { normal: 'معمولی', pro: 'پرو', promax: 'پرو مکس', vip: 'VIP' };
+export const DAYS = [1, 3, 7, 15, 30, 90];
+export const GM_DAYS = [10, 30, 60, 120, 365];
 const clip = (x, n) => String(x ?? '').trim().slice(0, n);
 const human = (cur, units) => (cur === 'ton' ? units / W.NANO : units);
-const productView = p => ({ id: p.id, bot_id: p.bot_id, title: p.title, descr: p.descr, prompt: p.prompt, active: p.active, ton: p.ton / W.NANO, stars: p.stars, delivery: 'manual', code: '' });
+const productView = p => {
+  const delivery = p.delivery || 'manual', code = p.code || '', parts = code.split(':');
+  const v = { id: p.id, bot_id: p.bot_id, title: p.title, descr: p.descr, prompt: p.prompt, active: p.active, ton: p.ton / W.NANO, stars: p.stars, delivery, code };
+  if (delivery === 'selfbot' && parts.length === 3) { v.tier = parts[1]; v.days = Number(parts[2]); }
+  if (delivery === 'coin') v.coin = Number(parts[1]) || 0;
+  return v;
+};
 const orderView = o => ({ id: o.id, user_id: o.user_id, bot_id: o.bot_id, product_id: o.product_id, title: o.title, cur: o.cur, amount: human(o.cur, o.amount), field: o.field, status: o.status, result: o.result, created_at: o.created_at });
-const ownerBots = () => all('SELECT id,kind,displayName,botUsername,status FROM child_bots WHERE ownerTelegramId=:o ORDER BY id LIMIT 100', { o: String(OWNER) });
+const ownerBots = () => all('SELECT id,kind,displayName,botUsername,status,deploymentRef FROM child_bots WHERE ownerTelegramId=:o ORDER BY id LIMIT 100', { o: String(OWNER) });
 const botView = b => ({ bot_id: b.id, kind: b.kind, name: findBotKind(b.kind)?.name || b.kind, username: b.botUsername || '', status: b.status });
 async function ownBot(id) {
   const row = await get('SELECT id FROM child_bots WHERE id=:id AND ownerTelegramId=:o', { id: Number(id) || 0, o: String(OWNER) });
@@ -20,10 +32,11 @@ async function ownBot(id) {
 export async function marketGet(ctx) {
   const { uid } = await guard(ctx);
   const products = await all('SELECT * FROM shop_products WHERE active=1 ORDER BY id LIMIT 500');
-  const windows = (await ownerBots()).map(b => ({ ...botView(b), products: products.filter(p => p.bot_id === b.id).map(productView) }));
+  const windows = (await ownerBots()).map(b => ({ ...botView(b), products: products.filter(p => p.bot_id === b.id).map(productView),
+    ...(b.kind === 'selfbot' ? { accounts: [{ id: uid, username: '', phone: 'اکانت تلگرام من', tier: 'normal', active: false, days_left: 0 }], vip_allowed: true } : {}) }));
   const orders = await all('SELECT * FROM shop_orders WHERE user_id=:u ORDER BY id DESC LIMIT 30', { u: uid });
   const bal = await W.balances(uid);
-  return { windows, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars }, tiers: { order: [], fa: {} }, days: [] };
+  return { windows, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars }, tiers: { order: TIERS, fa: TIER_FA }, days: DAYS };
 }
 
 export async function marketBuy(ctx, _q, b) {
@@ -32,7 +45,15 @@ export async function marketBuy(ctx, _q, b) {
   if (!W.CURS.includes(cur)) err('ارز نامعتبر است.');
   const p = await get('SELECT * FROM shop_products WHERE id=:id AND active=1', { id: Number(b.product_id) || 0 });
   if (!p) err('این محصول در دسترس نیست.');
-  if (!(await get('SELECT id FROM child_bots WHERE id=:id AND ownerTelegramId=:o', { id: p.bot_id, o: String(OWNER) }))) err('این ربات در بازار نیست.');
+  const bot = await get('SELECT id,kind,deploymentRef,status FROM child_bots WHERE id=:id AND ownerTelegramId=:o', { id: p.bot_id, o: String(OWNER) });
+  if (!bot) err('این ربات در بازار نیست.');
+  const auto = p.delivery === 'selfbot' || p.delivery === 'coin';
+  const parts = String(p.code || '').split(':');
+  if (auto) {
+    if (!F.host() || !bot.deploymentRef) err('این محصول تحویل خودکار دارد و ربات مقصد الان روی میزبان در دسترس نیست؛ کمی بعد دوباره تلاش کن.');
+    if (bot.status !== 'running') err('ربات مقصد الان خاموش است؛ مالک باید روشنش کند.');
+    if (p.delivery === 'selfbot' && !TIERS.includes(parts[1])) err('محصول نامعتبر است.');
+  }
   const price = Number(cur === 'ton' ? p.ton : p.stars);
   if (!(price > 0)) err('این محصول با این ارز فروخته نمی‌شود.');
   const field = clip(b.field, 300);
@@ -50,6 +71,21 @@ export async function marketBuy(ctx, _q, b) {
     err('ثبت سفارش ناموفق بود؛ هزینه برگشت.');
   }
   await audit(uid, 'mini_shop_buy', p.bot_id, `${p.title} ${cur} ${price}`);
+  if (auto) {
+    try {
+      const payload = p.delivery === 'selfbot' ? { uid, tier: parts[1], days: Number(parts[2]) } : { uid, amount: Number(parts[1]) };
+      await F.host().deliver(bot.deploymentRef, payload);
+      [order] = await ret("UPDATE shop_orders SET status='delivered',result=:r,done_at=:at WHERE id=:id RETURNING *", { r: 'تحویل خودکار', at: nowIso(), id: order.id });
+    } catch (e) {
+      try { await W.refund(uid, cur, used); } catch { /* بازگشت دستی با مالک */ }
+      await run("UPDATE shop_orders SET status='refunded',result=:r,done_at=:at WHERE id=:id", { r: String(e?.message || e).slice(0, 200), at: nowIso(), id: order.id });
+      err(String(e?.message || 'تحویل ناموفق بود') + ' — هزینه به کیف پولت برگشت.');
+    }
+    await tell(uid, `✅ <b>خرید انجام شد</b>\n${esc(p.title)}`);
+    await tell(OWNER, `🛒 فروش خودکار #${order.id}: ${esc(p.title)} · ${W.human(cur, price)} · <code>${uid}</code>`);
+    const bal0 = await W.balances(uid);
+    return { ok: true, order: orderView(order), wallet: { ton: bal0.ton / W.NANO, stars: bal0.stars } };
+  }
   await tell(OWNER, `🛒 <b>سفارش جدید #${order.id}</b>\n${esc(p.title)}\n👤 ${esc(u.first_name || '')} (<code>${uid}</code>)${field ? `\n📝 ${esc(field)}` : ''}\n💰 ${W.human(cur, price)}\n\nاز مینی‌اپ ← مدیریت ← بازار تحویل بده.`);
   const bal = await W.balances(uid);
   return { ok: true, order: orderView(order), wallet: { ton: bal.ton / W.NANO, stars: bal.stars } };
@@ -57,10 +93,18 @@ export async function marketBuy(ctx, _q, b) {
 
 // ───── مالک ─────
 async function adminState() {
-  const products = await all('SELECT * FROM shop_products ORDER BY id LIMIT 500');
-  const bots = (await ownerBots()).map(b => ({ ...botView(b), products: products.filter(p => p.bot_id === b.id).map(productView) }));
+  const products = await all('SELECT * FROM shop_products ORDER BY id LIMIT 800');
+  const bots = (await ownerBots()).map(b => {
+    const mine = products.filter(p => p.bot_id === b.id), grid = {}, gm = {};
+    for (const p of mine) {
+      const c = String(p.code || '').split(':');
+      if (p.delivery === 'selfbot' && c.length === 3) grid[c[1] + ':' + c[2]] = { ton: p.ton / W.NANO, stars: p.stars };
+      if (String(p.code || '').startsWith('gm:')) gm['d' + c[1]] = { ton: p.ton / W.NANO, stars: p.stars };
+    }
+    return { ...botView(b), products: mine.filter(p => p.delivery !== 'selfbot' && !String(p.code || '').startsWith('gm:')).map(productView), ...(b.kind === 'selfbot' ? { grid, snow: {}, vip_allowed: true } : {}), ...(b.kind === 'groupmgr' ? { gm: gm } : {}) };
+  });
   const orders = await all("SELECT * FROM shop_orders WHERE status='paid' ORDER BY id LIMIT 50");
-  return { bots, orders: orders.map(orderView), tiers: [], tier_fa: {}, days: [], gm_days: [] };
+  return { bots, orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS };
 }
 export async function adminMarketGet(ctx) { const { uid } = await guard(ctx); ownerOnly(uid); return adminState(); }
 
@@ -77,9 +121,11 @@ export async function adminProduct(ctx, _q, b) {
     const ton = units('ton', b.ton), stars = units('stars', b.stars);
     if (ton === null || stars === null || ton > 1e15 || stars > 1e9) err('قیمت نامعتبر است (استارز باید عدد صحیح باشد).');
     if (!ton && !stars) err('حداقل یک قیمت (تون یا استارز) بگذار.');
-    const v = { b: botId, t: title, d: clip(b.descr, 400), ton, s: stars, pr: clip(b.prompt, 120), a: b.active === false ? 0 : 1 };
-    if (pid) await run('UPDATE shop_products SET title=:t,descr=:d,ton=:ton,stars=:s,prompt=:pr,active=:a WHERE id=:id AND bot_id=:b', { ...v, id: pid });
-    else await run('INSERT INTO shop_products(bot_id,title,descr,ton,stars,prompt,active,created_at) VALUES(:b,:t,:d,:ton,:s,:pr,:a,:at)', { ...v, at: nowIso() });
+    const coin = Number(String(b.coin ?? '').replace(/[^\d]/g, '')) || 0;
+    if (coin && (coin > 1_000_000 || !(await get("SELECT id FROM child_bots WHERE id=:id AND kind='anonbot'", { id: botId })))) err('تحویل خودکار ارز فقط برای ربات چت ناشناس است (حداکثر ۱٬۰۰۰٬۰۰۰).');
+    const v = { b: botId, t: title, d: clip(b.descr, 400), ton, s: stars, pr: coin ? '' : clip(b.prompt, 120), a: b.active === false ? 0 : 1, dl: coin ? 'coin' : 'manual', cd: coin ? 'coin:' + coin : '' };
+    if (pid) await run('UPDATE shop_products SET title=:t,descr=:d,ton=:ton,stars=:s,prompt=:pr,active=:a,delivery=:dl,code=:cd WHERE id=:id AND bot_id=:b AND delivery IN (\'manual\',\'coin\')', { ...v, id: pid });
+    else await run('INSERT INTO shop_products(bot_id,title,descr,ton,stars,prompt,active,created_at,delivery,code) VALUES(:b,:t,:d,:ton,:s,:pr,:a,:at,:dl,:cd)', { ...v, at: nowIso() });
   }
   await audit(uid, b.delete ? 'shop_product_delete' : 'shop_product_save', botId, String(pid));
   return { ok: true, state: await adminState() };
@@ -106,4 +152,42 @@ export async function adminOrders(ctx, query) {
   const user = /^\d{1,15}$/.test(String(query.user || '')) ? Number(query.user) : 0;
   const rows = await all("SELECT * FROM shop_orders WHERE (:s='' OR status=:s) AND (:u=0 OR user_id=:u) ORDER BY id DESC LIMIT 100", { s: status, u: user });
   return { orders: rows.map(orderView) };
+}
+
+/** مبلغ هر خانهٔ جدول (خالی = فروخته نمی‌شود) → [ton, stars] یا خطا. */
+function cell(g) {
+  const units = (cur, raw) => (String(raw ?? '').trim() ? W.toUnits(cur, raw) : 0);
+  const ton = units('ton', g?.ton), stars = units('stars', g?.stars);
+  if (ton === null || stars === null || ton < 0 || stars < 0 || ton > 1e15 || stars > 1e9) err('قیمت نامعتبر است (استارز باید عدد صحیح باشد).');
+  return [ton, stars];
+}
+async function upsertCoded(botId, code, delivery, title, descr, prompt, ton, stars) {
+  const ex = await get('SELECT id FROM shop_products WHERE bot_id=:b AND code=:c', { b: botId, c: code });
+  if (!ton && !stars) { if (ex) await run('DELETE FROM shop_products WHERE id=:id', { id: ex.id }); return; }
+  if (ex) await run('UPDATE shop_products SET title=:t,descr=:d,prompt=:p,ton=:ton,stars=:s,active=1 WHERE id=:id', { t: title, d: descr, p: prompt, ton, s: stars, id: ex.id });
+  else await run('INSERT INTO shop_products(bot_id,title,descr,prompt,ton,stars,active,created_at,code,delivery) VALUES(:b,:t,:d,:p,:ton,:s,1,:at,:c,:dl)', { b: botId, t: title, d: descr, p: prompt, ton, s: stars, at: nowIso(), c: code, dl: delivery });
+}
+/** جدول قیمت اشتراک سلف: grid = { "tier:days": {ton, stars} } */
+export async function adminSelfGrid(ctx, _q, b) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const botId = await ownBot(b.bot_id);
+  if (!(await get("SELECT id FROM child_bots WHERE id=:id AND kind='selfbot'", { id: botId }))) err('این ربات سلف‌ساز نیست.');
+  for (const t of TIERS) for (const d of DAYS) {
+    const [ton, stars] = cell((b.grid || {})[t + ':' + d]);
+    await upsertCoded(botId, `self:${t}:${d}`, 'selfbot', `اشتراک سلف ${TIER_FA[t]} · ${d} روز`, 'فعال‌سازی خودکار؛ خرید دوباره مدت را اضافه می‌کند.', '', ton, stars);
+  }
+  await audit(uid, 'shop_self_grid', botId, '');
+  return { ok: true, state: await adminState() };
+}
+/** جدول مدت‌های اشتراک ربات مدیریت گروه (تحویل با تأیید مالک): grid = { days: {ton, stars} } */
+export async function adminDaysGrid(ctx, _q, b) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const botId = await ownBot(b.bot_id);
+  if (!(await get("SELECT id FROM child_bots WHERE id=:id AND kind='groupmgr'", { id: botId }))) err('این ربات مدیریت گروه نیست.');
+  for (const d of GM_DAYS) {
+    const [ton, stars] = cell((b.grid || {})[d]);
+    await upsertCoded(botId, `gm:${d}`, 'manual', `اشتراک ${d} روزهٔ مدیریت گروه`, 'بعد از خرید، ربات را در گروهت ادمین کن؛ مالک اشتراک را فعال می‌کند.', 'یوزرنیم یا آیدی گروه', ton, stars);
+  }
+  await audit(uid, 'shop_days_grid', botId, '');
+  return { ok: true, state: await adminState() };
 }

@@ -92,7 +92,8 @@ export const mkRate = table('mk_rate', { user_id: integer().primaryKey(), window
 export const shopProducts = table('shop_products', {
   id: integer().primaryKey({ autoIncrement: true }), bot_id: integer().notNull(), title: text().notNull(),
   descr: text().notNull().default(''), ton: integer().notNull().default(0), stars: integer().notNull().default(0),
-  prompt: text().notNull().default(''), active: integer().notNull().default(1), created_at: text().notNull()
+  prompt: text().notNull().default(''), active: integer().notNull().default(1), created_at: text().notNull(),
+  code: text().notNull().default(''), delivery: text().notNull().default('manual')
 });
 export const shopOrders = table('shop_orders', {
   id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), bot_id: integer().notNull(), product_id: integer().notNull(),

@@ -52,7 +52,7 @@ win:v=>{S.win=Number(v);render();window.scrollTo(0,0)},winClose:()=>{S.win=null;
 prod:v=>{S.prod=v;render();window.scrollTo(0,0)},prodBack:()=>{S.prod=null;render()},
 selAcc:v=>{S.selAcc=v;render()},selTier:v=>{S.selTier=v;render()},
 buy:v=>{const [id,c]=v.split(":");buySheet(id,c)},
-doBuy:(v,b)=>{const [id,c]=v.split(":");const [p,w]=findProd(id);run(b,async()=>{const f=document.getElementById("f_field");const r=await api("/api/mini/market/buy",{product_id:id,cur:c,field:f?f.value:""});closeSheet();toast("سفارش ثبت شد؛ بعد از تأیید مالک تحویل می‌شود");await afterMoney();S.market=await api("/api/mini/market");render();if(r.order)receiptSheet(r.order)})},
+doBuy:(v,b)=>{const [id,c]=v.split(":");const [p,w]=findProd(id);run(b,async()=>{const f=document.getElementById("f_field");const r=await api("/api/mini/market/buy",{product_id:id,cur:c,field:f?f.value:""});closeSheet();toast(r.order&&r.order.status==="delivered"?"خرید انجام و تحویل شد ✅":"سفارش ثبت شد؛ بعد از تأیید مالک تحویل می‌شود");await afterMoney();S.market=await api("/api/mini/market");render();if(r.order)receiptSheet(r.order)})},
 receipt:v=>{const o=((S.market||{}).orders||[]).find(x=>String(x.id)===String(v));if(o)receiptSheet(o)},
 accAdd:v=>accSheet(v),
 /* ربات‌ها */
@@ -94,7 +94,7 @@ saveGrid:(v,b)=>run(b,async()=>{const A=S.amarket,grid={};A.tiers.forEach(t=>A.d
 gmEdit:v=>gmSheet(v),
 saveGm:(v,b)=>run(b,async()=>{const A=S.amarket,grid={};A.gm_days.forEach(d=>{grid[d]={ton:fv("gm_"+d+"_t"),stars:fv("gm_"+d+"_s")}});const r=await api("/api/mini/admin/market/daysgrid",{bot_id:v,grid});S.amarket=r.state;S.market=null;closeSheet();toast("قیمت‌ها ذخیره شد");render()}),
 prodEdit:v=>{const [b,p]=v.split(":");prodSheet(b,p)},
-saveProd:(v,b)=>{const [bid,pid]=v.split(":");run(b,async()=>{const r=await api("/api/mini/admin/market/product",{bot_id:bid,id:pid==="0"?null:pid,title:fv("p_title"),descr:fv("p_descr"),ton:fv("p_ton"),stars:fv("p_stars"),prompt:fv("p_prompt"),active:document.getElementById("p_active").checked});S.amarket=r.state;S.market=null;closeSheet();toast("ذخیره شد");render()})},
+saveProd:(v,b)=>{const [bid,pid]=v.split(":");run(b,async()=>{const r=await api("/api/mini/admin/market/product",{bot_id:bid,id:pid==="0"?null:pid,title:fv("p_title"),descr:fv("p_descr"),ton:fv("p_ton"),stars:fv("p_stars"),prompt:fv("p_prompt"),coin:fv("p_coin"),active:document.getElementById("p_active").checked});S.amarket=r.state;S.market=null;closeSheet();toast("ذخیره شد");render()})},
 delProd:(v,b)=>{const [bid,pid]=v.split(":");ask("این محصول حذف شود؟",()=>run(b,async()=>{const r=await api("/api/mini/admin/market/product",{bot_id:bid,id:pid,delete:true});S.amarket=r.state;S.market=null;closeSheet();toast("حذف شد");render()}))},
 priceRx:()=>pricingSheet("_rx"),priceKind:v=>pricingSheet(v),
 savePrice:(v,b)=>run(b,async()=>{const p=S.pricing,items=[],plans=[],free_days={};const add=(key,t,s)=>items.push({key,ton:fv(t).trim(),stars:fv(s).trim()});

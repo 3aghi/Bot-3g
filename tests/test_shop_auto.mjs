@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { rmSync, existsSync } from 'node:fs';
+import { openDb } from './mock-sdk.mjs';
+const path = '/tmp/saghi-shop-auto.db'; for (const s of ['', '-wal', '-shm']) if (existsSync(path + s)) rmSync(path + s); openDb(path);
+const W = await import('../tgcloud/lib/wallet/core.js');
+const { run, get } = await import('../tgcloud/lib/wallet/sql.js');
+const mini = (await import('../tgcloud/endpoints/mini.js')).default;
+const OWNER = 7535343420, BUYER = 555001;
+const call = (id, m, p, b) => mini({ m, p, b }, { initData: { user: { id, first_name: 'T' } } });
+const ins = (kind, un, ref) => run('INSERT INTO child_bots(ownerTelegramId,kind,displayName,botUsername,deploymentRef,status,configJson,createdAt,updatedAt) VALUES(:u,:k,:n,:un,:d,:s,:c,:ca,:ua)', { u: String(OWNER), k: kind, n: un, un, d: ref, s: 'running', c: '{}', ca: 1, ua: 1 });
+await ins('selfbot', 'self_t_bot', '800000001'); await ins('anonbot', 'anon_t_bot', '800000002'); await ins('groupmgr', 'gm_t_bot', '800000003');
+const self = await get("SELECT id FROM child_bots WHERE kind='selfbot'"), anon = await get("SELECT id FROM child_bots WHERE kind='anonbot'"), gm = await get("SELECT id FROM child_bots WHERE kind='groupmgr'");
+const delivered = []; let fail = null;
+globalThis.__saghiHost = () => ({ apiBase: 'https://api.telegram.org', lock: (k, f) => f(), deliver: async (id, payload) => { if (fail) throw new Error(fail); delivered.push([id, payload]); return {}; } });
+await W.deposit(BUYER, 'stars', 500, 'seed-s'); await W.deposit(BUYER, 'ton', 5 * W.NANO, 'seed-t');
+// مالک جدول سلف را می‌گذارد
+const grid = {}; grid['pro:30'] = { ton: '1.5', stars: '300' }; grid['normal:7'] = { stars: '50' };
+await assert.rejects(() => call(BUYER, 'POST', '/api/mini/admin/market/selfgrid', { bot_id: self.id, grid }), /فقط مالک/);
+const st = (await call(OWNER, 'POST', '/api/mini/admin/market/selfgrid', { bot_id: self.id, grid })).state;
+const sb = st.bots.find(b => b.bot_id === self.id); assert.deepEqual(Object.keys(sb.grid).sort(), ['normal:7', 'pro:30']); assert.equal(sb.grid['pro:30'].ton, 1.5);
+await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/market/selfgrid', { bot_id: gm.id, grid }), /سلف‌ساز نیست/);
+// بازار برای کاربر: سلف با چهار پلن
+let m = await call(BUYER, 'GET', '/api/mini/market'); const w = m.windows.find(x => x.bot_id === self.id);
+assert.equal(w.products.length, 2); assert.equal(m.tiers.order.length, 4); assert.ok(w.accounts.length === 1);
+const pro = w.products.find(p => p.tier === 'pro');
+// خرید خودکار با استارز → تحویل به ربات سلف با آیدی خریدار
+let r = await call(BUYER, 'POST', '/api/mini/market/buy', { product_id: pro.id, cur: 'stars', account_id: BUYER });
+assert.equal(r.order.status, 'delivered'); assert.deepEqual(delivered.at(-1), ['800000001', { uid: BUYER, tier: 'pro', days: 30 }]); assert.equal(r.wallet.stars, 200);
+// شکست تحویل → برگشت پول
+await W.deposit(BUYER, 'stars', 400, 'seed-s2'); fail = 'اشتراک فعلی بالاتر است'; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: pro.id, cur: 'stars' }), /بالاتر است.*برگشت/); fail = null;
+assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, 600);
+// ارز ناشناس: خودکار با تون
+await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/market/product', { bot_id: self.id, title: 'x', ton: '1', coin: '10' }), /چت ناشناس/);
+await call(OWNER, 'POST', '/api/mini/admin/market/product', { bot_id: anon.id, title: '۵۰ ♥️', ton: '0.5', coin: '50' });
+m = await call(BUYER, 'GET', '/api/mini/market'); const coin = m.windows.find(x => x.bot_id === anon.id).products[0]; assert.equal(coin.coin, 50);
+r = await call(BUYER, 'POST', '/api/mini/market/buy', { product_id: coin.id, cur: 'ton' }); assert.equal(r.order.status, 'delivered'); assert.deepEqual(delivered.at(-1), ['800000002', { uid: BUYER, amount: 50 }]);
+// مدیریت گروه: دستی با تأیید مالک
+const g = (await call(OWNER, 'POST', '/api/mini/admin/market/daysgrid', { bot_id: gm.id, grid: { 30: { ton: '2' } } })).state.bots.find(b => b.bot_id === gm.id); assert.equal(g.gm.d30.ton, 2);
+const gp = (await call(BUYER, 'GET', '/api/mini/market')).windows.find(x => x.bot_id === gm.id).products[0];
+await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton' }), /را وارد کن/);
+r = await call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton', field: '@mygroup' }); assert.equal(r.order.status, 'paid');
+// میزبان نبود → خرید خودکار رد و پولی کم نمی‌شود
+globalThis.__saghiHost = () => null; process.env.SAGHI_NO_REMOTE = '1';
+const bal = (await call(BUYER, 'GET', '/api/mini/market')).wallet; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: pro.id, cur: 'stars' }), /میزبان|دسترس/);
+assert.deepEqual((await call(BUYER, 'GET', '/api/mini/market')).wallet, bal);
+console.log('Market auto-delivery: self plans (4 tiers), anon coin, group manual, refunds on failure OK');

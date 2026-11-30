@@ -122,3 +122,13 @@ export async function sendBanner(uid) {
 }
 export const rkb = (...rows) => ({ keyboard: rows.map(r => r.map(text => ({ text }))), resize_keyboard: true });
 export const RM = { remove_keyboard: true };
+
+/** تحویل ارز خریداری‌شده از بازار مادر: { uid, amount } → ♥️ به همان کاربر اضافه می‌شود (باید قبلاً ربات را استارت کرده باشد). */
+export async function deliver(p) {
+  const uid = Number(p.uid), n = Number(p.amount);
+  if (!Number.isSafeInteger(uid) || uid <= 0 || !Number.isInteger(n) || n < 1 || n > 1_000_000) throw new Error('درخواست تحویل نامعتبر است.');
+  if (!(await user(uid))) throw new Error('اول باید ربات چت ناشناس را استارت کنی؛ بعد دوباره بخر.');
+  await add(uid, n);
+  try { await send(uid, `🎉 ${n} ${COIN} به حسابت اضافه شد. موجودی: ${await bal(uid)} ${COIN}`); } catch { /* ربات مسدود */ }
+  return { balance: await bal(uid) };
+}

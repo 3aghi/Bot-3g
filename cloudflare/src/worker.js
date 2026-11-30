@@ -211,6 +211,12 @@ export class Bot extends DurableObject {
     for (const r of rows) this.ctx.storage.sql.exec(q, ...r);
     return rows.length;
   }
+  /** تحویل محصول بازار از ربات مادر (اشتراک سلف، ارز ناشناس…) داخل خودِ ربات فرزند. */
+  async deliver(payload) {
+    const cfg = await this.config(); const kind = cfg && KINDS[cfg.dir];
+    if (!kind?.deliver) throw new Error('این نوع ربات تحویل خودکار ندارد.');
+    return await this.run(kind, await this.childStore(cfg), () => kind.deliver(payload || {}));
+  }
   async stats() {
     const count = t => { try { return this.ctx.storage.sql.exec(`SELECT COUNT(*) AS n FROM ${t}`).one().n; } catch { return 0; } };
     return { users: count('users'), groups: count('groups'), activity: 0, items: [] };
@@ -271,7 +277,7 @@ export default {
         out.ms = Date.now() - t;
         return json(out);
       }
-      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows)$/.exec(path);
+      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver)$/.exec(path);
       if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host')
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
@@ -286,6 +292,7 @@ export default {
             : o === 'rows' ? await c.dumpRows(b.table, b.offset, b.limit)
             : o === 'cfg' ? await c.dumpCfg()
             : o === 'restoreCfg' ? await c.restoreCfg(b.id, b.cfg, origin)
+            : o === 'deliver' ? await c.deliver(b.payload)
             : o === 'restoreRows' ? await c.restoreRows(b.table, b.columns, b.rows)
             : await c[o]();
           return json({ ok: true, result: result ?? null });

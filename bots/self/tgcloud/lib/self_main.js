@@ -457,3 +457,17 @@ export async function onCallback(q) {
   if (act === 'ex') { await run('UPDATE replies SET exact=1-exact WHERE id=:i AND uid=:u', { i: Number(arg), u: uid }); await answer(q); return show(arView(uid)); }
   await answer(q);
 }
+
+/** تحویل اشتراک خریداری‌شده از بازار مادر: { uid, tier, days } → پلن را به همان کاربر می‌دهد (اگر پلن فعلی بالاتر باشد رد می‌شود). */
+export async function deliver(p) {
+  const uid = Number(p.uid), days = Number(p.days), tier = String(p.tier || 'normal');
+  if (!Number.isSafeInteger(uid) || uid <= 0 || !Number.isInteger(days) || days < 1 || days > 3650 || !TIERS.includes(tier)) throw new Error('درخواست تحویل نامعتبر است.');
+  const cur = await get('SELECT allowed,until,tier FROM users WHERE uid=:u', { u: uid });
+  const active = cur && cur.allowed && (cur.until === 0 || cur.until > now());
+  if (active && TIERS.indexOf(tier) < TIERS.indexOf(cur.tier || 'normal')) throw new Error(`اشتراک فعلی (${TIER_NAME[cur.tier]}) بالاتر از این پلن است.`);
+  const base = active && cur.until ? cur.until : now();
+  const until = active && cur.until === 0 ? 0 : base + days * 86400;
+  await run('INSERT INTO users(uid,allowed,until,ts,tier) VALUES(:u,1,:un,:t,:tr) ON CONFLICT(uid) DO UPDATE SET allowed=1,until=:un,ts=:t,tier=:tr', { u: uid, un: until, t: now(), tr: tier });
+  try { await send(uid, `🎉 اشتراک ${TIER_NAME[tier]} فعال شد${until ? ` تا ${new Date(until * 1000).toISOString().slice(0, 10)}` : ''}. برای شروع این ربات را باز کن و سلف را به اکانتت وصل کن.`); } catch { /* ربات را استارت نکرده */ }
+  return { until, tier };
+}

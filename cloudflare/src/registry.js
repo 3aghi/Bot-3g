@@ -36,7 +36,8 @@ import selfMessage from '../../bots/self/tgcloud/handlers/message.js';
 import selfCallback from '../../bots/self/tgcloud/handlers/callback_query.js';
 import selfBizConn from '../../bots/self/tgcloud/handlers/business_connection.js';
 import selfBizMsg from '../../bots/self/tgcloud/handlers/business_message.js';
-import { tick as selfTick, cleanup as selfCleanup, purge as selfPurge } from '../../bots/self/tgcloud/lib/self_main.js';
+import { tick as selfTick, cleanup as selfCleanup, purge as selfPurge, deliver as selfDeliver } from '../../bots/self/tgcloud/lib/self_main.js';
+import { deliver as anonDeliver } from '../../bots/anon/tgcloud/lib/core.js';
 import * as gameSchema from '../../bots/game/tgcloud/schema.js';
 import gameMessage from '../../bots/game/tgcloud/handlers/message.js';
 import gameCallbackQuery from '../../bots/game/tgcloud/handlers/callback_query.js';
@@ -67,12 +68,12 @@ const start = { command: 'start', description: 'شروع / منوی اصلی' };
 export const KINDS = {
   member: { schema: memberSchema, commands: [start, { command: 'menu', description: 'منو' }], handlers: { message: memberMessage, callback_query: memberCallback } },
   uploader: { schema: uploaderSchema, commands: [start], handlers: { message: uploaderMessage, callback_query: uploaderCallback } },
-  anon: { schema: anonSchema, commands: [start], handlers: { message: anonMessage, callback_query: anonCallback, inline_query: anonInline, chosen_inline_result: anonChosen, pre_checkout_query: anonPre } },
+  anon: { schema: anonSchema, commands: [start], handlers: { message: anonMessage, callback_query: anonCallback, inline_query: anonInline, chosen_inline_result: anonChosen, pre_checkout_query: anonPre }, deliver: anonDeliver },
   groupmgr: { schema: groupSchema, commands: [start], handlers: { message: groupMessage, callback_query: groupCallback } },
   contest: { schema: contestSchema, commands: [start], handlers: { message: contestMessage, callback_query: contestCallback, my_chat_member: contestMember } },
   stars: { schema: starsSchema, commands: [start], handlers: { message: starsMessage, callback_query: starsCallback, business_connection: starsBizConn, business_message: starsBizMsg } },
   // tick = کار دوره‌ای (هر دقیقه تا وقتی true برگرداند)؛ cleanup = پیش از خاموش/حذف
-  self: { schema: selfSchema, commands: [start], handlers: { message: selfMessage, callback_query: selfCallback, business_connection: selfBizConn, business_message: selfBizMsg }, tick: selfTick, cleanup: selfCleanup, purge: selfPurge },
+  self: { schema: selfSchema, commands: [start], handlers: { message: selfMessage, callback_query: selfCallback, business_connection: selfBizConn, business_message: selfBizMsg }, tick: selfTick, cleanup: selfCleanup, purge: selfPurge, deliver: selfDeliver },
   game: { schema: gameSchema, commands: [start], handlers: { message: gameMessage, callback_query: gameCallbackQuery } },
   media: { schema: mediaSchema, commands: [start], handlers: { message: mediaMessage, callback_query: mediaCallbackQuery } },
   react: { schema: reactSchema, commands: [start], handlers: { message: reactMessage, callback_query: reactCallbackQuery, channel_post: reactChannelPost, my_chat_member: reactMyChatMember } },
