@@ -9,6 +9,7 @@ import { nowSeconds, safeText } from './security.js';
 import * as W from './wallet/core.js';
 import { quote } from './mini/build_routes.js';
 import { remoteHost, remoteEnabled } from './host_remote.js';
+import { ret, run as sqlRun, epoch } from './wallet/sql.js';
 
 export class FactoryError extends Error {}
 const fail = m => { throw new FactoryError(m); };
@@ -27,6 +28,18 @@ const needHost = () => host() || fail('ساخت و اجرای ربات به می
 const needKind = id => { const k = findBotKind(id); if (!k || !RUNNABLE[id]) fail('این نوع ربات هنوز آمادهٔ ساخت نیست.'); return k; };
 
 const audit = (actor, action, target, detail = {}) => db.insert(auditLog).values({ actorTelegramId: String(actor), action, target: String(target), detailJson: JSON.stringify(detail), createdAt: nowSeconds() }).run();
+
+// قفل ماندگار هر ربات (در دیتابیس): قفل داخل حافظهٔ میزبان بین اجراهای Serverless مشترک نیست،
+// پس دو لمس هم‌زمان می‌توانست پول را دو بار کم کند. درخواست دوم همان لحظه رد می‌شود (صف نمی‌شود).
+async function withBotLock(ref, fn) {
+  const key = `bot:${ref}`, token = `${Date.now()}-${Math.random().toString(36).slice(2)}`, now = epoch();
+  const got = await ret('INSERT INTO mk_locks(key,token,until) VALUES(:k,:t,:u) ON CONFLICT(key) DO UPDATE SET token=:t,until=:u WHERE mk_locks.until<:now RETURNING key',
+    { k: key, t: token, u: now + 90, now });
+  if (!got.length) fail('همین عملیات برای این ربات در حال انجام است؛ چند ثانیه دیگر وضعیتش را ببین.');
+  try { return await fn(); }
+  finally { await sqlRun('DELETE FROM mk_locks WHERE key=:k AND token=:t', { k: key, t: token }); }
+}
+const lockBot = (h, ref, fn) => withBotLock(ref, () => h.lock(`create:${ref}`, fn));
 
 export async function listBots(userId) {
   return db.select().from(childBots).where(eq(childBots.ownerTelegramId, String(userId))).limit(100).all();
@@ -59,7 +72,7 @@ async function charge(userId, q, order, note) {
 export async function renewBot(userId, id, days, cur) {
   const h = needHost(), row = await ownedBot(userId, id), sub = subscription(row);
   if (!sub.expiresAt) fail('این ربات اشتراک زمان‌دار ندارد.');
-  return h.lock(`create:${row.deploymentRef}`, async () => {
+  return lockBot(h, row.deploymentRef, async () => {
     const opt = W.CURS.includes(cur) ? await W.planOption(row.kind, 'normal', Number(days), true) : null;
     if (!opt || !opt[cur]) fail('پلن یا ارز نامعتبر است.');
     const used = await W.spend(Number(userId), cur, opt[cur], `renew:${row.id}:${opt.days}`);
@@ -101,7 +114,7 @@ export async function upgradeOptions(row) {
 export async function upgradeBot(userId, id, tier, cur, days = 0) {
   const h = needHost(), row = await ownedBot(userId, id);
   if (!W.CURS.includes(cur)) fail('ارز نامعتبر است.');
-  return h.lock(`create:${row.deploymentRef}`, async () => {
+  return lockBot(h, row.deploymentRef, async () => {
     const fresh = await ownedBot(userId, id), sub = subscription(fresh);
     const opt = (await upgradeOptions(fresh)).find(o => o.tier === tier && o.days === Number(days || 0));
     if (!opt || !opt[cur]) fail('این ارتقا یا قیمتش تعیین نشده است.');
@@ -149,7 +162,7 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
   const h = needHost(), kind = needKind(kindId);
   const { token, bot } = await verifyToken(rawToken);
   const ref = String(bot.id);
-  return h.lock(`create:${ref}`, async () => {
+  return lockBot(h, ref, async () => {
     const [old] = await db.select().from(childBots).where(eq(childBots.deploymentRef, ref)).limit(1).all();
     if (old && old.ownerTelegramId !== String(userId)) fail('این ربات قبلاً توسط شخص دیگری ثبت شده است.');
     if (old && old.kind !== kind.id) fail('این ربات قبلاً با نوع دیگری ساخته شده. اول آن را از «ربات‌های من» حذف کن.');

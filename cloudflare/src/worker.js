@@ -75,18 +75,44 @@ export class Bot extends DurableObject {
     }
     await this.dispatch(KINDS[cfg.dir], await this.childStore(cfg), update);
     if (KINDS[cfg.dir].tick) await this.arm();
+    await this.armExpiry(cfg);
     return 200;
   }
   // ── کار دوره‌ای ربات فرزند (آلارم Durable Object) ──
   async arm() { if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.setAlarm((Math.floor(Date.now() / 60000) + 1) * 60000 + 500); }
   async alarm() {
     const cfg = await this.config(); if (!cfg || !cfg.enabled) return;
-    const kind = KINDS[cfg.dir]; if (!kind?.tick) return;
-    if (cfg.expiresAt && cfg.expiresAt < Date.now() / 1000) return this.cleanup(cfg);
+    const kind = KINDS[cfg.dir];
+    await this.expiryNotice(cfg);
+    if (cfg.expiresAt && cfg.expiresAt < Date.now() / 1000) return kind?.tick ? this.cleanup(cfg) : undefined;
+    if (!kind?.tick) return this.armExpiry(cfg);
     let again = true; // خطای موقت زنجیرهٔ آلارم را قطع نکند
     try { again = await this.run(kind, await this.childStore(cfg), () => kind.tick()); }
     catch (e) { console.error('tick failed', cfg.botId, e?.message || e); }
-    if (again) await this.arm();
+    if (again) await this.arm(); else await this.armExpiry(cfg);
+  }
+  // ── هشدار پایان اشتراک (۳ روز و ۱ روز مانده) به مالک، با خود ربات فرزند ──
+  expiryStage(cfg) {
+    const left = Number(cfg.expiresAt || 0) - Date.now() / 1000;
+    return left <= 0 ? 0 : left <= 86400 ? 1 : left <= 3 * 86400 ? 3 : 0;
+  }
+  async armExpiry(cfg) {
+    if (!cfg?.enabled || !cfg.expiresAt) return;
+    const now = Date.now(), end = cfg.expiresAt * 1000, stage = this.expiryStage(cfg);
+    let at = [end - 3 * 86400000, end - 86400000].find(t => t > now) || 0;
+    if (stage && (await this.ctx.storage.get('warned')) !== `${cfg.expiresAt}:${stage}`) at = now + 1000;
+    if (!at) return;
+    const current = await this.ctx.storage.getAlarm();
+    if (!current || current > at) await this.ctx.storage.setAlarm(at);
+  }
+  async expiryNotice(cfg) {
+    const stage = this.expiryStage(cfg), key = `${cfg.expiresAt}:${stage}`;
+    if (!stage || (await this.ctx.storage.get('warned')) === key) return;
+    await this.ctx.storage.put('warned', key); // اول علامت: خطای ارسال نباید به تکرار بی‌پایان برسد
+    try {
+      await callApi(apiBase(this.env), (await this.childStore(cfg)).token, 'sendMessage',
+        { chat_id: cfg.ownerId, text: `⏳ کمتر از ${stage === 1 ? '۱ روز' : '۳ روز'} تا پایان اشتراک این ربات مانده است.\nبرای قطع نشدن، از ربات کارخانه ← «ربات‌های من» تمدید کن.` });
+    } catch (e) { console.error('expiry notice failed', cfg.botId, e?.description || e?.message || e); }
   }
   async cleanup(cfg) {
     const kind = KINDS[cfg.dir]; if (!kind?.cleanup) return;
@@ -95,8 +121,10 @@ export class Bot extends DurableObject {
   }
   async setExpiry(expiresAt) {
     const cfg = await this.config(); if (!cfg) throw new Error('bot not provisioned');
-    await this.ctx.storage.put('cfg', { ...cfg, expiresAt: Number(expiresAt) || 0 });
+    const next = { ...cfg, expiresAt: Number(expiresAt) || 0 };
+    await this.ctx.storage.put('cfg', next);
     if (cfg.enabled && KINDS[cfg.dir].tick) await this.arm();
+    await this.armExpiry(next);
   }
   async hook(token, cfg, origin, dropPending) {
     await callApi(apiBase(this.env), token, 'setWebhook', {
@@ -115,12 +143,14 @@ export class Bot extends DurableObject {
       catch (e) { if (old) await this.ctx.storage.put('cfg', old); else await this.ctx.storage.delete('cfg'); throw new Error(e.description || e.message); }
     }
     try { await callApi(apiBase(this.env), token, 'setMyCommands', { commands: KINDS[dir].commands }); } catch { /* اختیاری */ }
+    await this.armExpiry(cfg);
   }
   async start(origin) {
     const cfg = await this.config(); if (!cfg) throw new Error('bot not provisioned');
     await this.hook(await open(master(this.env), cfg.token), cfg, origin, false);
     await this.ctx.storage.put('cfg', { ...cfg, enabled: true });
     if (KINDS[cfg.dir].tick) await this.arm();
+    await this.armExpiry({ ...cfg, enabled: true });
   }
   async removeHook(cfg) {
     try { await callApi(apiBase(this.env), await open(master(this.env), cfg.token), 'deleteWebhook', {}); }

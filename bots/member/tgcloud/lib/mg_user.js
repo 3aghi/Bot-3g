@@ -159,7 +159,19 @@ async function acct(c) {
 // ── رفرال ──
 async function refMenu(c) {
   await stClear(c.uid); await C.upsert(c.q.from); const s = await C.summary(c.uid), link = `https://t.me/${(await C.me()).username}?start=ref_${c.uid}`, pb = await Sf('referral_premium_bonus');
-  await answer(c.q); return show(c, P('👥 دعوت دوستان', `🎁 پاداش هر دوست فعال: <b>${money(await Sf('referral_reward'))}🦄</b>`, pb > 0 ? `⭐ پاداش اضافهٔ دعوتِ کاربر پرمیوم: <b>+${money(pb)}🦄</b>` : null, `✅ دوستان فعال: <b>${s.refs}</b> از <b>${s.refs_all}</b> دعوت‌شده`, '', '🔗 لینک اختصاصی شما:', `<code>${link}</code>`, { hint: 'لینک را برای دوستانت بفرست؛ وقتی شرایط ورود را کامل کردند پاداش می‌گیری.' }), K([B('🔙 بازگشت', 'free:menu', 'danger')]));
+  await answer(c.q); return show(c, P('👥 دعوت دوستان', `🎁 پاداش هر دوست فعال: <b>${money(await Sf('referral_reward'))}🦄</b>`, pb > 0 ? `⭐ پاداش اضافهٔ دعوتِ کاربر پرمیوم: <b>+${money(pb)}🦄</b>` : null, `✅ دوستان فعال: <b>${s.refs}</b> از <b>${s.refs_all}</b> دعوت‌شده`, '', '🔗 لینک اختصاصی شما:', `<code>${link}</code>`, { hint: 'لینک را برای دوستانت بفرست؛ وقتی شرایط ورود را کامل کردند پاداش می‌گیری.' }), K([B('🖼 دریافت بنر آماده', 'ref:banner', 'success')], [B('🔙 بازگشت', 'free:menu', 'danger')]));
+}
+export async function sendBanner(chat, uid) {
+  const link = `https://t.me/${(await C.me()).username}?start=ref_${uid}`;
+  const custom = ((await S('banner_text')) || '').trim();
+  const text = `${custom ? esc(custom) : '🦄 <b>ربات ممبرگیر</b>\n\n✅ با عضویت در کانال‌ها و دعوت دوستان <b>یونی رایگان</b> بگیر\n✅ با یونی برای کانال یا گروهت <b>ممبر</b> بگیر\n\nهمین الان شروع کن 👇'}\n\n🔗 ${link}`;
+  const markup = K([B('🚀 ورود به ربات', null, 'success', link)]), photo = await S('banner_photo');
+  if (photo) { const r = await tg('sendPhoto', { chat_id: chat, photo, caption: text, parse_mode: 'HTML', reply_markup: markup }); if (r.ok) return r; }
+  return send(chat, text, markup);
+}
+async function refBanner(c) {
+  await answer(c.q); await sendBanner(c.chat, c.uid);
+  return send(c.chat, '👆 این بنر آمادهٔ شماست؛ آن را برای دوستانتان <b>فوروارد</b> کنید.', K([B('🔙 بازگشت', 'ref:menu', 'danger')]));
 }
 
 // ── ثبت سفارش ──
@@ -169,28 +181,53 @@ async function orderStart(c) {
   await answer(c.q);
   return show(c, P('👥 خرید ممبر', 'کانال یا گروهی که می‌خواهید ممبر بگیرد را بفرستید:', '• <code>@username</code> یا لینک عمومی', '• آیدی عددی (مثل <code>-1001234567890</code>)', '• یا یک پیام از کانالتان را همین‌جا <b>فوروارد</b> کنید', '',
     '<b>📋 سیستم چطور کار می‌کند؟</b>', '1️⃣ ربات باید <b>ادمین</b> آن کانال/گروه باشد (دسترسی «دعوت کاربران») و شما هم ادمین آن باشید.', '2️⃣ تعداد ممبر و پاداش هر عضو را تعیین می‌کنید؛ هزینهٔ کل همان لحظه کم می‌شود.', '3️⃣ آگهی با لینک اختصاصی در کانال آگهی‌ها و ربات نمایش داده می‌شود.', '4️⃣ با تکمیل ظرفیت، آگهی و لینکش بسته می‌شود.'),
-    K([B('➕ افزودن به کانال', null, 'success', `https://t.me/${un}?startchannel=true&admin=invite_users+post_messages`), B('➕ افزودن به گروه', null, 'success', `https://t.me/${un}?startgroup=true&admin=invite_users`)], [B('🔙 بازگشت', 'home', 'danger')]));
+    K([B('➕ افزودن به کانال', null, 'success', `https://t.me/${un}?startchannel=true&admin=invite_users+post_messages`), B('➕ افزودن به گروه', null, 'success', `https://t.me/${un}?startgroup=true&admin=invite_users`)], [B('⚡ سفارش سریع با بستهٔ آماده', 'qm:menu', 'success')], [B('🔙 بازگشت', 'home', 'danger')]));
 }
-async function proceedTarget(c, info) {
+// ── سفارش سریع ممبر (بستهٔ آماده) ──
+async function quickMenu(c) {
+  if (!(await requireGate(c))) return answer(c.q);
+  await stClear(c.uid);
+  const packs = await C.quickPacks(), price = await Sf('qm_price'), tax = await Sf('qm_tax_pct'), u = await user(c.uid);
+  await answer(c.q);
+  return show(c, P('⚡ سفارش سریع ممبر', `🦄 موجودی شما: <b>${money(u.balance)}🦄</b>`, '', ...packs.map(n => `👥 <b>${n}</b> ممبر ← <b>${money(C.withTax(n * price, tax))}🦄</b>`), tax > 0 ? `🏛 شامل مالیات <b>${money(tax)}٪</b> (سوخت می‌شود)` : null,
+    { hint: 'تعداد را بزنید؛ بعد فقط کانال یا گروهتان را می‌فرستید.' }), K(packs.map(n => B(String(n), `qm:p:${n}`, 'success')), [B('🔙 بازگشت', 'order:new', 'danger')]));
+}
+async function quickPick(c, n) {
+  if (!(await C.quickPacks()).includes(n)) return answer(c.q, 'این بسته دیگر موجود نیست.', true);
+  if (!(await requireGate(c))) return answer(c.q);
+  const need = C.withTax(n * (await Sf('qm_price')), await Sf('qm_tax_pct')), u = await user(c.uid);
+  if (u.balance + 1e-9 < need) return answer(c.q, `❌ موجودی کافی نیست؛ ${money(need - u.balance)}🦄 کم دارید.`, true);
+  await stSet(c.uid, 'order_target', { quick: n }); const un = (await C.me()).username;
+  await answer(c.q);
+  return show(c, P(`🎯 مقصد برای ${n} ممبر`, 'آیدی کانال یا گروهتان را بفرستید (مثلاً <code>@mychannel</code>) یا یک پیام از آن فوروارد کنید.', '⚠️ ربات و خود شما باید در آن <b>ادمین</b> باشید.'),
+    K([B('➕ افزودن به کانال', null, 'success', `https://t.me/${un}?startchannel=true&admin=invite_users+post_messages`), B('➕ افزودن به گروه', null, 'success', `https://t.me/${un}?startgroup=true&admin=invite_users`)], [B('🔙 بازگشت', 'qm:menu', 'danger')]));
+}
+async function proceedTarget(c, info, quick = null) {
   const un = (await C.me()).username, add = extra => K([B('➕ افزودن به کانال', null, 'success', `https://t.me/${un}?startchannel=true&admin=invite_users+post_messages`), B('➕ افزودن به گروه', null, 'success', `https://t.me/${un}?startgroup=true&admin=invite_users`)], ...extra);
-  await stSet(c.uid, 'order_target', { target: info });
+  await stSet(c.uid, 'order_target', { target: info, quick });
   if (await C.isBlockedChat(info.id)) return send(c.chat, '🚫 این کانال/گروه توسط مدیریت مسدود شده و امکان ثبت آگهی برایش وجود ندارد.', BACKB());
   if (!(await C.userIsChatAdmin(info.id, c.uid))) return send(c.chat, `❌ شما ادمین «${esc(info.title)}» نیستید؛ فقط صاحب/ادمین می‌تواند برایش آگهی ثبت کند.`, BACKB());
   const [ok, why] = await C.botAdminState(info.id);
   if (!ok) return send(c.chat, P('🤖 ربات ادمین نیست', `مقصد: <b>${esc(info.title)}</b>`, `❌ ${why}`, { hint: 'ربات را در این کانال/گروه <b>ادمین</b> کنید (دسترسی «دعوت کاربران» لازم است)، سپس «بررسی مجدد» را بزنید.' }), add([[B('🔄 بررسی مجدد', 'order:recheck', 'success')], [B('❌ انصراف', 'home', 'danger')]]));
+  if (quick) {
+    const price = await Sf('qm_price'), tax = await Sf('qm_tax_pct'), total = C.withTax(quick * price, tax), u = await user(c.uid), enough = u.balance + 1e-9 >= total;
+    await stSet(c.uid, 'order_confirm', { target: info, qty: quick, price, tax, desc: '', quick });
+    return send(c.chat, P('🧾 تأیید سفارش سریع', `🎯 مقصد: <b>${esc(info.title)}</b>`, `🔢 تعداد: <b>${quick}</b>`, `🦄 پاداش هر عضو: <b>${money(price)}🦄</b>`, `🧾 هزینهٔ کل: <b>${money(total)}🦄</b>`, `🦄 موجودی شما: <b>${money(u.balance)}🦄</b>`, await C.cancelNotice(), { hint: enough ? 'با تأیید، هزینه کم می‌شود و آگهی منتشر می‌شود.' : '❌ موجودی کافی نیست.' }),
+      enough ? K([B('🟢 تأیید و انتشار', 'order:ok', 'success'), B('🔴 لغو', 'home', 'danger')]) : K([B('❌ انصراف', 'home', 'danger')]));
+  }
   await stSet(c.uid, 'order_qty', { target: info }); const u = await user(c.uid);
   return send(c.chat, P('🔢 تعداد ممبر', `🎯 مقصد: <b>${esc(info.title)}</b>`, `🦄 موجودی شما: <b>${money(u.balance)}🦄</b>`, `حداقل: <b>${await S('member_min_qty')}</b> | حداکثر: <b>${await S('member_max_qty')}</b>`, { hint: 'چند ممبر می‌خواهید؟ (عدد بفرستید)' }), BACKB('home', '❌ انصراف'));
 }
 async function orderRecheck(c) {
   const st = await stGet(c.uid); if (!st.d.target) return answer(c.q, 'جلسه منقضی شده؛ از اول شروع کنید.', true);
   const [ok, why] = await C.botAdminState(st.d.target.id); if (!ok) return answer(c.q, '❌ ' + why + '\nربات را ادمین کنید و دوباره بزنید.', true);
-  await answer(c.q, '✅ ربات ادمین است'); return proceedTarget(c, st.d.target);
+  await answer(c.q, '✅ ربات ادمین است'); return proceedTarget(c, st.d.target, st.d.quick || null);
 }
 async function orderConfirm(c) {
   const st = await stGet(c.uid), d = st.d; if (!d.target || d.desc === undefined) return answer(c.q, 'جلسه منقضی شده؛ از اول شروع کنید.', true);
   const t = d.target; if (await C.isBlockedChat(t.id)) return answer(c.q, '🚫 این کانال/گروه مسدود شده است.', true);
   const [ok, why] = await C.botAdminState(t.id); if (!ok) return answer(c.q, '❌ ' + why, true);
-  const oid = await C.createOrder(c.uid, t, d.desc, d.qty, d.price); if (oid === null) return answer(c.q, '❌ موجودی کافی نیست.', true);
+  const oid = await C.createOrder(c.uid, t, d.desc, d.qty, d.price, d.quick ? d.tax : null); if (oid === null) return answer(c.q, '❌ موجودی کافی نیست.', true);
   await stClear(c.uid);
   const l = await tg('createChatInviteLink', { chat_id: t.id, name: `Ad #${oid}` });
   if (!l.ok) { await C.closeOrder(oid, 'cancelled', 'no_link'); return show(c, P('❌ ساخت لینک ناموفق بود', 'هزینه به موجودی شما برگشت.', { hint: `ربات باید دسترسی «دعوت کاربران» داشته باشد.\n<code>${esc((l.err || '').slice(0, 120))}</code>` }), BACKB()); }
@@ -325,7 +362,7 @@ async function help(c, i) { i = Math.max(0, Math.min(HELP.length - 1, i)); await
 // ── متن آزاد (FSM) ──
 export async function onText(c, m) {
   const st = await stGet(c.uid), text = (m.text || '').trim();
-  if (st.s === 'order_target') { const [info, err] = await C.resolveTarget(m); if (!info) return send(c.chat, '❌ ' + err, BACKB('home', '❌ انصراف')); return proceedTarget(c, info); }
+  if (st.s === 'order_target') { const [info, err] = await C.resolveTarget(m); if (!info) return send(c.chat, '❌ ' + err, BACKB('home', '❌ انصراف')); return proceedTarget(c, info, st.d.quick || null); }
   if (st.s === 'order_qty') { const q = fint(text), mn = Math.round(await Sf('member_min_qty')), mx = Math.round(await Sf('member_max_qty')); if (q === null || q < mn || q > mx) return send(c.chat, `❌ تعداد باید عدد صحیح بین ${mn} و ${mx} باشد.`);
     await stSet(c.uid, 'order_price', { ...st.d, qty: q }); return send(c.chat, P('🦄 قیمت هر عضو', `بین <b>${money(await Sf('member_min_price'))}🦄</b> و <b>${money(await Sf('member_max_price'))}🦄</b>`, await C.cancelNotice(), { hint: 'هر کاربر برای عضو شدن چند 🦄 بگیرد؟ (عدد بفرستید)' }), BACKB('home', '❌ انصراف')); }
   if (st.s === 'order_price') { const p = fnum(text), mn = await Sf('member_min_price'), mx = await Sf('member_max_price'); if (p === null || p < mn - 1e-9 || p > mx + 1e-9) return send(c.chat, `❌ قیمت باید بین ${money(mn)}🦄 و ${money(mx)}🦄 باشد.`);
@@ -362,6 +399,8 @@ export async function onCb(c) {
   if (d === 'ad:report' || (a[0] === 'ad' && a[1] === 'report')) { await stSet(c.uid, 'report', { oid: Number(a[2]) }); await answer(c.q); await send(c.chat, P('🚩 گزارش آگهی', `آگهی <b>#${a[2]}</b>`, { hint: 'دلیل گزارش را بنویسید:' }), BACKB('home', '❌ انصراف')); return true; }
   if (d === 'wallet') { await wallet(c); return true; } if (d === 'wallet:inc') { await walletInc(c); return true; } if (d === 'wallet:use') { await walletUse(c); return true; }
   if (d === 'acct') { await acct(c); return true; } if (d === 'ref:menu') { await refMenu(c); return true; }
+  if (d === 'qm:menu') { await quickMenu(c); return true; } if (a[0] === 'qm' && a[1] === 'p') { await quickPick(c, Number(a[2])); return true; }
+  if (d === 'ref:banner') { await refBanner(c); return true; }
   if (d === 'order:new') { await orderStart(c); return true; } if (d === 'order:recheck') { await orderRecheck(c); return true; } if (d === 'order:ok') { await orderConfirm(c); return true; }
   if (d === 'order:mine') { await orderMine(c); return true; } if (d.startsWith('order:view:')) { await orderView(c); return true; } if (d.startsWith('order:cancel:')) { await orderCancelAsk(c); return true; } if (d.startsWith('order:cancelok:')) { await orderCancel(c); return true; }
   if (d === 'xfer:new') { await xferNew(c); return true; } if (d === 'xfer:ok') { await xferOk(c); return true; }

@@ -7,7 +7,19 @@ export async function handleSuccessfulPayment(message) {
   const sp = message?.successful_payment;
   if (!sp || sp.currency !== 'XTR' || !String(sp.invoice_payload || '').startsWith('dep:')) return false;
   const uid = message.from.id, amt = Number(sp.total_amount);
-  const res = await W.deposit(uid, 'stars', amt, 'st:' + sp.telegram_payment_charge_id);
+  // پول از کاربر گرفته شده؛ خطای ثبت نباید بی‌صدا بماند. ref یکتاست، پس تلاش دوباره دوبار شارژ نمی‌کند.
+  const ref = 'st:' + sp.telegram_payment_charge_id;
+  let res;
+  try { res = await W.deposit(uid, 'stars', amt, ref); }
+  catch {
+    try { res = await W.deposit(uid, 'stars', amt, ref); }
+    catch (e) {
+      console.error('stars deposit failed', uid, amt, e?.message || e);
+      await tell(OWNER, `🚨 <b>پرداخت استارز ثبت نشد</b>\nکاربر: <code>${uid}</code>\nمبلغ: ${amt} ⭐\nشناسهٔ پرداخت: <code>${sp.telegram_payment_charge_id}</code>\n\nبا دستور <code>/charge ${uid} stars ${amt}</code> دستی شارژ کن (اول «/user ${uid}» را ببین که دوبار نشود).`);
+      await tell(message.chat.id, '⚠️ پرداختت رسید ولی ثبت آن در کیف پول خطا داد. برای مدیر پیام فرستاده شد و پیگیری می‌شود.');
+      return true;
+    }
+  }
   if (res === null) return true; // قبلاً ثبت شده (ارسال مجدد تلگرام)
   await api.sendMessage({ chat_id: message.chat.id, parse_mode: 'HTML',
     text: `✅ <b>شارژ موفق</b>\n➕ <b>${amt}</b> ⭐ به کیف پولت اضافه شد.\nموجودی: ${await W.header(uid)}`,

@@ -18,7 +18,8 @@ export const DEF = {
   referral_reward: '1', referral_premium_bonus: '0', first_login_reward: '0', daily_reward_enabled: '1', daily_reward_amount: '0.1', level_bonus_mult: '1', levels_enabled: '1',
   transfer_enabled: '1', transfer_fee_pct: '10', transfer_min: '1', member_min_price: '0.1', member_max_price: '100', member_min_qty: '5', member_max_qty: '100000',
   tax_pct: '0', user_cancel_refund: '0', ton_enabled: '0', ton_rate: '1000', ton_min: '0.01', order_expiry_minutes: '0', order_expire_refund: '1',
-  join_required_enabled: '0', captcha_enabled: '0', phone_enabled: '0'
+  join_required_enabled: '0', captcha_enabled: '0', phone_enabled: '0',
+  qm_price: '1', qm_tax_pct: '15', qm_packs: '10,25,100', banner_text: '', banner_photo: ''
 };
 export const S = k => getS(k, DEF[k] ?? '');
 export const Sf = async k => { const v = parseFloat(await S(k)); return Number.isFinite(v) ? v : parseFloat(DEF[k] ?? '0') || 0; };
@@ -262,8 +263,15 @@ export function orderKb(o, uname, inBot = false, back = null) {
   else if (inBot && back) rows.push([B('🔙 بازگشت', back, 'danger')]);
   return K(...rows);
 }
-export async function createOrder(buyer, t, desc, qty, price) {
-  const pool = Math.round(qty * price * 1e6) / 1e6, taxPct = Math.max(0, await Sf('tax_pct')), tax = Math.round(pool * taxPct / 100 * 1e6) / 1e6, total = Math.round((pool + tax) * 1e6) / 1e6;
+/** بسته‌های سفارش سریع (حداکثر ۴ عدد؛ تنظیم مالک). */
+export async function quickPacks() {
+  const raw = String((await S('qm_packs')) || DEF.qm_packs).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/،/g, ',');
+  const out = [...new Set(raw.split(',').map(x => x.trim()).filter(x => /^\d{1,7}$/.test(x) && Number(x) > 0).map(Number))].slice(0, 4);
+  return out.length ? out : DEF.qm_packs.split(',').map(Number);
+}
+export const withTax = (pool, pct) => Math.round(pool * (1 + Math.max(0, pct) / 100) * 1e6) / 1e6;
+export async function createOrder(buyer, t, desc, qty, price, taxOverride = null) {
+  const pool = Math.round(qty * price * 1e6) / 1e6, taxPct = Math.max(0, taxOverride ?? (await Sf('tax_pct'))), tax = Math.round(pool * taxPct / 100 * 1e6) / 1e6, total = Math.round((pool + tax) * 1e6) / 1e6;
   if (!(await spend(buyer, total))) return null;
   const mins = await Sf('order_expiry_minutes'), exp = mins > 0 ? now() + Math.round(mins * 60) : 0;
   const ins = await all('INSERT INTO orders(buyer_id,target_chat_id,target_title,target_username,target_type,description,quantity,price_per_member,remaining,created_at,expires_at,expire_refund) VALUES(:b,:c,:t,:u,:y,:d,:q,:p,:q,:n,:e,:r) RETURNING id',

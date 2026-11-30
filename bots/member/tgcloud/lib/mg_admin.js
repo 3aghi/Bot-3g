@@ -1,14 +1,24 @@
 // پنل مدیریت ممبرگیر (مالک/ادمین‌ها).
 import * as C from './mg_core.js';
-import { show, stGet, stSet, stClear } from './mg_user.js';
+import { show, stGet, stSet, stClear, sendBanner } from './mg_user.js';
 const { all, get, run, now, esc, send, answer, tg, getS, putS, kvGet, kvSet, kvDel, ownerId, money, B, K, P, HOME, S, Sf, F, user, isAdmin } = C;
 
 const NUM = [['referral_reward', '👥 پاداش هر دعوت (🦄)'], ['referral_premium_bonus', '⭐ پاداش اضافهٔ دعوت پرمیوم (🦄)'], ['first_login_reward', '🎁 پاداش ورود (🦄)'], ['daily_reward_amount', '🎁 مقدار جایزهٔ روزانه (🦄)'], ['level_bonus_mult', '🏅 ضریب بونوس سطح‌ها'],
   ['transfer_fee_pct', '💸 کارمزد انتقال (٪)'], ['transfer_min', '🔄 حداقل انتقال (🦄)'], ['member_min_price', '📉 حداقل قیمت هر عضو'], ['member_max_price', '📈 حداکثر قیمت هر عضو'], ['member_min_qty', '🔻 حداقل تعداد آگهی'], ['member_max_qty', '🔺 حداکثر تعداد آگهی'],
-  ['tax_pct', '🏛 مالیات سفارش (٪، سوخت)'], ['order_expiry_minutes', '⏳ مهلت آگهی (دقیقه؛ ۰=ندارد)'], ['ton_rate', '💱 نرخ: هر 1 TON چند 🦄'], ['ton_min', '📉 حداقل واریز TON']];
+  ['tax_pct', '🏛 مالیات سفارش (٪، سوخت)'], ['order_expiry_minutes', '⏳ مهلت آگهی (دقیقه؛ ۰=ندارد)'], ['qm_price', '⚡ قیمت هر عضو در سفارش سریع'], ['qm_tax_pct', '⚡ مالیات سفارش سریع (٪)'], ['ton_rate', '💱 نرخ: هر 1 TON چند 🦄'], ['ton_min', '📉 حداقل واریز TON']];
 const FLAGS = [['daily_reward_enabled', '🎁 جایزهٔ روزانه'], ['transfer_enabled', '🔄 انتقال بین کاربران'], ['user_cancel_refund', '💸 بازگشت یونی با لغو توسط خود کاربر'], ['order_expire_refund', '↩️ بازگشت یونی آگهی منقضی'], ['levels_enabled', '🏅 سطح‌ها'],
   ['join_required_enabled', '📢 جوین اجباری'], ['captcha_enabled', '🧩 کپچا'], ['phone_enabled', '📱 تأیید شماره'], ['ton_enabled', '🦄 شارژ با TON']];
-const TXT = { ton_address: '👛 آدرس کیف پول TON', toncenter_key: '🔑 کلید toncenter (اختیاری)', support_target: '🆘 پشتیبانی (@یوزرنیم/لینک/آیدی)' };
+const TXT = { ton_address: '👛 آدرس کیف پول TON', toncenter_key: '🔑 کلید toncenter (اختیاری)', support_target: '🆘 پشتیبانی (@یوزرنیم/لینک/آیدی)', qm_packs: '⚡ بسته‌های سفارش سریع (مثل 10,25,100)' };
+// تنظیم پیشنهادی: نقطهٔ شروع است، نه نتیجهٔ آزمایش روی کاربر واقعی.
+const PRESET = [['referral_reward', 2], ['referral_premium_bonus', 2], ['first_login_reward', 1], ['daily_reward_amount', 0.5], ['member_min_price', 0.5], ['qm_price', 1], ['qm_tax_pct', 15]];
+async function adviceView(note = null) {
+  const lines = []; for (const [k, v] of PRESET) { const cur = await Sf(k); lines.push(`${Math.abs(cur - v) < 1e-9 ? '✅' : '➜'} ${NUM.find(n => n[0] === k)[1]}: الان <b>${money(cur)}</b> ← پیشنهاد <b>${money(v)}</b>`); }
+  return [P('💡 تنظیم پیشنهادی', note, ...lines, { hint: 'این اعداد نقطهٔ شروع‌اند (با فرض هر ۱ TON = ۱۰۰۰ 🦄). دکمهٔ اعمال فقط همین مقدارها را عوض می‌کند.' }), K([B('✅ اعمال تنظیمات پیشنهادی', 'admin:advice:ok', 'success')], [B('🔙 بازگشت', 'admin:money', 'danger')])];
+}
+async function bannerView(note = null) {
+  return [P('🖼 بنر دعوت', note, `متن: ${(await getS('banner_text', '')) ? 'دلخواه ✓' : 'پیش‌فرض'}`, `عکس: ${(await getS('banner_photo', '')) ? 'دارد ✓' : 'ندارد'}`, { hint: 'لینک دعوت هر کاربر خودکار زیر متن اضافه می‌شود.' }),
+    K([B('📝 تنظیم متن', 'admin:banner:text'), B('🖼 تنظیم عکس', 'admin:banner:photo')], [B('♻️ متن پیش‌فرض', 'admin:banner:deftext'), B('🗑 حذف عکس', 'admin:banner:delphoto', 'danger')], [B('👁 پیش‌نمایش', 'admin:banner:preview', 'success')], [B('🔙 پنل', 'admin:home', 'danger')])];
+}
 const onoff = v => (v ? '✅' : '⛔');
 
 async function homeView() {
@@ -16,9 +26,9 @@ async function homeView() {
   const st = { users: await n('SELECT COUNT(*) AS n FROM users'), a24: await n('SELECT COUNT(*) AS n FROM users WHERE last_seen>:t', { t: t24 }), open: await n("SELECT COUNT(*) AS n FROM orders WHERE status='open'"), done: await n("SELECT COUNT(*) AS n FROM orders WHERE status='done'"),
     joins: await n('SELECT COUNT(*) AS n FROM order_claims'), paid: await n("SELECT COALESCE(SUM(amount),0) AS n FROM transactions WHERE kind='member_earning'"), bal: await n('SELECT COALESCE(SUM(balance),0) AS n FROM users'), ton: await n("SELECT COALESCE(SUM(usd),0) AS n FROM ton_tx WHERE status='paid'"), ban: await n('SELECT COUNT(*) AS n FROM users WHERE banned=1'), bl: await n('SELECT COUNT(*) AS n FROM blocked_chats') };
   return [P('⚙️ پنل مالک ممبرگیری', `👥 کاربران: <b>${st.users}</b> | فعال ۲۴ساعت: <b>${st.a24}</b>`, `📦 آگهی باز: <b>${st.open}</b> | تکمیل‌شده: <b>${st.done}</b>`, `✅ عضویت‌های تأییدشده: <b>${st.joins}</b> | پرداختی به اعضا: <b>${money(st.paid)}🦄</b>`, `💳 مجموع موجودی کاربران: <b>${money(st.bal)}🦄</b> | شارژ TON: <b>${money(st.ton)}🦄</b>`, `🚫 کاربر مسدود: <b>${st.ban}</b> | چت مسدود: <b>${st.bl}</b>`),
-    K([B('👤 کاربران', 'admin:user'), B('📦 آگهی‌ها', 'admin:orders')], [B('🎁 اعداد و پاداش‌ها', 'admin:money', 'success'), B('⚙️ تنظیمات', 'admin:settings', 'success')], [B('📢 جوین اجباری', 'admin:gates'), B('🧾 کانال آگهی‌ها', 'admin:receipt')], [B('🚫 چت‌های مسدود', 'admin:blocks'), B('🧾 لاگ', 'admin:audit')], [B('📣 پیام همگانی', 'admin:bc'), ...(ownerId() ? [B('🛡 ادمین‌ها', 'admin:admins')] : [])], [B('🏠 منوی کاربری', 'home', 'danger')])];
+    K([B('👤 کاربران', 'admin:user'), B('📦 آگهی‌ها', 'admin:orders')], [B('🎁 اعداد و پاداش‌ها', 'admin:money', 'success'), B('⚙️ تنظیمات', 'admin:settings', 'success')], [B('🖼 بنر دعوت', 'admin:banner')], [B('📢 جوین اجباری', 'admin:gates'), B('🧾 کانال آگهی‌ها', 'admin:receipt')], [B('🚫 چت‌های مسدود', 'admin:blocks'), B('🧾 لاگ', 'admin:audit')], [B('📣 پیام همگانی', 'admin:bc'), ...(ownerId() ? [B('🛡 ادمین‌ها', 'admin:admins')] : [])], [B('🏠 منوی کاربری', 'home', 'danger')])];
 }
-async function moneyView() { const rows = []; for (const [k, l] of NUM) rows.push([B(`${l}: ${money(await Sf(k))}`.slice(0, 60), `admin:set:${k}`)]); rows.push([B('🔙 پنل', 'admin:home', 'danger')]); return [P('🎁 اعداد و پاداش‌ها', 'روی هر مورد بزنید و عدد جدید را بفرستید.'), K(...rows)]; }
+async function moneyView() { const rows = []; for (const [k, l] of NUM) rows.push([B(`${l}: ${money(await Sf(k))}`.slice(0, 60), `admin:set:${k}`)]); rows.push([B('💡 تنظیم پیشنهادی', 'admin:advice', 'success')], [B('🔙 پنل', 'admin:home', 'danger')]); return [P('🎁 اعداد و پاداش‌ها', 'روی هر مورد بزنید و عدد جدید را بفرستید.'), K(...rows)]; }
 async function settingsView() {
   const rows = []; for (const [k, l] of FLAGS) rows.push([B(`${onoff(await F(k))} ${l}`, `admin:flag:${k}`)]);
   for (const [k, l] of Object.entries(TXT)) rows.push([B(`${l}${(await getS(k, '')) ? ' ✓' : ''}`, `admin:txt:${k}`)]);
@@ -36,6 +46,20 @@ export async function adminCb(c) {
   const a = c.q.data.split(':'), x = a[1]; await answer(c.q);
   const V = async (t, k) => show(c, t, k);
   if (x === 'home') { await stClear(uid); const [t, k] = await homeView(); return V(t, k); }
+  if (x === 'advice') {
+    let note = null;
+    if (a[2] === 'ok') { for (const [k, v] of PRESET) await putS(k, String(v)); await C.audit(uid, 'advice_apply', PRESET.map(p => p[0]).join(',')); note = '✅ اعمال شد.'; }
+    await stClear(uid); const [t, k] = await adviceView(note); return V(t, k);
+  }
+  if (x === 'banner') {
+    const op = a[2], back = K([B('❌ انصراف', 'admin:banner', 'danger')]);
+    if (op === 'text') { await stSet(uid, 'abtext'); return V(P('📝 متن بنر', { hint: 'متن دلخواه را بفرستید (حداکثر ۷۰۰ نویسه):' }), back); }
+    if (op === 'photo') { await stSet(uid, 'abphoto'); return V(P('🖼 عکس بنر', { hint: 'عکس را به‌صورت «عکس» (نه فایل) بفرستید:' }), back); }
+    if (op === 'preview') await sendBanner(c.chat, uid);
+    if (op === 'deftext') await putS('banner_text', '');
+    if (op === 'delphoto') await putS('banner_photo', '');
+    await stClear(uid); const [t, k] = await bannerView(); return op === 'preview' ? send(c.chat, t, k) : V(t, k);
+  }
   if (x === 'money') { const [t, k] = await moneyView(); return V(t, k); }
   if (x === 'settings') { const [t, k] = await settingsView(); return V(t, k); }
   if (x === 'flag') { const k = a[2]; if (FLAGS.some(f => f[0] === k)) { await putS(k, (await F(k)) ? '0' : '1'); if (k === 'ton_enabled' && (await F(k)) && !Number(await getS('ton_since', '0'))) await putS('ton_since', now()); await C.audit(uid, 'flag', k); } const [t, kk] = await settingsView(); return V(t, kk); }
@@ -76,6 +100,14 @@ async function bcStep(c) {
 export async function adminText(c, m) {
   if (!(await isAdmin(c.uid))) return false; const st = await stGet(c.uid), t = (m.text || '').trim(); if (!st.s || !st.s.startsWith('a')) return false;
   const back = d => K([B('🔙', d, 'danger')]);
+  if (st.s === 'abtext') {
+    if (!t || t.length > 700) { await send(c.chat, '❌ متن باید بین ۱ تا ۷۰۰ نویسه باشد.'); return true; }
+    await putS('banner_text', t); await stClear(c.uid); await C.audit(c.uid, 'banner_text'); const [tt, k] = await bannerView('✅ متن ذخیره شد.'); await send(c.chat, tt, k); return true;
+  }
+  if (st.s === 'abphoto') {
+    const ph = m.photo && m.photo.at(-1); if (!ph) { await send(c.chat, '❌ یک عکس بفرستید.'); return true; }
+    await putS('banner_photo', ph.file_id); await stClear(c.uid); await C.audit(c.uid, 'banner_photo'); const [tt, k] = await bannerView('✅ عکس ذخیره شد.'); await send(c.chat, tt, k); return true;
+  }
   if (st.s === 'aset') { const v = Number(t.replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))); if (!Number.isFinite(v) || v < 0) { await send(c.chat, '❌ عدد نامعتبر.'); return true; } await putS(st.d.k, String(v)); await C.audit(c.uid, 'set', `${st.d.k}=${v}`); await stClear(c.uid); const [tt, k] = await moneyView(); await send(c.chat, '✅ ذخیره شد.\n\n' + tt, k); return true; }
   if (st.s === 'atxt') { const v = t === '-' ? '' : t; await putS(st.d.k, v); if (st.d.k === 'ton_address' && v && !/^[A-Za-z0-9_\-]{48}$|^-?\d:[0-9a-fA-F]{64}$/.test(v)) await send(c.chat, '⚠️ قالب آدرس TON معتبر به نظر نمی‌رسد؛ ذخیره شد ولی شارژ تا اصلاح آدرس کار نمی‌کند.'); await C.audit(c.uid, 'txt', st.d.k); await stClear(c.uid); const [tt, k] = await settingsView(); await send(c.chat, '✅ ذخیره شد.\n\n' + tt, k); return true; }
   if (st.s === 'auser') { const u = await C.findUser(t); if (!u) { await send(c.chat, '❌ کاربر پیدا نشد.'); return true; } await stClear(c.uid); const [tt, k] = await userCard(u.id); await send(c.chat, tt, k); return true; }

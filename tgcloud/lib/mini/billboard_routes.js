@@ -115,9 +115,15 @@ export async function billboardRent(ctx, _q, b) {
   const paid = await W.marketPay(uid, OWNER, cur, amount, 'اجارهٔ بیلبورد ' + days + ' روز');
   if (!paid) err('موجودی کافی نیست.');
   const t = now();
-  await run(`INSERT INTO mini_billboard_rentals(user_id,title,image_url,target_url,duration_days,cur,amount,status,starts_at,ends_at,created_at)
-    VALUES(:u,:title,:image,:target,:days,:cur,:amount,'active',:start,:end,:created)`,
-    { u: String(uid), title: String(b.title || '').trim().slice(0, 80), image, target, days, cur, amount, start: t, end: t + days * 86400, created: t });
+  try {
+    await run(`INSERT INTO mini_billboard_rentals(user_id,title,image_url,target_url,duration_days,cur,amount,status,starts_at,ends_at,created_at)
+      VALUES(:u,:title,:image,:target,:days,:cur,:amount,'active',:start,:end,:created)`,
+      { u: String(uid), title: String(b.title || '').trim().slice(0, 80), image, target, days, cur, amount, start: t, end: t + days * 86400, created: t });
+  } catch (e) {
+    if (Number(uid) !== Number(OWNER)) await W.marketPay(OWNER, uid, cur, amount, 'برگشت اجارهٔ ناموفق بیلبورد');
+    console.error('billboard rent failed', e?.message || e);
+    err('ثبت اجاره ناموفق بود؛ مبلغ برگشت.');
+  }
   await audit(uid, 'billboard_rent', null, days + ' days ' + cur + ' ' + amount);
   return { ok: true, ends_at: t + days * 86400, items: (await billboardPublic(ctx)).items };
 }

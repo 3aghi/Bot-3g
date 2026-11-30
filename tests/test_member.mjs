@@ -117,4 +117,24 @@ await db.run("UPDATE orders SET expires_at=1 WHERE status='open'"); await db.run
 assert.equal((await db.get("SELECT status FROM orders ORDER BY id DESC LIMIT 1")).status, 'cancelled'); assert.equal(await bal(A), 30 + 0, 'بازگشت وجه آگهی منقضی');
 await cb(OWNER, 'admin:bc'); await pm(OWNER, 'اعلان'); take(); await cb(OWNER, 'admin:bcgo'); c = take(); assert.ok(c.filter(x => x.m === 'copyMessage').length >= 5); ok('انقضای آگهی و پیام همگانی');
 
+// ۱۳) سفارش سریع با بستهٔ آماده
+await db.run("UPDATE users SET balance=100 WHERE id=:i", { ':i': A }); await C.putS('order_expiry_minutes', '0'); await C.putS('qm_packs', '۱۰، 25');
+assert.deepEqual(await C.quickPacks(), [10, 25]);
+await cb(A, 'qm:menu'); c = take(); assert.ok(has(c, 'editMessageText', p => /11\.5|۱۱/.test(p.text) && /مالیات/.test(p.text)), 'قیمت بسته با مالیات');
+await cb(A, 'qm:p:7'); c = take(); assert.match(lastAlert(c), /موجود نیست/);
+await cb(A, 'qm:p:10'); take(); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /تأیید سفارش سریع/.test(p.text)));
+await cb(A, 'order:ok'); take();
+const q = await db.get('SELECT * FROM orders ORDER BY id DESC LIMIT 1'); assert.equal(q.quantity, 10); assert.equal(q.status, 'open'); assert.ok(Math.abs(await bal(A) - 88.5) < 1e-9, 'کسر با مالیات سفارش سریع'); ok('سفارش سریع ممبر');
+
+// ۱۴) تنظیم پیشنهادی
+await cb(W1, 'admin:advice:ok'); take(); assert.notEqual(await C.getS('qm_tax_pct'), '15');
+await cb(OWNER, 'admin:advice'); c = take(); assert.ok(has(c, 'editMessageText', p => /تنظیم پیشنهادی/.test(p.text)));
+await cb(OWNER, 'admin:advice:ok'); take(); assert.equal(await C.getS('referral_reward'), '2'); assert.equal(await C.getS('daily_reward_amount'), '0.5'); ok('تنظیم پیشنهادی فقط برای ادمین');
+
+// ۱۵) بنر دعوت
+await cb(OWNER, 'admin:banner:text'); await pm(OWNER, 'بیا <عضو> شو'); take();
+await cb(OWNER, 'admin:banner:photo'); await pm(OWNER, undefined, { photo: [{ file_id: 'S' }, { file_id: 'BIG' }] }); take(); assert.equal(await C.getS('banner_photo'), 'BIG');
+await cb(A, 'ref:banner'); c = take(); assert.ok(has(c, 'sendPhoto', p => p.photo === 'BIG' && p.caption.includes('&lt;عضو&gt;') && p.caption.includes('start=ref_' + A)));
+await cb(OWNER, 'admin:banner:delphoto'); take(); await cb(A, 'ref:banner'); c = take(); assert.ok(!has(c, 'sendPhoto') && has(c, 'sendMessage', p => p.text.includes('start=ref_' + A))); ok('بنر دعوت با متن و عکس');
+
 console.log(`\nmember: ${pass} tests passed`);

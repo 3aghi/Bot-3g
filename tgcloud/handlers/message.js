@@ -9,6 +9,7 @@ import { isAllowed, isOwner, FACTORY_OWNER_ID } from '../lib/access.js';
 import { accessGrants, bannedUsers, factorySettings, auditLog } from '../schema.js';
 import { homeText, homeKeyboard } from '../lib/ui.js';
 import * as WAL from '../lib/wallet/core.js';
+import { walletCommand } from '../lib/owner_wallet.js';
 import { handleSuccessfulPayment } from '../lib/mini/payments.js';
 import { runProbe } from '../lib/probe.js';
 import { sendRich } from '../lib/emoji.js';
@@ -60,6 +61,12 @@ export default async function(message) {
       await api.setChatMenuButton({menu_button:{type:'web_app',text:MINI_APP_TITLE,web_app:{url:appUrl()}}});
       return send(chatId,'{ok} دکمهٔ منوی ربات روی مینی‌اپ جدید تنظیم شد.');
     } catch(e) { return send(chatId,'{err} تنظیم دکمهٔ منو انجام نشد: '+String(e?.description||e?.message||e).slice(0,200)); }
+  }
+  if(command==='/user' || command==='/charge') {
+    if(!isOwner(telegramId)) return send(chatId,'{err} فقط مالک اصلی مجاز است.');
+    const r = await walletCommand(command, String(message.text||'').trim().split(/\s+/).slice(1), telegramId);
+    if(r.audit) await db.insert(auditLog).values({actorTelegramId:telegramId,action:'owner.charge',target:r.audit.target,detailJson:JSON.stringify(r.audit.detail),createdAt:now}).run();
+    return send(chatId, r.text);
   }
   if(command==='/backup' || command==='/restore') {
     if(!isOwner(telegramId)) return send(chatId,'{err} فقط مالک اصلی مجاز است.');
