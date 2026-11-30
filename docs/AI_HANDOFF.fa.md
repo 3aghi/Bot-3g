@@ -119,4 +119,4 @@
 5. توصیهٔ امنیتی: توکن‌های Cloudflare و Serverless در چت لو رفته‌اند؛ مالک بعداً عوض کند (MASTER_KEY را عوض نکند).
 
 ## انتشار
-- وقتی Secret `CLOUDFLARE_API_TOKEN` تنظیم است، push ربات مادر را منتشر **نمی‌کند**؛ هر دو workflow را دستی اجرا کن (`tgcloud-deploy.yml` و `cloudflare-deploy.yml` با workflow_dispatch).
+- (اصلاح ۲۰۲۶-۱۱-۳۰) push به main ربات مادر را روی Serverless منتشر می‌کند؛ فقط Cloudflare دستی است (`cloudflare-deploy.yml`).
