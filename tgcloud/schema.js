@@ -79,6 +79,14 @@ export const mkCoupons = table('mk_coupons', {
 });
 // در v32 کلید اصلی ترکیبی (code,user_id) بود؛ این‌جا یکتایی با قفل کیف پول در couponUse تضمین می‌شود.
 export const mkCouponUses = table('mk_coupon_uses', { code: text().notNull(), user_id: integer().notNull(), ts: text().notNull() });
+export const mkWheelState = table('mk_wheel_state', {
+  user_id: integer().primaryKey(), last_spin: integer().notNull().default(0), bonus: integer().notNull().default(0), shared: integer().notNull().default(0),
+  spins: integer().notNull().default(0), star_micro: integer().notNull().default(0)
+});
+export const mkWheelItems = table('mk_wheel_items', {
+  id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), kind: text().notNull(), label: text().notNull(), status: text().notNull(),
+  code: text().notNull().default(''), meta: integer().notNull().default(0), created_at: text().notNull()
+});
 export const mkUnmatched = table('mk_unmatched', { ref_id: text().primaryKey(), amount: integer().notNull(), comment: text(), created_at: text().notNull() });
 export const mkWithdrawals = table('mk_withdrawals', {
   id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), cur: text().notNull(), amount: integer().notNull(),

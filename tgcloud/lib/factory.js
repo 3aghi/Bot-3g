@@ -59,7 +59,7 @@ async function charge(userId, q, order, note) {
   if (!W.CURS.includes(cur)) fail('این ربات پولی است؛ اول مدت و ارز پرداخت را انتخاب کن.');
   const t = q.totals[cur];
   if (!t.ok) fail('این انتخاب در این ارز قیمت ندارد؛ ارز دیگر را انتخاب کن.');
-  const code = q.coupon?.code;
+  const code = q.coupon && !(q.coupon.fixed_ton != null && cur !== 'ton') ? q.coupon.code : null; // کد ثابتِ چرخش فقط با تون مصرف می‌شود
   if (code && !(await W.couponUse(code, Number(userId)))) fail('کد تخفیف دیگر معتبر نیست.');
   let used = null;
   if (t.units > 0) {

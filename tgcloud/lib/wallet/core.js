@@ -9,7 +9,7 @@ export const ICON = { ton: '💎', stars: '⭐' };
 export const NAME = { ton: 'تون', stars: 'استارز' };
 export const SOURCE_LABEL = {
   deposit: 'شارژ مستقیم', referral: 'پاداش زیرمجموعه', transfer_in: 'انتقال از کاربر', refund: 'بازگشت وجه',
-  admin: 'شارژ مدیر', restore: 'بازگشت برداشت ردشده', duel: 'برد دوئل بمب', game: 'برد بازی'
+  admin: 'شارژ مدیر', restore: 'بازگشت برداشت ردشده', duel: 'برد دوئل بمب', game: 'برد بازی', wheel: 'جایزهٔ چرخش'
 };
 export const PLAN_DAYS = [1, 3, 7, 15, 30, 90, 120, 365];
 export const KINDS = ['selfbot', 'gifthunter', 'groupmgr', 'saghipool', 'mediabot', 'anonbot', 'contest', 'storebuilder', 'gamebot', 'ultrabot', 'reactionbot', 'member13', 'uploader'];
@@ -550,8 +550,17 @@ export async function couponCheck(code, uid) {
   if (bad) throw new Error(bad);
   return Number(r.pct);
 }
+export const isWheelCode = c => /^WHL-[A-Z0-9]{8}$/.test(String(c || ''));
+/** کد تخفیف ثابتِ جایزهٔ چرخش: مبلغ تخفیف به نانو‌تون (فقط مالکِ همان کد). */
+export async function wheelCouponCheck(code, uid) {
+  code = normCode(code);
+  const r = await get("SELECT meta FROM mk_wheel_items WHERE kind='coupon' AND code=:c AND user_id=:u AND status='ready'", { c: code, u: toInt(uid) });
+  if (!r) throw new Error('این کد تخفیف برای حساب تو معتبر نیست یا قبلاً استفاده شده.');
+  return Number(r.meta);
+}
 export async function couponUse(code, uid) {
   code = normCode(code);
+  if (isWheelCode(code)) return (await ret("UPDATE mk_wheel_items SET status='used' WHERE kind='coupon' AND code=:c AND user_id=:u AND status='ready' RETURNING id", { c: code, u: toInt(uid) })).length > 0;
   return withTx('coupon_use', async t => {
     const r = await get('SELECT * FROM mk_coupons WHERE code=:c', { c: code });
     if (await couponProblem(r, uid)) return false;
@@ -563,6 +572,7 @@ export async function couponUse(code, uid) {
 }
 export async function couponRelease(code, uid) {
   code = normCode(code);
+  if (isWheelCode(code)) { await run("UPDATE mk_wheel_items SET status='ready' WHERE kind='coupon' AND code=:c AND user_id=:u AND status='used'", { c: code, u: toInt(uid) }); return; }
   return withTx('coupon_release', async () => {
     const d = await ret('DELETE FROM mk_coupon_uses WHERE code=:c AND user_id=:u RETURNING code', { c: code, u: toInt(uid) });
     if (d.length) await run('UPDATE mk_coupons SET used=MAX(used-1,0) WHERE code=:c', { c: code });

@@ -5,7 +5,7 @@ const REASON={kill:"نابودی حریف",timeout:"پایان زمان",both:"�
 function funEnsure(){if(S.fun!==null&&S.pvl!==null)return;if(S._lfunh)return;S._lfunh=1;
  Promise.all([api("/api/mini/fun/state").catch(()=>({enabled:false})),api("/api/mini/pvp/lobby").catch(()=>({games:{}}))]).then(r=>{S.fun=r[0];S.pvl=r[1];S._lfunh=0;render()})}
 function pvOn(){return Object.values((S.pvl&&S.pvl.games)||{}).some(g=>g.enabled)}
-function funTabOn(){funEnsure();return !!((S.fun&&S.fun.enabled)||pvOn()||(S.me&&S.me.is_factory_owner))}
+function funTabOn(){funEnsure();return !!((S.fun&&S.fun.enabled)||pvOn()||wheelOn()||(S.me&&S.me.is_factory_owner))}
 function funHomeCard(){funEnsure();if(!S.fun)return"";const on=(S.fun&&S.fun.enabled)||pvOn();if(!on)return"";
  return '<div class="funcard">'+I("gamepad","lg")+'<div><b>سرگرمی</b><small>دوئل بمب، نبرد تانک، شطرنج و انفجار</small></div><button class="btn sm" data-a="tab" data-v="fun">بازی کن</button></div>'}
 function stopAllFun(){const m=pvMe();if(pvActive()&&m&&m.status==="queued"){try{api("/api/mini/pvp/"+S.game+"/cancel",{})}catch(e){}S.pv[S.game]=null}funStop();pvStop()}
@@ -50,12 +50,13 @@ Object.assign(ACT,{
  funReset:(v,b)=>ask("همهٔ سکه‌های سرگرمی همهٔ کاربران صفر می‌شود و هدیهٔ بعدی هم متوقف می‌شود. ادامه می‌دهی؟",()=>run(b,async()=>{S.funadm=await api("/api/mini/admin/fun",{action:"reset"});S.fun=null;toast("سکه‌ها صفر شد");render()}))});
 
 /* ───── هاب ───── */
-function vFunHub(){funEnsure();if(S.game==="chal")return vChal();const gt=gateBlocked();if(gt)return vGate(gt);if(S.game==="crash")return vCrash();if(PV_GAMES.indexOf(S.game)>=0)return vPvp(S.game);
+function vFunHub(){funEnsure();if(S.game==="wheel")return vWheel();if(S.game==="chal")return vChal();const gt=gateBlocked();if(gt)return vGate(gt);if(S.game==="crash")return vCrash();if(PV_GAMES.indexOf(S.game)>=0)return vPvp(S.game);
  const L=(S.pvl&&S.pvl.games)||{},sy=(S.pvl&&S.pvl.sys)||{};let h=hero("سرگرمی","بازی کن و برنده شو",false,"gamepad"),c="";
  PV_GAMES.forEach(g=>{const G=L[g];if(!G||!G.enabled)return;const m=PV_META[g];const pr=Object.keys(G.prices||{}).map(k=>fa(G.prices[k])+" "+CUR_IC(k)).join(" یا ");
   const info=(sy.queue_on?'ورودی: '+(pr||"—")+(G.waiting?' · '+fa(G.waiting)+' نفر در انتظار':''):'')+(sy.queue_on&&sy.link_on?' · ':'')+(sy.link_on?'بازی با لینک (شرط دلخواه)':'');
   c+='<button class="card gcard" data-a="game" data-v="'+g+'">'+coverHTML(g,m.t)+'<div class="gbody"><b>'+m.t+'</b><small class="muted" style="display:block">'+m.d+'</small><small class="entry">'+info+'</small></div></button>'});
  if(S.fun&&S.fun.enabled)c+='<button class="card gcard" data-a="game" data-v="crash">'+coverHTML("crash","انفجار")+'<div class="gbody"><b>انفجار</b><small class="muted" style="display:block">موشک را قبل از ترکیدن برداشت کن · با سکهٔ سرگرمی، بدون هزینه</small></div></button>';
+ if(wheelOn())c='<button class="card gcard" data-a="game" data-v="wheel"><div class="gbody"><b>'+I("gift")+' چرخش روزانه</b><small class="muted" style="display:block">هر ۲۴ ساعت یک بار بچرخان؛ تون، استارز، کد تخفیف و سلف رایگان</small></div></button>'+c;
  if(!c)c='<div class="card">'+empty("gamepad","فعلاً بازی فعالی نیست؛ به‌زودی.")+'</div>';
  return h+vBillboards()+c+'<div class="brandline">'+I("brand")+'<span>3aghi Games</span></div>'}
 
@@ -111,5 +112,5 @@ function vPvpSys(A){const y=A.sys,gt=A.gate||{};const er=Object.keys(gt.errors||
  '<small class="muted" style="display:block;margin-bottom:8px">کاربر برای ورود به کل بخش سرگرمی باید عضو کانال‌ها باشد و/یا تگ را در نام یا نام‌خانوادگی اکانتش بگذارد. هر کانال در یک خط: <b dir="ltr">@channel</b> (ربات مادر باید ادمین کانال باشد). هر کدام را خالی بگذاری آن شرط اعمال نمی‌شود. مالک شرط ندارد.</small>'+
  '<textarea id="pg_ch" rows="3" dir="ltr" placeholder="@channel1&#10;@channel2" style="width:100%;margin-bottom:6px">'+esc(gt.channels||"")+'</textarea><input id="pg_tag" dir="ltr" placeholder="@mr3gi (تگ لازم در نام)" value="'+esc(gt.tag||"")+'">'+
  (er.length?note("ربات نتوانست عضویت این کانال‌ها را بررسی کند (باید ادمین باشد)؛ فعلاً برای آن‌ها شرط اعمال نمی‌شود: "+er.map(esc).join("، "),1):"")+'<button class="btn sm" style="margin-top:8px" data-a="pvGate">ذخیره</button></div>'}
-function vAdminFun(){return hero("سرگرمی","روشن/خاموش، قیمت ورودی (تون و استارز) و مالیات هر بازی",false,"gamepad")+vPvpAdmin()+vPvpAi()+vFunAdmin()}
+function vAdminFun(){return hero("سرگرمی","روشن/خاموش، قیمت ورودی (تون و استارز) و مالیات هر بازی",false,"gamepad")+vWheelAdmin()+vPvpAdmin()+vPvpAi()+vFunAdmin()}
 load();pvBoot();

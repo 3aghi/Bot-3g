@@ -52,6 +52,7 @@ export async function quote(uid,kind,tier,days,coupon){
  else days=0;
  const q=await W.quote(kind,tier,days);
  const out={mode:'paid',tier,days,totals:{ton:{units:q.ton[0],ok:q.ton[1]},stars:{units:q.stars[0],ok:q.stars[1]}}};
+ if(coupon&&W.isWheelCode(W.normCode(coupon))){const off=await W.wheelCouponCheck(coupon,uid),t=out.totals.ton;t.before=t.units;t.units=Math.max(0,t.units-off);out.totals.stars.before=out.totals.stars.units;out.coupon={code:W.normCode(coupon),pct:0,fixed_ton:off/W.NANO};return out;}
  if(coupon){const pct=await W.couponCheck(coupon,uid);for(const cur of W.CURS){out.totals[cur].before=out.totals[cur].units;out.totals[cur].units=W.applyPct(out.totals[cur].units,pct);}out.coupon={code:W.normCode(coupon),pct};}
  return out;
 }
