@@ -12,7 +12,7 @@ const TX_ICON={deposit:"down",referral:"gift",transfer_in:"inbox",transfer_out:"
 const WD_STATUS={pending:["در انتظار","warn"],paid:["پرداخت شد","good"],rejected:["رد شد","bad"]};
 const ORD_ST={paid:["در انتظار تحویل","warn"],delivered:["تحویل شد","good"],refunded:["برگشت خورد","off"],failed:["ناموفق","bad"]};
 const CN={ton:"تون",stars:"استارز"};
-const S={tab:"home",me:null,ov:null,bots:[],wallet:null,wide:null,income:null,admin:null,market:null,amarket:null,pricing:null,coupons:null,fun:null,duel:null,funadm:null,duelAdm:null,game:null,report:null,aorders:null,kinds:null,
+const S={tab:(location.hash==="#ld"?"market":"home"),me:null,ov:null,bots:[],wallet:null,wide:null,income:null,admin:null,market:null,amarket:null,pricing:null,coupons:null,fun:null,duel:null,funadm:null,duelAdm:null,game:null,report:null,aorders:null,kinds:null,
  bsub:"new",bq:"",bflt:"all",kind:null,wz:null,msub:"shop",mq:"",win:null,prod:null,selAcc:null,selTier:"normal",asub:"wd",aoflt:"",aouser:"",rdays:30,rcur:"ton",
  detail:null,lg:null,tcAddr:"",tcBal:null,tcFail:false};
 const $=s=>document.querySelector(s);
@@ -65,7 +65,7 @@ async function disconnectWallet(){try{if(tc&&tc.connected)await tc.disconnect()}
 /* ───── بارگذاری داده ───── */
 async function load(){try{const [me,ov,bs]=await Promise.all([api("/api/mini/me"),api("/api/mini/overview"),api("/api/mini/bots")]);S.me=me;S.ov=ov;S.bots=bs.bots;render();loadTC()}catch(e){const a=$("#app");delete a.dataset.loading;a.innerHTML='<div class="error">'+esc(e.message)+'<p class="muted">مینی‌اپ را از دکمهٔ «Open App» داخل ربات مادر باز کن.</p></div>'}}
 async function ensure(k,url,force){if(S[k]&&!force)return;if(S["_l"+k])return;S["_l"+k]=1;try{S[k]=await api(url);S["_l"+k]=0;render()}catch(e){S["_l"+k]=0;S[k]=null;toast(e.message,1)}}
-const LOAD={wallet:()=>ensure("wallet","/api/mini/wallet"),wide:()=>ensure("wide","/api/mini/wide"),income:()=>ensure("income","/api/mini/income"),market:()=>ensure("market","/api/mini/market"),amarket:()=>ensure("amarket","/api/mini/admin/market"),admin:()=>ensure("admin","/api/mini/admin"),
+const LOAD={wallet:()=>ensure("wallet","/api/mini/wallet"),wide:()=>ensure("wide","/api/mini/wide"),ld:()=>ensure("ld","/api/mini/linkdoni"),ldadm:()=>ensure("ldadm","/api/mini/admin/linkdoni"),income:()=>ensure("income","/api/mini/income"),market:()=>ensure("market","/api/mini/market"),amarket:()=>ensure("amarket","/api/mini/admin/market"),admin:()=>ensure("admin","/api/mini/admin"),
  kinds:()=>ensure("kinds","/api/mini/build/kinds"),pricing:()=>ensure("pricing","/api/mini/admin/pricing"),coupons:()=>ensure("coupons","/api/mini/admin/coupons"),funadm:()=>ensure("funadm","/api/mini/admin/fun"),report:()=>ensure("report","/api/mini/admin/report?days="+S.rdays),
  aorders:()=>ensure("aorders","/api/mini/admin/orders?status="+encodeURIComponent(S.aoflt)+"&user="+encodeURIComponent(S.aouser))};
 async function reloadMe(){try{S.me=await api("/api/mini/me")}catch(e){}}

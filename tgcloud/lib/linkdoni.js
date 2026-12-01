@@ -1,0 +1,148 @@
+// «لینکدونی»: ثبت گروه/کانال کاربر در کانال لینکدونی مالک. فقط با ربات مادر (بدون ربات فرزند).
+// کاربر ربات مادر را ادمین گروهش می‌کند، لینک/آیدی را می‌دهد، ربات عکس و نام و تعداد عضو را می‌خواند و پست می‌گذارد.
+// ایموجی پرمیوم: از بستهٔ تم انتخابی (زنانه/مردانه) خوانده می‌شود؛ اگر تلگرام نپذیرد، همان پست با ایموجی معمولی ارسال می‌شود.
+import { api } from 'sdk';
+import * as W from './wallet/core.js';
+import { all, get, run, nowIso } from './wallet/sql.js';
+import { appUrl } from './app.js';
+
+export class LdError extends Error {}
+const bad = m => { throw new LdError(m); };
+
+export const DEFAULTS = { 'ld:on': '0', 'ld:chat': '', 'ld:name': 'لینکدونی', 'ld:link': '', 'ld:theme': 'f', 'ld:ton': '0.05', 'ld:stars': '10' };
+export const PACKS = { f: 'CuteeeEmoji_by_TgEmodziBot', m: 'psycho_nft' };
+export const THEME_FA = { f: 'زنانه 🌸', m: 'مردانه 🖤' };
+
+export async function cfg() {
+  const c = {};
+  for (const [k, d] of Object.entries(DEFAULTS)) c[k.slice(3)] = String(await W.setting(k, d));
+  c.theme = c.theme === 'm' ? 'm' : 'f';
+  return c;
+}
+export async function saveCfg(patch) {
+  const out = {};
+  if ('on' in patch) out['ld:on'] = patch.on ? '1' : '0';
+  if ('chat' in patch) out['ld:chat'] = String(patch.chat || '').trim().slice(0, 64);
+  if ('name' in patch) out['ld:name'] = String(patch.name || '').trim().slice(0, 40) || 'لینکدونی';
+  if ('link' in patch) out['ld:link'] = String(patch.link || '').trim().slice(0, 200);
+  if ('theme' in patch) out['ld:theme'] = patch.theme === 'm' ? 'm' : 'f';
+  for (const cur of ['ton', 'stars']) if (cur in patch) {
+    const v = String(patch[cur] ?? '').trim().replace(',', '.');
+    if (v !== '' && !(Number(v) >= 0)) bad('قیمت نامعتبر است.');
+    out['ld:' + cur] = v === '' ? '0' : v;
+  }
+  for (const [k, v] of Object.entries(out)) await W.setSetting(k, v);
+  return cfg();
+}
+
+/** کانال لینکدونی را اعتبارسنجی می‌کند (ربات باید آنجا ادمین باشد). */
+export async function checkChannel(ref) {
+  ref = String(ref || '').trim();
+  const m = ref.match(/(?:t|telegram)\.me\/([A-Za-z0-9_]{4,})\/?$/i); if (m) ref = '@' + m[1];
+  if (/^\d{5,}$/.test(ref)) ref = '-100' + ref;
+  if (!/^@[A-Za-z0-9_]{4,}$/.test(ref) && !/^-\d{5,}$/.test(ref)) bad('یوزرنیم (@channel) یا آیدی عددی کانال را درست بده.');
+  let chat; try { chat = await api.getChat({ chat_id: ref }); } catch { bad('کانال پیدا نشد؛ ربات مادر باید داخل آن باشد.'); }
+  const me = await api.getMe();
+  let mem; try { mem = await api.getChatMember({ chat_id: chat.id, user_id: me.id }); } catch { bad('ربات مادر به کانال دسترسی ندارد.'); }
+  if (mem.status !== 'administrator' && mem.status !== 'creator') bad('ربات مادر در کانال لینکدونی ادمین نیست.');
+  return chat;
+}
+
+// ---- ایموجی پرمیوم ----
+const SLOT = { star: ['🌟', '⭐️', '✨'], name: ['📛', '🏷', '📝', '💬'], member: ['👥', '👤', '🫂'], link: ['🔗', '📎', '🌐'], join: ['🚪', '➡️', '✅'], add: ['➕', '📌'] };
+async function emojiMap(theme) {
+  const key = 'ld:emo:' + theme;
+  const cached = String(await W.setting(key, '')).trim();
+  if (cached) { try { return JSON.parse(cached); } catch { /* دوباره می‌خوانیم */ } }
+  try {
+    const set = await api.getStickerSet({ name: PACKS[theme] });
+    const list = (set.stickers || []).filter(s => s.custom_emoji_id).map(s => ({ e: s.emoji || '', id: s.custom_emoji_id }));
+    if (list.length) { await W.setSetting(key, JSON.stringify(list.slice(0, 120))); return list.slice(0, 120); }
+  } catch { /* بسته در دسترس نیست */ }
+  return [];
+}
+function pick(list, slot, i) {
+  for (const ch of SLOT[slot]) { const f = list.find(x => x.e === ch || x.e === ch.replace('️', '')); if (f) return f; }
+  return list.length ? list[i % list.length] : null;
+}
+/** قطعه‌ها: رشته یا { slot } ← { text, entities } با offset بر حسب UTF-16. */
+export function build(parts, list) {
+  let text = '', entities = [], i = 0;
+  for (const p of parts) {
+    if (typeof p === 'string') { text += p; continue; }
+    const f = pick(list, p.slot, i++), ch = f && f.e ? f.e : SLOT[p.slot][0];
+    if (f) entities.push({ type: 'custom_emoji', offset: text.length, length: ch.length, custom_emoji_id: f.id });
+    text += ch;
+  }
+  return { text, entities, plain: parts.map(p => (typeof p === 'string' ? p : SLOT[p.slot][0])).join('') };
+}
+
+export function caption(c, info, list) {
+  const about = String(info.description || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  const parts = [{ slot: 'star' }, ' ', c.name, ' ', { slot: 'star' }, '\n\n',
+    { slot: 'name' }, ' 𝗡𝗔𝗠𝗘  ► ', info.title, '\n\n',
+    { slot: 'member' }, ' 𝗠𝗘𝗠𝗕𝗘𝗥  ► ', String(info.members), '\n\n',
+    { slot: 'link' }, ' 𝗟𝗜𝗡𝗞  ► ', info.link];
+  if (about) parts.push('\n\n', '📜 𝗔𝗕𝗢𝗨𝗧  ► ', about);
+  if (c.link) parts.push('\n\n', c.link);
+  return build(parts, list);
+}
+
+async function motherLink() { const me = await api.getMe(); return `https://t.me/${me.username}?start=ld`; }
+
+/** اطلاعات گروه/کانال کاربر را می‌خواند و اعتبارسنجی می‌کند. */
+export async function readTarget(refRaw) {
+  let ref = String(refRaw || '').trim();
+  if (/(?:t|telegram)\.me\/(?:\+|joinchat)/i.test(ref)) bad('لینک دعوت خصوصی قابل شناسایی نیست؛ یوزرنیم عمومی یا آیدی عددی (مثل -100123…) را بده.');
+  const m = ref.match(/(?:https?:\/\/)?(?:t|telegram)\.me\/([A-Za-z0-9_]{4,})\/?$/i); if (m) ref = '@' + m[1];
+  if (/^\d{5,}$/.test(ref)) ref = '-100' + ref;
+  if (!/^@[A-Za-z0-9_]{4,}$/.test(ref) && !/^-\d{5,}$/.test(ref)) bad('یوزرنیم (@group)، لینک t.me/… یا آیدی عددی را درست وارد کن.');
+  let chat; try { chat = await api.getChat({ chat_id: ref }); } catch { bad('پیدا نشد؛ ربات مادر باید داخل گروه یا کانال باشد و آیدی درست باشد.'); }
+  if (!['group', 'supergroup', 'channel'].includes(chat.type)) bad('این آیدی گروه یا کانال نیست.');
+  const me = await api.getMe();
+  let mem; try { mem = await api.getChatMember({ chat_id: chat.id, user_id: me.id }); } catch { bad('ربات مادر به آن دسترسی ندارد.'); }
+  if (mem.status !== 'administrator' && mem.status !== 'creator') bad('اول ربات مادر را در همان گروه/کانال ادمین کن، بعد دوباره ثبت کن.');
+  let members = 0; try { members = await api.getChatMemberCount({ chat_id: chat.id }); } catch { /* نامشخص */ }
+  let link = chat.username ? `https://t.me/${chat.username}` : chat.invite_link || '';
+  if (!link) { try { link = (await api.createChatInviteLink({ chat_id: chat.id, name: 'Linkdoni' })).invite_link; } catch { bad('ربات برای ساخت لینک دعوت دسترسی ندارد؛ دسترسی «دعوت کاربر با لینک» را به ربات بده یا گروه را عمومی کن.'); } }
+  return { id: chat.id, type: chat.type, title: chat.title || String(chat.id), description: chat.description || '', members, link, photo: chat.photo?.big_file_id || '' };
+}
+
+/** پست را در کانال لینکدونی می‌گذارد؛ شناسهٔ پیام را برمی‌گرداند. */
+export async function publish(c, info) {
+  const list = await emojiMap(c.theme);
+  const cap = caption(c, info, list);
+  const kb = { inline_keyboard: [[{ text: info.type === 'channel' ? 'ورود به کانال' : 'ورود به گروه', url: info.link }], [{ text: 'ثبت لینک', url: await motherLink() }]] };
+  const chat_id = c.chat;
+  const send = async (text, entities) => info.photo
+    ? api.sendPhoto({ chat_id, photo: info.photo, caption: text, ...(entities.length ? { caption_entities: entities } : {}), reply_markup: kb })
+    : api.sendMessage({ chat_id, text, ...(entities.length ? { entities } : {}), reply_markup: kb, link_preview_options: { is_disabled: true } });
+  let msg;
+  try { msg = await send(cap.text, cap.entities); }
+  catch (e) { if (!cap.entities.length) throw e; msg = await send(cap.plain, []); }
+  return msg.message_id;
+}
+
+export async function entryOf(chatId) { return get('SELECT * FROM ld_entries WHERE chat_id=:c', { c: chatId }); }
+export async function mine(uid) { return all('SELECT chat_id,title,members,link,created_at FROM ld_entries WHERE user_id=:u ORDER BY created_at DESC LIMIT 20', { u: uid }); }
+
+/** ثبت کامل: اعتبارسنجی ← پرداخت ← پست؛ در شکست پرداخت برمی‌گردد. */
+export async function register(uid, ref, cur) {
+  const c = await cfg();
+  if (c.on !== '1' || !c.chat) bad('لینکدونی فعلاً فعال نیست.');
+  const price = (await W.toUnits(cur, c[cur] || '0')) || 0;
+  if (!W.CURS.includes(cur)) bad('ارز نامعتبر است.');
+  const info = await readTarget(ref);
+  if (await entryOf(info.id)) bad('این گروه/کانال قبلاً در لینکدونی ثبت شده است.');
+  let used = null;
+  if (price > 0) { used = await W.spend(uid, cur, price, `لینکدونی: ${info.title}`, `ld:${info.id}`); if (!used) bad(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`); }
+  try {
+    const msgId = await publish(c, info);
+    await run('INSERT INTO ld_entries(chat_id,user_id,title,members,link,msg_id,created_at) VALUES(:c,:u,:t,:m,:l,:id,:at)', { c: info.id, u: uid, t: info.title.slice(0, 120), m: info.members, l: info.link, id: msgId, at: nowIso() });
+    return { chat_id: info.id, title: info.title, members: info.members, paid: price };
+  } catch (e) {
+    if (used) { try { await W.refund(uid, cur, used); } catch { /* مالک دستی */ } }
+    if (e instanceof LdError) throw e;
+    bad('ارسال پست در کانال لینکدونی ناموفق بود (ربات مادر باید در آن ادمین با حق ارسال باشد)؛ هزینه برگشت.');
+  }
+}

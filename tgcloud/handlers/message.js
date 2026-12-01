@@ -34,6 +34,9 @@ export default async function(message) {
   else if(isOwner(telegramId) && known.role!=='owner') await db.update(factoryUsers).set({role:'owner',updatedAt:now}).where(eq(factoryUsers.telegramId,telegramId)).run();
   const command=String(message.text||'').trim().split(/\s+/)[0].split('@')[0];
   if(command==='/start') { const m=/^ref_(\d{1,15})$/.exec(String(message.text||'').trim().split(/\s+/)[1]||''); await WAL.ensureUser(from.id, m?m[1]:null); }
+  if(command==='/start' && String(message.text||'').trim().split(/\s+/)[1]==='ld') {
+    return api.sendMessage({ chat_id: chatId, text: '🔗 ثبت گروه یا کانال در لینکدونی\n\n۱) ربات مادر را در گروه/کانالت ادمین کن.\n۲) دکمهٔ زیر را بزن، لینک یا آیدی را بده و پرداخت کن؛ پست خودکار در لینکدونی گذاشته می‌شود.', reply_markup: { inline_keyboard: [[{ text: '🔗 ثبت لینک', web_app: { url: appUrl() + '#ld' } }]] } });
+  }
   if(command==='/start' || command==='/panel' || command==='/cancel') {
     await clearState(telegramId);
     if(!(await isAllowed(telegramId))) return send(chatId,`{warn} دسترسی کارخانه برای شما فعال نیست.\nآیدی عددی شما: ${telegramId}\nبرای دریافت دسترسی با مالک کارخانه تماس بگیر.`);

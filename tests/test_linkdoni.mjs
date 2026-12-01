@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { rmSync, existsSync } from 'node:fs';
+import { openDb, setApi, calls } from './mock-sdk.mjs';
+const path = '/tmp/saghi-ld.db'; for (const s of ['', '-wal', '-shm']) if (existsSync(path + s)) rmSync(path + s); openDb(path);
+const W = await import('../tgcloud/lib/wallet/core.js');
+const mini = (await import('../tgcloud/endpoints/mini.js')).default;
+const OWNER = 7535343420, U = 556001;
+const call = (id, m, p, b) => mini({ m, p, b }, { initData: { user: { id, first_name: 'T' } } });
+let botAdmin = true, photo = true, sendFail = false, premiumReject = false, mid = 0;
+setApi(async (m, p) => {
+  if (m === 'getMe') return { id: 555, username: 'mother_bot' };
+  if (m === 'getChat') {
+    if (String(p.chat_id) === '@lib_channel' || p.chat_id === -1009) return { id: -1009, type: 'channel', title: 'Linkdoni' };
+    if (p.chat_id === '@mygroup') return { id: -1001, type: 'supergroup', title: 'گروه من', username: 'mygroup', description: 'درباره گروه', ...(photo ? { photo: { big_file_id: 'BIG' } } : {}) };
+    if (p.chat_id === '@mygroup2') return { id: -1003, type: 'supergroup', title: 'گروه دو', username: 'mygroup2' };
+    if (String(p.chat_id) === '-100200002') return { id: -100200002, type: 'supergroup', title: 'خصوصی' };
+    throw new Error('chat not found');
+  }
+  if (m === 'getChatMember') return { status: botAdmin || p.chat_id === -1009 ? 'administrator' : 'member' };
+  if (m === 'getChatMemberCount') return 1234;
+  if (m === 'createChatInviteLink') return { invite_link: 'https://t.me/+abc' };
+  if (m === 'getStickerSet') return { stickers: [{ emoji: '🌟', custom_emoji_id: '111' }, { emoji: '👥', custom_emoji_id: '222' }, { emoji: '🔗', custom_emoji_id: '333' }, { emoji: '❤️', custom_emoji_id: '444' }] };
+  if (m === 'sendPhoto' || m === 'sendMessage') {
+    if (sendFail) throw new Error('forbidden');
+    if (premiumReject && (p.caption_entities || p.entities)) throw new Error('custom emoji not allowed');
+    return { message_id: ++mid };
+  }
+  return {};
+});
+await W.deposit(U, 'stars', 100, 'seed');
+// قبل از تنظیم مالک: غیرفعال
+await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }), /فعال نیست/);
+await assert.rejects(() => call(U, 'POST', '/api/mini/admin/linkdoni', { on: true }), /فقط مالک/);
+await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/linkdoni', { on: true }), /کانال/);
+let c = await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { chat: '@lib_channel', name: 'لینکدونی ما', link: 'https://t.me/lib_channel', theme: 'm', ton: '0', stars: '10' });
+assert.equal(c.theme, 'm'); assert.equal(c.chat, '-1009'); await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { on: true });
+assert.equal((await call(U, 'GET', '/api/mini/linkdoni')).ready, true);
+// ربات ادمین نیست
+botAdmin = false; await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }), /ادمین کن/); botAdmin = true;
+await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: 't.me/+secret', cur: 'stars' }), /خصوصی/);
+// شکست ارسال ⇒ برگشت پول
+sendFail = true; await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }), /برگشت/); sendFail = false;
+assert.equal((await call(U, 'GET', '/api/mini/market')).wallet.stars, 100);
+// موفق + ایموجی پرمیوم، عکس، دکمه‌ها
+calls.length = 0;
+const r = await call(U, 'POST', '/api/mini/linkdoni/register', { ref: 'https://t.me/mygroup', cur: 'stars' });
+assert.equal(r.members, 1234); assert.equal((await call(U, 'GET', '/api/mini/market')).wallet.stars, 90);
+const ph = calls.find(x => x.m === 'sendPhoto').p;
+assert.equal(String(ph.chat_id), '-1009'); assert.equal(ph.photo, 'BIG');
+assert.ok(ph.caption.includes('𝗡𝗔𝗠𝗘  ► گروه من') && ph.caption.includes('𝗠𝗘𝗠𝗕𝗘𝗥  ► 1234') && ph.caption.includes('𝗟𝗜𝗡𝗞  ► https://t.me/mygroup') && ph.caption.includes('لینکدونی ما') && ph.caption.trim().endsWith('https://t.me/lib_channel'));
+assert.ok(ph.caption_entities.length >= 3 && ph.caption_entities.every(e => e.type === 'custom_emoji'));
+const e0 = ph.caption_entities[0]; assert.equal(ph.caption.substr(e0.offset, e0.length), '🌟');
+assert.equal(ph.reply_markup.inline_keyboard[0][0].url, 'https://t.me/mygroup'); assert.equal(ph.reply_markup.inline_keyboard[1][0].text, 'ثبت لینک'); assert.ok(ph.reply_markup.inline_keyboard[1][0].url.includes('mother_bot?start=ld'));
+// تکراری
+await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }), /قبلاً/);
+assert.equal((await call(U, 'GET', '/api/mini/linkdoni')).mine.length, 1);
+// تلگرام ایموجی پرمیوم را نپذیرد ⇒ نسخهٔ ساده، بدون عکس هم کار می‌کند
+photo = false; premiumReject = true; calls.length = 0;
+await call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup2', cur: 'stars' });
+const sent = calls.filter(x => x.m === 'sendMessage' && String(x.p.chat_id) === '-1009');
+assert.equal(sent.length, 2); assert.ok(sent[0].p.entities && !sent[1].p.entities && sent[1].p.text.includes('گروه دو') && sent[1].p.text.includes('🌟'));
+const r3 = await call(U, 'POST', '/api/mini/linkdoni/register', { ref: -100200002, cur: 'stars' }); assert.equal(r3.title, 'خصوصی');
+assert.ok(calls.some(x => x.m === 'createChatInviteLink'));
+console.log('Linkdoni OK');

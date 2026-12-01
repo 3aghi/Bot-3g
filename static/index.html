@@ -233,7 +233,7 @@ const TX_ICON={deposit:"down",referral:"gift",transfer_in:"inbox",transfer_out:"
 const WD_STATUS={pending:["در انتظار","warn"],paid:["پرداخت شد","good"],rejected:["رد شد","bad"]};
 const ORD_ST={paid:["در انتظار تحویل","warn"],delivered:["تحویل شد","good"],refunded:["برگشت خورد","off"],failed:["ناموفق","bad"]};
 const CN={ton:"تون",stars:"استارز"};
-const S={tab:"home",me:null,ov:null,bots:[],wallet:null,wide:null,income:null,admin:null,market:null,amarket:null,pricing:null,coupons:null,fun:null,duel:null,funadm:null,duelAdm:null,game:null,report:null,aorders:null,kinds:null,
+const S={tab:(location.hash==="#ld"?"market":"home"),me:null,ov:null,bots:[],wallet:null,wide:null,income:null,admin:null,market:null,amarket:null,pricing:null,coupons:null,fun:null,duel:null,funadm:null,duelAdm:null,game:null,report:null,aorders:null,kinds:null,
  bsub:"new",bq:"",bflt:"all",kind:null,wz:null,msub:"shop",mq:"",win:null,prod:null,selAcc:null,selTier:"normal",asub:"wd",aoflt:"",aouser:"",rdays:30,rcur:"ton",
  detail:null,lg:null,tcAddr:"",tcBal:null,tcFail:false};
 const $=s=>document.querySelector(s);
@@ -286,7 +286,7 @@ async function disconnectWallet(){try{if(tc&&tc.connected)await tc.disconnect()}
 /* ───── بارگذاری داده ───── */
 async function load(){try{const [me,ov,bs]=await Promise.all([api("/api/mini/me"),api("/api/mini/overview"),api("/api/mini/bots")]);S.me=me;S.ov=ov;S.bots=bs.bots;render();loadTC()}catch(e){const a=$("#app");delete a.dataset.loading;a.innerHTML='<div class="error">'+esc(e.message)+'<p class="muted">مینی‌اپ را از دکمهٔ «Open App» داخل ربات مادر باز کن.</p></div>'}}
 async function ensure(k,url,force){if(S[k]&&!force)return;if(S["_l"+k])return;S["_l"+k]=1;try{S[k]=await api(url);S["_l"+k]=0;render()}catch(e){S["_l"+k]=0;S[k]=null;toast(e.message,1)}}
-const LOAD={wallet:()=>ensure("wallet","/api/mini/wallet"),wide:()=>ensure("wide","/api/mini/wide"),income:()=>ensure("income","/api/mini/income"),market:()=>ensure("market","/api/mini/market"),amarket:()=>ensure("amarket","/api/mini/admin/market"),admin:()=>ensure("admin","/api/mini/admin"),
+const LOAD={wallet:()=>ensure("wallet","/api/mini/wallet"),wide:()=>ensure("wide","/api/mini/wide"),ld:()=>ensure("ld","/api/mini/linkdoni"),ldadm:()=>ensure("ldadm","/api/mini/admin/linkdoni"),income:()=>ensure("income","/api/mini/income"),market:()=>ensure("market","/api/mini/market"),amarket:()=>ensure("amarket","/api/mini/admin/market"),admin:()=>ensure("admin","/api/mini/admin"),
  kinds:()=>ensure("kinds","/api/mini/build/kinds"),pricing:()=>ensure("pricing","/api/mini/admin/pricing"),coupons:()=>ensure("coupons","/api/mini/admin/coupons"),funadm:()=>ensure("funadm","/api/mini/admin/fun"),report:()=>ensure("report","/api/mini/admin/report?days="+S.rdays),
  aorders:()=>ensure("aorders","/api/mini/admin/orders?status="+encodeURIComponent(S.aoflt)+"&user="+encodeURIComponent(S.aouser))};
 async function reloadMe(){try{S.me=await api("/api/mini/me")}catch(e){}}
@@ -424,6 +424,7 @@ if(S.msub==="ord"){LOAD.wide();LOAD.react();return h+campCard(S.wide)+(S.react?r
 const m=S.market;if(!m)return h+skel(4);
 h+=vServices();
 h+=sec("بیلبورد","tag")+vBBMarket();
+h+=ldSection();
 const ws=m.windows.filter(w=>w.products.length);
 h+=ws.map(shopSection).join("");
 if(!ws.length)h+='<div class="card empty" style="margin-top:12px">'+empty("store","محصولات دیگر به‌زودی اضافه می‌شود.")+'</div>';
@@ -490,8 +491,8 @@ function receiptSheet(o){const st=ORD_ST[o.status]||[o.status,"off"];const txt="
 S._rc=txt;sheet(I("receipt")+"رسید خرید",'<div class="receipt"><div class="big">'+money(o.cur,o.amount)+'</div><div class="row"><span>شماره سفارش</span><b>#'+o.id+'</b></div><div class="row"><span>محصول</span><b class="rtl">'+esc(noEmoji(o.title))+'</b></div><div class="row"><span>وضعیت</span>'+pillF(st[0],st[1])+'</div><div class="row"><span>تاریخ</span><b class="rtl">'+when(o.created_at)+'</b></div>'+(o.result?'<div class="row"><span>نتیجه</span><b class="rtl">'+esc(o.result)+'</b></div>':"")+'</div><button class="btn ghost full" style="margin-top:12px" data-a="copyRc">'+I("copy")+'کپی رسید</button>')}
 
 /* ───── مدیریت (مالک) ───── */
-function vAdmin(){const a=S.asub;const items=[["wd","برداشت‌ها"],["market","بازار"],["aord","سفارش‌ها"],["price","قیمت ربات‌سازی"],["fun","سرگرمی"],["bb","بیلبورد"],["rep","گزارش درآمد"]];
-return chips(items,a,"asub",1)+'<div style="height:12px"></div>'+({wd:vAdminWd,market:vAdminMarket,aord:vAdminOrders,price:vAdminPricing,fun:vAdminFun,bb:vAdminBB,rep:vReport}[a]||vAdminWd)()+(a==='price'?vCouponCard():'')+(a==='wd'?vResetCard():'')}
+function vAdmin(){const a=S.asub;const items=[["wd","برداشت‌ها"],["market","بازار"],["ld","لینکدونی"],["aord","سفارش‌ها"],["price","قیمت ربات‌سازی"],["fun","سرگرمی"],["bb","بیلبورد"],["rep","گزارش درآمد"]];
+return chips(items,a,"asub",1)+'<div style="height:12px"></div>'+({wd:vAdminWd,market:vAdminMarket,ld:vAdminLd,aord:vAdminOrders,price:vAdminPricing,fun:vAdminFun,bb:vAdminBB,rep:vReport}[a]||vAdminWd)()+(a==='price'?vCouponCard():'')+(a==='wd'?vResetCard():'')}
 function vCouponCard(){LOAD.coupons();const L=S.coupons&&S.coupons.coupons?S.coupons.coupons:(Array.isArray(S.coupons)?S.coupons:null);
 let h='<div class="card" style="margin-top:18px"><div class="row" style="padding-top:0"><b>'+I("tag")+' کدهای تخفیف</b></div><small class="muted" style="display:block;margin-bottom:10px">برای ساخت ربات و اشتراک اولیه؛ هر کاربر هر کد را یک‌بار می‌تواند استفاده کند.</small>';
 if(!L)return h+skel(2)+'</div>';
@@ -592,6 +593,17 @@ function doneSheet(r){sheet(I("check-c")+"ربات ساخته شد",'<div class=
 
 function l_lock(w){const k=(w||{}).lock;if(!k||!k.locked)return"";let d=k.next_unlock?Math.max(1,Math.ceil((k.next_unlock*1000-Date.now())/864e5)):k.days;return"قابل برداشت الان: "+fa(k.free)+" · قفل‌شده: "+fa(k.locked)+" (اولین بخش حدود "+fa(d)+" روز دیگر آزاد می‌شود). قفل‌شده‌ها برای بازی، ساخت ربات و انتقال قابل استفاده‌اند."}
 
+function ldSection(){LOAD.ld();const l=S.ld;if(!l)return "";
+if(location.hash==="#ld"&&!S._ldOpen&&l.ready){S._ldOpen=1;setTimeout(()=>ldSheet(),50)}
+const pr=[l.ton?tonF(l.ton)+" تون":"",l.stars?starF(l.stars)+" استارز":""].filter(Boolean).join(" / ")||"رایگان";
+return sec("لینکدونی","link")+'<div class="card muted rtl" style="margin-bottom:10px;line-height:1.9">گروه یا کانالت را در کانال «'+esc(l.name)+'» ثبت کن تا عضو جدید بگیری. ربات مادر را در گروهت ادمین کن، لینک یا آیدی را بده؛ عکس، اسم و تعداد عضو خودکار خوانده می‌شود و پست زیبا با دکمهٔ ورود منتشر می‌شود.'+(l.link?' <a href="'+esc(l.link)+'" target="_blank">مشاهدهٔ لینکدونی</a>':"")+'</div><div class="kgrid"><button class="kcard" data-a="ld" '+(l.ready?"":"disabled")+'><div class="avatar">'+I("link")+'</div><b>ثبت گروه/کانال</b><small>'+(l.ready?pr:"به‌زودی")+'</small></button></div>'
++((l.mine||[]).length?'<div class="card" style="margin-top:10px"><b>ثبت‌های من</b>'+l.mine.map(m=>'<div class="row"><span class="rtl">'+esc(m.title)+'</span><small class="muted">'+fa(m.members)+' عضو</small></div>').join("")+'</div>':"")}
+function ldSheet(cur){const l=S.ld;if(!l)return;cur=cur||(l.ton?"ton":"stars");S._ldcur=cur;const w=S.me.wallet||{};
+sheet(I("link")+"ثبت در لینکدونی",'<div class="chips" style="margin:8px 0">'+(l.ton?'<button class="chip '+(cur==="ton"?"on":"")+'" data-a="ldcur" data-v="ton">'+tonF(l.ton)+' تون</button>':"")+(l.stars?'<button class="chip '+(cur==="stars"?"on":"")+'" data-a="ldcur" data-v="stars">'+starF(l.stars)+' استارز</button>':"")+'</div><div class="muted">موجودی: '+money("ton",w.ton)+" · "+money("stars",w.stars)+'</div><div class="field"><label>لینک یا آیدی گروه/کانال</label><input id="f_ldref" placeholder="@mygroup یا t.me/mygroup" autocomplete="off"></div>'+note("اول ربات مادر را در همان گروه/کانال ادمین کن. لینک دعوت خصوصی (t.me/+…) قابل شناسایی نیست؛ یوزرنیم عمومی یا آیدی عددی بده.",true)+'<button class="btn full" style="margin-top:12px" data-a="doLd">پرداخت و ثبت</button>')}
+function vAdminLd(){LOAD.ldadm();const a=S.ldadm;let h=hero("لینکدونی","کانال، نام، تم و قیمت ثبت گروه",false,"link");if(!a)return h+skel(3);
+const th=a.themes||{f:"زنانه",m:"مردانه"};
+return h+'<div class="card"><div class="field"><label>کانال لینکدونی (@channel یا آیدی؛ ربات مادر باید ادمین باشد)</label><input id="f_ldch" value="'+esc(a.chat||"")+'" placeholder="@mylinkdoni"></div><div class="field"><label>نام لینکدونی (بالای پست)</label><input id="f_ldname" value="'+esc(a.name)+'"></div><div class="field"><label>لینک عمومی لینکدونی (پایین پست)</label><input id="f_ldlink" value="'+esc(a.link)+'" placeholder="https://t.me/mylinkdoni"></div><label class="muted">تم پست و ایموجی پرمیوم</label><div class="chips" style="margin:6px 0 12px">'+Object.keys(th).map(k=>'<button class="chip '+(a.theme===k?"on":"")+'" data-a="ldtheme" data-v="'+k+'">'+esc(th[k])+'</button>').join("")+'</div><div class="field"><label>قیمت ثبت (تون؛ ۰ = غیرفعال)</label><input id="f_ldton" type="number" inputmode="decimal" value="'+a.ton+'"></div><div class="field"><label>قیمت ثبت (استارز؛ ۰ = غیرفعال)</label><input id="f_ldstars" type="number" inputmode="numeric" value="'+a.stars+'"></div><button class="btn full" data-a="ldsave">ذخیره</button><button class="btn full '+(a.on?"danger":"success")+'" style="margin-top:8px" data-a="ldon">'+(a.on?"خاموش کردن لینکدونی":"روشن کردن لینکدونی")+'</button></div>'}
+
 
 /* ───── رندر اصلی ───── */
 LOAD.react=()=>ensure("react","/api/mini/react");
@@ -631,7 +643,7 @@ doXfer:(v,b)=>run(b,async()=>{const r=await api("/api/mini/transfer",{cur:v,to:f
 setWalletCfg:(v,b)=>run(b,async()=>{await api("/api/mini/admin/wallet",{ton_address:fv("f_tonaddr"),memo_prefix:fv("f_memo"),toncenter_key:fv("f_tckey")});S.admin=null;toast("ذخیره شد");render()}),setHold:(v,b)=>run(b,async()=>{await api("/api/mini/admin/hold",{days:fv("f_hold")});S.admin=null;toast("ذخیره شد");render()}),doWd:(v,b)=>run(b,async()=>{const r=await api("/api/mini/withdraw",{cur:v,amount:fv("f_amt")});closeSheet();toast("درخواست #"+r.id+" ثبت شد");afterMoney()}),
 txInfo:v=>{const all=((S.wallet&&S.wallet.history)||[]).concat((S.me.wallet&&S.me.wallet.history)||[]).concat((S.income&&S.income.tx)||[]);const t=all.find(x=>String(x.id)===String(v));if(t)txSheet(t)},
 /* ممبر گسترده */
-order:v=>orderSheet(v),ocur:v=>{S._ocur=v;document.querySelectorAll(".sheet .chip").forEach(c=>c.classList.toggle("on",c.dataset.v===v))},
+order:v=>orderSheet(v),ld:()=>ldSheet(),ldcur:v=>{S._ldcur=v;document.querySelectorAll(".sheet .chip").forEach(c=>c.classList.toggle("on",c.dataset.v===v))},doLd:(v,b)=>run(b,async()=>{const r=await api("/api/mini/linkdoni/register",{ref:fv("f_ldref"),cur:S._ldcur});closeSheet();toast("ثبت شد و پست در لینکدونی گذاشته شد");S.ld=null;await afterMoney();LOAD.ld()}),ldtheme:v=>{S.ldadm.theme=v;render()},ldsave:(v,b)=>run(b,async()=>{S.ldadm=Object.assign(S.ldadm,await api("/api/mini/admin/linkdoni",{chat:fv("f_ldch"),name:fv("f_ldname"),link:fv("f_ldlink"),theme:S.ldadm.theme,ton:fv("f_ldton"),stars:fv("f_ldstars")}));S.ld=null;toast("ذخیره شد");render()}),ldon:(v,b)=>run(b,async()=>{S.ldadm=Object.assign(S.ldadm,await api("/api/mini/admin/linkdoni",{on:!S.ldadm.on}));S.ld=null;toast(S.ldadm.on?"لینکدونی روشن شد":"خاموش شد");render()}),ocur:v=>{S._ocur=v;document.querySelectorAll(".sheet .chip").forEach(c=>c.classList.toggle("on",c.dataset.v===v))},
 doOrder:(v,b)=>run(b,async()=>{const r=await api("/api/mini/wide/order",{n:v,cur:S._ocur,chat:fv("f_chat")});closeSheet();toast("کمپین #"+r.id+" فعال شد");S.wide=null;await afterMoney();LOAD.wide()}),
 wlink:(v,b)=>run(b,async()=>{const r=await api("/api/mini/wide/link",{});sheet(I("link")+"لینک مخصوص تو",'<div class="codebox">'+esc(r.link)+'</div><div class="flex" style="margin-top:12px"><button class="btn sm" data-a="copyv" data-v="'+esc(r.link)+'">'+I("copy")+'کپی</button><button class="btn sm ghost" data-a="sharev" data-v="'+esc(r.link)+'">'+I("share")+'اشتراک</button></div>',"هر عضوی که از این لینک بیاید و بماند به حساب تو ثبت می‌شود.")}),
 wclaim:(v,b)=>run(b,async()=>{const r=await api("/api/mini/wide/claim",{});toast(fa(r.members)+" ممبر · "+tonF(r.ton)+" تون");S.wide=null;await afterMoney();LOAD.wide()}),
