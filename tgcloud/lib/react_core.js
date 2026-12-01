@@ -16,7 +16,7 @@ export async function pool() {
   const h = F.host();
   if (!h) return [];
   const bots = await all("SELECT id,deploymentRef FROM child_bots WHERE kind='selfbot' AND status='running' AND deploymentRef IS NOT NULL AND deploymentRef!='' ORDER BY id LIMIT 40");
-  const res = await Promise.all(bots.map(b => timeout(h.deliver(b.deploymentRef, { pool: 1 }), 6000).then(r => (r && r.ready && r.share ? { ...b, premium: !!r.premium } : null)).catch(() => null)));
+  const res = await Promise.all(bots.map(b => timeout(h.deliver(b.deploymentRef, { pool: 1 }), 6000).then(r => (r && r.ready && r.share ? b : null)).catch(() => null)));
   return res.filter(Boolean);
 }
 

@@ -1,5 +1,5 @@
 // «ممبر گسترده» — منطق factory_wide.py: کمپین‌ها، شمارش ورود/خروج، درآمد سازندهٔ لینک و سفارش پولی.
-// ورود با «نام» لینک دعوت شناخته می‌شود: w<کمپین>_<ربات>_<کاربر> و فقط لینک‌هایی که خود ربات مادر ساخته پذیرفته می‌شوند.
+// ورود با «نام» لینک دعوت شناخته می‌شود: w<کمپین>_<ربات>_<کاربر> و فقط لینک‌هایی که خود ربات کارخانه ساخته پذیرفته می‌شوند.
 import { api } from 'sdk';
 import * as W from './wallet/core.js';
 import { all, get, run, ret, epoch, nowIso } from './wallet/sql.js';
@@ -54,8 +54,8 @@ export async function canInvite(chatId) {
   try {
     const me = await api.getMe(), m = await api.getChatMember({ chat_id: chatId, user_id: me.id });
     if (m.status === 'creator' || (m.status === 'administrator' && m.can_invite_users)) return '';
-  } catch (e) { return 'ربات مادر به این چت دسترسی ندارد.'; }
-  return 'ربات مادر باید ادمین با دسترسی «دعوت کاربران» باشد.';
+  } catch (e) { return 'ربات کارخانه به این چت دسترسی ندارد.'; }
+  return 'ربات کارخانه باید ادمین با دسترسی «دعوت کاربران» باشد.';
 }
 /** ورودی کاربر (@username، آیدی، لینک عمومی یا پیام فورواردشده) ← {id,title,url}. */
 export async function resolveChat(message, text = '') {

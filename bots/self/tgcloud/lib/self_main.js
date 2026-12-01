@@ -465,16 +465,7 @@ export async function onCallback(q) {
 
 /** تحویل اشتراک خریداری‌شده از بازار مادر: { uid, tier, days } → پلن را به همان کاربر می‌دهد (اگر پلن فعلی بالاتر باشد رد می‌شود). */
 export async function deliver(p) {
-  if (p.pool) {
-    const ready = await loggedIn();
-    let prem = String(await getS('rx_prem', ''));
-    const at = Number(await getS('rx_prem_at', '0')) || 0;
-    if (ready && (prem === '' || Date.now() / 1000 - at > 86400)) {
-      const o = await useAccount('me');
-      if (o.ok) { prem = o.r.premium ? '1' : '0'; await putS('rx_prem', prem); await putS('rx_prem_at', String(Math.floor(Date.now() / 1000))); }
-    }
-    return { ready, share: (await getS('rx_pool', '1')) !== '0', premium: prem === '1' };
-  }
+  if (p.pool) return { ready: await loggedIn(), share: (await getS('rx_pool', '1')) !== '0' };
   if (p.probe) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
     const out = await useAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });

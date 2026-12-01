@@ -1,6 +1,6 @@
 // ری‌اکشن بازار مینی‌اپ (معادل factory_react.py): معمولی، پرمیوم و خودکار. قیمت هر ۱۰۰ ری‌اکشن: rx:<mode>:<ton|stars>.
-// ری‌اکشن را اکانت‌های واردشدهٔ ربات‌های سلف می‌زنند (هر اکانت یک‌بار روی هر پست)؛ پرمیوم فقط با اکانت‌های پرمیوم.
-// ری‌اکشن‌های موجود روی پست هم با یکی از همین اکانت‌ها خوانده می‌شود. حالت خودکار: ربات مادر باید ادمین کانال باشد تا پست جدید را ببیند.
+// ری‌اکشن را اکانت‌های واردشدهٔ ربات‌های سلف می‌زنند (هر اکانت یک‌بار روی هر پست)؛ ری‌اکشن پرمیومِ موجود روی پست را همهٔ اکانت‌ها می‌توانند بزنند.
+// ری‌اکشن‌های موجود روی پست هم با یکی از همین اکانت‌ها خوانده می‌شود. حالت خودکار: ربات کارخانه باید ادمین کانال باشد تا پست جدید را ببیند.
 import { api } from 'sdk';
 import * as W from '../wallet/core.js';
 import { ret, nowIso, all } from '../wallet/sql.js';
@@ -9,7 +9,7 @@ import * as R from '../react_core.js';
 import { guard, err, audit, tell, esc, OWNER } from './guard.js';
 
 const MODES = [['normal', 'ری‌اکشن معمولی', 'روی یک پست مشخص؛ هر اکانت فقط یک ری‌اکشن می‌زند.'],
-  ['premium', 'ری‌اکشن پرمیوم', 'ری‌اکشن پرمیوم روی یک پست؛ ربات ری‌اکشن‌های پست را می‌خواند و تو یکی را انتخاب می‌کنی.'],
+  ['premium', 'ری‌اکشن پرمیوم', 'ربات ری‌اکشن‌های موجود روی پست (پرمیوم) را می‌خواند و تو یکی را انتخاب می‌کنی؛ همهٔ اکانت‌ها آن را می‌زنند.'],
   ['auto', 'ری‌اکشن خودکار', 'روی هر پست جدید کانال خودکار ری‌اکشن می‌زند تا تعداد پست‌ها تمام شود.']];
 
 export async function reactGet(ctx) {
@@ -20,10 +20,9 @@ export async function reactGet(ctx) {
     if (p.ton || p.stars) modes.push({ id, name, desc, per100: p });
   }
   const accs = await R.pool();
-  const prem = accs.filter(a => a.premium).length;
   const orders = (await all('SELECT id,chat_id,username,emoji,per_post,posts_total,posts_left,status,cur,paid,created_at FROM rx_auto WHERE user_id=:u ORDER BY id DESC LIMIT 20', { u: uid }))
     .map(o => ({ id: o.id, mode: 'auto', channel: o.username, emoji: o.emoji, per_post: o.per_post, posts_total: o.posts_total, posts_left: o.posts_left, status: o.status, cur: o.cur, paid: o.paid, at: o.created_at }));
-  return { enabled: modes.length > 0, modes, basic: R.BASIC, capacity: { accounts: accs.length, premium: prem }, orders,
+  return { enabled: modes.length > 0, modes, basic: R.BASIC, capacity: { accounts: accs.length, premium: accs.length }, orders,
     note: accs.length ? '' : 'ری‌اکشن از اکانت‌های واردشدهٔ سلف‌سازها زده می‌شود و هنوز اکانتی به استخر وصل نیست؛ سفارش‌گیری با اولین اکانت شروع می‌شود.' };
 }
 
@@ -36,15 +35,13 @@ export async function reactProbe(ctx, _q, b) {
   if (!m) err('لینک پست درست نیست (مثل https://t.me/mychannel/123).');
   const accs = await R.pool();
   if (!accs.length) err('ظرفیت ری‌اکشن فعلاً صفر است (هنوز اکانتی از سلف‌سازها وصل نشده).');
-  const prem = accs.filter(a => a.premium);
-  if (mode === 'premium' && !prem.length) err('هنوز اکانت پرمیومی در استخر نیست؛ ری‌اکشن پرمیوم فعلاً ممکن نیست.');
   let out = null;
-  for (const a of (mode === 'premium' ? prem : accs).slice(0, 3)) {
+  for (const a of accs.slice(0, 3)) {
     try { out = await R.timeout(F.host().deliver(a.deploymentRef, { probe: { chat: m[1], msg: Number(m[2]) } }), 25000); break; } catch { /* اکانت بعدی */ }
   }
   if (!out) err('پست خوانده نشد؛ کانال باید عمومی و لینک پست درست باشد.');
   const alt = await R.altOf((out.custom || []).map(x => x.id));
-  return { plain: (out.plain || []).map(x => ({ e: x.e, count: x.count })), custom: (out.custom || []).map(x => ({ id: x.id, alt: alt[x.id] || '★', count: x.count })), accounts: accs.length, premium_accounts: prem.length };
+  return { plain: (out.plain || []).map(x => ({ e: x.e, count: x.count })), custom: (out.custom || []).map(x => ({ id: x.id, alt: alt[x.id] || '★', count: x.count })), accounts: accs.length, premium_accounts: accs.length };
 }
 
 async function refundPart(uid, cur, used, amt) {
@@ -62,8 +59,7 @@ export async function reactOrder(ctx, _q, b) {
   const count = Math.floor(Number(b.count) || 0); if (count < 1) err('تعداد را وارد کن.');
   const accs = await R.pool();
   if (!accs.length) err('ظرفیت ری‌اکشن فعلاً صفر است (هنوز اکانتی از سلف‌سازها وصل نشده)؛ هزینه‌ای کم نشد.');
-  const usable = mode === 'premium' ? accs.filter(a => a.premium) : accs;
-  if (mode === 'premium' && !usable.length) err('هنوز اکانت پرمیومی در استخر نیست.');
+  const usable = accs;
   if (count > usable.length) err(`حداکثر ${usable.length} ری‌اکشن (به تعداد اکانت‌های آماده) برای هر پست ممکن است.`);
 
   if (mode === 'auto') return autoOrder(uid, b, cur, base, count);
@@ -94,10 +90,10 @@ async function autoOrder(uid, b, cur, base, count) {
   const posts = Math.floor(Number(b.posts) || 0);
   if (posts < 1 || posts > 1000) err('تعداد پست بین ۱ تا ۱۰۰۰ باشد.');
   if (!R.BASIC.includes(b.emoji)) err('اول ری‌اکشن را انتخاب کن.');
-  let chat; try { chat = await api.getChat({ chat_id: '@' + m[1] }); } catch { err('کانال پیدا نشد؛ باید عمومی باشد و ربات مادر داخل آن باشد.'); }
+  let chat; try { chat = await api.getChat({ chat_id: '@' + m[1] }); } catch { err('کانال پیدا نشد؛ باید عمومی باشد و ربات کارخانه داخل آن باشد.'); }
   if (chat.type !== 'channel') err('این آدرس کانال نیست.');
-  let mem; try { mem = await api.getChatMember({ chat_id: chat.id, user_id: (await api.getMe()).id }); } catch { err('ربات مادر به کانال دسترسی ندارد.'); }
-  if (mem.status !== 'administrator') err('اول ربات مادر را در کانالت ادمین کن تا پست‌های جدید را ببیند.');
+  let mem; try { mem = await api.getChatMember({ chat_id: chat.id, user_id: (await api.getMe()).id }); } catch { err('ربات کارخانه به کانال دسترسی ندارد.'); }
+  if (mem.status !== 'administrator') err('اول ربات کارخانه را در کانالت ادمین کن تا پست‌های جدید را ببیند.');
   const total = count * posts, price = Math.ceil(base * total / 100); if (!(price > 0)) err('مبلغ نامعتبر است.');
   const used = await W.spend(uid, cur, price, `ری‌اکشن خودکار ${total}`, 'react-auto');
   if (!used) err(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`);

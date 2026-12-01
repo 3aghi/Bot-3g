@@ -82,8 +82,7 @@ console.log('React pool order OK');
 
 // پرمیوم: probe و سفارش؛ فقط با اکانت پرمیوم
 await W.setSetting('rx:premium:stars', '200'); await W.setSetting('rx:auto:stars', '100');
-await assert.rejects(() => call(BUYER, 'POST', '/api/mini/react/probe', { mode: 'premium', target: 'https://t.me/x_chan/5' }), /پرمیومی/);
-poolState = { ready: true, share: true, premium: true };
+poolState = { ready: true, share: true };
 const pr = await call(BUYER, 'POST', '/api/mini/react/probe', { mode: 'premium', target: 'https://t.me/x_chan/5' });
 assert.equal(pr.custom[0].id, '5368324170671202286'); assert.equal(pr.premium_accounts, 1); assert.equal(pr.plain[0].e, '👍');
 const pbal = (await call(BUYER, 'GET', '/api/mini/market')).wallet.stars;

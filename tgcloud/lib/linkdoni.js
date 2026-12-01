@@ -1,5 +1,5 @@
-// «لینکدونی»: ثبت گروه/کانال کاربر در کانال لینکدونی مالک. فقط با ربات مادر (بدون ربات فرزند).
-// کاربر ربات مادر را ادمین گروهش می‌کند، لینک/آیدی را می‌دهد، ربات عکس و نام و تعداد عضو را می‌خواند و پست می‌گذارد.
+// «لینکدونی»: ثبت گروه/کانال کاربر در کانال لینکدونی مالک. فقط با ربات کارخانه (بدون ربات فرزند).
+// کاربر ربات کارخانه را ادمین گروهش می‌کند، لینک/آیدی را می‌دهد، ربات عکس و نام و تعداد عضو را می‌خواند و پست می‌گذارد.
 // ایموجی پرمیوم: از بستهٔ تم انتخابی (زنانه/مردانه) خوانده می‌شود؛ اگر تلگرام نپذیرد، همان پست با ایموجی معمولی ارسال می‌شود.
 import { api } from 'sdk';
 import * as W from './wallet/core.js';
@@ -7,6 +7,7 @@ import { all, get, run, nowIso } from './wallet/sql.js';
 import { appUrl } from './app.js';
 
 export class LdError extends Error {}
+export class PublishError extends Error {}
 const bad = m => { throw new LdError(m); };
 
 export const DEFAULTS = { 'ld:on': '0', 'ld:chat': '', 'ld:name': 'لینکدونی', 'ld:link': '', 'ld:theme': 'f', 'ld:ton': '0.05', 'ld:stars': '10' };
@@ -41,10 +42,10 @@ export async function checkChannel(ref) {
   const m = ref.match(/(?:t|telegram)\.me\/([A-Za-z0-9_]{4,})\/?$/i); if (m) ref = '@' + m[1];
   if (/^\d{5,}$/.test(ref)) ref = '-100' + ref;
   if (!/^@[A-Za-z0-9_]{4,}$/.test(ref) && !/^-\d{5,}$/.test(ref)) bad('یوزرنیم (@channel) یا آیدی عددی کانال را درست بده.');
-  let chat; try { chat = await api.getChat({ chat_id: ref }); } catch { bad('کانال پیدا نشد؛ ربات مادر باید داخل آن باشد.'); }
+  let chat; try { chat = await api.getChat({ chat_id: ref }); } catch { bad('کانال پیدا نشد؛ ربات کارخانه باید داخل آن باشد.'); }
   const me = await api.getMe();
-  let mem; try { mem = await api.getChatMember({ chat_id: chat.id, user_id: me.id }); } catch { bad('ربات مادر به کانال دسترسی ندارد.'); }
-  if (mem.status !== 'administrator' && mem.status !== 'creator') bad('ربات مادر در کانال لینکدونی ادمین نیست.');
+  let mem; try { mem = await api.getChatMember({ chat_id: chat.id, user_id: me.id }); } catch { bad('ربات کارخانه به کانال دسترسی ندارد.'); }
+  if (mem.status !== 'administrator' && mem.status !== 'creator') bad(`ربات کارخانه (@${me.username}) در کانال لینکدونی ادمین نیست.`);
   return chat;
 }
 
@@ -97,11 +98,11 @@ export async function readTarget(refRaw) {
   const m = ref.match(/(?:https?:\/\/)?(?:t|telegram)\.me\/([A-Za-z0-9_]{4,})\/?$/i); if (m) ref = '@' + m[1];
   if (/^\d{5,}$/.test(ref)) ref = '-100' + ref;
   if (!/^@[A-Za-z0-9_]{4,}$/.test(ref) && !/^-\d{5,}$/.test(ref)) bad('یوزرنیم (@group)، لینک t.me/… یا آیدی عددی را درست وارد کن.');
-  let chat; try { chat = await api.getChat({ chat_id: ref }); } catch { bad('پیدا نشد؛ ربات مادر باید داخل گروه یا کانال باشد و آیدی درست باشد.'); }
+  let chat; try { chat = await api.getChat({ chat_id: ref }); } catch { bad('پیدا نشد؛ ربات کارخانه باید داخل گروه یا کانال باشد و آیدی درست باشد.'); }
   if (!['group', 'supergroup', 'channel'].includes(chat.type)) bad('این آیدی گروه یا کانال نیست.');
   const me = await api.getMe();
-  let mem; try { mem = await api.getChatMember({ chat_id: chat.id, user_id: me.id }); } catch { bad('ربات مادر به آن دسترسی ندارد.'); }
-  if (mem.status !== 'administrator' && mem.status !== 'creator') bad('اول ربات مادر را در همان گروه/کانال ادمین کن، بعد دوباره ثبت کن.');
+  let mem; try { mem = await api.getChatMember({ chat_id: chat.id, user_id: me.id }); } catch { bad('ربات کارخانه به آن دسترسی ندارد.'); }
+  if (mem.status !== 'administrator' && mem.status !== 'creator') bad(`اول ربات کارخانه (@${me.username}) را در همان گروه/کانال ادمین کن، بعد دوباره ثبت کن.`);
   let members = 0; try { members = await api.getChatMemberCount({ chat_id: chat.id }); } catch { /* نامشخص */ }
   let link = chat.username ? `https://t.me/${chat.username}` : chat.invite_link || '';
   if (!link) { try { link = (await api.createChatInviteLink({ chat_id: chat.id, name: 'Linkdoni' })).invite_link; } catch { bad('ربات برای ساخت لینک دعوت دسترسی ندارد؛ دسترسی «دعوت کاربر با لینک» را به ربات بده یا گروه را عمومی کن.'); } }
@@ -114,12 +115,15 @@ export async function publish(c, info) {
   const cap = caption(c, info, list);
   const kb = { inline_keyboard: [[{ text: info.type === 'channel' ? 'ورود به کانال' : 'ورود به گروه', url: info.link }], [{ text: 'ثبت لینک', url: await motherLink() }]] };
   const chat_id = c.chat;
-  const send = async (text, entities) => info.photo
-    ? api.sendPhoto({ chat_id, photo: info.photo, caption: text, ...(entities.length ? { caption_entities: entities } : {}), reply_markup: kb })
-    : api.sendMessage({ chat_id, text, ...(entities.length ? { entities } : {}), reply_markup: kb, link_preview_options: { is_disabled: true } });
-  let msg;
-  try { msg = await send(cap.text, cap.entities); }
-  catch (e) { if (!cap.entities.length) throw e; msg = await send(cap.plain, []); }
+  const photoMsg = async (text, entities) => api.sendPhoto({ chat_id, photo: info.photo, caption: text, ...(entities.length ? { caption_entities: entities } : {}), reply_markup: kb });
+  const textMsg = async (text, entities) => api.sendMessage({ chat_id, text, ...(entities.length ? { entities } : {}), reply_markup: kb, link_preview_options: { is_disabled: true } });
+  const tries = [];
+  if (info.photo) { if (cap.entities.length) tries.push(() => photoMsg(cap.text, cap.entities)); tries.push(() => photoMsg(cap.plain, [])); }
+  else if (cap.entities.length) tries.push(() => textMsg(cap.text, cap.entities));
+  tries.push(() => textMsg(cap.plain, []));
+  let msg, last;
+  for (const t of tries) { try { msg = await t(); break; } catch (e) { last = e; } }
+  if (!msg) throw new PublishError(String(last?.message || last || 'unknown'));
   return msg.message_id;
 }
 
@@ -143,6 +147,7 @@ export async function register(uid, ref, cur) {
   } catch (e) {
     if (used) { try { await W.refund(uid, cur, used); } catch { /* مالک دستی */ } }
     if (e instanceof LdError) throw e;
-    bad('ارسال پست در کانال لینکدونی ناموفق بود (ربات مادر باید در آن ادمین با حق ارسال باشد)؛ هزینه برگشت.');
+    if (e instanceof PublishError) { bad(`ارسال پست در لینکدونی ناموفق بود: ${e.message.slice(0, 160)} — هزینه برگشت.`); }
+    throw e;
   }
 }
