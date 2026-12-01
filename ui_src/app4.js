@@ -51,7 +51,7 @@ doRx:(v,b)=>run(b,async()=>{rxKeep();const R=S.rx;if(!R.emoji)throw Error("او�
 win:v=>{S.win=Number(v);render();window.scrollTo(0,0)},winClose:()=>{S.win=null;S.prod=null;render()},
 prod:v=>{S.prod=v;render();window.scrollTo(0,0)},prodBack:()=>{S.prod=null;render()},
 selAcc:v=>{S.selAcc=v;render()},selTier:v=>{S.selTier=v;render()},
-buy:v=>{const [id,c]=v.split(":");buySheet(id,c)},folder:v=>folderSheet(v),
+buy:v=>{const [id,c]=v.split(":");buySheet(id,c)},folder:v=>folderSheet(v),pf:v=>priceSheet(v),
 doBuy:(v,b)=>{const [id,c]=v.split(":");const [p,w]=findProd(id);run(b,async()=>{const f=document.getElementById("f_field");const r=await api("/api/mini/market/buy",{product_id:id,cur:c,field:f?f.value:""});closeSheet();toast(r.order&&r.order.status==="delivered"?"خرید انجام و تحویل شد ✅":"سفارش ثبت شد؛ بعد از تأیید مالک تحویل می‌شود");await afterMoney();S.market=await api("/api/mini/market");render();if(r.order)receiptSheet(r.order)})},
 receipt:v=>{const o=((S.market||{}).orders||[]).find(x=>String(x.id)===String(v));if(o)receiptSheet(o)},
 accAdd:v=>accSheet(v),
