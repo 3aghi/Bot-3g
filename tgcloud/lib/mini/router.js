@@ -9,6 +9,7 @@ import * as IR from './income_routes.js';
 import * as WD from './wide_routes.js';
 import * as RX from './react_routes.js';
 import * as LDR from './linkdoni_routes.js';
+import * as USR from './users_routes.js';
 import * as PR from './pricing_routes.js';
 import * as RR from './report_routes.js';
 import * as BB from './billboard_routes.js';
@@ -23,6 +24,8 @@ const ROUTES = [
   ['GET', '/api/mini/income', IR.income],
   ['GET', '/api/mini/wide', WD.wideGet],
   ['GET', '/api/mini/react', RX.reactGet],
+  ['POST', '/api/mini/admin/user/find', USR.userFind],
+  ['POST', '/api/mini/admin/user/adjust', USR.userAdjust],
   ['GET', '/api/mini/linkdoni', LDR.ldGet],
   ['POST', '/api/mini/linkdoni/register', LDR.ldRegister],
   ['GET', '/api/mini/admin/linkdoni', LDR.ldAdminGet],

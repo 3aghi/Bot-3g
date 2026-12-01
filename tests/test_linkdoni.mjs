@@ -62,3 +62,13 @@ assert.equal(sent.length, 2); assert.ok(sent[0].p.entities && !sent[1].p.entitie
 const r3 = await call(U, 'POST', '/api/mini/linkdoni/register', { ref: -100200002, cur: 'stars' }); assert.equal(r3.title, 'خصوصی');
 assert.ok(calls.some(x => x.m === 'createChatInviteLink'));
 console.log('Linkdoni OK');
+// پنل کاربران مالک
+await assert.rejects(() => call(U, 'POST', '/api/mini/admin/user/find', { q: String(U) }), /فقط مالک/);
+let uu = await call(OWNER, 'POST', '/api/mini/admin/user/find', { q: String(U) }); assert.equal(uu.id, U);
+const before = uu.stars; await call(OWNER, 'POST', '/api/mini/admin/user/adjust', { q: String(U), cur: 'stars', amount: '25' });
+assert.equal((await call(OWNER, 'POST', '/api/mini/admin/user/find', { q: String(U) })).stars, before + 25);
+await call(OWNER, 'POST', '/api/mini/admin/user/adjust', { q: String(U), cur: 'stars', amount: '-5' });
+await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/user/adjust', { q: String(U), cur: 'stars', amount: '-99999' }), /کافی نیست/);
+const me = await call(OWNER, 'POST', '/api/mini/admin/user/adjust', { q: 'me', cur: 'ton', amount: '3' }); assert.equal(me.user.ton, 3);
+await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/user/find', { q: '999999999' }), /استارت/);
+console.log('User admin OK');
