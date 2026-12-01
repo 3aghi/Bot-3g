@@ -415,12 +415,19 @@ return h}
 const KIND_INFO={selfbot:["سلف حرفه‌ای","دستیار هوشمند روی اکانت تلگرام خودت: پاسخ خودکار و منشی، ساعت کنار نام، پایش مخاطبان، پیام زمان‌دار و ابزارهای ضدحذف/ویرایش. چهار پلن (معمولی، پرو، پرو مکس، VIP) با مدت‌های ۱ تا ۹۰ روز؛ بعد از خرید همان لحظه فعال می‌شود و خرید دوباره مدت را اضافه می‌کند."],
 groupmgr:["ربات مدیریت گروه","ضدلینک، ضداسپم، کپچا، خوشامد، قفل‌ها، اخطار/سکوت/بن و پنل کامل فارسی برای گروهت. ربات را در گروهت ادمین کن، بعد مدت دلخواه را بخر و یوزرنیم یا آیدی گروه را بده؛ اشتراک همان لحظه برای همان گروه فعال می‌شود."],
 anonbot:["ارز چت ناشناس ♥️","با ♥️ در ربات چت ناشناس چت و نجوا و آشنایی بیشتری داشته باش. بسته را بخر، ♥️ خودکار به حسابت اضافه می‌شود (اول یک‌بار ربات را استارت کن)."]};
+const TIER_NOTE={normal:"پایه: پاسخ خودکار، منشی، ساعت کنار نام",pro:"پرو: امکانات پایه + ابزارهای بیشتر و سقف بالاتر",promax:"پرو مکس: امکانات پرو + ابزارهای پیشرفته",vip:"VIP: همهٔ امکانات و بالاترین سقف"};
+const minP=ps=>{const t=ps.filter(p=>p.ton).map(p=>p.ton),st=ps.filter(p=>p.stars).map(p=>p.stars);return [t.length?"از "+tonF(Math.min(...t))+" تون":"",st.length?"از "+starF(Math.min(...st))+" استارز":""].filter(Boolean).join(" / ")};
+function folderCard(ic,title,sub,act,v,kind){return '<button class="kcard th-'+(kind||"")+'" data-a="'+act+'" data-v="'+v+'"><div class="avatar">'+I(ic)+'</div><b>'+esc(title)+'</b><small>'+sub+'</small></button>'}
 function shopSection(w){const info=KIND_INFO[w.kind]||[w.name,"محصولات این ربات؛ بعد از خرید طبق توضیح هر محصول تحویل داده می‌شود."];
-let body='';
-if(w.kind==="selfbot"){const m=S.market;const tiers=m.tiers.order.filter(t=>w.products.some(p=>p.tier===t));
-body=tiers.map(t=>'<div class="card" style="margin-bottom:10px"><b>'+esc(m.tiers.fa[t])+'</b>'+w.products.filter(p=>p.tier===t).sort((a,b)=>a.days-b.days).map(p=>'<div class="row"><b class="rtl">'+fa(p.days)+' روز</b><span class="flex">'+priceBtns(p)+'</span></div>').join("")+'</div>').join("")+(tiers.length?'':'');}
-else body=w.products.map(p=>'<div class="card" style="margin-bottom:10px"><button style="width:100%;text-align:right" data-a="prod" data-v="'+p.id+'"><b>'+esc(p.title)+'</b>'+(p.descr?'<div class="muted" style="margin:4px 0;font-size:13px">'+esc(p.descr)+'</div>':"")+'</button><div class="flex" style="margin-top:8px">'+priceBtns(p)+'</div></div>').join("");
-return sec(esc(info[0]),KIND_ICON[w.kind]||"package")+'<div class="card" style="margin-bottom:10px"><div class="muted rtl" style="line-height:1.9">'+esc(info[1])+'</div>'+(w.username?'<div style="margin-top:8px">'+idBox(w)+'</div>':"")+'</div>'+body}
+let cards='';const ic=KIND_ICON[w.kind]||"package";
+if(w.kind==="selfbot"){const m=S.market;cards=m.tiers.order.filter(t=>w.products.some(p=>p.tier===t)).map(t=>folderCard(ic,"سلف "+m.tiers.fa[t],minP(w.products.filter(p=>p.tier===t)),"folder",w.bot_id+":"+t,w.kind)).join("")}
+else cards=folderCard(ic,info[0],fa(w.products.length)+" محصول · "+minP(w.products),"folder",String(w.bot_id),w.kind);
+return sec(esc(info[0]),ic)+'<div class="card muted rtl" style="margin-bottom:10px;line-height:1.9">'+esc(info[1])+'</div><div class="kgrid">'+cards+'</div>'}
+function folderSheet(v){const [bid,tier]=String(v).split(":");const m=S.market,w=m.windows.find(x=>String(x.bot_id)===bid);if(!w)return;
+const info=KIND_INFO[w.kind]||[w.name,""];let ps=w.products,title=info[0],note=info[1];
+if(w.kind==="selfbot"&&tier){ps=ps.filter(p=>p.tier===tier).sort((a,b)=>a.days-b.days);title="سلف "+m.tiers.fa[tier];note=(TIER_NOTE[tier]||"")+". فعال‌سازی بعد از خرید فوری است و خرید دوباره مدت را اضافه می‌کند."}
+const rows=w.kind==="selfbot"?ps.map(p=>'<div class="row"><b class="rtl">'+fa(p.days)+' روز</b><span class="flex">'+priceBtns(p)+'</span></div>').join(""):ps.map(p=>'<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b class="rtl">'+esc(p.title)+'</b>'+(p.descr?'<div class="muted rtl" style="font-size:13px;margin:3px 0">'+esc(p.descr)+'</div>':"")+'<div class="flex" style="margin-top:6px">'+priceBtns(p)+'<button class="btn sm ghost" data-a="prod" data-v="'+p.id+'">جزئیات</button></div></div>').join("");
+sheet(I(KIND_ICON[w.kind]||"package")+esc(title),'<div class="muted rtl" style="margin-bottom:8px;line-height:1.9">'+esc(note)+'</div>'+idBox(w)+'<div class="card" style="margin-top:8px">'+rows+'</div>')}
 function idBox(w){return w.username?'<div class="idbox"><span>آیدی ربات</span><b dir="ltr">@'+esc(w.username)+'</b><button class="btn sm" data-a="copyv" data-v="@'+esc(w.username)+'">'+I("copy")+"کپی</button></div>":""}
 function wgrid(ws){return ws.map((w,i)=>'<button class="kcard th-'+w.kind+'" style="animation-delay:'+i*40+'ms" data-a="win" data-v="'+w.bot_id+'"><div class="avatar">'+kI(w.kind)+'</div><b>'+esc(w.name)+'</b><small>'+(w.products.length?fa(w.products.length)+" محصول":"به‌زودی")+'</small></button>').join("")||'<div class="card" style="grid-column:1/-1">'+empty("store","محصولی پیدا نشد.")+'</div>'}
 function vServices(){const wd=S.wide,rx=S.react;LOAD.react();
@@ -615,7 +622,7 @@ doRx:(v,b)=>run(b,async()=>{rxKeep();const R=S.rx;if(!R.emoji)throw Error("او�
 win:v=>{S.win=Number(v);render();window.scrollTo(0,0)},winClose:()=>{S.win=null;S.prod=null;render()},
 prod:v=>{S.prod=v;render();window.scrollTo(0,0)},prodBack:()=>{S.prod=null;render()},
 selAcc:v=>{S.selAcc=v;render()},selTier:v=>{S.selTier=v;render()},
-buy:v=>{const [id,c]=v.split(":");buySheet(id,c)},
+buy:v=>{const [id,c]=v.split(":");buySheet(id,c)},folder:v=>folderSheet(v),
 doBuy:(v,b)=>{const [id,c]=v.split(":");const [p,w]=findProd(id);run(b,async()=>{const f=document.getElementById("f_field");const r=await api("/api/mini/market/buy",{product_id:id,cur:c,field:f?f.value:""});closeSheet();toast(r.order&&r.order.status==="delivered"?"خرید انجام و تحویل شد ✅":"سفارش ثبت شد؛ بعد از تأیید مالک تحویل می‌شود");await afterMoney();S.market=await api("/api/mini/market");render();if(r.order)receiptSheet(r.order)})},
 receipt:v=>{const o=((S.market||{}).orders||[]).find(x=>String(x.id)===String(v));if(o)receiptSheet(o)},
 accAdd:v=>accSheet(v),
