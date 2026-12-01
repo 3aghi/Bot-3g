@@ -10,8 +10,8 @@ const call = (id, m, p, b) => mini({ m, p, b }, { initData: { user: { id, first_
 const ins = (kind, un, ref) => run('INSERT INTO child_bots(ownerTelegramId,kind,displayName,botUsername,deploymentRef,status,configJson,createdAt,updatedAt) VALUES(:u,:k,:n,:un,:d,:s,:c,:ca,:ua)', { u: String(OWNER), k: kind, n: un, un, d: ref, s: 'running', c: '{}', ca: 1, ua: 1 });
 await ins('selfbot', 'self_t_bot', '800000001'); await ins('anonbot', 'anon_t_bot', '800000002'); await ins('groupmgr', 'gm_t_bot', '800000003');
 const self = await get("SELECT id FROM child_bots WHERE kind='selfbot'"), anon = await get("SELECT id FROM child_bots WHERE kind='anonbot'"), gm = await get("SELECT id FROM child_bots WHERE kind='groupmgr'");
-const delivered = []; let fail = null;
-globalThis.__saghiHost = () => ({ apiBase: 'https://api.telegram.org', lock: (k, f) => f(), deliver: async (id, payload) => { if (fail) throw new Error(fail); delivered.push([id, payload]); return {}; } });
+const delivered = []; let fail = null; let poolState = {}, reactFail = false; const reacted = [];
+globalThis.__saghiHost = () => ({ apiBase: 'https://api.telegram.org', lock: (k, f) => f(), deliver: async (id, payload) => { if (payload.pool) return poolState; if (payload.react) { if (reactFail) throw new Error('x'); reacted.push(payload.react); return { ok: true }; } if (fail) throw new Error(fail); delivered.push([id, payload]); return {}; } });
 await W.deposit(BUYER, 'stars', 500, 'seed-s'); await W.deposit(BUYER, 'ton', 5 * W.NANO, 'seed-t');
 // مالک جدول سلف را می‌گذارد
 const grid = {}; grid['pro:30'] = { ton: '1.5', stars: '300' }; grid['normal:7'] = { stars: '50' };
@@ -65,3 +65,18 @@ const bal2 = (await call(BUYER, 'GET', '/api/mini/market')).wallet;
 await assert.rejects(() => call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 100, cur: 'stars', emoji: '👍' }), /ظرفیت/);
 assert.deepEqual((await call(BUYER, 'GET', '/api/mini/market')).wallet, bal2);
 console.log('React tab OK');
+
+// ری‌اکشن با استخر اکانت: یک اکانت آماده → حداکثر ۱ ری‌اکشن؛ شکست ⇒ برگشت کامل
+globalThis.__saghiHost = () => ({ apiBase: 'https://api.telegram.org', lock: (k, f) => f(), deliver: async (id, payload) => { if (payload.pool) return poolState; if (payload.react) { if (reactFail) throw new Error('x'); reacted.push(payload.react); return { ok: true }; } return {}; } });
+delete process.env.SAGHI_NO_REMOTE;
+await W.setSetting('rx:normal:stars', '100'); poolState = { ready: true, share: true };
+rx = await call(BUYER, 'GET', '/api/mini/react'); assert.equal(rx.capacity.accounts, 1);
+await W.deposit(BUYER, 'stars', 300, 'seed-rx');
+const rbal = (await call(BUYER, 'GET', '/api/mini/market')).wallet.stars;
+await assert.rejects(() => call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 2, cur: 'stars', emoji: '👍' }), /حداکثر 1/);
+reactFail = true; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '👍' }), /برگشت/); reactFail = false;
+assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, rbal);
+const ro = await call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '🔥' });
+assert.equal(ro.done, 1); assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 5, emoji: '🔥' }); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, rbal - 1);
+await assert.rejects(() => call(BUYER, 'POST', '/api/mini/react/order', { mode: 'premium', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '👍' }), /هنوز/);
+console.log('React pool order OK');

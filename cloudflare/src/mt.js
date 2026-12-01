@@ -65,6 +65,14 @@ const OPS = {
     for (const [k, t] of [['first', 'firstName'], ['last', 'lastName'], ['about', 'about']]) if (a[k] !== undefined) q[t] = String(a[k]);
     await tg.call(q); return {};
   },
+  // ری‌اکشن روی یک پست کانال/گروه عمومی: { chat: یوزرنیم بدون @، msg, emoji }
+  async react(tg, a) {
+    const r = await tg.call({ _: 'contacts.resolveUsername', username: String(a.chat).replace(/^@/, '') });
+    const ch = (r.chats || [])[0];
+    if (!ch || !ch.accessHash) throw new Error('CHAT_NOT_FOUND');
+    await tg.call({ _: 'messages.sendReaction', peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, msgId: Number(a.msg), reaction: [{ _: 'reactionEmoji', emoticon: String(a.emoji) }] });
+    return {};
+  },
   async logout(tg) { await tg.call({ _: 'auth.logOut' }); return {}; },
   // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان
   async giftScan(tg, a) {

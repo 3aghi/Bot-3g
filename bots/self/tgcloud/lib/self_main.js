@@ -220,7 +220,11 @@ async function fxTick() {
 }
 async function fxStop() { const f = await fx(); if (f.last) { await fxApply(f, ''); await run("UPDATE acfx SET last='' WHERE id=1"); } }
 async function accountPanel() {
-  const [t, k] = await accountView('s:home');
+  const [t0, k] = await accountView('s:home');
+  const pool = (await getS('rx_pool', '1')) !== '0';
+  const note = '\n\n📣 ری‌اکشن بازار: اکانت واردشده می‌تواند برای فروش ری‌اکشن در بازار ربات مادر هم استفاده شود (روی پست‌های عمومی ری‌اکشن می‌زند؛ پیام یا اطلاعات شخصی تو خوانده نمی‌شود). هر زمان بخواهی خاموشش کن.';
+  const t = t0 + note;
+  k.inline_keyboard.unshift([btn(pool ? '🟢 استخر ری‌اکشن بازار: روشن' : '⚪️ استخر ری‌اکشن بازار: خاموش', 's:rxp')]);
   if (!await loggedIn()) return [t, k];
   const f = await fx();
   k.inline_keyboard.unshift([btn(f.name_on ? '🟢 ساعت کنار نام' : '⚪️ ساعت کنار نام', 's:fx:name_on')], [btn(f.bio_on ? '🟢 ساعت در بیو' : '⚪️ ساعت در بیو', 's:fx:bio_on')]);
@@ -405,6 +409,7 @@ export async function onMessage(m) {
 
 export async function onCallback(q) {
   if (q.data === 'ac:logout' && isOwner(q.from.id)) { await fxStop(); await run('UPDATE acfx SET name_on=0,bio_on=0 WHERE id=1'); }
+  if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
   if (await accountCallback(q)) return;
   const uid = q.from.id, [, act, arg] = String(q.data || '').split(':');
   const show = async view => { const [t, k] = await view; await edit(q, t, k); };
@@ -460,6 +465,13 @@ export async function onCallback(q) {
 
 /** تحویل اشتراک خریداری‌شده از بازار مادر: { uid, tier, days } → پلن را به همان کاربر می‌دهد (اگر پلن فعلی بالاتر باشد رد می‌شود). */
 export async function deliver(p) {
+  if (p.pool) return { ready: await loggedIn(), share: (await getS('rx_pool', '1')) !== '0' };
+  if (p.react) {
+    if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
+    const out = await useAccount('react', { chat: String(p.react.chat), msg: Number(p.react.msg), emoji: String(p.react.emoji) });
+    if (!out.ok) throw new Error(out.error);
+    return { ok: true };
+  }
   const uid = Number(p.uid), days = Number(p.days), tier = String(p.tier || 'normal');
   if (!Number.isSafeInteger(uid) || uid <= 0 || !Number.isInteger(days) || days < 1 || days > 3650 || !TIERS.includes(tier)) throw new Error('درخواست تحویل نامعتبر است.');
   const cur = await get('SELECT allowed,until,tier FROM users WHERE uid=:u', { u: uid });
