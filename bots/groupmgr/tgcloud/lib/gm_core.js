@@ -165,3 +165,29 @@ export async function stat(chat_id, metric) {
   if (!['messages', 'new_users', 'leaves', 'bans', 'mutes', 'warnings', 'commands'].includes(metric)) return;
   await run(`INSERT INTO stats(k,chat_id,day,${metric}) VALUES(:k,:c,:d,1) ON CONFLICT(k) DO UPDATE SET ${metric}=${metric}+1`, { k: `${chat_id}:${d}`, c: chat_id, d });
 }
+
+/** تحویل اشتراک خریداری‌شده از بازار مادر: { ref, days, uid } — ref = @یوزرنیم، لینک t.me/نام یا آیدی عددی گروه.
+ *  ربات باید همان لحظه در گروه ادمین باشد؛ در غیر این صورت خطا می‌دهد و هزینه برمی‌گردد (بدون دخالت مالک). */
+export async function deliver(p) {
+  const days = Number(p.days), uid = Number(p.uid) || 0;
+  let ref = String(p.ref || '').trim();
+  if (!Number.isInteger(days) || days < 1 || days > 3660) throw new Error('مدت نامعتبر است.');
+  if (/(?:t|telegram)\.me\/(?:\+|joinchat)/i.test(ref)) throw new Error('لینک دعوت خصوصی قابل شناسایی نیست؛ یوزرنیم عمومی گروه یا آیدی عددی (مثل -100123…) را بده.');
+  const m = ref.match(/(?:https?:\/\/)?(?:t|telegram)\.me\/([A-Za-z0-9_]{4,})\/?$/i);
+  if (m) ref = '@' + m[1];
+  if (/^\d+$/.test(ref)) ref = '-100' + ref;
+  if (!/^@[A-Za-z0-9_]{4,}$/.test(ref) && !/^-\d{5,}$/.test(ref)) throw new Error('یوزرنیم (@group) یا آیدی عددی گروه را درست وارد کن.');
+  const c = await tg('getChat', { chat_id: ref });
+  if (!c.ok) throw new Error('گروه پیدا نشد؛ ربات باید داخل گروه باشد و آیدی/یوزرنیم درست باشد.');
+  const chat = c.r;
+  if (chat.type !== 'group' && chat.type !== 'supergroup') throw new Error('این آیدی گروه نیست.');
+  const me = await tg('getMe', {});
+  if (!me.ok) throw new Error('ربات الان در دسترس نیست.');
+  const mm = await tg('getChatMember', { chat_id: chat.id, user_id: me.r.id });
+  if (!mm.ok || mm.r.status !== 'administrator') throw new Error('اول ربات مدیریت گروه را در همان گروه ادمین کن، بعد دوباره بخر.');
+  await ensureGroup(chat, uid || null);
+  const exp = await subscribe(chat.id, days);
+  const left = exp ? Math.ceil((exp - now()) / 86400) : 0;
+  try { await tg('sendMessage', { chat_id: chat.id, text: `✅ اشتراک مدیریت گروه فعال شد.\n⏳ اعتبار: ${left} روز.` }); } catch { /* بی‌اهمیت */ }
+  return { chat_id: chat.id, title: chat.title || '', expires_at: exp };
+}

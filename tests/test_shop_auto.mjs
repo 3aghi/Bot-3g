@@ -38,7 +38,8 @@ r = await call(BUYER, 'POST', '/api/mini/market/buy', { product_id: coin.id, cur
 const g = (await call(OWNER, 'POST', '/api/mini/admin/market/daysgrid', { bot_id: gm.id, grid: { 30: { ton: '2' } } })).state.bots.find(b => b.bot_id === gm.id); assert.equal(g.gm.d30.ton, 2);
 const gp = (await call(BUYER, 'GET', '/api/mini/market')).windows.find(x => x.bot_id === gm.id).products[0];
 await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton' }), /را وارد کن/);
-r = await call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton', field: '@mygroup' }); assert.equal(r.order.status, 'paid');
+r = await call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton', field: '@mygroup' }); assert.equal(r.order.status, 'delivered'); assert.deepEqual(delivered.at(-1), ['800000003', { uid: BUYER, days: 30, ref: '@mygroup' }]);
+fail = 'اول ربات را ادمین کن'; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton', field: '@x_group' }), /ادمین.*برگشت/); fail = null;
 // میزبان نبود → خرید خودکار رد و پولی کم نمی‌شود
 globalThis.__saghiHost = () => null; process.env.SAGHI_NO_REMOTE = '1';
 const bal = (await call(BUYER, 'GET', '/api/mini/market')).wallet; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: pro.id, cur: 'stars' }), /میزبان|دسترس/);
@@ -47,4 +48,12 @@ const { applyShopPrice } = await import('../tgcloud/lib/owner_fin.js');
 assert.equal(await applyShopPrice(`sp:${coin.id}:ton`, '0.75'), null); assert.equal((await get('SELECT ton FROM shop_products WHERE id=:i', { i: coin.id })).ton, 0.75 * W.NANO);
 assert.match(await applyShopPrice(`sp:${coin.id}:ton`, '0'), /حداقل یک قیمت/);
 assert.match(await applyShopPrice(`sp:${coin.id}:stars`, '1.5'), /نامعتبر/); assert.match(await applyShopPrice('sp:abc:ton', '1'), /نامعتبر/);
-console.log('Market auto-delivery: self plans (4 tiers), anon coin, group manual, refunds on failure OK');
+console.log('Market auto-delivery: self plans (4 tiers), anon coin, group auto, refunds on failure OK');
+// پر کردن بازار با قیمت پیشنهادی (بدون دست‌زدن به قیمت مالک)
+const before = (await get("SELECT ton FROM shop_products WHERE code='self:pro:30'")).ton;
+const sd = await call(OWNER, 'POST', '/api/mini/admin/market/seed', {}); assert.ok(sd.added > 25); assert.deepEqual(sd.missing, []);
+assert.equal((await get("SELECT ton FROM shop_products WHERE code='self:pro:30'")).ton, before);
+assert.equal((await get("SELECT COUNT(*) n FROM shop_products WHERE code LIKE 'self:%'")).n, 24); assert.ok(await get("SELECT id FROM shop_products WHERE code='coin:1000'"));
+assert.equal((await call(OWNER, 'POST', '/api/mini/admin/market/seed', {})).added, 0);
+await assert.rejects(() => call(BUYER, 'POST', '/api/mini/admin/market/seed', {}), /فقط مالک/);
+console.log('Market seed OK');

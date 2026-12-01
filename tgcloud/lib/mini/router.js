@@ -28,6 +28,7 @@ const ROUTES = [
   ['POST', '/api/mini/admin/market/product', SH.adminProduct],
   ['POST', '/api/mini/admin/market/selfgrid', SH.adminSelfGrid],
   ['POST', '/api/mini/admin/market/daysgrid', SH.adminDaysGrid],
+  ['POST', '/api/mini/admin/market/seed', SH.adminSeed],
   ['POST', '/api/mini/admin/market/order/:oid', SH.adminOrderDecide],
   ['GET', '/api/mini/admin/orders', SH.adminOrders],
   ['GET', '/api/mini/billboards', BB.billboardPublic],

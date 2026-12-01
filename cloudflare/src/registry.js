@@ -22,6 +22,7 @@ import anonPre from '../../bots/anon/tgcloud/handlers/pre_checkout_query.js';
 import * as groupSchema from '../../bots/groupmgr/tgcloud/schema.js';
 import groupMessage from '../../bots/groupmgr/tgcloud/handlers/message.js';
 import groupCallback from '../../bots/groupmgr/tgcloud/handlers/callback_query.js';
+import { deliver as groupDeliver } from '../../bots/groupmgr/tgcloud/lib/gm_core.js';
 import * as contestSchema from '../../bots/contest/tgcloud/schema.js';
 import contestMessage from '../../bots/contest/tgcloud/handlers/message.js';
 import contestCallback from '../../bots/contest/tgcloud/handlers/callback_query.js';
@@ -70,7 +71,7 @@ export const KINDS = {
   member: { schema: memberSchema, commands: [start, { command: 'menu', description: 'منو' }], handlers: { message: memberMessage, callback_query: memberCallback } },
   uploader: { schema: uploaderSchema, commands: [start], handlers: { message: uploaderMessage, callback_query: uploaderCallback } },
   anon: { schema: anonSchema, commands: [start], handlers: { message: anonMessage, callback_query: anonCallback, inline_query: anonInline, chosen_inline_result: anonChosen, pre_checkout_query: anonPre }, deliver: anonDeliver },
-  groupmgr: { schema: groupSchema, commands: [start], handlers: { message: groupMessage, callback_query: groupCallback } },
+  groupmgr: { schema: groupSchema, commands: [start], handlers: { message: groupMessage, callback_query: groupCallback }, deliver: groupDeliver },
   contest: { schema: contestSchema, commands: [start], handlers: { message: contestMessage, callback_query: contestCallback, my_chat_member: contestMember } },
   stars: { schema: starsSchema, commands: [start], handlers: { message: starsMessage, callback_query: starsCallback, business_connection: starsBizConn, business_message: starsBizMsg } },
   // tick = کار دوره‌ای (هر دقیقه تا وقتی true برگرداند)؛ cleanup = پیش از خاموش/حذف

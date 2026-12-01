@@ -92,6 +92,7 @@ ordno:(v,b)=>ask("سفارش رد شود و پول به خریدار برگرد�
 gridEdit:v=>gridSheet(v),
 saveGrid:(v,b)=>run(b,async()=>{const A=S.amarket,grid={};A.tiers.forEach(t=>A.days.forEach(d=>{const p="g_"+t+"_"+d;grid[t+":"+d]={ton:fv(p+"_t"),stars:fv(p+"_s"),snow:fv(p+"_n")}}));const r=await api("/api/mini/admin/market/selfgrid",{bot_id:v,grid});S.amarket=r.state;S.market=null;closeSheet();toast("قیمت‌ها ذخیره شد");render()}),
 gmEdit:v=>gmSheet(v),
+seedMarket:(v,b)=>run(b,async()=>{const r=await api("/api/mini/admin/market/seed",{});S.amarket=r.state;S.market=null;toast(r.added?r.added+" محصول به بازار اضافه شد":"چیز تازه‌ای برای افزودن نبود");render()}),
 saveGm:(v,b)=>run(b,async()=>{const A=S.amarket,grid={};A.gm_days.forEach(d=>{grid[d]={ton:fv("gm_"+d+"_t"),stars:fv("gm_"+d+"_s")}});const r=await api("/api/mini/admin/market/daysgrid",{bot_id:v,grid});S.amarket=r.state;S.market=null;closeSheet();toast("قیمت‌ها ذخیره شد");render()}),
 prodEdit:v=>{const [b,p]=v.split(":");prodSheet(b,p)},
 saveProd:(v,b)=>{const [bid,pid]=v.split(":");run(b,async()=>{const r=await api("/api/mini/admin/market/product",{bot_id:bid,id:pid==="0"?null:pid,title:fv("p_title"),descr:fv("p_descr"),ton:fv("p_ton"),stars:fv("p_stars"),prompt:fv("p_prompt"),coin:fv("p_coin"),active:document.getElementById("p_active").checked});S.amarket=r.state;S.market=null;closeSheet();toast("ذخیره شد");render()})},
