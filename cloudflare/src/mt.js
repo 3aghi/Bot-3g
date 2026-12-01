@@ -53,25 +53,44 @@ async function withClient({ apiId, apiHash, session }, fn) {
 const num = v => (v === null || v === undefined ? 0 : Number(v.toString()));
 
 // هر عملیات فقط JSON ساده برمی‌گرداند.
+async function resolveChannel(tg, chat) {
+  const r = await tg.call({ _: 'contacts.resolveUsername', username: String(chat).replace(/^@/, '') });
+  const ch = (r.chats || [])[0];
+  if (!ch || !ch.accessHash) throw new Error('CHAT_NOT_FOUND');
+  return ch;
+}
 const OPS = {
   async ping(tg) { const r = await tg.call({ _: 'help.getNearestDc' }); return { dc: r.thisDc, country: r.country }; },
   async sendCode(tg, a) { const r = await sendCode(tg, { phone: a.phone }); return { hash: r.phoneCodeHash, type: r.type }; },
   async signIn(tg, a) { await signIn(tg, { phone: a.phone, phoneCodeHash: a.hash, phoneCode: a.code }); return {}; },
   async password(tg, a) { await checkPassword(tg, { password: a.password }); return {}; },
-  async me(tg) { const [u] = await tg.call({ _: 'users.getUsers', id: [{ _: 'inputUserSelf' }] }); return { id: num(u.id), first: u.firstName || '', last: u.lastName || '' }; },
+  async me(tg) { const [u] = await tg.call({ _: 'users.getUsers', id: [{ _: 'inputUserSelf' }] }); return { id: num(u.id), first: u.firstName || '', last: u.lastName || '', premium: !!u.premium }; },
   async about(tg) { const r = await tg.call({ _: 'users.getFullUser', id: { _: 'inputUserSelf' } }); return { about: r.fullUser.about || '' }; },
   async profile(tg, a) {
     const q = { _: 'account.updateProfile' };
     for (const [k, t] of [['first', 'firstName'], ['last', 'lastName'], ['about', 'about']]) if (a[k] !== undefined) q[t] = String(a[k]);
     await tg.call(q); return {};
   },
-  // ری‌اکشن روی یک پست کانال/گروه عمومی: { chat: یوزرنیم بدون @، msg, emoji }
+  // ری‌اکشن روی یک پست کانال/گروه عمومی: { chat: یوزرنیم بدون @، msg, emoji | custom(شناسهٔ ایموجی پرمیوم) }
   async react(tg, a) {
-    const r = await tg.call({ _: 'contacts.resolveUsername', username: String(a.chat).replace(/^@/, '') });
-    const ch = (r.chats || [])[0];
-    if (!ch || !ch.accessHash) throw new Error('CHAT_NOT_FOUND');
-    await tg.call({ _: 'messages.sendReaction', peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, msgId: Number(a.msg), reaction: [{ _: 'reactionEmoji', emoticon: String(a.emoji) }] });
+    const ch = await resolveChannel(tg, a.chat);
+    const reaction = a.custom ? { _: 'reactionCustomEmoji', documentId: BigInt(String(a.custom)) } : { _: 'reactionEmoji', emoticon: String(a.emoji) };
+    await tg.call({ _: 'messages.sendReaction', peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, msgId: Number(a.msg), reaction: [reaction] });
     return {};
+  },
+  // ری‌اکشن‌های موجود روی یک پست: { plain: [{e,count}], custom: [{id,count}] }
+  async reactions(tg, a) {
+    const ch = await resolveChannel(tg, a.chat);
+    const r = await tg.call({ _: 'channels.getMessages', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash }, id: [{ _: 'inputMessageID', id: Number(a.msg) }] });
+    const m = (r.messages || [])[0];
+    if (!m || m._ === 'messageEmpty') throw new Error('MESSAGE_NOT_FOUND');
+    const plain = [], custom = [];
+    for (const x of (m.reactions && m.reactions.results) || []) {
+      const re = x.reaction || {};
+      if (re._ === 'reactionEmoji') plain.push({ e: re.emoticon, count: num(x.count) });
+      else if (re._ === 'reactionCustomEmoji') custom.push({ id: String(re.documentId), count: num(x.count) });
+    }
+    return { plain, custom };
   },
   async logout(tg) { await tg.call({ _: 'auth.logOut' }); return {}; },
   // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان
