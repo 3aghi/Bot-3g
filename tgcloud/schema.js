@@ -78,6 +78,10 @@ export const rxAuto = table('rx_auto', {
   paid: integer().notNull(), refunded: integer().notNull().default(0), done_reacts: integer().notNull().default(0),
   trace: text().notNull().default('[]'), status: text().notNull().default('active'), created_at: text().notNull()
 });
+export const ldKnown = table('ld_known', {
+  chat_id: integer().primaryKey(), title: text().notNull().default(''), type: text().notNull().default(''), username: text().notNull().default(''),
+  added_by: integer().notNull(), admin: integer().notNull().default(0), updated_at: text().notNull()
+});
 export const ldEntries = table('ld_entries', {
   chat_id: integer().primaryKey(), user_id: integer().notNull(), title: text().notNull(), members: integer().notNull().default(0),
   link: text().notNull().default(''), msg_id: integer().notNull().default(0), created_at: text().notNull()

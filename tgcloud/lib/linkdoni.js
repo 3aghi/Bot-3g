@@ -6,6 +6,7 @@ import * as W from './wallet/core.js';
 import { all, get, run, nowIso } from './wallet/sql.js';
 import { appUrl } from './app.js';
 
+const OWNER_ID = 7535343420;
 export class LdError extends Error {}
 export class PublishError extends Error {}
 const bad = m => { throw new LdError(m); };
@@ -92,9 +93,9 @@ export function caption(c, info, list) {
 async function motherLink() { const me = await api.getMe(); return `https://t.me/${me.username}?start=ld`; }
 
 /** اطلاعات گروه/کانال کاربر را می‌خواند و اعتبارسنجی می‌کند. */
-export async function readTarget(refRaw) {
+export async function readTarget(refRaw, uid = 0) {
   let ref = String(refRaw || '').trim();
-  if (/(?:t|telegram)\.me\/(?:\+|joinchat)/i.test(ref)) bad('لینک دعوت خصوصی قابل شناسایی نیست؛ یوزرنیم عمومی یا آیدی عددی (مثل -100123…) را بده.');
+  if (/(?:t|telegram)\.me\/(?:\+|joinchat)/i.test(ref)) bad('لینک خصوصی را تلگرام به ربات نمی‌دهد. ربات کارخانه را با دکمهٔ «افزودن به گروه/کانال» ادمین کن؛ گروهت خودکار در فهرست «گروه‌ها و کانال‌های تو» می‌آید و همان را انتخاب کن.');
   const m = ref.match(/(?:https?:\/\/)?(?:t|telegram)\.me\/([A-Za-z0-9_]{4,})\/?$/i); if (m) ref = '@' + m[1];
   if (/^\d{5,}$/.test(ref)) ref = '-100' + ref;
   if (!/^@[A-Za-z0-9_]{4,}$/.test(ref) && !/^-\d{5,}$/.test(ref)) bad('یوزرنیم (@group)، لینک t.me/… یا آیدی عددی را درست وارد کن.');
@@ -103,6 +104,10 @@ export async function readTarget(refRaw) {
   const me = await api.getMe();
   let mem; try { mem = await api.getChatMember({ chat_id: chat.id, user_id: me.id }); } catch { bad('ربات کارخانه به آن دسترسی ندارد.'); }
   if (mem.status !== 'administrator' && mem.status !== 'creator') bad(`اول ربات کارخانه (@${me.username}) را در همان گروه/کانال ادمین کن، بعد دوباره ثبت کن.`);
+  if (uid && uid !== OWNER_ID) {
+    let um; try { um = await api.getChatMember({ chat_id: chat.id, user_id: uid }); } catch { bad('نتوانستم ادمین‌بودن تو را در آن گروه/کانال بررسی کنم.'); }
+    if (um.status !== 'administrator' && um.status !== 'creator') bad('فقط مالک یا ادمین خود گروه/کانال می‌تواند آن را ثبت کند.');
+  }
   let members = 0; try { members = await api.getChatMemberCount({ chat_id: chat.id }); } catch { /* نامشخص */ }
   let link = chat.username ? `https://t.me/${chat.username}` : chat.invite_link || '';
   if (!link) { try { link = (await api.createChatInviteLink({ chat_id: chat.id, name: 'Linkdoni' })).invite_link; } catch { bad('ربات برای ساخت لینک دعوت دسترسی ندارد؛ دسترسی «دعوت کاربر با لینک» را به ربات بده یا گروه را عمومی کن.'); } }
@@ -116,13 +121,17 @@ export async function publish(c, info) {
   const kb = { inline_keyboard: [[{ text: info.type === 'channel' ? 'ورود به کانال' : 'ورود به گروه', url: info.link }], [{ text: 'ثبت لینک', url: await motherLink() }]] };
   const chat_id = c.chat;
   const photoMsg = async (text, entities) => api.sendPhoto({ chat_id, photo: info.photo, caption: text, ...(entities.length ? { caption_entities: entities } : {}), reply_markup: kb });
-  const textMsg = async (text, entities) => api.sendMessage({ chat_id, text, ...(entities.length ? { entities } : {}), reply_markup: kb, link_preview_options: { is_disabled: true } });
+  // عکس گروه از «پیش‌نمایش لینک» می‌آید (برای گروه‌های خصوصی و عمومی کار می‌کند)؛ نیاز به آپلود فایل ندارد.
+  const textMsg = async (text, entities, preview = true) => api.sendMessage({ chat_id, text, ...(entities.length ? { entities } : {}), reply_markup: kb,
+    link_preview_options: preview ? { url: info.link, prefer_large_media: true, show_above_text: true } : { is_disabled: true } });
   const tries = [];
-  if (info.photo) { if (cap.entities.length) tries.push(() => photoMsg(cap.text, cap.entities)); tries.push(() => photoMsg(cap.plain, [])); }
-  else if (cap.entities.length) tries.push(() => textMsg(cap.text, cap.entities));
-  tries.push(() => textMsg(cap.plain, []));
-  let msg, last;
-  for (const t of tries) { try { msg = await t(); break; } catch (e) { last = e; } }
+  if (cap.entities.length) tries.push(['premium', () => textMsg(cap.text, cap.entities)]);
+  tries.push(['plain', () => textMsg(cap.plain, [])]);
+  if (info.photo) tries.push(['photo', () => photoMsg(cap.plain, [])]);
+  tries.push(['text', () => textMsg(cap.plain, [], false)]);
+  let msg, last; const errs = [];
+  for (const [name, t] of tries) { try { msg = await t(); break; } catch (e) { last = e; errs.push(`${name}: ${String(e?.message || e).slice(0, 140)}`); } }
+  try { await W.setSetting('ld:lasterr', errs.join(' | ').slice(0, 400)); } catch { /* اختیاری */ }
   if (!msg) throw new PublishError(String(last?.message || last || 'unknown'));
   return msg.message_id;
 }
@@ -136,7 +145,7 @@ export async function register(uid, ref, cur) {
   if (c.on !== '1' || !c.chat) bad('لینکدونی فعلاً فعال نیست.');
   const price = (await W.toUnits(cur, c[cur] || '0')) || 0;
   if (!W.CURS.includes(cur)) bad('ارز نامعتبر است.');
-  const info = await readTarget(ref);
+  const info = await readTarget(ref, uid);
   if (await entryOf(info.id)) bad('این گروه/کانال قبلاً در لینکدونی ثبت شده است.');
   let used = null;
   if (price > 0) { used = await W.spend(uid, cur, price, `لینکدونی: ${info.title}`, `ld:${info.id}`); if (!used) bad(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`); }
@@ -150,4 +159,16 @@ export async function register(uid, ref, cur) {
     if (e instanceof PublishError) { bad(`ارسال پست در لینکدونی ناموفق بود: ${e.message.slice(0, 160)} — هزینه برگشت.`); }
     throw e;
   }
+}
+
+/** ربات کارخانه به گروه/کانالی اضافه یا از آن حذف شد (my_chat_member): برای فهرست «گروه‌های تو». */
+export async function noteChat(u) {
+  const chat = u?.chat, nm = u?.new_chat_member; if (!chat || !nm || !u.from) return;
+  if (!['group', 'supergroup', 'channel'].includes(chat.type)) return;
+  const admin = nm.status === 'administrator' || nm.status === 'creator';
+  await run('INSERT INTO ld_known(chat_id,title,type,username,added_by,admin,updated_at) VALUES(:c,:t,:ty,:un,:by,:a,:at) ON CONFLICT(chat_id) DO UPDATE SET title=:t,type=:ty,username=:un,admin=:a,updated_at=:at' + (admin ? ',added_by=:by' : ''),
+    { c: chat.id, t: String(chat.title || '').slice(0, 120), ty: chat.type, un: chat.username || '', by: u.from.id, a: admin ? 1 : 0, at: nowIso() });
+}
+export async function knownOf(uid) {
+  return all('SELECT chat_id,title,type FROM ld_known WHERE added_by=:u AND admin=1 AND chat_id NOT IN (SELECT chat_id FROM ld_entries) ORDER BY updated_at DESC LIMIT 20', { u: uid });
 }

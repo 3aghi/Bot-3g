@@ -6,7 +6,7 @@ const W = await import('../tgcloud/lib/wallet/core.js');
 const mini = (await import('../tgcloud/endpoints/mini.js')).default;
 const OWNER = 7535343420, U = 556001;
 const call = (id, m, p, b) => mini({ m, p, b }, { initData: { user: { id, first_name: 'T' } } });
-let botAdmin = true, photo = true, sendFail = false, premiumReject = false, mid = 0;
+let userAdmin = true, botAdmin = true, photo = true, sendFail = false, premiumReject = false, mid = 0;
 setApi(async (m, p) => {
   if (m === 'getMe') return { id: 555, username: 'mother_bot' };
   if (m === 'getChat') {
@@ -16,10 +16,11 @@ setApi(async (m, p) => {
     if (String(p.chat_id) === '-100200002') return { id: -100200002, type: 'supergroup', title: 'خصوصی' };
     throw new Error('chat not found');
   }
-  if (m === 'getChatMember') return { status: botAdmin || p.chat_id === -1009 ? 'administrator' : 'member' };
+  if (m === 'getChatMember') { if (p.user_id === 555 || p.user_id === U) return { status: p.user_id === U ? (userAdmin ? 'administrator' : 'member') : (botAdmin || p.chat_id === -1009 ? 'administrator' : 'member') }; return { status: 'member' }; }
   if (m === 'getChatMemberCount') return 1234;
   if (m === 'createChatInviteLink') return { invite_link: 'https://t.me/+abc' };
   if (m === 'getStickerSet') return { stickers: [{ emoji: '🌟', custom_emoji_id: '111' }, { emoji: '👥', custom_emoji_id: '222' }, { emoji: '🔗', custom_emoji_id: '333' }, { emoji: '❤️', custom_emoji_id: '444' }] };
+  if (m === 'my_chat_member_unused') return {};
   if (m === 'sendPhoto' || m === 'sendMessage') {
     if (sendFail) throw new Error('forbidden');
     if (premiumReject && (p.caption_entities || p.entities)) throw new Error('custom emoji not allowed');
@@ -37,7 +38,8 @@ assert.equal(c.theme, 'm'); assert.equal(c.chat, '-1009'); await call(OWNER, 'PO
 assert.equal((await call(U, 'GET', '/api/mini/linkdoni')).ready, true);
 // ربات ادمین نیست
 botAdmin = false; await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }), /ادمین کن/); botAdmin = true;
-await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: 't.me/+secret', cur: 'stars' }), /خصوصی/);
+await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: 't.me/+secret', cur: 'stars' }), /فهرست/);
+userAdmin = false; await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }), /فقط مالک یا ادمین/); userAdmin = true;
 // شکست ارسال ⇒ برگشت پول
 sendFail = true; await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }), /برگشت/); sendFail = false;
 assert.equal((await call(U, 'GET', '/api/mini/market')).wallet.stars, 100);
@@ -45,7 +47,8 @@ assert.equal((await call(U, 'GET', '/api/mini/market')).wallet.stars, 100);
 calls.length = 0;
 const r = await call(U, 'POST', '/api/mini/linkdoni/register', { ref: 'https://t.me/mygroup', cur: 'stars' });
 assert.equal(r.members, 1234); assert.equal((await call(U, 'GET', '/api/mini/market')).wallet.stars, 90);
-const ph = calls.find(x => x.m === 'sendPhoto').p;
+const ph0 = calls.find(x => x.m === 'sendMessage' && String(x.p.chat_id) === '-1009').p; const ph = { ...ph0, caption: ph0.text, caption_entities: ph0.entities, photo: 'BIG' };
+assert.equal(ph0.link_preview_options.url, 'https://t.me/mygroup'); assert.equal(ph0.link_preview_options.prefer_large_media, true);
 assert.equal(String(ph.chat_id), '-1009'); assert.equal(ph.photo, 'BIG');
 assert.ok(ph.caption.includes('𝗡𝗔𝗠𝗘  ► گروه من') && ph.caption.includes('𝗠𝗘𝗠𝗕𝗘𝗥  ► 1234') && ph.caption.includes('𝗟𝗜𝗡𝗞  ► https://t.me/mygroup') && ph.caption.includes('لینکدونی ما') && ph.caption.trim().endsWith('https://t.me/lib_channel'));
 assert.ok(ph.caption_entities.length >= 3 && ph.caption_entities.every(e => e.type === 'custom_emoji'));
@@ -72,3 +75,10 @@ await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/user/adjust', { 
 const me = await call(OWNER, 'POST', '/api/mini/admin/user/adjust', { q: 'me', cur: 'ton', amount: '3' }); assert.equal(me.user.ton, 3);
 await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/user/find', { q: '999999999' }), /استارت/);
 console.log('User admin OK');
+
+// گروه خصوصی: فهرست از my_chat_member، سفارش در «خریدهای من»
+const { noteChat } = await import('../tgcloud/lib/linkdoni.js');
+await noteChat({ chat: { id: -100200003, type: 'supergroup', title: 'خصوصی من' }, from: { id: U }, new_chat_member: { status: 'administrator' } });
+assert.deepEqual((await call(U, 'GET', '/api/mini/linkdoni')).chats.map(x => x.title), ['خصوصی من']);
+assert.ok((await call(OWNER, 'GET', '/api/mini/admin/linkdoni')).last_err !== undefined);
+console.log('Linkdoni private OK');
