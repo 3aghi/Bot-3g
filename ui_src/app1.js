@@ -13,7 +13,7 @@ const WD_STATUS={pending:["در انتظار","warn"],paid:["پرداخت شد",
 const ORD_ST={paid:["در انتظار تحویل","warn"],delivered:["تحویل شد","good"],refunded:["برگشت خورد","off"],failed:["ناموفق","bad"]};
 const CN={ton:"تون",stars:"استارز"};
 const S={tab:"home",me:null,ov:null,bots:[],wallet:null,wide:null,income:null,admin:null,market:null,amarket:null,pricing:null,coupons:null,fun:null,duel:null,funadm:null,duelAdm:null,game:null,report:null,aorders:null,kinds:null,
- bsub:"new",bq:"",bflt:"all",kind:null,wz:null,msub:"bb",mq:"",win:null,prod:null,selAcc:null,selTier:"normal",asub:"wd",aoflt:"",aouser:"",rdays:30,rcur:"ton",
+ bsub:"new",bq:"",bflt:"all",kind:null,wz:null,msub:"shop",mq:"",win:null,prod:null,selAcc:null,selTier:"normal",asub:"wd",aoflt:"",aouser:"",rdays:30,rcur:"ton",
  detail:null,lg:null,tcAddr:"",tcBal:null,tcFail:false};
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
