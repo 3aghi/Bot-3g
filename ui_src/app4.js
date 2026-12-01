@@ -42,7 +42,7 @@ doOrder:(v,b)=>run(b,async()=>{const r=await api("/api/mini/wide/order",{n:v,cur
 wlink:(v,b)=>run(b,async()=>{const r=await api("/api/mini/wide/link",{});sheet(I("link")+"لینک مخصوص تو",'<div class="codebox">'+esc(r.link)+'</div><div class="flex" style="margin-top:12px"><button class="btn sm" data-a="copyv" data-v="'+esc(r.link)+'">'+I("copy")+'کپی</button><button class="btn sm ghost" data-a="sharev" data-v="'+esc(r.link)+'">'+I("share")+'اشتراک</button></div>',"هر عضوی که از این لینک بیاید و بماند به حساب تو ثبت می‌شود.")}),
 wclaim:(v,b)=>run(b,async()=>{const r=await api("/api/mini/wide/claim",{});toast(fa(r.members)+" ممبر · "+tonF(r.ton)+" تون");S.wide=null;await afterMoney();LOAD.wide()}),
 /* ری‌اکشن */
-rxOrder:v=>{if(!S.react)return toast("در حال دریافت اطلاعات…",1);rxSheet(v)},
+rxOrder:v=>{if(!S.react)return toast("در حال دریافت اطلاعات…",1);if(!(S.react.capacity||{}).accounts)return toast(S.react.note||"ظرفیت ری‌اکشن فعلاً صفر است",1);rxSheet(v)},
 rxcur:v=>{S.rx.cur=v;document.querySelectorAll(".sheet .chip").forEach(c=>c.classList.toggle("on",c.dataset.v===v));rxCalc()},
 rxPick:v=>{rxKeep();S.rx.emoji=v;rxDraw()},
 rxProbe:(v,b)=>run(b,async()=>{rxKeep();const R=S.rx;const r=await api("/api/mini/react/probe",{target:R.target.trim(),mode:R.mode});R.info=r;R.emoji="";const list=R.mode==="premium"?r.custom:r.plain;if(list.length===1)R.emoji=R.mode==="premium"?list[0].id:list[0].e;rxDraw()}),

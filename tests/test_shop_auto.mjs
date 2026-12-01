@@ -57,3 +57,11 @@ assert.equal((await get("SELECT COUNT(*) n FROM shop_products WHERE code LIKE 's
 assert.equal((await call(OWNER, 'POST', '/api/mini/admin/market/seed', {})).added, 0);
 await assert.rejects(() => call(BUYER, 'POST', '/api/mini/admin/market/seed', {}), /فقط مالک/);
 console.log('Market seed OK');
+// ری‌اکشن: بدون قیمت غیرفعال؛ با قیمت فعال ولی بدون ظرفیت سفارش رد می‌شود و پولی کم نمی‌شود
+let rx = await call(BUYER, 'GET', '/api/mini/react'); assert.equal(rx.enabled, false);
+await W.setSetting('rx:normal:stars', '40'); rx = await call(BUYER, 'GET', '/api/mini/react');
+assert.equal(rx.enabled, true); assert.equal(rx.modes[0].per100.stars, 40); assert.equal(rx.capacity.accounts, 0);
+const bal2 = (await call(BUYER, 'GET', '/api/mini/market')).wallet;
+await assert.rejects(() => call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 100, cur: 'stars', emoji: '👍' }), /ظرفیت/);
+assert.deepEqual((await call(BUYER, 'GET', '/api/mini/market')).wallet, bal2);
+console.log('React tab OK');

@@ -7,6 +7,7 @@ import * as BR from './build_routes.js';
 import * as MB from './bot_routes.js';
 import * as IR from './income_routes.js';
 import * as WD from './wide_routes.js';
+import * as RX from './react_routes.js';
 import * as PR from './pricing_routes.js';
 import * as RR from './report_routes.js';
 import * as BB from './billboard_routes.js';
@@ -19,6 +20,9 @@ const ROUTES = [
   ['GET', '/api/mini/bots', MB.bots],
   ['GET', '/api/mini/income', IR.income],
   ['GET', '/api/mini/wide', WD.wideGet],
+  ['GET', '/api/mini/react', RX.reactGet],
+  ['POST', '/api/mini/react/probe', RX.reactProbe],
+  ['POST', '/api/mini/react/order', RX.reactOrder],
   ['POST', '/api/mini/wide/link', WD.wideLink],
   ['POST', '/api/mini/wide/claim', WD.wideClaim],
   ['POST', '/api/mini/wide/order', WD.wideOrder],
