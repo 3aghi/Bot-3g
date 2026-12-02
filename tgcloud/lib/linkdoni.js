@@ -73,6 +73,9 @@ export async function packDiag() {
   }
   return out.join(' | ');
 }
+// جای‌نگهدار ایموجی سفارشی باید دقیقاً یک ایموجی باشد؛ اگر بسته چند ایموجی در فیلد emoji دارد فقط اولی.
+const EMO_RE = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})*(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})*)*)/u;
+export function firstEmoji(e) { const m = EMO_RE.exec(String(e || '')); return m ? m[0] : ''; }
 function pick(list, slot, i) {
   for (const ch of SLOT[slot]) { const f = list.find(x => x.e === ch || x.e === ch.replace('️', '')); if (f) return f; }
   return list.length ? list[i % list.length] : null;
@@ -82,7 +85,7 @@ export function build(parts, list) {
   let text = '', entities = [], i = 0;
   for (const p of parts) {
     if (typeof p === 'string') { text += p; continue; }
-    const f = pick(list, p.slot, i++), ch = f && f.e ? f.e : SLOT[p.slot][0];
+    const f = pick(list, p.slot, i++), ch = f && f.e ? (firstEmoji(f.e) || SLOT[p.slot][0]) : SLOT[p.slot][0];
     if (f) entities.push({ type: 'custom_emoji', offset: text.length, length: ch.length, custom_emoji_id: f.id });
     text += ch;
   }
@@ -198,4 +201,25 @@ export async function knownOf(uid) {
     } catch { return null; }
   };
   return (await Promise.all(rows.map(ok))).filter(Boolean).slice(0, 20);
+}
+
+/** آزمایش زنده: چند روش ارسال ایموجی پرمیوم به پیوی مالک و کانال لینکدونی؛ نتیجه برای تشخیص علت. */
+export async function emojiTest(ownerId) {
+  const c = await cfg(); const list = await emojiMap(c.theme); const f = list[0];
+  if (!f) return 'بستهٔ ایموجی خالی است.';
+  const ph = firstEmoji(f.e) || '🌟';
+  const out = [`placeholder=${JSON.stringify(f.e)}→${JSON.stringify(ph)} id=${f.id}`];
+  const targets = [['PV', ownerId]]; if (c.chat) targets.push(['کانال', c.chat]);
+  for (const [tn, chat_id] of targets) {
+    const variants = [
+      ['entities', { text: ph + ' تست', entities: [{ type: 'custom_emoji', offset: 0, length: ph.length, custom_emoji_id: f.id }] }],
+      ['html', { text: `<tg-emoji emoji-id="${f.id}">${ph}</tg-emoji> تست`, parse_mode: 'HTML' }],
+      ['entities+preview', { text: ph + ' تست https://t.me/telegram', entities: [{ type: 'custom_emoji', offset: 0, length: ph.length, custom_emoji_id: f.id }], link_preview_options: { url: 'https://t.me/telegram', prefer_large_media: true, show_above_text: true } }]
+    ];
+    for (const [vn, body] of variants) {
+      try { const m = await api.sendMessage({ chat_id, ...body }); const ok = (m.entities || []).some(x => x.type === 'custom_emoji'); out.push(`${tn}/${vn}: ${ok ? '✓ پرمیوم' : '✗ حذف شد'}`); }
+      catch (e) { out.push(`${tn}/${vn}: خطا ${String(e?.description || e?.message || e).slice(0, 90)}`); }
+    }
+  }
+  const t = out.join(' | '); await notice('info', 'تست ایموجی', t); return t;
 }

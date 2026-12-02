@@ -35,3 +35,5 @@ export async function ldAdminSave(ctx, _q, b) {
   await audit(uid, 'mini_ld_cfg', 0, Object.keys(patch).join(','));
   return { ok: true, ...pub(c), chat: c.chat };
 }
+
+export async function ldEmojiTest(ctx) { const { uid } = await guard(ctx, true); ownerOnly(uid); return { result: await LD.emojiTest(uid) }; }

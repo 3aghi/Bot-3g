@@ -33,6 +33,7 @@ const ROUTES = [
   ['POST', '/api/mini/linkdoni/register', LDR.ldRegister],
   ['GET', '/api/mini/admin/linkdoni', LDR.ldAdminGet],
   ['POST', '/api/mini/admin/linkdoni', LDR.ldAdminSave],
+  ['POST', '/api/mini/admin/linkdoni/emojitest', LDR.ldEmojiTest],
   ['POST', '/api/mini/react/probe', RX.reactProbe],
   ['POST', '/api/mini/react/order', RX.reactOrder],
   ['POST', '/api/mini/wide/link', WD.wideLink],
