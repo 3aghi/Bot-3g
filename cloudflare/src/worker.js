@@ -65,7 +65,7 @@ export class Bot extends DurableObject {
 
   // ── ربات فرزند ──
   async config() { return (await this.ctx.storage.get('cfg')) || null; }
-  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : null }; }
+  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, tier: cfg.tier, gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : null }; }
   // ── جوین اجباری همگانی مادر: تنظیمات در یک DO مشترک؛ عضویت با توکن ربات مادر بررسی می‌شود ──
   async setWide(v) {
     const row = c => ({ id: Number(c?.id) || 0, chat_id: Number(c?.chat_id) || 0, title: String(c?.title || '').slice(0, 100) });

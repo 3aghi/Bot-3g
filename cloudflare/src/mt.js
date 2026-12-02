@@ -61,6 +61,22 @@ async function resolveChannel(tg, chat) {
 }
 const rid = () => { const b = new Uint8Array(8); crypto.getRandomValues(b); return BigInt.asIntN(64, BigInt('0x' + [...b].map(x => x.toString(16).padStart(2, '0')).join(''))); };
 const peerOf = (k, id, h) => (k === 'c' ? { _: 'inputPeerChat', chatId: BigInt(String(id)) } : { _: 'inputPeerChannel', channelId: BigInt(String(id)), accessHash: BigInt(String(h)) });
+// پیام ساده‌شده: PV → {chat:0, uid}؛ گروه ساده → {k:'c', cid}؛ ابرگروه → {k:'g', cid}. join=[userId] برای ورود عضو جدید.
+function simpleMsg(m) {
+  if (!m || (m._ !== 'message' && m._ !== 'messageService') || !m.peerId) return null;
+  const from = m.fromId && m.fromId._ === 'peerUser' ? num(m.fromId.userId) : 0;
+  const base = { id: m.id, out: !!m.out, from, date: m.date, text: m._ === 'message' ? (m.message || '') : '', reply: m.replyTo && m.replyTo.replyToMsgId ? m.replyTo.replyToMsgId : 0 };
+  if (m._ === 'messageService') {
+    const a = m.action || {};
+    if (a._ === 'messageActionChatAddUser') base.join = (a.users || []).map(num);
+    else if (a._ === 'messageActionChatJoinedByLink' || a._ === 'messageActionChatJoinedByRequest') base.join = [from];
+    else return null;
+  }
+  if (m.peerId._ === 'peerUser') return { ...base, chat: 0, uid: num(m.peerId.userId) };
+  if (m.peerId._ === 'peerChat') return { ...base, chat: 1, k: 'c', cid: String(m.peerId.chatId) };
+  if (m.peerId._ === 'peerChannel') return { ...base, chat: 1, k: 'g', cid: String(m.peerId.channelId) };
+  return null;
+}
 const OPS = {
   async ping(tg) { const r = await tg.call({ _: 'help.getNearestDc' }); return { dc: r.thisDc, country: r.country }; },
   async sendCode(tg, a) { const r = await sendCode(tg, { phone: a.phone }); return { hash: r.phoneCodeHash, type: r.type }; },
@@ -105,8 +121,7 @@ const OPS = {
       if (d._ === 'updates.differenceTooLong') { st.pts = d.pts; break; }
       for (const u of d.users || []) if (u._ === 'user' && u.accessHash !== undefined) users.set(num(u.id), { id: num(u.id), hash: String(u.accessHash), bot: !!u.bot, name: [u.firstName, u.lastName].filter(Boolean).join(' '), username: u.username || '' });
       for (const m of d.newMessages || []) {
-        if (m._ !== 'message' || !m.peerId || m.peerId._ !== 'peerUser') continue;
-        msgs.push({ id: m.id, uid: num(m.peerId.userId), out: !!m.out, text: m.message || '', date: m.date });
+        const x = simpleMsg(m); if (x && (x.chat === 0 || x.k === 'c')) msgs.push(x);
       }
       const ns = d.state || d.intermediateState; st = { pts: ns.pts, qts: ns.qts, date: ns.date };
       if (d._ === 'updates.difference') break;
@@ -148,6 +163,64 @@ const OPS = {
     return {};
   },
   async resolve(tg, a) { const ch = await resolveChannel(tg, a.chat); return { k: ch.broadcast ? 'ch' : 'g', id: String(ch.id), h: String(ch.accessHash), t: ch.title || '' }; },
+  // نظرسنجی گروه‌های تحت نظر (ابرگروه): { chans:[{id,h,pts}] } → [{id,pts,msgs,users}]. pts خالی = فقط وضعیت اولیه.
+  async gpoll(tg, a) {
+    const out = [];
+    for (const c of (a.chans || []).slice(0, 8)) {
+      const ch = { _: 'inputChannel', channelId: BigInt(String(c.id)), accessHash: BigInt(String(c.h)) };
+      try {
+        if (!c.pts) { const f = await tg.call({ _: 'channels.getFullChannel', channel: ch }); out.push({ id: c.id, pts: f.fullChannel.pts, msgs: [], users: [] }); continue; }
+        const d = await tg.call({ _: 'updates.getChannelDifference', channel: ch, filter: { _: 'channelMessagesFilterEmpty' }, pts: Number(c.pts), limit: 100 });
+        const users = (d.users || []).filter(u => u._ === 'user' && u.accessHash !== undefined).map(u => ({ id: num(u.id), hash: String(u.accessHash), bot: !!u.bot, name: [u.firstName, u.lastName].filter(Boolean).join(' ') }));
+        if (d._ === 'updates.channelDifferenceEmpty') { out.push({ id: c.id, pts: d.pts, msgs: [], users }); continue; }
+        const list = d._ === 'updates.channelDifferenceTooLong' ? [] : d.newMessages || [];
+        const pts = d._ === 'updates.channelDifferenceTooLong' ? d.dialog.pts : d.pts;
+        out.push({ id: c.id, pts, msgs: list.map(simpleMsg).filter(Boolean), users });
+      } catch (e) { out.push({ id: c.id, pts: c.pts || 0, err: String(e?.text || e?.message || e).slice(0, 60), msgs: [], users: [] }); }
+    }
+    return { chans: out };
+  },
+  // پاسخ/ارسال متن با ریپلای اختیاری: { k:'u'|'c'|'g'|'ch', id, h, text, reply }
+  async say(tg, a) {
+    const peer = a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h);
+    const q = { _: 'messages.sendMessage', peer, message: String(a.text).slice(0, 4000), randomId: rid() };
+    if (a.reply) q.replyTo = { _: 'inputReplyToMessage', replyToMsgId: Number(a.reply) };
+    await tg.call(q); return {};
+  },
+  // ری‌اکشن روی پیام در هر چت: { k, id, h, msg, emoji }
+  async reactIn(tg, a) {
+    const peer = a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h);
+    await tg.call({ _: 'messages.sendReaction', peer, msgId: Number(a.msg), reaction: [{ _: 'reactionEmoji', emoticon: String(a.emoji) }] }); return {};
+  },
+  // حذف پیام‌های خود اکانت (برای دستورها): { k, id, h, ids }
+  async del(tg, a) {
+    if (a.k === 'u' || a.k === 'c') await tg.call({ _: 'messages.deleteMessages', revoke: true, id: a.ids.map(Number) });
+    else await tg.call({ _: 'channels.deleteMessages', channel: { _: 'inputChannel', channelId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) }, id: a.ids.map(Number) });
+    return {};
+  },
+  // آیا کاربر عضو کانال است؟ { chat(username), uid, hash }
+  async member(tg, a) {
+    const ch = await resolveChannel(tg, a.chat);
+    try { await tg.call({ _: 'channels.getParticipant', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash }, participant: { _: 'inputPeerUser', userId: BigInt(String(a.uid)), accessHash: BigInt(String(a.hash)) } }); return { member: true }; }
+    catch (e) { if (/USER_NOT_PARTICIPANT/.test(String(e?.text || e?.message))) return { member: false }; throw e; }
+  },
+  // تاس: { k, id, h } → مقدار
+  async dice(tg, a) {
+    const peer = a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h);
+    const r = await tg.call({ _: 'messages.sendMedia', peer, media: { _: 'inputMediaDice', emoticon: '🎲' }, message: '', randomId: rid() });
+    let value = 0, mid = 0;
+    for (const u of r.updates || []) { const m = u.message; if (m && m.media && m.media._ === 'messageMediaDice') { value = Number(m.media.value); mid = m.id; } }
+    return { value, mid };
+  },
+  // فرستندهٔ یک پیام (برای دستورهای ریپلای): { k, id, h, msg } → { from, name, bot }
+  async who(tg, a) {
+    const r = a.k === 'g'
+      ? await tg.call({ _: 'channels.getMessages', channel: { _: 'inputChannel', channelId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) }, id: [{ _: 'inputMessageID', id: Number(a.msg) }] })
+      : await tg.call({ _: 'messages.getMessages', id: [{ _: 'inputMessageID', id: Number(a.msg) }] });
+    const m = (r.messages || []).find(x => x._ === 'message'); if (!m || !m.fromId || m.fromId._ !== 'peerUser') return { from: 0 };
+    const u = (r.users || []).find(x => num(x.id) === num(m.fromId.userId));
+    return { from: num(m.fromId.userId), name: u ? [u.firstName, u.lastName].filter(Boolean).join(' ') : '', bot: !!(u && u.bot), hash: u && u.accessHash !== undefined ? String(u.accessHash) : '0' };
+  },
   async logout(tg) { await tg.call({ _: 'auth.logOut' }); return {}; },
   // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان
   async giftScan(tg, a) {

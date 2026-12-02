@@ -5,6 +5,7 @@ import { OWNER_ID } from '../config.js';
 
 export const OWNER = Number(OWNER_ID) || 0;
 // میزبان چندرباتی (Cloudflare) مالک هر ربات را در هر درخواست تعیین می‌کند؛ روی Serverless همان مقدار config است.
+export const planTier = () => String(globalThis.__saghiTier?.() || '');
 export const ownerId = () => Number(globalThis.__saghiOwnerId?.() || OWNER) || 0;
 export const LINE = '━━━━━━━━━━━━━━━━';
 const P = p => Object.fromEntries(Object.entries(p || {}).map(([k, v]) => [':' + k, v]));

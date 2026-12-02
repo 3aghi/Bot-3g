@@ -1,8 +1,11 @@
 // سلف رسمی: ربات از تنظیمات تلگرام (اتمیشن چت / Business) به اکانت کاربر وصل می‌شود؛ بدون شماره، کد ورود یا session.
 // معادل بخش‌های مجاز self_engine.py نسخهٔ ۳۲: پاسخ خودکار، منشی، ساعت کنار نام، استایل متن.
 // عمداً منتقل نشده: تبچی، ارسال همگانی، فوروارد انبوه، آنالیز گروه، ری‌اکشن خودکار.
-import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, flag, toggle, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
+import { planTier, ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, flag, toggle, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
 
+import { helpCallback, helpMenu } from './help.js';
+import { acctTick, SCOPES } from './acct.js';
+import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { REL_TEXTS } from './rel_texts.js';
 import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge } from './account.js';
@@ -13,7 +16,7 @@ export const TIER_NAME = { normal: '🥉 Normal', pro: '🥈 Pro', promax: '🥇
 export const TIER_CAP = { normal: 30, pro: 50, promax: 200, vip: 1e9 };
 export const HOUR_CAP = TIER_CAP.normal;
 export async function tierOf(uid) {
-  if (uid === ownerId()) return 'vip';
+  if (uid === ownerId()) { const t = planTier(); return t === 'normal' ? 'normal' : t === 'silver' ? 'promax' : 'vip'; } // پلن ربات ساخته‌شده؛ خالی/نامشخص = VIP
   const r = await get('SELECT tier FROM users WHERE uid=:u', { u: uid });
   return TIERS.includes(r?.tier) ? r.tier : 'normal';
 }
@@ -21,7 +24,10 @@ const AWAY_GAP = 6 * 3600;        // منشی برای هر نفر حداکثر 
 const MAX_REPLIES = 40;
 const CLOCK_BATCH = 40;           // سقف درخواست در هر دقیقه روی میزبان
 const STYLES = [['', 'خاموش'], ['bold', 'درشت'], ['italic', 'کج'], ['code', 'تک‌فاصله'], ['blockquote', 'نقل‌قول']];
-const SUFFIX = /\s*\|\s*\d{2}:\d{2}$/;
+const SUFFIX = /\s*\|\s*[0-9۰-۹\u{1D7CE}-\u{1D7D7}]{2}:[0-9۰-۹\u{1D7CE}-\u{1D7D7}]{2}$/u;
+const HEAD_SUFFIX = /^\|\s*[0-9۰-۹\u{1D7CE}-\u{1D7D7}]{2}:[0-9۰-۹\u{1D7CE}-\u{1D7D7}]{2}$/u;
+const FONTS = [['0123456789', 'اعداد انگلیسی'], ['۰۱۲۳۴۵۶۷۸۹', 'اعداد فارسی'], [Array.from('𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗').join(''), 'اعداد درشت']];
+const fontize = (t, i) => { const set = Array.from(FONTS[i]?.[0] || FONTS[0][0]); return String(t).replace(/\d/g, d => set[Number(d)]); };
 
 const isOwner = uid => uid === ownerId();
 export async function allowed(uid) {
@@ -43,7 +49,7 @@ async function setName(s, time) {
 // ───── اتصال ─────
 async function saveConnection(bc) {
   const uid = bc.user.id, old = await selfOf(uid);
-  const first = String(bc.user.first_name || ''), last = String(bc.user.last_name || '').replace(SUFFIX, '').replace(/^\|\s*\d{2}:\d{2}$/, '');
+  const first = String(bc.user.first_name || ''), last = String(bc.user.last_name || '').replace(SUFFIX, '').replace(HEAD_SUFFIX, '');
   const v = { u: uid, c: bc.is_enabled ? bc.id : '', r: JSON.stringify(bc.rights || {}), f: first, l: last };
   if (!old) await run('INSERT INTO selfs(uid,conn,rights,first_name,last_name) VALUES(:u,:c,:r,:f,:l)', v);
   else if (old.clock_on) await run('UPDATE selfs SET conn=:c,rights=:r WHERE uid=:u', { u: uid, c: v.c, r: v.r }); // نام پایه را وقتی ساعت روشن است عوض نکن
@@ -202,8 +208,8 @@ async function fxToggle(col) {
   if (turningOn) { // مقدار فعلی را نگه دار تا بعداً برگردد
     const read = await useAccount(col === 'name_on' ? 'me' : 'about');
     if (!read.ok) return read.error;
-    if (col === 'name_on') await run('UPDATE acfx SET first_name=:f,last_name=:l WHERE id=1', { f: read.r.first, l: String(read.r.last).replace(SUFFIX, '').replace(/^\|\s*\d{2}:\d{2}$/, '') });
-    else await run('UPDATE acfx SET about=:a WHERE id=1', { a: String(read.r.about).replace(SUFFIX, '').replace(/^\|\s*\d{2}:\d{2}$/, '') });
+    if (col === 'name_on') await run('UPDATE acfx SET first_name=:f,last_name=:l WHERE id=1', { f: read.r.first, l: String(read.r.last).replace(SUFFIX, '').replace(HEAD_SUFFIX, '') });
+    else await run('UPDATE acfx SET about=:a WHERE id=1', { a: String(read.r.about).replace(SUFFIX, '').replace(HEAD_SUFFIX, '') });
   } else {
     const back = await fxApply({ ...f, name_on: col === 'name_on' ? 1 : 0, bio_on: col === 'bio_on' ? 1 : 0 }, '');
     if (!back.ok) return back.error;
@@ -215,64 +221,25 @@ async function fxToggle(col) {
 async function fxTick() {
   const f = await fx();
   if (!(f.name_on || f.bio_on) || !await loggedIn()) return false;
-  const t = clockText();
+  const t = fontize(clockText(), Number(await getS('fx_font', '0')));
   if (f.last !== t && (await fxApply(f, t)).ok) await run('UPDATE acfx SET last=:t WHERE id=1', { t });
   return true;
 }
 async function fxStop() { const f = await fx(); if (f.last) { await fxApply(f, ''); await run("UPDATE acfx SET last='' WHERE id=1"); } }
-// ───── شنود پیام‌های خصوصی اکانت واردشده (نظرسنجی هر ~۱۵ ثانیه): خوشامد، پاسخ کلیدواژه‌ای، منشی ─────
-const ACL_CAP = 40; // سقف پاسخ خودکار در ساعت، برای جلوگیری از محدودشدن اکانت
-async function aclCapOk() {
-  const h = Math.floor(now() / 3600), c = (await kvGet('acl_cnt')) || { h, n: 0 };
-  if (c.h !== h) { c.h = h; c.n = 0; }
-  if (c.n >= ACL_CAP) return false;
-  c.n++; await kvSet('acl_cnt', c, 7200); return true;
-}
-async function aclSend(uid, hash, text) { if (!hash || !text || !await aclCapOk()) return; await useAccount('send', { uid, hash, text }); }
-async function aclHandle(m, hash) {
-  const owner = ownerId(), s = await get('SELECT * FROM selfs WHERE uid=:u', { u: owner });
-  const welcome = await getS('acl_welcome', '');
-  if (welcome) {
-    const first = await all('INSERT INTO away_seen(k,ts) VALUES(:k,:t) ON CONFLICT(k) DO NOTHING RETURNING k', { k: `acw:${m.uid}`, t: now() });
-    if (first.length) await aclSend(m.uid, hash, welcome);
-  }
-  const body = String(m.text || '').trim().toLowerCase();
-  if (s?.ar_on && body) {
-    const rows = await all('SELECT keyword,answer,exact FROM replies WHERE uid=:u', { u: owner });
-    const hits = rows.filter(r => (r.exact ? body === r.keyword : body.includes(r.keyword)));
-    if (hits.length) return void await aclSend(m.uid, hash, hits[Math.floor(Math.random() * hits.length)].answer);
-  }
-  if (s?.away_on && s.away_text) {
-    const hit = await all('INSERT INTO away_seen(k,ts) VALUES(:k,:t) ON CONFLICT(k) DO UPDATE SET ts=:t WHERE away_seen.ts<:cut RETURNING k', { k: `aca:${m.uid}`, t: now(), cut: now() - AWAY_GAP });
-    if (hit.length) await aclSend(m.uid, hash, s.away_text);
-  }
-}
-async function aclTick() {
-  if (!(await flag('acl_on')) || !await loggedIn()) return false;
-  const r = await useAccount('diff', { state: await getS('acl_state', '') });
-  if (!r.ok) return true; // خطای موقت: دقیقهٔ بعد دوباره
-  await putS('acl_state', r.r.state || '');
-  const hashes = new Map();
-  for (const u of r.r.users || []) { hashes.set(u.id, u); await kvSet(`aclh:${u.id}`, { h: u.hash, bot: u.bot }, 2592000); }
-  for (const m of r.r.msgs || []) {
-    if (m.out || !m.text) continue;
-    const u = hashes.get(m.uid), known = u || (await kvGet(`aclh:${m.uid}`));
-    if (!known || known.bot || m.uid === ownerId()) continue;
-    try { await aclHandle(m, u ? u.hash : known.h); } catch (e) { console.error('acl handle', e?.message || e); }
-  }
-  return 'fast';
-}
+// ───── موتور زندهٔ اکانت (acct.js): نظرسنجی PV/گروه‌ها، دستورهای مالک، خوشامد، ری‌اکشن، جوین اجباری ─────
+async function aclTick() { ownerTier = await tierOf(ownerId()); return acctTick({ pickRel, cap: () => TIER_CAP[ownerTier] ?? TIER_CAP.normal }); }
+let ownerTier = 'vip';
 async function accountPanel() {
   const [t0, k] = await accountView('s:home');
   const pool = (await getS('rx_pool', '1')) !== '0';
-  const note = '\n\n📣 ری‌اکشن بازار: اکانت واردشده می‌تواند برای فروش ری‌اکشن در بازار ربات مادر هم استفاده شود (روی پست‌های عمومی ری‌اکشن می‌زند؛ پیام یا اطلاعات شخصی تو خوانده نمی‌شود). هر زمان بخواهی خاموشش کن.';
+  const note = '\n\n📣 ری‌اکشن بازار: اکانت واردشده می‌تواند برای فروش ری‌اکشن در بازار ربات کارخانه هم استفاده شود (روی پست‌های عمومی ری‌اکشن می‌زند؛ پیام یا اطلاعات شخصی تو خوانده نمی‌شود). هر زمان بخواهی خاموشش کن.';
   const t = t0 + note;
   k.inline_keyboard.unshift([btn(pool ? '🟢 استخر ری‌اکشن بازار: روشن' : '⚪️ استخر ری‌اکشن بازار: خاموش', 's:rxp')]);
   if (!await loggedIn()) return [t, k];
   const f = await fx();
-  const aclOn = await flag('acl_on');
-  k.inline_keyboard.unshift([btn(aclOn ? '🟢 شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)' : '⚪️ شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)', 's:acl')], [btn('✏️ متن خوشامد پیوی', 's:aclw')], [btn('🃏 تبچی (تبلیغ و فوروارد کانال)', 's:tb')]);
-  k.inline_keyboard.unshift([btn(f.name_on ? '🟢 ساعت کنار نام' : '⚪️ ساعت کنار نام', 's:fx:name_on')], [btn(f.bio_on ? '🟢 ساعت در بیو' : '⚪️ ساعت در بیو', 's:fx:bio_on')]);
+  const aclOn = await flag('acl_on'), scope = await getS('ar_scope', 'all'), paused = (await getS('acl_paused', '0')) === '1';
+  k.inline_keyboard.unshift([btn(aclOn ? '🟢 شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)' : '⚪️ شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)', 's:acl')], [btn('✏️ متن خوشامد پیوی', 's:aclw')], [btn('🃏 تبچی (تبلیغ و فوروارد کانال)', 's:tb')], [btn('📖 راهنمای پلن‌ها', 's:help')], [btn('🛰 گروه‌های تحت نظر', 's:wg:0'), btn('🔒 جوین اجباری PV', 's:pvg')], [btn(`پاسخ خودکار: ${(SCOPES.find(x => x[0] === scope) || SCOPES[0])[1]}`, 's:arsc'), btn(paused ? '▶️ ادامهٔ سلف' : '⏸ مکث سلف', 's:acp')]);
+  k.inline_keyboard.unshift([btn('🔤 فونت ساعت: ' + FONTS[Number(await getS('fx_font', '0'))][1], 's:fxf')], [btn(f.name_on ? '🟢 ساعت کنار نام' : '⚪️ ساعت کنار نام', 's:fx:name_on')], [btn(f.bio_on ? '🟢 ساعت در بیو' : '⚪️ ساعت در بیو', 's:fx:bio_on')]);
   return [t, k];
 }
 
@@ -444,6 +411,7 @@ export async function onMessage(m) {
     const [t, k] = await ownerView(); return void await send(m.chat.id, t, k);
   }
   if (await tbMessage(m, state)) return;
+  if (await acctMessage(m, state)) return;
   if (state.a === 'aclw' && isOwner(uid)) { await putS('acl_welcome', text === 'خاموش' ? '' : text.slice(0, 1000)); await kvDel(`st:${uid}`); const [t, k] = await accountPanel(); return void await send(m.chat.id, t, k); }
   if (!await allowed(uid)) return;
   if (state.a === 'kw') { await kvSet(`st:${uid}`, { a: 'ans', kw: text.toLowerCase().slice(0, 100) }); return void await send(m.chat.id, 'حالا جوابی که باید فرستاده شود را بنویس.'); }
@@ -460,7 +428,9 @@ export async function onCallback(q) {
   if (q.data === 'ac:logout' && isOwner(q.from.id)) { await fxStop(); await run('UPDATE acfx SET name_on=0,bio_on=0 WHERE id=1'); }
   if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
   if (await accountCallback(q)) return;
-  if (await tbCallback(q)) return;
+  if (await helpCallback(q)) return;
+  if (await acctCallback(q, { panel: accountPanel, tierOf })) return;
+  if (await tbCallback(q, { tierOf })) return;
   const uid = q.from.id, [, act, arg] = String(q.data || '').split(':');
   const show = async view => { const [t, k] = await view; await edit(q, t, k); };
   if (['own', 'pub', 'grant', 'revoke', 'xf', 'rep', 'csv', 'extall', 'bc'].includes(act)) {
@@ -474,6 +444,10 @@ export async function onCallback(q) {
     if (act === 'extall') { await kvSet(`st:${uid}`, { a: 'extall' }); return void await send(q.message.chat.id, 'چند روز به همهٔ اشتراک‌های زمان‌دار اضافه شود؟ (عدد ۱ تا ۳۶۵)'); }
     if (act === 'grant' || act === 'revoke') { await kvSet(`st:${uid}`, { a: act }); return void await send(q.message.chat.id, act === 'grant' ? 'آیدی، تعداد روز و پلن را بفرست (مثل <code>123456 30 pro</code>؛ پلن‌ها: normal, pro, promax, vip؛ بدون روز = دائمی).' : 'آیدی عددی را بفرست.'); }
     return show(ownerView());
+  }
+  if (act === 'fxf') {
+    if (!isOwner(uid)) return void await answer(q, 'فقط سازندهٔ ربات.', true);
+    await putS('fx_font', String((Number(await getS('fx_font', '0')) + 1) % FONTS.length)); await run("UPDATE acfx SET last='' WHERE id=1"); await answer(q); return show(accountPanel());
   }
   if (act === 'acl' || act === 'aclw') {
     if (!isOwner(uid)) return void await answer(q, 'فقط سازندهٔ ربات.', true);

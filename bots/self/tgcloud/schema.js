@@ -21,3 +21,8 @@ export const rels = table('rels', { id: integer().primaryKey({ autoIncrement: tr
 // تبچی: تبلیغ زمان‌بندی‌شده (ad) و فوروارد خودکار پست کانال (fwd) به گروه‌هایی که مالک انتخاب کرده
 export const tjobs = table('tjobs', { id: integer().primaryKey({ autoIncrement: true }), kind: text().notNull(), name: text().notNull().default(''), body: text().notNull().default(''), src: text().notNull().default(''), interval_min: integer().notNull().default(60), enabled: integer().notNull().default(0), last_run: integer().notNull().default(0), last_msg: integer().notNull().default(0), cursor: integer().notNull().default(0) });
 export const ttargets = table('ttargets', { id: integer().primaryKey({ autoIncrement: true }), job_id: integer().notNull(), k: text().notNull(), cid: text().notNull(), h: text().notNull().default('0'), title: text().notNull().default('') });
+
+// موتور زندهٔ اکانت: گروه‌های تحت نظر (خوشامد/پاسخ/ری‌اکشن)، ری‌اکشن خودکار روی افراد، معافین جوین اجباری PV
+export const wgroups = table('wgroups', { id: integer().primaryKey({ autoIncrement: true }), k: text().notNull(), cid: text().notNull(), h: text().notNull().default('0'), title: text().notNull().default(''), pts: integer().notNull().default(0), welcome_on: integer().notNull().default(0), welcome_text: text().notNull().default('') });
+export const areact = table('areact', { target: integer().primaryKey(), emoji: text().notNull() });
+export const pvx = table('pvx', { uid: integer().primaryKey() });

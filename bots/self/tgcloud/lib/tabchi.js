@@ -34,7 +34,7 @@ export async function tbJob(id) {
   r2.push(btn('🗑 حذف', `s:tbd:${j.id}`, 'danger'));
   return [panel(`${KIND[j.kind]} ${esc(j.name || '')}`, lines), kb(r1, r2, [btn('بازگشت', 's:tb', '')])];
 }
-async function dialogs(force) {
+export async function dialogs(force) {
   let d = !force && await kvGet('tb_dlg');
   if (!d) { const r = await useAccount('dialogs'); if (!r.ok) return null; d = r.r.chats || []; await kvSet('tb_dlg', d, 600); }
   return d;
@@ -111,11 +111,12 @@ export async function tbTick() {
 export async function tbRunNow(id) { const j = await jobOf(id); if (!j || j.kind !== 'ad') return false; await run('UPDATE tjobs SET cursor=0 WHERE id=:i', { i: j.id }); await runAd({ ...j, cursor: 0 }); return true; }
 
 /** callback: s:tb* ؛ true اگر مربوط بود. فقط مالک. */
-export async function tbCallback(q) {
+export async function tbCallback(q, deps = {}) {
   const [, act, a1, a2] = String(q.data || '').split(':');
   if (!act || !act.startsWith('tb')) return false;
   if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
   if (!await loggedIn()) { await answer(q, 'اول اکانت را وصل کن.', true); return true; }
+  if (deps.tierOf && !['promax', 'vip'].includes(await deps.tierOf(q.from.id))) { await answer(q, 'تبچی از پلن Pro Max به بالاست.', true); return true; }
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
   if (act === 'tb') { await answer(q); await show(tbMenu()); return true; }
   if (act === 'tbn') {

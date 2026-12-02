@@ -12,12 +12,16 @@ const ddl = [
   `CREATE TABLE acfx(id INTEGER PRIMARY KEY, name_on INTEGER NOT NULL DEFAULT 0, bio_on INTEGER NOT NULL DEFAULT 0, first_name TEXT NOT NULL DEFAULT '', last_name TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', last TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE tjobs(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', src TEXT NOT NULL DEFAULT '', interval_min INTEGER NOT NULL DEFAULT 60, enabled INTEGER NOT NULL DEFAULT 0, last_run INTEGER NOT NULL DEFAULT 0, last_msg INTEGER NOT NULL DEFAULT 0, cursor INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE ttargets(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL, k TEXT NOT NULL, cid TEXT NOT NULL, h TEXT NOT NULL DEFAULT '0', title TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE wgroups(id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL, cid TEXT NOT NULL, h TEXT NOT NULL DEFAULT '0', title TEXT NOT NULL DEFAULT '', pts INTEGER NOT NULL DEFAULT 0, welcome_on INTEGER NOT NULL DEFAULT 0, welcome_text TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE areact(target INTEGER PRIMARY KEY, emoji TEXT NOT NULL)`,
+  `CREATE TABLE pvx(uid INTEGER PRIMARY KEY)`,
   `CREATE TABLE rels(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, target INTEGER NOT NULL, rel TEXT NOT NULL, gender TEXT NOT NULL DEFAULT 'male', name TEXT NOT NULL DEFAULT '')`
 ];
 import { rmSync, existsSync } from 'node:fs';
 const path = '/tmp/claude-0/-home-claude/fb5bfe75-0ec6-51ef-b105-348d945233fb/scratchpad/acl.db';
 for (const x of ['', '-wal', '-shm']) if (existsSync(path + x)) rmSync(path + x);
 const conn = openDb(path, ddl);
+const get2 = async sql => conn.prepare(sql).get();
 setApi(async () => ({}));
 const S = await import('../bots/self/tgcloud/lib/self_main.js');
 const { OWNER } = await import('../bots/self/tgcloud/lib/kit.js');
@@ -26,10 +30,16 @@ conn.exec(`INSERT INTO settings VALUES('acl_on','1'),('acl_welcome','سلام! �
 conn.exec(`INSERT INTO selfs(uid,ar_on,away_on,away_text) VALUES(${OWNER},1,1,'الان نیستم')`);
 conn.exec(`INSERT INTO replies(uid,keyword,answer,exact) VALUES(${OWNER},'قیمت','قیمت‌ها در کانال است',0)`);
 
-let queue = [], sent = [], posts = [], fwds = [];
+let queue = [], sent = [], posts = [], fwds = [], says = [], reacts = [], dels = [], gq = [];
 setAccount(async (op, a) => {
-  if (op === 'diff') { const r = a.state ? { state: '{"pts":2}', msgs: queue, users: [{ id: 11, hash: '99', bot: false, name: 'علی' }, { id: 12, hash: '98', bot: true, name: 'ب' }] } : { state: '{"pts":1}', msgs: [], users: [] }; queue = []; return { ...r, session: undefined }; }
+  if (op === 'diff') { const r = a.state ? { state: '{"pts":2}', msgs: queue, users: [{ id: 11, hash: '99', bot: false, name: 'علی' }, { id: 12, hash: '98', bot: true, name: 'ب' }, { id: 13, hash: '97', bot: false, name: 'ج' }] } : { state: '{"pts":1}', msgs: [], users: [] }; queue = []; return { ...r, session: undefined }; }
   if (op === 'send') { sent.push(a); return {}; }
+  if (op === 'say') { says.push(a); if (a.k === 'u') sent.push({ uid: Number(a.id), hash: a.h, text: a.text }); return {}; }
+  if (op === 'reactIn') { reacts.push(a); return {}; }
+  if (op === 'del') { dels.push(a); return {}; }
+  if (op === 'member') return { member: a.uid === 11 };
+  if (op === 'who') return { from: 77, name: 'رضا', bot: false, hash: '5' };
+  if (op === 'gpoll') { const r = { chans: [{ id: '601', pts: 9, msgs: gq, users: [{ id: 77, hash: '5', bot: false, name: 'رضا' }] }] }; gq = []; return r; }
   if (op === 'dialogs') return { chats: [{ k: 'g', id: '501', h: '7', t: 'گروه الف' }, { k: 'ch', id: '502', h: '8', t: 'کانال ب' }] };
   if (op === 'post') { posts.push(a); return {}; }
   if (op === 'resolve') return { k: 'ch', id: '900', h: '5', t: 'منبع' };
@@ -39,18 +49,35 @@ setAccount(async (op, a) => {
 });
 // اولین نظرسنجی فقط وضعیت را می‌گیرد
 assert.equal(await S.tick(), 'fast'); assert.equal(sent.length, 0);
-queue = [{ id: 1, uid: 11, out: false, text: 'قیمت چنده؟', date: 1 }, { id: 2, uid: 12, out: false, text: 'سلام', date: 1 }, { id: 3, uid: 11, out: true, text: 'خودم', date: 1 }];
+queue = [{ id: 1, chat: 0, uid: 11, from: 11, out: false, text: 'قیمت چنده؟', date: 1 }, { id: 2, chat: 0, uid: 12, from: 12, out: false, text: 'سلام', date: 1 }, { id: 3, chat: 0, uid: 11, out: true, text: 'خودم', date: 1 }];
 assert.equal(await S.tick(), 'fast');
 assert.deepEqual(sent.map(x => x.text), ['سلام! به‌زودی جواب می‌دم', 'قیمت‌ها در کانال است']); // بات و پیام خروجی نادیده
 assert.equal(sent[0].uid, 11); assert.equal(sent[0].hash, '99');
 sent.length = 0;
-queue = [{ id: 4, uid: 11, out: false, text: 'سلام', date: 2 }];
+queue = [{ id: 4, chat: 0, uid: 11, from: 11, out: false, text: 'سلام', date: 2 }];
 await S.tick();
 assert.deepEqual(sent.map(x => x.text), ['الان نیستم']); // خوشامد دوباره نمی‌رود؛ منشی تازه
 // خاموش
 conn.exec(`UPDATE settings SET value='0' WHERE key='acl_on'`);
-queue = [{ id: 5, uid: 11, out: false, text: 'قیمت', date: 3 }]; sent.length = 0;
+queue = [{ id: 5, chat: 0, uid: 11, from: 11, out: false, text: 'قیمت', date: 3 }]; sent.length = 0;
 assert.notEqual(await S.tick(), 'fast'); assert.equal(sent.length, 0);
+// ── موتور زنده: دستورهای مالک، گروه تحت نظر، ری‌اکشن، خوشامد، جوین اجباری ──
+conn.exec(`UPDATE settings SET value='1' WHERE key='acl_on'`); conn.exec(`DELETE FROM replies`); conn.exec(`DELETE FROM away_seen`); conn.exec(`UPDATE selfs SET away_on=0`);
+conn.exec(`DELETE FROM settings WHERE key='acl_welcome'`);
+conn.exec(`INSERT INTO wgroups(k,cid,h,title,welcome_on,welcome_text) VALUES('g','601','9','گ',1,'خوش اومدی {نام_کاربر}')`);
+queue = [{ id: 10, chat: 0, uid: 5, out: true, from: 0, text: "پاسخ 'سلام' علیک", date: 1 }]; await S.tick();
+assert.equal((await get2('SELECT answer FROM replies')).answer, 'علیک'); assert.equal(dels.length, 1); // دستور پاک شد
+gq = [{ id: 30, chat: 1, k: 'g', cid: '601', from: 77, out: false, text: 'سلام بچه‌ها', date: 5 }, { id: 31, chat: 1, k: 'g', cid: '601', from: 77, out: false, text: '', date: 5, join: [77] }];
+conn.exec(`INSERT INTO areact(target,emoji) VALUES(77,'🔥')`); await S.tick();
+assert.ok(reacts.some(r => r.msg === 30 && r.emoji === '🔥')); assert.ok(says.some(x => x.text === 'علیک' && x.reply === 30)); assert.ok(says.some(x => x.text === 'خوش اومدی رضا'));
+assert.equal((await get2('SELECT pts FROM wgroups')).pts, 9);
+// جوین اجباری PV: غیرعضو پاک می‌شود و پیام می‌گیرد؛ عضو (uid 11) عبور می‌کند
+conn.exec(`INSERT INTO settings VALUES('pv_on','1'),('pv_chan','mych')`); says.length = 0; dels.length = 0;
+queue = [{ id: 40, chat: 0, uid: 13, from: 13, out: false, text: 'سلام', date: 6 }]; await S.tick();
+assert.equal(dels.length, 1); assert.ok(says[0].text.includes('mych'));
+says.length = 0; dels.length = 0; queue = [{ id: 41, chat: 0, uid: 11, from: 11, out: false, text: 'سلام', date: 7 }]; await S.tick();
+assert.equal(dels.length, 0); assert.ok(says.some(x => x.text === 'علیک'));
+conn.exec(`UPDATE settings SET value='0' WHERE key='pv_on'`); conn.exec(`UPDATE settings SET value='0' WHERE key='acl_on'`);
 // ── تبچی ──
 const T = await import('../bots/self/tgcloud/lib/tabchi.js');
 const { kvSet } = await import('../bots/self/tgcloud/lib/kit.js');
