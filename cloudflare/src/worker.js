@@ -127,6 +127,21 @@ export class Bot extends DurableObject {
     await this.ctx.storage.put('gj', { on: !!v?.on, ch });
     return true;
   }
+  // کنترل «یک نفر، یک اکانت» برای مأموریت‌ها: فقط هش شبکه نگه داشته می‌شود، نه خود آی‌پی.
+  async ipSeen(uid, h) { await this.ctx.storage.put('ipu:' + uid, { h, t: Date.now() }); return true; }
+  async ipClaim(task, uid) {
+    const rec = await this.ctx.storage.get('ipu:' + uid);
+    if (!rec || Date.now() - rec.t > 600000) return { unknown: true };
+    const key = 'ipc:' + task + ':' + rec.h, other = await this.ctx.storage.get(key);
+    if (other && other !== uid) return { dup: true };
+    await this.ctx.storage.put(key, uid);
+    return { ok: true };
+  }
+  async ipRelease(task, uid) {
+    const rec = await this.ctx.storage.get('ipu:' + uid);
+    if (rec) { const key = 'ipc:' + task + ':' + rec.h; if ((await this.ctx.storage.get(key)) === uid) await this.ctx.storage.delete(key); }
+    return true;
+  }
   async getGlobalJoin() { return (await this.ctx.storage.get('gj')) || { on: false, ch: [] }; }
   async globalMissing(uid) {
     const t = Date.now();
@@ -321,6 +336,19 @@ export default {
     const url = new URL(request.url), path = url.pathname, origin = env.PUBLIC_URL || url.origin;
     if (!env.BOT_TOKEN) return json({ ok: false, error: 'BOT_TOKEN secret is not set' }, 500);
 
+    const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
+    if (path === '/ipcheck') { // مینی‌اپ پیش از گرفتن جایزه شبکهٔ خودش را ثبت می‌کند؛ هویت فقط با initData امضاشدهٔ تلگرام
+      if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+      if (request.method !== 'POST') return new Response('method', { status: 405, headers: CORS });
+      const b = await readJson(request) || {};
+      const uid = (await verifyInitData(String(b.initData || ''), env.BOT_TOKEN, 3600))?.user?.id || 0;
+      if (!uid) return new Response(JSON.stringify({ ok: false }), { status: 403, headers: { ...CORS, 'content-type': 'application/json' } });
+      const ip = request.headers.get('cf-connecting-ip') || '';
+      if (!ip) return new Response(JSON.stringify({ ok: false }), { status: 400, headers: { ...CORS, 'content-type': 'application/json' } });
+      await env.BOTS.get(env.BOTS.idFromName('global')).ipSeen(uid, await sha256('ip:' + env.BOT_TOKEN + ':' + ip));
+      return new Response(JSON.stringify({ ok: true }), { headers: { ...CORS, 'content-type': 'application/json' } });
+    }
+
     if (request.method === 'POST') {
       if (path === '/setup') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(env.BOT_TOKEN + ':setup'))) return json({ ok: false }, 403);
@@ -350,10 +378,12 @@ export default {
         out.ms = Date.now() - t;
         return json(out);
       }
-      if (path === '/host/gj' || path === '/host/wd') {
+      if (path === '/host/gj' || path === '/host/wd' || path === '/host/ipclaim' || path === '/host/iprelease') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
         const g = env.BOTS.get(env.BOTS.idFromName('global'));
+        if (path === '/host/ipclaim') return json({ ok: true, result: await g.ipClaim(String(b.task), Number(b.uid)) });
+        if (path === '/host/iprelease') return json({ ok: true, result: await g.ipRelease(String(b.task), Number(b.uid)) });
         return json({ ok: true, result: path === '/host/wd' ? await g.setWide(b.cfg) : await g.setGlobalJoin(b.cfg) });
       }
       const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver|setTier)$/.exec(path);

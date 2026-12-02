@@ -44,5 +44,7 @@ export const remoteHost = {
   deliver: (id, payload) => call('deliver', { id, payload }),
   setGlobalJoin: cfg => call('gj', { cfg }),
   setWide: cfg => call('wd', { cfg }),
-  setTier: (id, tier) => call('setTier', { id, tier })
+  setTier: (id, tier) => call('setTier', { id, tier }),
+  ipClaim: (task, uid) => call('ipclaim', { task, uid }),
+  ipRelease: (task, uid) => call('iprelease', { task, uid })
 };

@@ -440,6 +440,28 @@ ok('ساخت پولی داخل چت ربات مادر');
   ok('ممبر گسترده: توزیع در ممبرگیر رایگان و شمارش ورود');
 }
 
+{ // کنترل شبکهٔ مأموریت‌ها: initData امضاشده لازم است؛ دو اکانت با یک شبکه فقط یک جایزه
+  const hostKey = createHash('sha256').update(MOTHER + ':host').digest('hex');
+  const signed = id => { const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id, first_name: 'T' }) });
+    const check = [...p.entries()].map(([k, v]) => `${k}=${v}`).sort().join('\n');
+    const sec = createHmac('sha256', 'WebAppData').update(MOTHER).digest();
+    p.set('hash', createHmac('sha256', sec).update(check).digest('hex')); return p.toString(); };
+  const hp = (op, b) => post('/host/' + op, b, { authorization: 'Bearer ' + hostKey }).then(r => r.json());
+  assert.equal((await post('/ipcheck', { initData: 'hash=bad&user={}' })).status, 403, 'initData نامعتبر رد می‌شود');
+  assert.equal((await fetch(base + '/ipcheck', { method: 'OPTIONS' })).status, 204);
+  assert.equal((await hp('ipclaim', { task: '9', uid: 801 })).result.unknown, true, 'بدون ثبت شبکه تأیید نمی‌شود');
+  assert.equal((await post('/ipcheck', { initData: signed(801) })).status, 200);
+  assert.equal((await post('/ipcheck', { initData: signed(802) })).status, 200);
+  assert.equal((await hp('ipclaim', { task: '9', uid: 801 })).result.ok, true);
+  assert.equal((await hp('ipclaim', { task: '9', uid: 801 })).result.ok, true, 'تکرار برای همان کاربر مشکلی ندارد');
+  assert.equal((await hp('ipclaim', { task: '9', uid: 802 })).result.dup, true, 'اکانت دوم با همان شبکه رد می‌شود');
+  assert.equal((await hp('ipclaim', { task: '10', uid: 802 })).result.ok, true, 'مأموریت دیگر مستقل است');
+  await hp('iprelease', { task: '9', uid: 801 });
+  assert.equal((await hp('ipclaim', { task: '9', uid: 802 })).result.ok, true, 'بعد از آزادسازی آزاد است');
+  assert.equal((await post('/host/ipclaim', { task: '9', uid: 1 }, { authorization: 'Bearer x' })).status, 403);
+  ok('کنترل شبکهٔ مأموریت‌ها (ipcheck/ipclaim)');
+}
+
 for (const p of ['/api/mini/wallet', '/api/mini/income', '/api/mini/fun/state', '/api/mini/pvp/lobby']) { r = await mini(PAYER, 'GET', p); assert.ok(r.ok, p + ': ' + r.error); }
 for (const p of ['/api/mini/admin/fun', '/api/mini/admin/pvp', '/api/mini/admin/pvp/ai', '/api/mini/admin/report', '/api/mini/admin/pricing', '/api/mini/admin/coupons', '/api/mini/admin']) { r = await mini(OWNER, 'GET', p); assert.ok(r.ok, p + ': ' + r.error); }
 noHandlerError();

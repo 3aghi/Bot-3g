@@ -7,8 +7,8 @@ setTimeout(function(){const a=document.getElementById("app");if(a&&a.dataset.loa
 
 /* ───── ثابت‌ها ───── */
 const KIND_ICON={member13:"users-plus",selfbot:"bolt-sq",gifthunter:"target",groupmgr:"shield-check",saghipool:"coins",mediabot:"film",anonbot:"ghost",contest:"trophy",storebuilder:"bag",gamebot:"gamepad",ultrabot:"star",reactionbot:"heart",uploader:"cloud-up"};
-const TX_LABEL={deposit:"شارژ",referral:"پاداش زیرمجموعه",transfer_in:"انتقال دریافتی",transfer_out:"انتقال ارسالی",purchase:"خرید",withdraw_hold:"درخواست برداشت",withdraw_reject:"بازگشت برداشت",restore:"بازگشت وجه",refund:"بازگشت وجه",admin_add:"شارژ مدیر",admin_sub:"کسر مدیر",commission:"کمیسیون",wide_claim:"درآمد گسترده",game_win:"برد بازی",wide_refund:"بازگشت کمپین"};
-const TX_ICON={deposit:"down",referral:"gift",transfer_in:"inbox",transfer_out:"send",purchase:"bag",withdraw_hold:"up",withdraw_reject:"undo",restore:"undo",refund:"undo",admin_add:"plus",admin_sub:"minus",commission:"percent",wide_claim:"globe",game_win:"trophy",wide_refund:"undo"};
+const TX_LABEL={deposit:"شارژ",referral:"پاداش زیرمجموعه",transfer_in:"انتقال دریافتی",transfer_out:"انتقال ارسالی",purchase:"خرید",withdraw_hold:"درخواست برداشت",withdraw_reject:"بازگشت برداشت",restore:"بازگشت وجه",refund:"بازگشت وجه",admin_add:"شارژ مدیر",admin_sub:"کسر مدیر",commission:"کمیسیون",wide_claim:"درآمد گسترده",game_win:"برد بازی",wide_refund:"بازگشت کمپین",wheel_win:"جایزهٔ چرخش",task_reward:"جایزهٔ مأموریت"};
+const TX_ICON={deposit:"down",referral:"gift",transfer_in:"inbox",transfer_out:"send",purchase:"bag",withdraw_hold:"up",withdraw_reject:"undo",restore:"undo",refund:"undo",admin_add:"plus",admin_sub:"minus",commission:"percent",wide_claim:"globe",game_win:"trophy",wide_refund:"undo",wheel_win:"gift",task_reward:"gift"};
 const WD_STATUS={pending:["در انتظار","warn"],paid:["پرداخت شد","good"],rejected:["رد شد","bad"]};
 const ORD_ST={paid:["در انتظار تحویل","warn"],delivered:["تحویل شد","good"],refunded:["برگشت خورد","off"],failed:["ناموفق","bad"]};
 const CN={ton:"تون",stars:"استارز"};
@@ -18,7 +18,7 @@ const S={tab:(location.hash==="#ld"?"market":"home"),me:null,ov:null,bots:[],wal
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fa=n=>Number(n||0).toLocaleString("fa-IR");
-const tonF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:3});
+const tonF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:4});
 const starF=x=>Number(x||0).toLocaleString("en-US");
 const noEmoji=s=>String(s==null?"":s).replace(/[\u{1F000}-\u{1FFFF}☀-➿⬀-⯿←-⇿️‍]/gu,"").replace(/\s+/g," ").trim();
 const I=(n,c)=>'<svg class="ic '+(c||"")+'" aria-hidden="true"><use href="#i-'+n+'"/></svg>';

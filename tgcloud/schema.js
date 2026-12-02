@@ -101,6 +101,14 @@ export const mkWheelItems = table('mk_wheel_items', {
   id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), kind: text().notNull(), label: text().notNull(), status: text().notNull(),
   code: text().notNull().default(''), meta: integer().notNull().default(0), created_at: text().notNull()
 });
+export const mkTasks = table('mk_tasks', {
+  id: integer().primaryKey({ autoIncrement: true }), title: text().notNull(), descr: text().notNull().default(''), url: text().notNull(), cur: text().notNull(),
+  amount: integer().notNull(), mode: text().notNull().default('auto'), cap: integer().notNull().default(0), paid_n: integer().notNull().default(0),
+  active: integer().notNull().default(1), created_at: text().notNull()
+});
+export const mkTaskClaims = table('mk_task_claims', {
+  key: text().primaryKey(), task_id: integer().notNull(), user_id: integer().notNull(), status: text().notNull(), opened_at: integer().notNull().default(0), note: text().notNull().default('')
+});
 export const mkUnmatched = table('mk_unmatched', { ref_id: text().primaryKey(), amount: integer().notNull(), comment: text(), created_at: text().notNull() });
 export const mkWithdrawals = table('mk_withdrawals', {
   id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), cur: text().notNull(), amount: integer().notNull(),
