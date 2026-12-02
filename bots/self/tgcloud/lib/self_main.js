@@ -3,6 +3,7 @@
 // عمداً منتقل نشده: تبچی، ارسال همگانی، فوروارد انبوه، آنالیز گروه، ری‌اکشن خودکار.
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, flag, toggle, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
 
+import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { REL_TEXTS } from './rel_texts.js';
 import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge } from './account.js';
 
@@ -270,7 +271,7 @@ async function accountPanel() {
   if (!await loggedIn()) return [t, k];
   const f = await fx();
   const aclOn = await flag('acl_on');
-  k.inline_keyboard.unshift([btn(aclOn ? '🟢 شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)' : '⚪️ شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)', 's:acl')], [btn('✏️ متن خوشامد پیوی', 's:aclw')]);
+  k.inline_keyboard.unshift([btn(aclOn ? '🟢 شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)' : '⚪️ شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)', 's:acl')], [btn('✏️ متن خوشامد پیوی', 's:aclw')], [btn('🃏 تبچی (تبلیغ و فوروارد کانال)', 's:tb')]);
   k.inline_keyboard.unshift([btn(f.name_on ? '🟢 ساعت کنار نام' : '⚪️ ساعت کنار نام', 's:fx:name_on')], [btn(f.bio_on ? '🟢 ساعت در بیو' : '⚪️ ساعت در بیو', 's:fx:bio_on')]);
   return [t, k];
 }
@@ -344,7 +345,7 @@ async function bcStep() {
 // ───── ساعت (میزبان هر دقیقه صدا می‌زند) ─────
 export async function tick() {
   const acc = await fxTick();
-  const acl = await aclTick();
+  const acl = await aclTick(), tb = await tbTick();
   const subs = (await jobs()) | 0, bcAgain = await bcStep();
   const rows = await all("SELECT * FROM selfs WHERE clock_on=1 AND conn<>'' ORDER BY clock_last LIMIT :n", { n: CLOCK_BATCH });
   const t = clockText();
@@ -354,7 +355,7 @@ export async function tick() {
     const r = await setName(s, t);
     if (r.ok) await upd(s.uid, 'clock_last', t);
   }
-  if (acl === 'fast') return 'fast';
+  if (acl === 'fast' || tb === 'fast') return 'fast';
   return acc || bcAgain || !!subs || !!(await get("SELECT uid FROM selfs WHERE clock_on=1 AND conn<>'' LIMIT 1"));
 }
 async function restore(s) { if (s.conn && s.clock_last) await setName(s, ''); await upd(s.uid, 'clock_last', ''); }
@@ -442,6 +443,7 @@ export async function onMessage(m) {
     await send(m.chat.id, `✅ ${c} اشتراک ${n} روز تمدید شد.`);
     const [t, k] = await ownerView(); return void await send(m.chat.id, t, k);
   }
+  if (await tbMessage(m, state)) return;
   if (state.a === 'aclw' && isOwner(uid)) { await putS('acl_welcome', text === 'خاموش' ? '' : text.slice(0, 1000)); await kvDel(`st:${uid}`); const [t, k] = await accountPanel(); return void await send(m.chat.id, t, k); }
   if (!await allowed(uid)) return;
   if (state.a === 'kw') { await kvSet(`st:${uid}`, { a: 'ans', kw: text.toLowerCase().slice(0, 100) }); return void await send(m.chat.id, 'حالا جوابی که باید فرستاده شود را بنویس.'); }
@@ -458,6 +460,7 @@ export async function onCallback(q) {
   if (q.data === 'ac:logout' && isOwner(q.from.id)) { await fxStop(); await run('UPDATE acfx SET name_on=0,bio_on=0 WHERE id=1'); }
   if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
   if (await accountCallback(q)) return;
+  if (await tbCallback(q)) return;
   const uid = q.from.id, [, act, arg] = String(q.data || '').split(':');
   const show = async view => { const [t, k] = await view; await edit(q, t, k); };
   if (['own', 'pub', 'grant', 'revoke', 'xf', 'rep', 'csv', 'extall', 'bc'].includes(act)) {

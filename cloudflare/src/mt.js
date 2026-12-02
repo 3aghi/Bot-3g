@@ -59,6 +59,8 @@ async function resolveChannel(tg, chat) {
   if (!ch || !ch.accessHash) throw new Error('CHAT_NOT_FOUND');
   return ch;
 }
+const rid = () => { const b = new Uint8Array(8); crypto.getRandomValues(b); return BigInt.asIntN(64, BigInt('0x' + [...b].map(x => x.toString(16).padStart(2, '0')).join(''))); };
+const peerOf = (k, id, h) => (k === 'c' ? { _: 'inputPeerChat', chatId: BigInt(String(id)) } : { _: 'inputPeerChannel', channelId: BigInt(String(id)), accessHash: BigInt(String(h)) });
 const OPS = {
   async ping(tg) { const r = await tg.call({ _: 'help.getNearestDc' }); return { dc: r.thisDc, country: r.country }; },
   async sendCode(tg, a) { const r = await sendCode(tg, { phone: a.phone }); return { hash: r.phoneCodeHash, type: r.type }; },
@@ -118,6 +120,34 @@ const OPS = {
     await tg.call({ _: 'messages.sendMessage', peer: { _: 'inputPeerUser', userId: BigInt(String(a.uid)), accessHash: BigInt(String(a.hash)) }, message: String(a.text).slice(0, 4000), randomId });
     return {};
   },
+  // فهرست گروه/کانال‌های اکانت (برای انتخاب مقصد تبچی): k: g=ابرگروه c=گروه ساده ch=کانال
+  async dialogs(tg) {
+    const r = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 100, hash: 0 });
+    const out = [];
+    for (const c of r.chats || []) {
+      if (c._ === 'chat' && !c.deactivated && !c.left) out.push({ k: 'c', id: String(c.id), h: '0', t: c.title || '' });
+      else if (c._ === 'channel' && !c.left && c.accessHash !== undefined) {
+        const can = c.creator || c.adminRights || (!c.broadcast && !(c.defaultBannedRights && c.defaultBannedRights.sendMessages));
+        if (can) out.push({ k: c.broadcast ? 'ch' : 'g', id: String(c.id), h: String(c.accessHash), t: c.title || '' });
+      }
+    }
+    return { chats: out.slice(0, 80) };
+  },
+  // ارسال متن به یک گروه/کانال: { k, id, h, text }
+  async post(tg, a) { await tg.call({ _: 'messages.sendMessage', peer: peerOf(a.k, a.id, a.h), message: String(a.text).slice(0, 4000), randomId: rid() }); return {}; },
+  // پست‌های تازهٔ یک کانال بعد از minId (و اگر minId=0 فقط آخرین شناسه): { k, id, h, min } → { last, ids }
+  async history(tg, a) {
+    const r = await tg.call({ _: 'messages.getHistory', peer: peerOf(a.k, a.id, a.h), offsetId: 0, offsetDate: 0, addOffset: 0, limit: 15, maxId: 0, minId: 0, hash: 0 });
+    const ids = (r.messages || []).filter(m => m._ === 'message').map(m => m.id).sort((x, y) => x - y);
+    const last = ids.length ? ids[ids.length - 1] : 0;
+    return { last, ids: Number(a.min) ? ids.filter(i => i > Number(a.min)) : [] };
+  },
+  // فوروارد پست‌ها: { from:{k,id,h}, to:{k,id,h}, ids:[...] }
+  async fwd(tg, a) {
+    await tg.call({ _: 'messages.forwardMessages', fromPeer: peerOf(a.from.k, a.from.id, a.from.h), toPeer: peerOf(a.to.k, a.to.id, a.to.h), id: a.ids.map(Number), randomId: a.ids.map(() => rid()) });
+    return {};
+  },
+  async resolve(tg, a) { const ch = await resolveChannel(tg, a.chat); return { k: ch.broadcast ? 'ch' : 'g', id: String(ch.id), h: String(ch.accessHash), t: ch.title || '' }; },
   async logout(tg) { await tg.call({ _: 'auth.logOut' }); return {}; },
   // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان
   async giftScan(tg, a) {

@@ -17,3 +17,7 @@ export const account = table('account', { id: integer().primaryKey(), api_id: in
 export const acfx = table('acfx', { id: integer().primaryKey(), name_on: integer().notNull().default(0), bio_on: integer().notNull().default(0), first_name: text().notNull().default(''), last_name: text().notNull().default(''), about: text().notNull().default(''), last: text().notNull().default('') });
 // روابط (عشق/رفیق/دشمن) برای هر مخاطب: پیام او را با جملهٔ همان رابطه جواب می‌دهد
 export const rels = table('rels', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), target: integer().notNull(), rel: text().notNull(), gender: text().notNull().default('male'), name: text().notNull().default('') });
+
+// تبچی: تبلیغ زمان‌بندی‌شده (ad) و فوروارد خودکار پست کانال (fwd) به گروه‌هایی که مالک انتخاب کرده
+export const tjobs = table('tjobs', { id: integer().primaryKey({ autoIncrement: true }), kind: text().notNull(), name: text().notNull().default(''), body: text().notNull().default(''), src: text().notNull().default(''), interval_min: integer().notNull().default(60), enabled: integer().notNull().default(0), last_run: integer().notNull().default(0), last_msg: integer().notNull().default(0), cursor: integer().notNull().default(0) });
+export const ttargets = table('ttargets', { id: integer().primaryKey({ autoIncrement: true }), job_id: integer().notNull(), k: text().notNull(), cid: text().notNull(), h: text().notNull().default('0'), title: text().notNull().default('') });
