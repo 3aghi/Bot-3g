@@ -63,6 +63,15 @@ async function emojiMap(theme) {
   } catch { /* بسته در دسترس نیست */ }
   return [];
 }
+/** تشخیص زنده: بستهٔ ایموجی هر تم خوانده می‌شود یا نه (برای نمایش در مدیریت). */
+export async function packDiag() {
+  const out = [];
+  for (const t of Object.keys(PACKS)) {
+    try { const set = await api.getStickerSet({ name: PACKS[t] }); const n = (set.stickers || []).filter(x => x.custom_emoji_id).length; out.push(`${THEME_FA[t] || t}: ${n ? n + ' ایموجی خوانده شد ✓' : 'بسته خالی/بدون ایموجی پرمیوم ✗'}`); }
+    catch (e) { out.push(`${THEME_FA[t] || t}: خطا — ${String(e?.description || e?.message || e).slice(0, 100)}`); }
+  }
+  return out.join(' | ');
+}
 function pick(list, slot, i) {
   for (const ch of SLOT[slot]) { const f = list.find(x => x.e === ch || x.e === ch.replace('️', '')); if (f) return f; }
   return list.length ? list[i % list.length] : null;
@@ -136,8 +145,7 @@ export async function publish(c, info) {
   return msg.message_id;
 }
 
-export async function entryOf(chatId) { return get('SELECT * FROM ld_entries WHERE chat_id=:c', { c: chatId }); }
-export async function mine(uid) { return all('SELECT chat_id,title,members,link,created_at FROM ld_entries WHERE user_id=:u ORDER BY created_at DESC LIMIT 20', { u: uid }); }
+export async function mine(uid) { return all('SELECT chat_id,title,members,link,created_at FROM ld_posts WHERE user_id=:u ORDER BY id DESC LIMIT 30', { u: uid }); }
 
 /** ثبت کامل: اعتبارسنجی ← پرداخت ← پست؛ در شکست پرداخت برمی‌گردد. */
 export async function register(uid, ref, cur) {
@@ -146,12 +154,11 @@ export async function register(uid, ref, cur) {
   const price = (await W.toUnits(cur, c[cur] || '0')) || 0;
   if (!W.CURS.includes(cur)) bad('ارز نامعتبر است.');
   const info = await readTarget(ref, uid);
-  if (await entryOf(info.id)) bad('این گروه/کانال قبلاً در لینکدونی ثبت شده است.');
   let used = null;
   if (price > 0) { used = await W.spend(uid, cur, price, `لینکدونی: ${info.title}`, `ld:${info.id}`); if (!used) bad(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`); }
   try {
     const msgId = await publish(c, info);
-    await run('INSERT INTO ld_entries(chat_id,user_id,title,members,link,msg_id,created_at) VALUES(:c,:u,:t,:m,:l,:id,:at)', { c: info.id, u: uid, t: info.title.slice(0, 120), m: info.members, l: info.link, id: msgId, at: nowIso() });
+    await run('INSERT INTO ld_posts(chat_id,user_id,title,members,link,msg_id,created_at) VALUES(:c,:u,:t,:m,:l,:id,:at)', { c: info.id, u: uid, t: info.title.slice(0, 120), m: info.members, l: info.link, id: msgId, at: nowIso() });
     return { chat_id: info.id, title: info.title, members: info.members, paid: price };
   } catch (e) {
     if (used) { try { await W.refund(uid, cur, used); } catch { /* مالک دستی */ } }
@@ -169,6 +176,22 @@ export async function noteChat(u) {
   await run('INSERT INTO ld_known(chat_id,title,type,username,added_by,admin,updated_at) VALUES(:c,:t,:ty,:un,:by,:a,:at) ON CONFLICT(chat_id) DO UPDATE SET title=:t,type=:ty,username=:un,admin=:a,updated_at=:at' + (admin ? ',added_by=:by' : ''),
     { c: chat.id, t: String(chat.title || '').slice(0, 120), ty: chat.type, un: chat.username || '', by: u.from.id, a: admin ? 1 : 0, at: nowIso() });
 }
+/** چت دیده‌شده (پیام گروه، پست کانال، فوروارد پست کانال در پیوی) برای فهرست؛ ادمین‌بودن موقع نمایش بررسی می‌شود. */
+export async function noteSeen(chat, by = 0) {
+  if (!chat || !['group', 'supergroup', 'channel'].includes(chat.type)) return;
+  await run('INSERT INTO ld_known(chat_id,title,type,username,added_by,admin,updated_at) VALUES(:c,:t,:ty,:un,:by,0,:at) ON CONFLICT(chat_id) DO UPDATE SET title=:t,type=:ty,username=:un,updated_at=:at' + (by ? ',added_by=CASE WHEN added_by=0 THEN :by ELSE added_by END' : ''),
+    { c: chat.id, t: String(chat.title || '').slice(0, 120), ty: chat.type, un: chat.username || '', by: by || 0, at: nowIso() });
+}
 export async function knownOf(uid) {
-  return all('SELECT chat_id,title,type FROM ld_known WHERE added_by=:u AND admin=1 AND chat_id NOT IN (SELECT chat_id FROM ld_entries) ORDER BY updated_at DESC LIMIT 20', { u: uid });
+  const rows = await all('SELECT chat_id,title,type FROM ld_known ORDER BY updated_at DESC LIMIT 30', {});
+  let botId = 0; try { botId = (await api.getMe()).id; } catch { /* ادامه */ }
+  const ok = async (r) => {
+    try {
+      const m = await api.getChatMember({ chat_id: r.chat_id, user_id: uid });
+      if (m.status !== 'administrator' && m.status !== 'creator') return null;
+      if (botId) { const b = await api.getChatMember({ chat_id: r.chat_id, user_id: botId }); if (b.status !== 'administrator' && b.status !== 'creator') return null; }
+      return r;
+    } catch { return null; }
+  };
+  return (await Promise.all(rows.map(ok))).filter(Boolean).slice(0, 20);
 }

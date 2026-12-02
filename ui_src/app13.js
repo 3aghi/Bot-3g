@@ -28,7 +28,7 @@ if(!w)return h+skel(3);
 if(!w.enabled)return h+'<div class="card">'+empty("gift","چرخش روزانه فعلاً خاموش است.")+'</div>';
 const c=w.cond,left=wLeft();let ok=true,rows="";
 const row=(done,txt,btn)=>{if(!done)ok=false;return '<div class="row"><span>'+I(done?"check-c":"x-c")+" "+txt+'</span>'+(done?"":(btn||""))+'</div>'};
-if(c.invites.need>0)rows+=row(c.invites.ok,"دعوت "+fa(c.invites.need)+" نفر ("+fa(c.invites.have)+" از "+fa(c.invites.need)+")",'<button class="btn sm ghost" data-a="shareRef">دعوت</button>');
+if(c.invites.need>0)rows+=row(c.invites.ok,"بنر را برای "+fa(c.invites.need)+" نفر بفرست ("+fa(c.invites.have)+" از "+fa(c.invites.need)+" وارد شدند)",'<button class="btn sm" data-a="wheelShare">اشتراک و دعوت</button>');
 if(c.channel.need)rows+=row(c.channel.ok,c.channel.unknown?"عضویت در کانال (بررسی ممکن نیست؛ به مالک خبر بده)":"عضویت در کانال",'<span style="display:flex;gap:6px"><button class="btn sm ghost" data-a="openLink" data-v="'+esc(c.channel.url)+'">باز کردن</button><button class="btn sm" data-a="wheelRefresh">بررسی</button></span>');
 if(c.share.need)rows+=row(c.share.ok,"اشتراک‌گذاری لینک با دوستانت",'<button class="btn sm" data-a="wheelShare">اشتراک</button>');
 const free=w.bonus>0;if(free)ok=true;

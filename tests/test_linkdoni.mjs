@@ -55,8 +55,8 @@ assert.ok(ph.caption_entities.length >= 3 && ph.caption_entities.every(e => e.ty
 const e0 = ph.caption_entities[0]; assert.equal(ph.caption.substr(e0.offset, e0.length), '🌟');
 assert.equal(ph.reply_markup.inline_keyboard[0][0].url, 'https://t.me/mygroup'); assert.equal(ph.reply_markup.inline_keyboard[1][0].text, 'ثبت لینک'); assert.ok(ph.reply_markup.inline_keyboard[1][0].url.includes('mother_bot?start=ld'));
 // تکراری
-await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }), /قبلاً/);
-assert.equal((await call(U, 'GET', '/api/mini/linkdoni')).mine.length, 1);
+await call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }); // ثبت چندباره مجاز است
+assert.equal((await call(U, 'GET', '/api/mini/linkdoni')).mine.length, 2);
 // تلگرام ایموجی پرمیوم را نپذیرد ⇒ نسخهٔ ساده، بدون عکس هم کار می‌کند
 photo = false; premiumReject = true; calls.length = 0;
 await call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup2', cur: 'stars' });

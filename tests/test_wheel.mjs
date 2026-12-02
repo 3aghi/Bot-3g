@@ -39,7 +39,6 @@ await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /2 نف�
 await W.ensureUser(601, U); await W.ensureUser(602, U);
 await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /عضو شو/);
 joinedSet.add(U);
-await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /اشتراک/);
 const sh = await call(U, 'POST', '/api/mini/wheel/share', {});
 assert.equal(sh.prepared_id, 'prep1'); assert.match(sh.link, /start=ref_500$/);
 assert.equal(globalThis.__prep.result.type, 'photo'); assert.match(globalThis.__prep.result.photo_url, /wheel-banner\.jpg$/);

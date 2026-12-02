@@ -14,6 +14,7 @@ import { wideMessage } from '../lib/wide_chat.js';
 import { handleSuccessfulPayment } from '../lib/mini/payments.js';
 import { runProbe } from '../lib/probe.js';
 import { sendRich } from '../lib/emoji.js';
+import { noteSeen } from '../lib/linkdoni.js';
 import { appUrl, MINI_APP_TITLE } from '../lib/app.js';
 import { backupAll, backupStatus, restoreBot, lastBackupAt } from '../lib/child_backup.js';
 
@@ -27,6 +28,8 @@ async function send(chatId, text, reply_markup) {
 export default async function(message) {
   const from=message?.from, chatId=message?.chat?.id;
   if(!from || !chatId || from.is_bot) return;
+  if(message.chat?.type && message.chat.type!=='private') { try { await noteSeen(message.chat, from.id); } catch {} return; }
+  const fo=message.forward_origin; if(fo?.type==='channel' && fo.chat) { try { await noteSeen(fo.chat, from.id); } catch {} }
   if(message.successful_payment) { await handleSuccessfulPayment(message); return; }
   const telegramId=String(from.id), now=nowSeconds();
   const [known]=await db.select().from(factoryUsers).where(eq(factoryUsers.telegramId,telegramId)).limit(1).all();

@@ -77,7 +77,7 @@ export async function wheelGet(ctx) {
     next_at: next > epoch() ? next : 0, now: epoch(),
     cond: {
       invites: { need: c.invites, have: ref.count, ok: ref.count >= c.invites },
-      share: { need: c.share, done: !!Number(s.shared), ok: !c.share || !!Number(s.shared) },
+      share: { need: c.share && c.invites <= 0, done: !!Number(s.shared), ok: !(c.share && c.invites <= 0) || !!Number(s.shared) },
       channel: { need: !!chanRef(c.channel), url: chanUrl(c.channel), ok: j.ok, unknown: !j.known }
     }
   };
@@ -134,7 +134,7 @@ export async function wheelSpin(ctx) {
     const ref = await W.referralStats(uid);
     if (ref.count < c.invites) err(`برای چرخش باید ${c.invites} نفر را دعوت کنی (الان ${ref.count}).`);
     if (c.channel) { const j = await joined(uid, c.channel); if (!j.known) err('بررسی عضویت کانال ممکن نیست؛ به مالک خبر بده.'); if (!j.ok) err('اول در کانال عضو شو.'); }
-    if (c.share && !Number(s.shared)) err('اول دکمهٔ اشتراک‌گذاری را بزن.');
+    if (c.share && c.invites <= 0 && !Number(s.shared)) err('اول دکمهٔ اشتراک‌گذاری را بزن.');
   }
   // رزرو اتمیک: فقط یک درخواست می‌تواند چرخش را بردارد
   const claimed = useBonus

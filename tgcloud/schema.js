@@ -86,6 +86,10 @@ export const ldEntries = table('ld_entries', {
   chat_id: integer().primaryKey(), user_id: integer().notNull(), title: text().notNull(), members: integer().notNull().default(0),
   link: text().notNull().default(''), msg_id: integer().notNull().default(0), created_at: text().notNull()
 });
+export const ldPosts = table('ld_posts', {
+  id: integer().primaryKey({ autoIncrement: true }), chat_id: integer().notNull(), user_id: integer().notNull(), title: text().notNull(), members: integer().notNull().default(0),
+  link: text().notNull().default(''), msg_id: integer().notNull().default(0), created_at: text().notNull()
+});
 export const mkWdLinks = table('mk_wd_links', { key: text().primaryKey(), url: text().notNull() });
 export const mkCoupons = table('mk_coupons', {
   code: text().primaryKey(), pct: integer().notNull(), max_uses: integer().notNull().default(0), used: integer().notNull().default(0),

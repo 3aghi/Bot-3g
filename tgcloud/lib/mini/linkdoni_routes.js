@@ -24,7 +24,7 @@ export async function ldRegister(ctx, _q, b) {
   return { ok: true, ...r };
 }
 /** مالک: تنظیمات. */
-export async function ldAdminGet(ctx) { const { uid } = await guard(ctx); ownerOnly(uid); const c = await LD.cfg(); return { ...pub(c), chat: c.chat, themes: LD.THEME_FA, last_err: String(await W.setting('ld:lasterr', '')) }; }
+export async function ldAdminGet(ctx) { const { uid } = await guard(ctx); ownerOnly(uid); const c = await LD.cfg(); return { ...pub(c), chat: c.chat, themes: LD.THEME_FA, packs: await LD.packDiag(), last_err: String(await W.setting('ld:lasterr', '')) }; }
 export async function ldAdminSave(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const patch = {};
