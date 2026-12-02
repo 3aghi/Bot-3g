@@ -20,6 +20,9 @@ export async function cfg() {
   const c = {};
   for (const [k, d] of Object.entries(DEFAULTS)) c[k.slice(3)] = String(await W.setting(k, d));
   c.theme = c.theme === 'm' ? 'm' : 'f';
+  c.chats = [];
+  try { const a = JSON.parse(String(await W.setting('ld:chats', '[]'))); if (Array.isArray(a)) c.chats = a.filter(x => x && x.id); } catch { /* خالی */ }
+  if (!c.chats.length && c.chat) c.chats = [{ id: c.chat, title: '', type: 'channel', link: c.link || '' }];
   return c;
 }
 export async function saveCfg(patch) {
@@ -35,6 +38,33 @@ export async function saveCfg(patch) {
     out['ld:' + cur] = v === '' ? '0' : v;
   }
   for (const [k, v] of Object.entries(out)) await W.setSetting(k, v);
+  return cfg();
+}
+
+export const MAX_TARGETS = 10;
+async function targetLink(chat) {
+  if (chat.username) return 'https://t.me/' + chat.username;
+  let l = chat.invite_link || '';
+  if (!l) { try { l = (await api.createChatInviteLink({ chat_id: chat.id, name: 'Linkdoni' })).invite_link; } catch { /* ربات حق دعوت ندارد */ } }
+  return l || '';
+}
+/** گروه/کانالی را به مقصدهای لینکدونی اضافه می‌کند (تا ۱۰ تا). */
+export async function addTarget(ref) {
+  const chat = await checkChannel(ref);
+  const c = await cfg();
+  if (c.chats.some(x => String(x.id) === String(chat.id))) bad('این گروه/کانال قبلاً اضافه شده است.');
+  if (c.chats.length >= MAX_TARGETS) bad(`حداکثر ${MAX_TARGETS} مقصد مجاز است.`);
+  const list = [...c.chats, { id: String(chat.id), title: String(chat.title || '').slice(0, 120), type: chat.type, link: await targetLink(chat) }];
+  await W.setSetting('ld:chats', JSON.stringify(list));
+  await W.setSetting('ld:chat', String(list[0].id));
+  return cfg();
+}
+export async function removeTarget(id) {
+  const c = await cfg();
+  const list = c.chats.filter(x => String(x.id) !== String(id));
+  await W.setSetting('ld:chats', JSON.stringify(list));
+  await W.setSetting('ld:chat', list.length ? String(list[0].id) : '');
+  if (!list.length) await W.setSetting('ld:on', '0');
   return cfg();
 }
 
@@ -85,21 +115,22 @@ export function build(parts, list) {
   let text = '', entities = [], i = 0;
   for (const p of parts) {
     if (typeof p === 'string') { text += p; continue; }
+    if (p.bold !== undefined) { if (p.bold) entities.push({ type: 'bold', offset: text.length, length: p.bold.length }); text += p.bold; continue; }
     const f = pick(list, p.slot, i++), ch = f && f.e ? (firstEmoji(f.e) || SLOT[p.slot][0]) : SLOT[p.slot][0];
     if (f) entities.push({ type: 'custom_emoji', offset: text.length, length: ch.length, custom_emoji_id: f.id });
     text += ch;
   }
-  return { text, entities, plain: parts.map(p => (typeof p === 'string' ? p : SLOT[p.slot][0])).join('') };
+  return { text, entities, plain: parts.map(p => (typeof p === 'string' ? p : p.bold !== undefined ? p.bold : SLOT[p.slot][0])).join('') };
 }
 
-export function caption(c, info, list) {
+export function caption(c, info, list, target) {
   const about = String(info.description || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-  const parts = [{ slot: 'star' }, ' ', c.name, ' ', { slot: 'star' }, '\n\n',
+  const parts = [{ slot: 'star' }, ' ', { bold: (target && target.title) || c.name }, ' ', { slot: 'star' }, '\n\n',
     { slot: 'name' }, ' 𝗡𝗔𝗠𝗘  ► ', info.title, '\n\n',
     { slot: 'member' }, ' 𝗠𝗘𝗠𝗕𝗘𝗥  ► ', String(info.members), '\n\n',
     { slot: 'link' }, ' 𝗟𝗜𝗡𝗞  ► ', info.link];
   if (about) parts.push('\n\n', '📜 𝗔𝗕𝗢𝗨𝗧  ► ', about);
-  if (c.link) parts.push('\n\n', c.link);
+  const dl = (target && target.link) || c.link; if (dl) parts.push('\n\n', dl);
   return build(parts, list);
 }
 
@@ -128,13 +159,14 @@ export async function readTarget(refRaw, uid = 0) {
 }
 
 /** پست را در کانال لینکدونی می‌گذارد؛ شناسهٔ پیام را برمی‌گرداند. */
-export async function publish(c, info) {
+async function publishOne(c, info, target) {
   const list = await emojiMap(c.theme);
-  const cap = caption(c, info, list);
+  if (!target.title || !target.link) { try { const ch = await api.getChat({ chat_id: target.id }); target = { ...target, title: target.title || ch.title || '', type: ch.type, link: target.link || await targetLink(ch) }; } catch { /* با نام پیش‌فرض */ } }
+  const cap = caption(c, info, list, target);
   const mk = (styled) => ({ inline_keyboard: [[{ text: info.type === 'channel' ? 'ورود به کانال' : 'ورود به گروه', url: info.link, ...(styled ? { style: 'success' } : {}) }], [{ text: 'ثبت لینک', url: mkLink, ...(styled ? { style: 'primary' } : {}) }]] });
   const mkLink = await motherLink();
   let kb = mk(true);
-  const chat_id = c.chat;
+  const chat_id = target.id;
   const photoMsg = async (text, entities) => api.sendPhoto({ chat_id, photo: info.photo, caption: text, ...(entities.length ? { caption_entities: entities } : {}), reply_markup: kb });
   // عکس گروه از «پیش‌نمایش لینک» می‌آید (برای گروه‌های خصوصی و عمومی کار می‌کند)؛ نیاز به آپلود فایل ندارد.
   const textMsg = async (text, entities, preview = true) => api.sendMessage({ chat_id, text, ...(entities.length ? { entities } : {}), reply_markup: kb,
@@ -149,10 +181,22 @@ export async function publish(c, info) {
   for (const [name, t] of tries) { try { msg = await t(); break; } catch (e) { last = e; errs.push(`${name}: ${String(e?.message || e).slice(0, 140)}`); } }
   const dropped = msg && cap.entities.length && !(msg.entities || []).some(x => x.type === 'custom_emoji');
   if (dropped) errs.push('premium: تلگرام پیام را فرستاد ولی ایموجی پرمیوم را حذف کرد (entities برنگشت)');
-  try { await W.setSetting('ld:lasterr', errs.join(' | ').slice(0, 400)); } catch { /* اختیاری */ }
-  if (errs.length) await notice(msg ? 'warn' : 'error', 'لینکدونی', errs.join(' | '));
+  try { await W.setSetting('ld:lasterr', (target.title ? '[' + target.title + '] ' : '') + errs.join(' | ').slice(0, 380)); } catch { /* اختیاری */ }
+  if (errs.length) await notice(msg ? 'warn' : 'error', 'لینکدونی' + (target.title ? ' ← ' + target.title : ''), errs.join(' | '));
   if (!msg) throw new PublishError(String(last?.message || last || 'unknown'));
   return msg.message_id;
+}
+
+/** پست را در همهٔ مقصدهای لینکدونی (تا ۱۰) می‌گذارد؛ اگر دست‌کم یکی موفق شد، شناسهٔ اولین پیام را برمی‌گرداند. */
+export async function publish(c, info) {
+  const targets = c.chats && c.chats.length ? c.chats : [{ id: c.chat, title: '', link: c.link }];
+  let first = 0, last;
+  for (const t of targets) {
+    try { const id = await publishOne(c, info, t); if (!first) first = id; }
+    catch (e) { last = e; }
+  }
+  if (!first) throw last || new PublishError('unknown');
+  return first;
 }
 
 export async function mine(uid) { return all('SELECT chat_id,title,members,link,created_at FROM ld_posts WHERE user_id=:u ORDER BY id DESC LIMIT 30', { u: uid }); }

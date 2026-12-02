@@ -33,8 +33,9 @@ await W.deposit(U, 'stars', 100, 'seed');
 await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }), /فعال نیست/);
 await assert.rejects(() => call(U, 'POST', '/api/mini/admin/linkdoni', { on: true }), /فقط مالک/);
 await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/linkdoni', { on: true }), /کانال/);
-let c = await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { chat: '@lib_channel', name: 'لینکدونی ما', link: 'https://t.me/lib_channel', theme: 'm', ton: '0', stars: '10' });
-assert.equal(c.theme, 'm'); assert.equal(c.chat, '-1009'); await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { on: true });
+let c = await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { add: '@lib_channel', theme: 'm', ton: '0', stars: '10' });
+assert.equal(c.theme, 'm'); assert.equal(c.chat, '-1009'); assert.equal(c.targets.length, 1); assert.equal(c.targets[0].id, '-1009');
+await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/linkdoni', { add: '@lib_channel' }), /قبلاً/); await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { on: true });
 assert.equal((await call(U, 'GET', '/api/mini/linkdoni')).ready, true);
 // ربات ادمین نیست
 botAdmin = false; await assert.rejects(() => call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }), /ادمین کن/); botAdmin = true;
@@ -50,9 +51,9 @@ assert.equal(r.members, 1234); assert.equal((await call(U, 'GET', '/api/mini/mar
 const ph0 = calls.find(x => x.m === 'sendMessage' && String(x.p.chat_id) === '-1009').p; const ph = { ...ph0, caption: ph0.text, caption_entities: ph0.entities, photo: 'BIG' };
 assert.equal(ph0.link_preview_options.url, 'https://t.me/mygroup'); assert.equal(ph0.link_preview_options.prefer_large_media, true);
 assert.equal(String(ph.chat_id), '-1009'); assert.equal(ph.photo, 'BIG');
-assert.ok(ph.caption.includes('𝗡𝗔𝗠𝗘  ► گروه من') && ph.caption.includes('𝗠𝗘𝗠𝗕𝗘𝗥  ► 1234') && ph.caption.includes('𝗟𝗜𝗡𝗞  ► https://t.me/mygroup') && ph.caption.includes('لینکدونی ما') && ph.caption.trim().endsWith('https://t.me/lib_channel'));
-assert.ok(ph.caption_entities.length >= 3 && ph.caption_entities.every(e => e.type === 'custom_emoji'));
-const e0 = ph.caption_entities[0]; assert.equal(ph.caption.substr(e0.offset, e0.length), '🌟');
+assert.ok(ph.caption.includes('𝗡𝗔𝗠𝗘  ► گروه من') && ph.caption.includes('𝗠𝗘𝗠𝗕𝗘𝗥  ► 1234') && ph.caption.includes('𝗟𝗜𝗡𝗞  ► https://t.me/mygroup') && ph.caption.includes('Linkdoni') && ph.caption.trim().endsWith('https://t.me/+abc'));
+assert.ok(ph.caption_entities.filter(e => e.type === 'custom_emoji').length >= 3);
+const e0 = ph.caption_entities.find(e => e.type === 'custom_emoji'); assert.equal(ph.caption.substr(e0.offset, e0.length), '🌟');
 assert.equal(ph.reply_markup.inline_keyboard[0][0].url, 'https://t.me/mygroup'); assert.equal(ph.reply_markup.inline_keyboard[1][0].text, 'ثبت لینک'); assert.ok(ph.reply_markup.inline_keyboard[1][0].url.includes('mother_bot?start=ld'));
 // تکراری
 await call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' }); // ثبت چندباره مجاز است
@@ -64,6 +65,15 @@ const sent = calls.filter(x => x.m === 'sendMessage' && String(x.p.chat_id) === 
 assert.equal(sent.length, 2); assert.ok(sent[0].p.entities && !sent[1].p.entities && sent[1].p.text.includes('گروه دو') && sent[1].p.text.includes('🌟'));
 const r3 = await call(U, 'POST', '/api/mini/linkdoni/register', { ref: -100200002, cur: 'stars' }); assert.equal(r3.title, 'خصوصی');
 assert.ok(calls.some(x => x.m === 'createChatInviteLink'));
+// چند مقصد: پست در هر مقصد با نام پررنگ و لینک خودش
+c = await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { add: '@mygroup2' });
+assert.equal(c.targets.length, 2); calls.length = 0;
+await call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' });
+const multi = calls.filter(x => x.m === 'sendMessage' && ['-1009', '-1003'].includes(String(x.p.chat_id)));
+assert.ok(multi.some(x => String(x.p.chat_id) === '-1009') && multi.some(x => String(x.p.chat_id) === '-1003'));
+const g2 = multi.filter(x => String(x.p.chat_id) === '-1003').pop().p;
+assert.ok(g2.text.includes('گروه دو') && g2.text.trim().endsWith('https://t.me/mygroup2'));
+c = await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { remove: '-1003' }); assert.equal(c.targets.length, 1);
 console.log('Linkdoni OK');
 // پنل کاربران مالک
 await assert.rejects(() => call(U, 'POST', '/api/mini/admin/user/find', { q: String(U) }), /فقط مالک/);

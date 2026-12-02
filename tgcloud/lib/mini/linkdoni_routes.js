@@ -5,14 +5,14 @@ import { api } from 'sdk';
 import { ret, nowIso } from '../wallet/sql.js';
 
 const wrap = async fn => { try { return await fn(); } catch (e) { if (e instanceof LD.LdError) err(e.message); throw e; } };
-const pub = c => ({ on: c.on === '1', name: c.name, link: c.link, theme: c.theme, ton: Number(c.ton) || 0, stars: Number(c.stars) || 0 });
+const pub = c => ({ on: c.on === '1', targets: (c.chats || []).map(x => ({ id: String(x.id), title: x.title || '', type: x.type || '', link: x.link || '' })), max: LD.MAX_TARGETS, theme: c.theme, ton: Number(c.ton) || 0, stars: Number(c.stars) || 0 });
 
 /** کاربر: پیکربندی عمومی + ثبت‌های خودش. */
 export async function ldGet(ctx) {
   const { uid } = await guard(ctx);
   const c = await LD.cfg();
   let bot = ''; try { bot = (await api.getMe()).username || ''; } catch { /* بی‌اهمیت */ }
-  return { ...pub(c), ready: c.on === '1' && !!c.chat, bot, mine: await LD.mine(uid), chats: await LD.knownOf(uid) };
+  return { ...pub(c), ready: c.on === '1' && !!(c.chats || []).length, bot, mine: await LD.mine(uid), chats: await LD.knownOf(uid) };
 }
 export async function ldRegister(ctx, _q, b) {
   const { uid } = await guard(ctx, true);
@@ -28,10 +28,11 @@ export async function ldAdminGet(ctx) { const { uid } = await guard(ctx); ownerO
 export async function ldAdminSave(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const patch = {};
-  for (const k of ['on', 'name', 'link', 'theme', 'ton', 'stars']) if (k in b) patch[k] = b[k];
-  if ('chat' in b) { const ch = await wrap(() => LD.checkChannel(b.chat)); patch.chat = String(ch.id); }
+  for (const k of ['on', 'theme', 'ton', 'stars']) if (k in b) patch[k] = b[k];
+  if (b.add) await wrap(() => LD.addTarget(b.add));
+  if (b.remove) await wrap(() => LD.removeTarget(b.remove));
   const c = await wrap(() => LD.saveCfg(patch));
-  if (c.on === '1' && !c.chat) err('اول کانال لینکدونی را ثبت کن.');
+  if (c.on === '1' && !c.chats.length) { await W.setSetting('ld:on', '0'); err('اول دست‌کم یک گروه یا کانال برای لینکدونی اضافه کن.'); }
   await audit(uid, 'mini_ld_cfg', 0, Object.keys(patch).join(','));
   return { ok: true, ...pub(c), chat: c.chat };
 }
