@@ -29,10 +29,11 @@ export async function ldAdminSave(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const patch = {};
   for (const k of ['on', 'theme', 'ton', 'stars']) if (k in b) patch[k] = b[k];
+  await wrap(() => LD.saveCfg(patch)); // اول تنظیمات؛ تم پیش‌فرض برای مقصد تازه
   if (b.add) await wrap(() => LD.addTarget(b.add));
   if (b.settheme) await wrap(() => LD.setTargetTheme(b.settheme.id, b.settheme.theme));
   if (b.remove) await wrap(() => LD.removeTarget(b.remove));
-  const c = await wrap(() => LD.saveCfg(patch));
+  const c = await wrap(() => LD.cfg());
   if (c.on === '1' && !c.chats.length) { await W.setSetting('ld:on', '0'); err('اول دست‌کم یک گروه یا کانال برای لینکدونی اضافه کن.'); }
   await audit(uid, 'mini_ld_cfg', 0, Object.keys(patch).join(','));
   return { ok: true, ...pub(c), chat: c.chat };
