@@ -8,6 +8,8 @@ import { MINI_APP_URL } from '../app.js';
 import { guard, ownerOnly, err, audit, tell, esc, OWNER } from './guard.js';
 
 const DAY = 86400;
+const COUPON_TTL = DAY; // کد تخفیف چرخش ۲۴ ساعت اعتبار دارد
+export const cutIso = () => new Date(Date.now() - COUPON_TTL * 1000).toISOString().replace(/\.\d{3}Z$/, '+00:00');
 export const PRIZES = [
   { id: 'teddy', emoji: '🧸', label: 'گیفت تدی', pct: 1, real: true },
   { id: 'self1d', emoji: '🤖', label: 'یک روز سلف پرو مکس', pct: 5, real: true },
@@ -59,13 +61,14 @@ export function roll() {
   for (const p of PRIZES) { acc += p.pct; if (n < acc) return p; }
   return PRIZES.find(p => p.id === 'empty');
 }
-const itemView = r => ({ id: r.id, kind: r.kind, label: r.label, status: r.status, code: r.code || '', at: r.created_at });
+const itemView = r => ({ id: r.id, kind: r.kind, label: r.label, status: r.status, code: r.code || '', at: r.created_at, exp: r.kind === 'coupon' ? Math.floor(new Date(r.created_at).getTime() / 1000) + COUPON_TTL : 0 });
 
 export async function wheelGet(ctx) {
   const { uid } = await guard(ctx);
   const c = await cfg();
   const s = await state(uid);
   const ref = await W.referralStats(uid);
+  await run("UPDATE mk_wheel_items SET status='expired' WHERE kind='coupon' AND status='ready' AND created_at<=:c", { c: cutIso() });
   const items = (await all('SELECT * FROM mk_wheel_items WHERE user_id=:u ORDER BY id DESC LIMIT 60', { u: uid })).map(itemView);
   const j = c.channel ? await joined(uid, c.channel) : { ok: true, known: true };
   const next = Number(s.last_spin) + DAY;
@@ -106,7 +109,7 @@ async function grant(uid, p) {
   if (p.id === 'coupon') {
     const code = 'WHL-' + randomChars('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 8);
     await add('coupon', p.label, 'ready', code, COUPON_NANO);
-    return { note: 'کد تخفیف در پروفایلت ذخیره شد؛ موقع ساخت ربات واردش کن (فقط با پرداخت تون).', code };
+    return { note: 'کد تخفیف در پروفایلت ذخیره شد و ۲۴ ساعت اعتبار دارد؛ موقع ساخت ربات واردش کن (فقط با پرداخت تون).', code };
   }
   if (p.id === 'self1d') { await add('self1d', p.label, 'ready'); return { note: 'در پروفایلت ذخیره شد؛ از آنجا «فعال‌سازی» را بزن.' }; }
   if (p.id === 'teddy') {
@@ -199,8 +202,8 @@ export async function wheelShareMsg(ctx) {
   if (!(await on())) err('چرخش روزانه الان خاموش است.');
   const me = await api.getMe();
   const link = `https://t.me/${me.username}?start=ref_${uid}`;
-  const photo = MINI_APP_URL + 'wheel-banner.png';
-  let id = '';
+  const photo = MINI_APP_URL + 'wheel-banner.jpg';
+  let id = '', why = '';
   try {
     const r = await api.savePreparedInlineMessage({
       user_id: uid, allow_user_chats: true, allow_bot_chats: false, allow_group_chats: true, allow_channel_chats: true,
@@ -209,6 +212,6 @@ export async function wheelShareMsg(ctx) {
         reply_markup: { inline_keyboard: [[{ text: '🎡 ورود و چرخش', url: link }]] } }
     });
     id = String(r?.id || '');
-  } catch { /* مرورگر/نسخهٔ قدیمی: لینک ساده */ }
-  return { prepared_id: id, link };
+  } catch (e) { why = String(e?.message || e).slice(0, 160); }
+  return { prepared_id: id, link, why };
 }

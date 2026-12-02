@@ -249,7 +249,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fa=n=>Number(n||0).toLocaleString("fa-IR");
 const tonF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:4});
-const starF=x=>Number(x||0).toLocaleString("en-US");
+const starF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:4});
 const noEmoji=s=>String(s==null?"":s).replace(/[\u{1F000}-\u{1FFFF}☀-➿⬀-⯿←-⇿️‍]/gu,"").replace(/\s+/g," ").trim();
 const I=(n,c)=>'<svg class="ic '+(c||"")+'" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
 const kI=(k,c)=>I(KIND_ICON[k]||"bot",c);
@@ -1453,7 +1453,7 @@ return '<svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" class="wba
 
 /* ───── پروفایل شناور + چرخش روزانه ───── */
 const WCOL=["#5b8cff","#8b5cf6","#e0436b","#f0a21b","#2dd4a0","#7a8499","#4aa3df","#c05cff","#394462","#ff7a45"];
-const WSTATUS={ready:["آماده","good"],used:["استفاده شد","off"],pending:["در انتظار ارسال","warn"],delivered:["تحویل شد","good"]};
+const WSTATUS={ready:["آماده","good"],expired:["منقضی شد","off"],used:["استفاده شد","off"],pending:["در انتظار ارسال","warn"],delivered:["تحویل شد","good"]};
 function wheelOn(){return !!(S.me&&S.me.features&&S.me.features.wheel)}
 LOAD.wheel=()=>ensure("wheel","/api/mini/wheel");
 function updProf(){const b=document.getElementById("profBtn");if(!b||!S.me)return;const me=S.me,w=me.wallet||{ton:0,stars:0};
@@ -1464,8 +1464,8 @@ function profileSheet(){const me=S.me;if(!me)return;
 const draw=()=>{const wl=S.wheel||{items:[],star_progress:0};const w=me.wallet||{history:[]};
 let h='<div class="pfhead"><span class="pav big"></span><div><b>'+esc(me.first_name||"کاربر")+'</b><small class="muted" style="display:block">'+(me.username?"@"+esc(me.username)+" · ":"")+'<span dir="ltr">'+esc(me.id)+'</span></small></div></div>'+balBoxes()+
 '<div class="actions" style="margin:12px 0"><button class="act" data-a="pfGo" data-v="dep">'+I("down")+'شارژ</button><button class="act" data-a="pfGo" data-v="xfer">'+I("swap")+'انتقال</button><button class="act" data-a="pfGo" data-v="wd">'+I("up")+'برداشت</button></div>';
-h+=sec("جایزه‌های من","gift")+'<div class="card">'+((wl.items||[]).map(it=>{const st=WSTATUS[it.status]||[it.status,"off"];
-return '<div class="row"><span>'+esc(it.label)+(it.code?'<br><b dir="ltr" style="font-size:12px">'+esc(it.code)+'</b>':"")+'</span><span style="display:flex;gap:6px;align-items:center">'+(it.code&&it.status==="ready"?'<button class="btn sm ghost" data-a="copyv" data-v="'+esc(it.code)+'">'+I("copy")+'</button>':"")+(it.kind==="self1d"&&it.status==="ready"?'<button class="btn sm" data-a="wheelUse" data-v="'+it.id+'">فعال‌سازی</button>':pillF(st[0],st[1]))+'</span></div>'}).join("")||empty("gift","هنوز جایزه‌ای نگرفته‌ای."))+
+h+=sec("جایزه‌های من","gift")+'<div class="card">'+((wl.items||[]).map(it=>{const st=WSTATUS[it.status]||[it.status,"off"];const left=it.kind==="coupon"&&it.status==="ready"?Math.max(0,it.exp-Math.floor(Date.now()/1000)):0;
+return '<div class="row"><span>'+esc(it.label)+(it.code?'<br><b dir="ltr" style="font-size:12px">'+esc(it.code)+'</b>'+(left?'<small class="muted"> · '+fa(Math.max(1,Math.ceil(left/3600)))+' ساعت اعتبار</small>':""):"")+'</span><span style="display:flex;gap:6px;align-items:center">'+(it.code&&it.status==="ready"?'<button class="btn sm ghost" data-a="copyv" data-v="'+esc(it.code)+'">'+I("copy")+'</button>':"")+(it.kind==="self1d"&&it.status==="ready"?'<button class="btn sm" data-a="wheelUse" data-v="'+it.id+'">فعال‌سازی</button>':pillF(st[0],st[1]))+'</span></div>'}).join("")||empty("gift","هنوز جایزه‌ای نگرفته‌ای."))+
 (wl.star_progress>0?'<small class="muted" style="display:block;margin-top:8px">استارز کسری جمع‌شده: '+fa(wl.star_progress.toFixed(4))+' از ۱ استارز</small>':"")+'</div>';
 h+=sec("دعوت دوستان","users")+'<div class="card"><div class="row"><span>زیرمجموعه‌ها</span><b>'+fa(me.ref_count)+'</b></div><div class="flex" style="margin-top:8px"><button class="btn sm" data-a="copyRef">'+I("copy")+'کپی لینک</button><button class="btn sm ghost" data-a="shareRef">'+I("share")+'اشتراک</button></div></div>';
 h+=sec("تراکنش‌ها","list")+'<div class="card">'+((w.history||[]).map(txRow).join("")||empty("receipt","هنوز تراکنشی نداری."))+'</div><button class="btn ghost full" style="margin-top:10px" data-a="pfGo" data-v="all">همهٔ تراکنش‌ها و برداشت‌ها</button>';
@@ -1476,7 +1476,7 @@ draw();api("/api/mini/wheel").then(r=>{S.wheel=r;if(document.querySelector(".pfh
 function wLeft(){const w=S.wheel;if(!w||!w.next_at)return 0;return Math.max(0,w.next_at-w.now-Math.floor((Date.now()-(S._wt||Date.now()))/1000))}
 function hms(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return fa(h)+" ساعت و "+fa(m)+" دقیقه"}
 function wheelDisc(P){return '<div class="wheelbox"><div class="wptr"></div>'+wheelSvg(P,"w",S._wrot||0)+'</div>'}
-function vWheel(){LOAD.wheel();const w=S.wheel;let h='<div class="wbanbox">'+wheelBannerSvg((S.wheel&&S.wheel.prizes)||[])+'</div>';
+function vWheel(){LOAD.wheel();const w=S.wheel;let h="";
 if(!w)return h+skel(3);
 if(!w.enabled)return h+'<div class="card">'+empty("gift","چرخش روزانه فعلاً خاموش است.")+'</div>';
 const c=w.cond,left=wLeft();let ok=true,rows="";
@@ -1508,6 +1508,7 @@ pfGo:(v,b)=>{closeSheet();if(v==="all"){ACT.tab("home");return}if(v==="dep"||v==
 wheelRefresh:(v,b)=>run(b,async()=>{S.wheel=await api("/api/mini/wheel");S._wt=Date.now();render()}),
 wheelShare:(v,b)=>run(b,async()=>{const mark=async()=>{await api("/api/mini/wheel/shared",{});if(S.wheel){S.wheel.cond.share.done=true;S.wheel.cond.share.ok=true}render()};
 let r=null;try{r=await api("/api/mini/wheel/share",{})}catch(e){}
+if(r&&r.why)toast("بنر ساخته نشد: "+r.why);
 if(r&&r.prepared_id&&tg&&tg.shareMessage){tg.shareMessage(r.prepared_id,ok=>{if(ok)mark().catch(()=>{})})}
 else{share((r&&r.link)||S.me.ref_link,"🎡 چرخ شانس ساقی: هر ۲۴ ساعت یک بار بچرخان و جایزه ببر");await mark()}}),
 wheelSpin:(v,b)=>run(b,async()=>{const r=await api("/api/mini/wheel/spin",{});wheelAnim(r.prize);await new Promise(x=>setTimeout(x,4400));

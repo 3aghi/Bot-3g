@@ -42,7 +42,7 @@ joinedSet.add(U);
 await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /اشتراک/);
 const sh = await call(U, 'POST', '/api/mini/wheel/share', {});
 assert.equal(sh.prepared_id, 'prep1'); assert.match(sh.link, /start=ref_500$/);
-assert.equal(globalThis.__prep.result.type, 'photo'); assert.match(globalThis.__prep.result.photo_url, /wheel-banner\.png$/);
+assert.equal(globalThis.__prep.result.type, 'photo'); assert.match(globalThis.__prep.result.photo_url, /wheel-banner\.jpg$/);
 assert.equal(globalThis.__prep.result.reply_markup.inline_keyboard[0][0].url, sh.link);
 await call(U, 'POST', '/api/mini/wheel/shared', {});
 
@@ -95,6 +95,14 @@ const qq = (await call(U, 'POST', '/api/mini/build/quote', { kind: 'anonbot', co
 assert.equal(qq.mode, 'paid'); assert.equal(qq.totals.ton.units, 500000000); assert.equal(qq.totals.stars.units, 100); assert.equal(qq.coupon.fixed_ton, 0.5);
 await W.setSetting('build:anonbot:ton', '0.2');
 assert.equal((await call(U, 'POST', '/api/mini/build/quote', { kind: 'anonbot', coupon: code })).quote.totals.ton.units, 0); // تخفیف از قیمت بیشتر نمی‌شود
+// کد تخفیف بعد از ۲۴ ساعت می‌سوزد
+await run("UPDATE mk_wheel_items SET created_at='2020-01-01T00:00:00+00:00' WHERE code=:c", { c: code });
+await assert.rejects(() => W.wheelCouponCheck(code, U), /۲۴ ساعت|معتبر نیست/);
+assert.equal(await W.couponUse(code, U), false);
+assert.equal((await call(U, 'GET', '/api/mini/wheel')).items.find(i => i.code === code).status, 'expired');
+// استارز کسری در موجودی نمایش داده می‌شود
+await run('UPDATE mk_wheel_state SET star_micro=5 WHERE user_id=:u', { u: U });
+const mw = (await call(U, 'GET', '/api/mini/me')).wallet; assert.equal(mw.stars, mw.stars_whole + 0.0005);
 // خاموش‌شدن
 await call(OWNER, 'POST', '/api/mini/admin/wheel', { action: 'toggle', on: false });
 await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /خاموش/);

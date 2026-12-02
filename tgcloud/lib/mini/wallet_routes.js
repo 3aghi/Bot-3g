@@ -1,7 +1,9 @@
 // مسیرهای کیف پول مینی‌اپ — پورت وفادار بخش «profile / wallet» و «owner panel (withdraw)» از factory_miniapp.py (v32).
 import { api } from 'sdk';
 import * as W from '../wallet/core.js';
-import { all } from '../wallet/sql.js';
+import { all, get } from '../wallet/sql.js';
+// نمایش: استارز کسری جایزهٔ چرخش (۰٫۰۰۰۵…) کنار استارز کامل دیده می‌شود؛ خرج‌کردن فقط با مقدار صحیح است.
+const fracStars = async uid => Number((await get('SELECT star_micro FROM mk_wheel_state WHERE user_id=:u', { u: uid }))?.star_micro || 0) / 10000;
 import { pollIfDue, pollStatus } from './ton_poll.js';
 import { applySetting } from '../wallet/owner_settings.js';
 import { importChunk, importVerify } from './import_v32.js';
@@ -19,7 +21,7 @@ export async function walletState(uid) {
     .map(r => ({ id: r.id, cur: r.cur, amount: r.amount, fee: r.fee, net: r.net, address: r.address, status: r.status, created_at: r.created_at }));
   const addr = (await W.setting('ton_address')).trim();
   return {
-    balances: { ton: b.ton / NANO, stars: b.stars },
+    balances: { ton: b.ton / NANO, stars: b.stars + (await fracStars(uid)), stars_whole: b.stars },
     memo: u.memo || '', ton_wallet: u.ton_wallet || '', lock: await W.starsLock(uid),
     history, withdrawals: wds,
     deposit: { ton_address: validAddress(addr) ? addr : '', min_ton: await W.setting('min_dep_ton'), min_stars: await W.setting('min_dep_stars') },
@@ -38,7 +40,7 @@ export async function me(ctx) {
   const mu = await motherUsername();
   return {
     id: uid, features: { market: true, wheel: (await W.setting('wheel_on', '0')) === '1' }, first_name: u.first_name || '', username: u.username || '', mother_username: mu,
-    is_factory_owner: OWNER === uid, wallet: { ton: st.balances.ton, stars: st.balances.stars, history: st.history.slice(0, 8) },
+    is_factory_owner: OWNER === uid, wallet: { ton: st.balances.ton, stars: st.balances.stars, stars_whole: st.balances.stars_whole, history: st.history.slice(0, 8) },
     memo: st.memo, ton_wallet: st.ton_wallet,
     ref_link: mu ? `https://t.me/${mu}?start=ref_${uid}` : '', ref_count: ref.count,
     ref_earned: { ton: ref.earned.ton / NANO, stars: ref.earned.stars }, ref_pct: await W.pct('ref_pct')
