@@ -30,6 +30,7 @@ $N tests/test_mini_pricing.mjs
 $N tests/test_owner_fin.mjs
 $N tests/test_shop_auto.mjs
 $N tests/test_linkdoni.mjs
+$N tests/test_self_acl.mjs
 $N tests/test_mini_report.mjs
 $N tests/test_ton.mjs
 $N tests/test_probe.mjs

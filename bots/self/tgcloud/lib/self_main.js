@@ -219,6 +219,48 @@ async function fxTick() {
   return true;
 }
 async function fxStop() { const f = await fx(); if (f.last) { await fxApply(f, ''); await run("UPDATE acfx SET last='' WHERE id=1"); } }
+// ───── شنود پیام‌های خصوصی اکانت واردشده (نظرسنجی هر ~۱۵ ثانیه): خوشامد، پاسخ کلیدواژه‌ای، منشی ─────
+const ACL_CAP = 40; // سقف پاسخ خودکار در ساعت، برای جلوگیری از محدودشدن اکانت
+async function aclCapOk() {
+  const h = Math.floor(now() / 3600), c = (await kvGet('acl_cnt')) || { h, n: 0 };
+  if (c.h !== h) { c.h = h; c.n = 0; }
+  if (c.n >= ACL_CAP) return false;
+  c.n++; await kvSet('acl_cnt', c, 7200); return true;
+}
+async function aclSend(uid, hash, text) { if (!hash || !text || !await aclCapOk()) return; await useAccount('send', { uid, hash, text }); }
+async function aclHandle(m, hash) {
+  const owner = ownerId(), s = await get('SELECT * FROM selfs WHERE uid=:u', { u: owner });
+  const welcome = await getS('acl_welcome', '');
+  if (welcome) {
+    const first = await all('INSERT INTO away_seen(k,ts) VALUES(:k,:t) ON CONFLICT(k) DO NOTHING RETURNING k', { k: `acw:${m.uid}`, t: now() });
+    if (first.length) await aclSend(m.uid, hash, welcome);
+  }
+  const body = String(m.text || '').trim().toLowerCase();
+  if (s?.ar_on && body) {
+    const rows = await all('SELECT keyword,answer,exact FROM replies WHERE uid=:u', { u: owner });
+    const hits = rows.filter(r => (r.exact ? body === r.keyword : body.includes(r.keyword)));
+    if (hits.length) return void await aclSend(m.uid, hash, hits[Math.floor(Math.random() * hits.length)].answer);
+  }
+  if (s?.away_on && s.away_text) {
+    const hit = await all('INSERT INTO away_seen(k,ts) VALUES(:k,:t) ON CONFLICT(k) DO UPDATE SET ts=:t WHERE away_seen.ts<:cut RETURNING k', { k: `aca:${m.uid}`, t: now(), cut: now() - AWAY_GAP });
+    if (hit.length) await aclSend(m.uid, hash, s.away_text);
+  }
+}
+async function aclTick() {
+  if (!(await flag('acl_on')) || !await loggedIn()) return false;
+  const r = await useAccount('diff', { state: await getS('acl_state', '') });
+  if (!r.ok) return true; // خطای موقت: دقیقهٔ بعد دوباره
+  await putS('acl_state', r.r.state || '');
+  const hashes = new Map();
+  for (const u of r.r.users || []) { hashes.set(u.id, u); await kvSet(`aclh:${u.id}`, { h: u.hash, bot: u.bot }, 2592000); }
+  for (const m of r.r.msgs || []) {
+    if (m.out || !m.text) continue;
+    const u = hashes.get(m.uid), known = u || (await kvGet(`aclh:${m.uid}`));
+    if (!known || known.bot || m.uid === ownerId()) continue;
+    try { await aclHandle(m, u ? u.hash : known.h); } catch (e) { console.error('acl handle', e?.message || e); }
+  }
+  return 'fast';
+}
 async function accountPanel() {
   const [t0, k] = await accountView('s:home');
   const pool = (await getS('rx_pool', '1')) !== '0';
@@ -227,6 +269,8 @@ async function accountPanel() {
   k.inline_keyboard.unshift([btn(pool ? '🟢 استخر ری‌اکشن بازار: روشن' : '⚪️ استخر ری‌اکشن بازار: خاموش', 's:rxp')]);
   if (!await loggedIn()) return [t, k];
   const f = await fx();
+  const aclOn = await flag('acl_on');
+  k.inline_keyboard.unshift([btn(aclOn ? '🟢 شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)' : '⚪️ شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)', 's:acl')], [btn('✏️ متن خوشامد پیوی', 's:aclw')]);
   k.inline_keyboard.unshift([btn(f.name_on ? '🟢 ساعت کنار نام' : '⚪️ ساعت کنار نام', 's:fx:name_on')], [btn(f.bio_on ? '🟢 ساعت در بیو' : '⚪️ ساعت در بیو', 's:fx:bio_on')]);
   return [t, k];
 }
@@ -300,6 +344,7 @@ async function bcStep() {
 // ───── ساعت (میزبان هر دقیقه صدا می‌زند) ─────
 export async function tick() {
   const acc = await fxTick();
+  const acl = await aclTick();
   const subs = (await jobs()) | 0, bcAgain = await bcStep();
   const rows = await all("SELECT * FROM selfs WHERE clock_on=1 AND conn<>'' ORDER BY clock_last LIMIT :n", { n: CLOCK_BATCH });
   const t = clockText();
@@ -309,6 +354,7 @@ export async function tick() {
     const r = await setName(s, t);
     if (r.ok) await upd(s.uid, 'clock_last', t);
   }
+  if (acl === 'fast') return 'fast';
   return acc || bcAgain || !!subs || !!(await get("SELECT uid FROM selfs WHERE clock_on=1 AND conn<>'' LIMIT 1"));
 }
 async function restore(s) { if (s.conn && s.clock_last) await setName(s, ''); await upd(s.uid, 'clock_last', ''); }
@@ -396,6 +442,7 @@ export async function onMessage(m) {
     await send(m.chat.id, `✅ ${c} اشتراک ${n} روز تمدید شد.`);
     const [t, k] = await ownerView(); return void await send(m.chat.id, t, k);
   }
+  if (state.a === 'aclw' && isOwner(uid)) { await putS('acl_welcome', text === 'خاموش' ? '' : text.slice(0, 1000)); await kvDel(`st:${uid}`); const [t, k] = await accountPanel(); return void await send(m.chat.id, t, k); }
   if (!await allowed(uid)) return;
   if (state.a === 'kw') { await kvSet(`st:${uid}`, { a: 'ans', kw: text.toLowerCase().slice(0, 100) }); return void await send(m.chat.id, 'حالا جوابی که باید فرستاده شود را بنویس.'); }
   if (state.a === 'ans') {
@@ -424,6 +471,12 @@ export async function onCallback(q) {
     if (act === 'extall') { await kvSet(`st:${uid}`, { a: 'extall' }); return void await send(q.message.chat.id, 'چند روز به همهٔ اشتراک‌های زمان‌دار اضافه شود؟ (عدد ۱ تا ۳۶۵)'); }
     if (act === 'grant' || act === 'revoke') { await kvSet(`st:${uid}`, { a: act }); return void await send(q.message.chat.id, act === 'grant' ? 'آیدی، تعداد روز و پلن را بفرست (مثل <code>123456 30 pro</code>؛ پلن‌ها: normal, pro, promax, vip؛ بدون روز = دائمی).' : 'آیدی عددی را بفرست.'); }
     return show(ownerView());
+  }
+  if (act === 'acl' || act === 'aclw') {
+    if (!isOwner(uid)) return void await answer(q, 'فقط سازندهٔ ربات.', true);
+    if (act === 'acl') { if (!await flag('acl_on')) await putS('acl_state', ''); await toggle('acl_on'); await answer(q); return show(accountPanel()); }
+    await kvSet(`st:${uid}`, { a: 'aclw' }); await answer(q);
+    return void await send(q.message.chat.id, 'متن خوشامد را بفرست؛ به هر کسی که اولین بار در پیوی اکانتت پیام می‌دهد یک‌بار فرستاده می‌شود. برای خاموش‌کردن بنویس: <code>خاموش</code>');
   }
   if (act === 'acc' || act === 'fx') {
     if (!isOwner(uid)) return void await answer(q, 'ورود اکانت فقط برای سازندهٔ ربات است.', true);

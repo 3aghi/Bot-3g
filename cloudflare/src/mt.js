@@ -92,6 +92,32 @@ const OPS = {
     }
     return { plain, custom };
   },
+  // شنود پیام‌های خصوصی اکانت با نظرسنجی (getDifference). state اولیه فقط وضعیت فعلی را می‌گیرد (پیام قدیمی پردازش نمی‌شود).
+  async diff(tg, a) {
+    let st; try { st = a.state ? JSON.parse(a.state) : null; } catch { st = null; }
+    if (!st) { const s = await tg.call({ _: 'updates.getState' }); return { state: JSON.stringify({ pts: s.pts, qts: s.qts, date: s.date }), msgs: [], users: [] }; }
+    const msgs = [], users = new Map();
+    for (let i = 0; i < 3; i++) {
+      const d = await tg.call({ _: 'updates.getDifference', pts: st.pts, qts: st.qts, date: st.date });
+      if (d._ === 'updates.differenceEmpty') { st.date = d.date; break; }
+      if (d._ === 'updates.differenceTooLong') { st.pts = d.pts; break; }
+      for (const u of d.users || []) if (u._ === 'user' && u.accessHash !== undefined) users.set(num(u.id), { id: num(u.id), hash: String(u.accessHash), bot: !!u.bot, name: [u.firstName, u.lastName].filter(Boolean).join(' '), username: u.username || '' });
+      for (const m of d.newMessages || []) {
+        if (m._ !== 'message' || !m.peerId || m.peerId._ !== 'peerUser') continue;
+        msgs.push({ id: m.id, uid: num(m.peerId.userId), out: !!m.out, text: m.message || '', date: m.date });
+      }
+      const ns = d.state || d.intermediateState; st = { pts: ns.pts, qts: ns.qts, date: ns.date };
+      if (d._ === 'updates.difference') break;
+    }
+    return { state: JSON.stringify(st), msgs, users: [...users.values()] };
+  },
+  // ارسال پیام خصوصی با اکانت: { uid, hash, text }
+  async send(tg, a) {
+    const b = new Uint8Array(8); crypto.getRandomValues(b);
+    const randomId = BigInt.asIntN(64, BigInt('0x' + [...b].map(x => x.toString(16).padStart(2, '0')).join('')));
+    await tg.call({ _: 'messages.sendMessage', peer: { _: 'inputPeerUser', userId: BigInt(String(a.uid)), accessHash: BigInt(String(a.hash)) }, message: String(a.text).slice(0, 4000), randomId });
+    return {};
+  },
   async logout(tg) { await tg.call({ _: 'auth.logOut' }); return {}; },
   // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان
   async giftScan(tg, a) {

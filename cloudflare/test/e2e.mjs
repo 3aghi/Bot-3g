@@ -28,6 +28,8 @@ function fakeAccount({ op, args }) {
   if (op === 'me') return ok({ id: 1, first: account.first, last: account.last });
   if (op === 'about') return ok({ about: account.about });
   if (op === 'profile') { for (const k of ['first', 'last', 'about']) if (args[k] !== undefined) account[k] = args[k]; return ok(); }
+  if (op === 'diff') return ok({ state: '{"pts":1,"qts":0,"date":1}', msgs: [], users: [] });
+  if (op === 'send') return ok();
   if (op === 'giftScan') return ok({ types: 4, cursor: 3, items: [{ slug: 'Cap-7', title: 'Cap', num: 7, stars: 400 }, { slug: 'Cap-9', title: 'Cap', num: 9, stars: 450 }] });
   return ok();
 }
