@@ -69,11 +69,11 @@ assert.match(await page.$eval('#profBtn', e => e.textContent), /2/);
 for (const t of ['build', 'market', 'fun', 'earn']) { await page.click(`#nav [data-v="${t}"]`); await page.waitForTimeout(150); const p = await pos(); assert.deepEqual(p, p0, t); }
 await page.screenshot({ path: out + '/ui_profile_float.png' });
 // چرخش
-await page.click('#nav [data-v="fun"]'); await page.waitForSelector('[data-v="wheel"]', { timeout: 8000 });
+await page.click('#nav [data-v="fun"]'); await page.waitForSelector('[data-v="wheel"]', { timeout: 8000 }); await page.waitForTimeout(500); await page.screenshot({ path: out + '/ui_fun_hub.png' });
 await page.click('[data-v="wheel"]'); await page.waitForSelector('#wDisc', { timeout: 8000 });
-assert.equal(await page.$$eval('.wl', x => x.length), 10);
+assert.equal(await page.$$eval('#wDisc path', x => x.length), 10);
 await page.waitForFunction(() => !document.getElementById('wSpin').disabled, null, { timeout: 8000 });
-await page.screenshot({ path: out + '/ui_wheel.png' });
+await page.waitForTimeout(500); await page.screenshot({ path: out + '/ui_wheel.png', fullPage: true });
 await page.click('#wSpin');
 await page.waitForSelector('.sheet h3', { timeout: 10000 });
 const prize = await page.$eval('.sheet h3', e => e.textContent);

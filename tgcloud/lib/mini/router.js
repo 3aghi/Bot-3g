@@ -51,6 +51,7 @@ const ROUTES = [
   ['GET', '/api/mini/wheel', WH.wheelGet],
   ['POST', '/api/mini/wheel/spin', WH.wheelSpin],
   ['POST', '/api/mini/wheel/shared', WH.wheelShared],
+  ['POST', '/api/mini/wheel/share', WH.wheelShareMsg],
   ['POST', '/api/mini/wheel/use', WH.wheelUse],
   ['GET', '/api/mini/admin/wheel', WH.wheelAdminGet],
   ['POST', '/api/mini/admin/wheel', WH.wheelAdminPost],

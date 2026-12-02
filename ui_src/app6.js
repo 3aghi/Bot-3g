@@ -56,7 +56,7 @@ function vFunHub(){funEnsure();if(S.game==="wheel")return vWheel();if(S.game==="
   const info=(sy.queue_on?'ورودی: '+(pr||"—")+(G.waiting?' · '+fa(G.waiting)+' نفر در انتظار':''):'')+(sy.queue_on&&sy.link_on?' · ':'')+(sy.link_on?'بازی با لینک (شرط دلخواه)':'');
   c+='<button class="card gcard" data-a="game" data-v="'+g+'">'+coverHTML(g,m.t)+'<div class="gbody"><b>'+m.t+'</b><small class="muted" style="display:block">'+m.d+'</small><small class="entry">'+info+'</small></div></button>'});
  if(S.fun&&S.fun.enabled)c+='<button class="card gcard" data-a="game" data-v="crash">'+coverHTML("crash","انفجار")+'<div class="gbody"><b>انفجار</b><small class="muted" style="display:block">موشک را قبل از ترکیدن برداشت کن · با سکهٔ سرگرمی، بدون هزینه</small></div></button>';
- if(wheelOn())c='<button class="card gcard" data-a="game" data-v="wheel"><div class="gbody"><b>'+I("gift")+' چرخش روزانه</b><small class="muted" style="display:block">هر ۲۴ ساعت یک بار بچرخان؛ تون، استارز، کد تخفیف و سلف رایگان</small></div></button>'+c;
+ if(wheelOn()){LOAD.wheel();c='<button class="wbanbox btn0" data-a="game" data-v="wheel" aria-label="چرخ شانس">'+(S.wheel?wheelBannerSvg(S.wheel.prizes):"")+'</button>'+c}
  if(!c)c='<div class="card">'+empty("gamepad","فعلاً بازی فعالی نیست؛ به‌زودی.")+'</div>';
  return h+vBillboards()+c+'<div class="brandline">'+I("brand")+'<span>3aghi Games</span></div>'}
 

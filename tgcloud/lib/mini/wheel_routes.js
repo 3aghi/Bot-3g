@@ -4,6 +4,7 @@ import { api } from 'sdk';
 import * as W from '../wallet/core.js';
 import * as F from '../factory.js';
 import { all, get, run, ret, epoch, nowIso, randomChars } from '../wallet/sql.js';
+import { MINI_APP_URL } from '../app.js';
 import { guard, ownerOnly, err, audit, tell, esc, OWNER } from './guard.js';
 
 const DAY = 86400;
@@ -190,4 +191,24 @@ export async function wheelAdminPost(ctx, _q, b) {
   } else err('عمل نامعتبر.');
   await audit(uid, 'wheel_' + a, null, '');
   return adminState();
+}
+
+/** بنر قابل‌اشتراک: پیام آمادهٔ اینلاین (عکس + دکمهٔ «ورود») تا کاربر در یک دور چند گفتگو را انتخاب کند. */
+export async function wheelShareMsg(ctx) {
+  const { uid } = await guard(ctx, true);
+  if (!(await on())) err('چرخش روزانه الان خاموش است.');
+  const me = await api.getMe();
+  const link = `https://t.me/${me.username}?start=ref_${uid}`;
+  const photo = MINI_APP_URL + 'wheel-banner.png';
+  let id = '';
+  try {
+    const r = await api.savePreparedInlineMessage({
+      user_id: uid, allow_user_chats: true, allow_bot_chats: false, allow_group_chats: true, allow_channel_chats: true,
+      result: { type: 'photo', id: 'w' + uid, photo_url: photo, thumbnail_url: photo, photo_width: 1280, photo_height: 720, title: 'چرخ شانس',
+        caption: '🎡 چرخ شانس ساقی\nهر ۲۴ ساعت یک بار بچرخان و تون، استارز، کد تخفیف و سلف ببر!',
+        reply_markup: { inline_keyboard: [[{ text: '🎡 ورود و چرخش', url: link }]] } }
+    });
+    id = String(r?.id || '');
+  } catch { /* مرورگر/نسخهٔ قدیمی: لینک ساده */ }
+  return { prepared_id: id, link };
 }

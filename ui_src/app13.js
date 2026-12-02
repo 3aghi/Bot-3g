@@ -22,9 +22,8 @@ const pv=document.querySelector(".pav.big");if(pv){if(ph)pv.style.backgroundImag
 draw();api("/api/mini/wheel").then(r=>{S.wheel=r;if(document.querySelector(".pfhead"))draw()}).catch(()=>{})}
 function wLeft(){const w=S.wheel;if(!w||!w.next_at)return 0;return Math.max(0,w.next_at-w.now-Math.floor((Date.now()-(S._wt||Date.now()))/1000))}
 function hms(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return fa(h)+" ساعت و "+fa(m)+" دقیقه"}
-function wheelDisc(P){const n=P.length,seg=360/n;const g=P.map((p,i)=>WCOL[i%WCOL.length]+" "+(i*seg)+"deg "+((i+1)*seg)+"deg").join(",");
-return '<div class="wheelbox"><div class="wptr"></div><div class="wdisc" id="wDisc" style="background:conic-gradient('+g+');transform:rotate('+(S._wrot||0)+'deg)">'+P.map((p,i)=>'<span class="wl" style="transform:rotate('+(i*seg+seg/2)+'deg) translateY(-98px)"><i style="transform:rotate('+(-(i*seg+seg/2))+'deg)">'+p.emoji+'</i></span>').join("")+'</div><div class="whub">چرخش</div></div>'}
-function vWheel(){LOAD.wheel();const w=S.wheel;let h=hero("چرخش روزانه","هر ۲۴ ساعت یک بار بچرخان و جایزه بگیر",false,"gift");
+function wheelDisc(P){return '<div class="wheelbox"><div class="wptr"></div>'+wheelSvg(P,"w",S._wrot||0)+'</div>'}
+function vWheel(){LOAD.wheel();const w=S.wheel;let h='<div class="wbanbox">'+wheelBannerSvg((S.wheel&&S.wheel.prizes)||[])+'</div>';
 if(!w)return h+skel(3);
 if(!w.enabled)return h+'<div class="card">'+empty("gift","چرخش روزانه فعلاً خاموش است.")+'</div>';
 const c=w.cond,left=wLeft();let ok=true,rows="";
@@ -35,9 +34,8 @@ if(c.share.need)rows+=row(c.share.ok,"اشتراک‌گذاری لینک با د
 const free=w.bonus>0;if(free)ok=true;
 h+=wheelDisc(w.prizes)+'<div class="card" style="margin-top:14px">'+(free?'<div class="row"><span>'+I("refresh")+' چرخش دوباره‌ات آماده است (بدون شرط)</span></div>':(left>0?'<div class="row"><span>'+I("clock")+' چرخش بعدی: '+hms(left)+' دیگر</span></div>':"")+rows)+
 '<button class="btn full" id="wSpin" style="margin-top:10px" data-a="wheelSpin"'+((free||(ok&&left<=0))?"":" disabled")+'>'+I("gift")+(free?"چرخش دوباره":"بچرخان")+'</button>'+
-(c.share.need&&!free?'<small class="muted" style="display:block;margin-top:8px">تلگرام به ما نمی‌گوید پیام واقعاً به ۵ گفتگو رفت یا نه؛ این مرحله فقط ثبت می‌شود که دکمهٔ اشتراک را زده‌ای.</small>':"")+'</div>';
-h+=sec("جایزه‌ها و شانس","trophy")+'<div class="card">'+w.prizes.map(p=>'<div class="row"><span>'+p.emoji+' '+esc(p.label)+'</span>'+(p.real?'<b>'+fa(p.pct)+'٪</b>':pillF("نمایشی · قابل برنده شدن نیست","off"))+'</div>').join("")+
-'<small class="muted" style="display:block;margin-top:8px">NFT، الماس و پرمیوم ۱۲ ماهه فقط نمایشی‌اند. استارز کسری (۰٫۰۰۰۵) جمع می‌شود و با ۱ استارز کامل به کیف پولت می‌رود. کد تخفیف ۰٫۵ تون فقط موقع ساخت ربات با پرداخت تون کم می‌شود و اگر ساخت لغو شود فقط مبلغِ واقعاً پرداخت‌شده برمی‌گردد. جایزه‌های تو در پروفایل (بالا-چپ) می‌ماند.</small></div>';
+(c.share.need&&!free?'<small class="muted" style="display:block;margin-top:8px">بنر چرخ شانس با دکمهٔ «ورود» برای گفتگوهایی که انتخاب می‌کنی فرستاده می‌شود (تعداد گفتگوها را تلگرام نمی‌گوید).</small>':"")+'</div>';
+h+=sec("جایزه‌های چرخش","trophy")+'<div class="pgrid">'+w.prizes.map(p=>'<div class="pcell"><span class="pem">'+WEMO[p.id]+'</span><b>'+esc(p.label)+'</b></div>').join("")+'</div><small class="muted" style="display:block;margin-top:8px">جایزه‌هایی که می‌بری در پروفایلت (بالا-چپ) ذخیره می‌شود. استارز کسری جمع می‌شود و با ۱ استارز کامل به کیف پولت می‌رود؛ کد تخفیف ۰٫۵ تون فقط موقع ساخت ربات با پرداخت تون کم می‌شود.</small>';
 return h}
 function wheelAnim(prize){const w=S.wheel,i=w.prizes.findIndex(p=>p.id===prize.id),n=w.prizes.length,seg=360/n;const el=document.getElementById("wDisc");if(!el)return;
 const base=Math.ceil((S._wrot||0)/360)*360;S._wrot=base+360*6+(360-(i*seg+seg/2));el.style.transition="transform 4.2s cubic-bezier(.12,.7,.15,1)";el.style.transform="rotate("+S._wrot+"deg)"}
@@ -55,7 +53,10 @@ Object.assign(ACT,{
 profile:()=>profileSheet(),
 pfGo:(v,b)=>{closeSheet();if(v==="all"){ACT.tab("home");return}if(v==="dep"||v==="xfer"||v==="wd")ACT[v]()},
 wheelRefresh:(v,b)=>run(b,async()=>{S.wheel=await api("/api/mini/wheel");S._wt=Date.now();render()}),
-wheelShare:(v,b)=>run(b,async()=>{share(S.me.ref_link,"با این لینک به کارخانه ربات‌ساز بیا");await api("/api/mini/wheel/shared",{});if(S.wheel){S.wheel.cond.share.done=true;S.wheel.cond.share.ok=true}render()}),
+wheelShare:(v,b)=>run(b,async()=>{const mark=async()=>{await api("/api/mini/wheel/shared",{});if(S.wheel){S.wheel.cond.share.done=true;S.wheel.cond.share.ok=true}render()};
+let r=null;try{r=await api("/api/mini/wheel/share",{})}catch(e){}
+if(r&&r.prepared_id&&tg&&tg.shareMessage){tg.shareMessage(r.prepared_id,ok=>{if(ok)mark().catch(()=>{})})}
+else{share((r&&r.link)||S.me.ref_link,"🎡 چرخ شانس ساقی: هر ۲۴ ساعت یک بار بچرخان و جایزه ببر");await mark()}}),
 wheelSpin:(v,b)=>run(b,async()=>{const r=await api("/api/mini/wheel/spin",{});wheelAnim(r.prize);await new Promise(x=>setTimeout(x,4400));
 sheet("نتیجهٔ چرخش",'<div style="text-align:center;padding:10px 0"><div style="font-size:64px">'+r.prize.emoji+'</div><h3>'+esc(r.prize.label)+'</h3><p class="muted">'+esc(r.note||"")+'</p>'+(r.code?'<div class="row"><b dir="ltr">'+esc(r.code)+'</b><button class="btn sm" data-a="copyv" data-v="'+esc(r.code)+'">'+I("copy")+'کپی</button></div>':"")+'<button class="btn full" style="margin-top:12px" data-a="bg">باشه</button></div>');
 S.wheel=await api("/api/mini/wheel");S._wt=Date.now();await reloadMe();render()}),

@@ -219,3 +219,12 @@ textarea{font:inherit;color:var(--fg);background:rgba(255,255,255,.06);border:1p
 .wptr{position:absolute;top:-10px;left:50%;margin-left:-11px;z-index:3;border-left:11px solid transparent;border-right:11px solid transparent;border-top:22px solid #fff;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
 .whub{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;display:grid;place-items:center;background:#121c35;color:#fff;font-weight:800;font-size:12px;border:3px solid rgba(255,255,255,.3);z-index:2}
 :root[data-theme=light] .whub{background:#fff;color:#141a2b}
+
+.wsvg{width:100%;height:100%;display:block;overflow:visible}
+.wheelbox .wdisc,.wheelbox .whub{display:none}
+.wban{width:100%;height:auto;display:block;border-radius:20px}
+.wbanbox{display:block;width:100%;margin:0 0 14px;padding:0;border:0;background:none;border-radius:20px;overflow:hidden;box-shadow:0 10px 30px rgba(60,40,160,.35)}
+.btn0{cursor:pointer}.btn0:active{transform:scale(.98)}
+.pgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.pcell{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:13px}
+.pem{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:20px;background:linear-gradient(135deg,rgba(91,140,255,.28),rgba(139,92,246,.28));flex:none}

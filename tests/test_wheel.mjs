@@ -7,6 +7,8 @@ openDb(path);
 const joinedSet = new Set();
 setApi(async (m, p) => {
   if (m === 'getChatMember') { if (p.chat_id === '@bad') throw new Error('chat not found'); return { status: joinedSet.has(p.user_id) ? 'member' : 'left' }; }
+  if (m === 'getMe') return { id: 99, username: 'SaghiFactoryBot' };
+  if (m === 'savePreparedInlineMessage') { globalThis.__prep = p; return { id: 'prep1' }; }
   return { message_id: 1 };
 });
 const mini = (await import('../tgcloud/endpoints/mini.js')).default;
@@ -38,6 +40,10 @@ await W.ensureUser(601, U); await W.ensureUser(602, U);
 await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /عضو شو/);
 joinedSet.add(U);
 await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /اشتراک/);
+const sh = await call(U, 'POST', '/api/mini/wheel/share', {});
+assert.equal(sh.prepared_id, 'prep1'); assert.match(sh.link, /start=ref_500$/);
+assert.equal(globalThis.__prep.result.type, 'photo'); assert.match(globalThis.__prep.result.photo_url, /wheel-banner\.png$/);
+assert.equal(globalThis.__prep.result.reply_markup.inline_keyboard[0][0].url, sh.link);
 await call(U, 'POST', '/api/mini/wheel/shared', {});
 
 const force = n => { Object.defineProperty(globalThis.crypto, 'getRandomValues', { configurable: true, writable: true, value: a => { a.fill(n); return a; } }); };
