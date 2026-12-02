@@ -131,7 +131,9 @@ export async function readTarget(refRaw, uid = 0) {
 export async function publish(c, info) {
   const list = await emojiMap(c.theme);
   const cap = caption(c, info, list);
-  const kb = { inline_keyboard: [[{ text: info.type === 'channel' ? 'ورود به کانال' : 'ورود به گروه', url: info.link }], [{ text: 'ثبت لینک', url: await motherLink() }]] };
+  const mk = (styled) => ({ inline_keyboard: [[{ text: info.type === 'channel' ? 'ورود به کانال' : 'ورود به گروه', url: info.link, ...(styled ? { style: 'success' } : {}) }], [{ text: 'ثبت لینک', url: mkLink, ...(styled ? { style: 'primary' } : {}) }]] });
+  const mkLink = await motherLink();
+  let kb = mk(true);
   const chat_id = c.chat;
   const photoMsg = async (text, entities) => api.sendPhoto({ chat_id, photo: info.photo, caption: text, ...(entities.length ? { caption_entities: entities } : {}), reply_markup: kb });
   // عکس گروه از «پیش‌نمایش لینک» می‌آید (برای گروه‌های خصوصی و عمومی کار می‌کند)؛ نیاز به آپلود فایل ندارد.
@@ -142,6 +144,7 @@ export async function publish(c, info) {
   tries.push(['plain', () => textMsg(cap.plain, [])]);
   if (info.photo) tries.push(['photo', () => photoMsg(cap.plain, [])]);
   tries.push(['text', () => textMsg(cap.plain, [], false)]);
+  tries.push(['plain-buttons', () => { kb = mk(false); return textMsg(cap.plain, [], false); }]);
   let msg, last; const errs = [];
   for (const [name, t] of tries) { try { msg = await t(); break; } catch (e) { last = e; errs.push(`${name}: ${String(e?.message || e).slice(0, 140)}`); } }
   const dropped = msg && cap.entities.length && !(msg.entities || []).some(x => x.type === 'custom_emoji');
