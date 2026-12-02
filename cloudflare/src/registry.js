@@ -3,6 +3,7 @@ import * as motherSchema from '../../tgcloud/schema.js';
 import mMessage from '../../tgcloud/handlers/message.js';
 import mCallback from '../../tgcloud/handlers/callback_query.js';
 import mChatMember from '../../tgcloud/handlers/chat_member.js';
+import mRemovedBoost from '../../tgcloud/handlers/removed_chat_boost.js';
 import mPre from '../../tgcloud/handlers/pre_checkout_query.js';
 import { onManagedBot as mManaged } from '../../tgcloud/lib/factory_chat.js';
 import mMini from '../../tgcloud/endpoints/mini.js';
@@ -64,7 +65,7 @@ import giftMessage from '../../bots/gift/tgcloud/handlers/message.js';
 import giftCallback from '../../bots/gift/tgcloud/handlers/callback_query.js';
 import { tick as giftTick, purge as giftPurge } from '../../bots/gift/tgcloud/lib/gift_main.js';
 
-export const MOTHER = { schema: motherSchema, handlers: { message: mMessage, callback_query: mCallback, chat_member: mChatMember, pre_checkout_query: mPre, managed_bot: mManaged }, endpoints: { mini: mMini } };
+export const MOTHER = { schema: motherSchema, handlers: { message: mMessage, callback_query: mCallback, chat_member: mChatMember, removed_chat_boost: mRemovedBoost, pre_checkout_query: mPre, managed_bot: mManaged }, endpoints: { mini: mMini } };
 
 const start = { command: 'start', description: 'شروع / منوی اصلی' };
 export const KINDS = {

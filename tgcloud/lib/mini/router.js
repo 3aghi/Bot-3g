@@ -16,6 +16,7 @@ import * as BB from './billboard_routes.js';
 import * as SH from './shop_routes.js';
 import * as WH from './wheel_routes.js';
 import * as TK from './task_routes.js';
+import * as BO from './boost_routes.js';
 
 // [method, pattern, handler]. بخش‌های منتقل‌نشده صریحاً NOT_PORTED برمی‌گردانند (نه داده‌ی جعلی).
 const ROUTES = [
@@ -36,6 +37,12 @@ const ROUTES = [
   ['POST', '/api/mini/wide/link', WD.wideLink],
   ['POST', '/api/mini/wide/claim', WD.wideClaim],
   ['POST', '/api/mini/wide/order', WD.wideOrder],
+  ['GET', '/api/mini/boost', BO.boostGet],
+  ['POST', '/api/mini/boost/order', BO.boostOrder],
+  ['POST', '/api/mini/boost/cancel', BO.boostCancel],
+  ['POST', '/api/mini/boost/claim', BO.boostClaim],
+  ['GET', '/api/mini/admin/boost', BO.boostAdminGet],
+  ['POST', '/api/mini/admin/boost', BO.boostAdminPost],
   ['GET', '/api/mini/tasks', TK.tasksGet],
   ['POST', '/api/mini/tasks/open', TK.taskOpen],
   ['POST', '/api/mini/tasks/claim', TK.taskClaim],

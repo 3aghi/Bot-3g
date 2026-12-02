@@ -409,7 +409,7 @@ sec("گزارش اختصاصی "+esc(b.kind_name),"chart")+'<div class="card">'+
 
 /* ───── درآمد ───── */
 function vEarn(){LOAD.income();LOAD.wide();const me=S.me,i=S.income,wd=S.wide;
-let h=hero("درآمد و دعوت","زیرمجموعه‌گیری، لینک گسترده و کیف پول درآمد",false,"gift")+vTasks();
+let h=hero("درآمد و دعوت","زیرمجموعه‌گیری، لینک گسترده و کیف پول درآمد",false,"gift")+vTasks()+vBoostEarn();
 h+=sec("لینک دعوت من","link")+'<div class="card"><div class="codebox">'+esc(me.ref_link||"—")+'</div><div class="flex" style="margin-top:10px"><button class="btn sm" data-a="copyRef">'+I("copy")+'کپی</button><button class="btn sm ghost" data-a="shareRef">'+I("share")+'اشتراک</button></div><div class="row" style="margin-top:8px"><span>زیرمجموعه‌ها</span><b>'+fa(me.ref_count)+'</b></div><div class="row"><span>پاداش هر شارژ دوستانت</span><b>'+fa(me.ref_pct)+'٪</b></div><div class="row"><span>درآمد زیرمجموعه</span><b>'+money("ton",me.ref_earned.ton)+" · "+money("stars",me.ref_earned.stars)+'</b></div></div>';
 if(wd&&wd.enabled){const s=wd.stats||{};h+=sec("درآمد گسترده","globe")+'<div class="card"><div class="muted">هر ۱۰۰۰ ممبر ماندگار = <b>'+tonF(wd.rate)+'</b> تون (هر مضرب '+fa(wd.unit)+' جداگانه). مهلت نگه‌داری '+fa(wd.hold)+' ساعت.</div><div class="row"><span>ورودی‌های کل</span><b>'+fa(s.total)+'</b></div><div class="row"><span>ماندگار</span><b>'+fa(s.active)+'</b></div><div class="row"><span>قابل برداشت الان</span><b>'+fa(s.claimable)+'</b></div><div class="row"><span>پرداخت‌شده</span><b>'+fa(s.paid)+'</b></div><div class="flex" style="margin-top:10px"><button class="btn sm" data-a="wlink">'+I("link")+'لینک مخصوص من</button><button class="btn sm good" data-a="wclaim">'+I("ton")+'برداشت درآمد</button></div></div>'}
 if(!i)h+=skel(3);else{const L=i.source_labels||{},ks=Object.keys(i.by_source||{});
@@ -422,7 +422,7 @@ function vMarket(){if(S.prod)return vProduct();if(S.win!==null)return vWindow();
 let h=hero("بازار","همهٔ محصولات و خدمات در یک صفحه؛ پرداخت با کیف پول",true,"store")+seg([["shop","فروشگاه","store"],["ord","سفارش‌هایم","receipt"]],S.msub==="ord"?"ord":"shop","msub");
 if(S.msub==="ord"){LOAD.wide();LOAD.react();LOAD.ld();return h+ldMineCard()+campCard(S.wide)+(S.react?rxOrders(S.react):"")+sec("خریدهای من","bag")+vOrders()}
 const m=S.market;if(!m)return h+skel(4);
-h+=vServices();
+h+=vBoostCard()+vServices();
 h+=sec("بیلبورد","tag")+vBBMarket();
 h+=ldSection();
 const ws=m.windows.filter(w=>w.products.length);
@@ -491,8 +491,8 @@ function receiptSheet(o){const st=ORD_ST[o.status]||[o.status,"off"];const txt="
 S._rc=txt;sheet(I("receipt")+"رسید خرید",'<div class="receipt"><div class="big">'+money(o.cur,o.amount)+'</div><div class="row"><span>شماره سفارش</span><b>#'+o.id+'</b></div><div class="row"><span>محصول</span><b class="rtl">'+esc(noEmoji(o.title))+'</b></div><div class="row"><span>وضعیت</span>'+pillF(st[0],st[1])+'</div><div class="row"><span>تاریخ</span><b class="rtl">'+when(o.created_at)+'</b></div>'+(o.result?'<div class="row"><span>نتیجه</span><b class="rtl">'+esc(o.result)+'</b></div>':"")+'</div><button class="btn ghost full" style="margin-top:12px" data-a="copyRc">'+I("copy")+'کپی رسید</button>')}
 
 /* ───── مدیریت (مالک) ───── */
-function vAdmin(){const a=S.asub;const items=[["wd","برداشت‌ها"],["market","بازار"],["ld","لینکدونی"],["usr","کاربران"],["aord","سفارش‌ها"],["price","قیمت ربات‌سازی"],["fun","سرگرمی"],["tasks","مأموریت‌ها"],["bb","بیلبورد"],["rep","گزارش درآمد"]];
-return chips(items,a,"asub",1)+'<div style="height:12px"></div>'+({wd:vAdminWd,market:vAdminMarket,ld:vAdminLd,usr:vAdminUsers,aord:vAdminOrders,price:vAdminPricing,fun:vAdminFun,tasks:vTasksAdmin,bb:vAdminBB,rep:vReport}[a]||vAdminWd)()+(a==='price'?vCouponCard():'')+(a==='wd'?vResetCard():'')}
+function vAdmin(){const a=S.asub;const items=[["wd","برداشت‌ها"],["market","بازار"],["ld","لینکدونی"],["usr","کاربران"],["aord","سفارش‌ها"],["price","قیمت ربات‌سازی"],["fun","سرگرمی"],["tasks","مأموریت‌ها"],["boost","بوست"],["bb","بیلبورد"],["rep","گزارش درآمد"]];
+return chips(items,a,"asub",1)+'<div style="height:12px"></div>'+({wd:vAdminWd,market:vAdminMarket,ld:vAdminLd,usr:vAdminUsers,aord:vAdminOrders,price:vAdminPricing,fun:vAdminFun,tasks:vTasksAdmin,boost:vBoostAdmin,bb:vAdminBB,rep:vReport}[a]||vAdminWd)()+(a==='price'?vCouponCard():'')+(a==='wd'?vResetCard():'')}
 function vCouponCard(){LOAD.coupons();const L=S.coupons&&S.coupons.coupons?S.coupons.coupons:(Array.isArray(S.coupons)?S.coupons:null);
 let h='<div class="card" style="margin-top:18px"><div class="row" style="padding-top:0"><b>'+I("tag")+' کدهای تخفیف</b></div><small class="muted" style="display:block;margin-bottom:10px">برای ساخت ربات و اشتراک اولیه؛ هر کاربر هر کد را یک‌بار می‌تواند استفاده کند.</small>';
 if(!L)return h+skel(2)+'</div>';
@@ -1515,6 +1515,46 @@ taskSave:(v,b)=>run(b,async()=>{const body={action:"save",id:(S.tedit&&S.tedit.i
 taskEdit:v=>{S.tedit=(S.tadm.items||[]).find(x=>String(x.id)===String(v))||null;render();window.scrollTo(0,0)},taskEditEnd:()=>{S.tedit=null;render()},
 taskTog:(v,b)=>run(b,async()=>{S.tadm=await api("/api/mini/admin/tasks",{action:"toggle",id:Number(v)});S.tasks=null;render()}),
 taskDecide:(v,b)=>run(b,async()=>{const i=v.indexOf(":");S.tadm=await api("/api/mini/admin/tasks",{action:v.slice(0,i),key:v.slice(i+1)});toast("انجام شد");render()})
+});
+
+/* ───── بازار بوست ───── */
+LOAD.boost=()=>ensure("boost","/api/mini/boost");
+const BDAYS=[1,7,15,30];
+function boostOn(){return !!(S.boost&&S.boost.enabled)}
+function bqSave(){if(!S.bq)S.bq={days:7,cur:"ton",qty:10,chat:""};const q=document.getElementById("bq_qty"),c=document.getElementById("bq_chat");if(q)S.bq.qty=q.value;if(c)S.bq.chat=c.value}
+function bqQuote(){const b=S.boost,s=S.bq,f=b.folders.find(x=>x.days===s.days),p=f&&f[s.cur];if(!p)return null;const q=Math.max(1,Math.min(100,parseInt(String(s.qty).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)),10)||0));
+const base=p.price*q,tax=s.cur==="stars"?Math.ceil(base*p.tax/100):base*p.tax/100;return{q,base,tax,total:base+tax,p}}
+function vBoostCard(){LOAD.boost();if(!boostOn())return"";return '<button class="card gcard" style="width:100%;text-align:right" data-a="boostBuy"><div class="gbody"><b>'+I("rocket")+' خرید بوست کانال</b><small class="muted" style="display:block">۱، ۷، ۱۵ و ۳۰ روزه؛ بوست از کاربران پرمیوم تأمین می‌شود</small></div></button>'}
+function bqBox(q){const c=S.bq.cur;return '<div class="row"><span>قیمت هر بوست</span><b>'+rw(c,q.p.price)+'</b></div>'+(q.p.tax?'<div class="row"><span>مالیات ('+fa(q.p.tax)+'٪)</span><b>'+rw(c,q.tax)+'</b></div>':'')+'<div class="row"><span>مبلغ نهایی</span><b>'+rw(c,q.total)+'</b></div>'}
+document.addEventListener("input",e=>{if(e.target&&e.target.id==="bq_qty"){bqSave();const q=bqQuote(),bx=document.getElementById("bq_box");if(q&&bx)bx.innerHTML=bqBox(q)}});
+function boostSheet(){bqSave();const b=S.boost,s=S.bq,q=bqQuote();
+let h='<small class="muted" style="display:block;margin-bottom:8px">بوست‌ها را کاربران پرمیوم تلگرام می‌زنند و تا پایان مدتِ قرارداد نگه می‌دارند. قبل از سفارش ربات کارخانه را ادمین کانالت کن. پولت همان لحظه کم می‌شود؛ اگر سفارش تا ۷ روز پر نشود یا بوستی زودتر برداشته شود و جایش پر نشود، سهمِ پرنشده برمی‌گردد.</small>'+
+chips(BDAYS.map(d=>[d,fa(d)+" روزه"]),s.days,"bqDays")+'<div style="height:8px"></div>'+seg([["ton","تون","ton"],["stars","استارز","star"]],s.cur,"bqCur")+
+'<div class="field" style="margin-top:8px"><label>کانال یا گروه عمومی (@name)</label><input id="bq_chat" dir="ltr" placeholder="@mychannel" value="'+esc(s.chat)+'"></div><div class="field"><label>تعداد بوست</label><input id="bq_qty" inputmode="numeric" value="'+esc(s.qty)+'"></div>';
+if(!q)h+='<div class="card muted">این پوشه با این ارز قیمت ندارد.</div>';
+else h+='<div class="card" id="bq_box">'+bqBox(q)+'</div><button class="btn full" style="margin-top:10px" data-a="bqPay">'+I("rocket")+'پرداخت و ثبت سفارش</button>';
+const mine=b.mine.filter(o=>o.status==="open"||o.filled>0);
+if(mine.length)h+=sec("سفارش‌های بوست من","list")+'<div class="card">'+mine.map(o=>'<div class="row"><span>'+esc(o.chat)+' · '+fa(o.days)+' روزه<br><small class="muted">'+fa(o.filled)+' از '+fa(o.qty)+' بوست ثبت شده'+(o.status==="open"?"":" · بسته")+'</small></span>'+(o.status==="open"?'<button class="btn sm ghost" data-a="bqCancel" data-v="'+o.id+'">لغو و بازگشت باقی‌مانده</button>':"")+'</div>').join("")+'</div>';
+sheet("خرید بوست کانال",h)}
+function vBoostEarn(){LOAD.boost();const b=S.boost;if(!b||!b.enabled)return"";
+let h=sec("درآمد بوست (کاربران پرمیوم)","rocket")+'<div class="card"><small class="muted" style="display:block;margin-bottom:8px">اول با «لینک بوست» به کانال بوست بزن، بعد «ثبت» را بزن. پاداش بعد از پایان مدت قرارداد و فقط اگر بوستت مانده باشد به کیف پولت می‌آید؛ اگر زودتر برداری پولی نمی‌آید.</small>';
+h+=(b.open.map(o=>'<div class="row"><span>'+esc(o.chat)+' · '+fa(o.days)+' روزه<br><small class="muted">پاداش '+rw(o.cur,o.payout)+' · '+fa(o.left)+' جای خالی</small></span><span class="flex"><button class="btn sm ghost" data-a="openLink" data-v="'+esc(o.link)+'">لینک بوست</button><button class="btn sm" data-a="bqClaim" data-v="'+o.id+'">ثبت</button></span></div>').join("")||'<div class="muted">فعلاً سفارش بازی نیست.</div>')+'</div>';
+if(b.slots.length)h+='<div class="card" style="margin-top:10px"><b>قراردادهای من</b>'+b.slots.map(s=>{const st=s.status==="paid"?pillF("پرداخت شد","good"):s.status==="broken"?pillF("شکسته شد","bad"):pillF(Math.max(0,Math.ceil((s.ends-b.now)/86400))+" روز دیگر","warn");return '<div class="row"><span>'+esc(s.chat)+' · '+rw(s.cur,s.payout)+'</span>'+st+'</div>'}).join("")+'</div>';
+return h}
+function vBoostAdmin(){if(!S.badm){if(!S._lbadm){S._lbadm=1;api("/api/mini/admin/boost").then(r=>{S.badm=r;S._lbadm=0;render()}).catch(()=>{S._lbadm=0})}return '<div class="card" style="margin-top:14px">'+skel(3)+'</div>'}
+const a=S.badm;
+return '<div class="card" style="margin-top:14px"><div class="row" style="padding-top:0"><b>'+I("rocket")+' بازار بوست</b>'+pillF(a.on?"روشن":"خاموش",a.on?"on":"off")+'</div><small class="muted" style="display:block;margin-bottom:8px">قیمت هر بوست و مالیات (٪) را برای هر پوشه و هر ارز جدا بگذار؛ قیمت خالی = آن پوشه/ارز بسته است. کمیسیون از قیمت هر بوست کم می‌شود و بقیه به بوست‌زننده می‌رسد (مثلاً ۱۰ بوست = ۵ تون، کمیسیون ۱۰٪ ⇒ ۰٫۵ تون برای تو). مالیات روی مبلغ خریدار اضافه می‌شود و برای توست. استارز فقط صحیح است.</small>'+
+'<div class="row"><span>کمیسیون ٪</span><input id="ba_comm" inputmode="decimal" value="'+esc(a.comm)+'" style="width:80px"></div>'+
+a.folders.map(f=>'<div style="margin-top:10px"><b>'+fa(f.days)+' روزه</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px"><input id="ba_'+f.days+'_tp" dir="ltr" inputmode="decimal" placeholder="قیمت تون" value="'+esc(f.ton?f.ton.price:"")+'"><input id="ba_'+f.days+'_tt" inputmode="decimal" placeholder="مالیات تون ٪" value="'+esc(f.ton?f.ton.tax:"")+'"><input id="ba_'+f.days+'_sp" dir="ltr" inputmode="numeric" placeholder="قیمت استارز" value="'+esc(f.stars?f.stars.price:"")+'"><input id="ba_'+f.days+'_st" inputmode="decimal" placeholder="مالیات استارز ٪" value="'+esc(f.stars?f.stars.tax:"")+'"></div></div>').join("")+
+'<div class="row" style="margin-top:10px"><span>سفارش‌ها / فعال / پرداخت‌شده / شکسته</span><b>'+fa(a.stats.orders)+' / '+fa(a.stats.active)+' / '+fa(a.stats.paid)+' / '+fa(a.stats.broken)+'</b></div>'+
+'<div class="flex" style="margin-top:10px"><button class="btn sm" data-a="boostAdm" data-v="set">ذخیره</button><button class="btn sm ghost" data-a="boostAdm" data-v="toggle">'+(a.on?"خاموش کردن":"روشن کردن")+'</button></div></div>'}
+Object.assign(ACT,{
+boostBuy:()=>{if(!S.bq)S.bq={days:7,cur:"ton",qty:10,chat:""};boostSheet()},
+bqDays:v=>{bqSave();S.bq.days=Number(v);boostSheet()},bqCur:v=>{bqSave();S.bq.cur=v;boostSheet()},
+bqPay:(v,b)=>{bqSave();const q=bqQuote();if(!q)return;ask("پرداخت "+rw(S.bq.cur,q.total)+" برای "+fa(q.q)+" بوست "+fa(S.bq.days)+" روزه؟",()=>run(b,async()=>{await api("/api/mini/boost/order",{chat:S.bq.chat,days:S.bq.days,qty:q.q,cur:S.bq.cur});S.boost=await api("/api/mini/boost");await reloadMe();toast("سفارش ثبت شد");boostSheet()}))},
+bqCancel:(v,b)=>run(b,async()=>{const r=await api("/api/mini/boost/cancel",{id:Number(v)});S.boost=await api("/api/mini/boost");await reloadMe();toast("برگشت: "+rw(r.cur,r.refunded));boostSheet()}),
+bqClaim:(v,b)=>run(b,async()=>{await api("/api/mini/boost/claim",{id:Number(v)});S.boost=await api("/api/mini/boost");toast("ثبت شد؛ تا پایان قرارداد بوستت را نگه دار");render()}),
+boostAdm:(v,b)=>run(b,async()=>{const body={action:v};if(v==="set"){body.comm=Number(fv("ba_comm"));body.folders=BDAYS.map(d=>({days:d,ton_price:fv("ba_"+d+"_tp"),ton_tax:fv("ba_"+d+"_tt")||0,stars_price:fv("ba_"+d+"_sp"),stars_tax:fv("ba_"+d+"_st")||0}))}if(v==="toggle")body.on=!(S.badm&&S.badm.on);S.badm=await api("/api/mini/admin/boost",body);S.boost=null;toast("انجام شد");render()})
 });
 
 // صفحهٔ واردکردن داده‌های v32 (فقط مالک): مینی‌اپ را با startapp=import باز کن.

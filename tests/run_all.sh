@@ -20,6 +20,7 @@ $N tests/test_billboard.mjs
 $N tests/test_shop.mjs
 $N tests/test_wheel.mjs
 $N tests/test_tasks.mjs
+$N tests/test_boost.mjs
 $N tests/test_pvp_bomb.mjs
 $N tests/test_pvp_chess.mjs
 $N tests/test_pvp_tank.mjs

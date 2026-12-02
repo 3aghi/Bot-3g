@@ -109,6 +109,15 @@ export const mkTasks = table('mk_tasks', {
 export const mkTaskClaims = table('mk_task_claims', {
   key: text().primaryKey(), task_id: integer().notNull(), user_id: integer().notNull(), status: text().notNull(), opened_at: integer().notNull().default(0), note: text().notNull().default('')
 });
+export const mkBoostOrders = table('mk_boost_orders', {
+  id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), chat_id: text().notNull(), chat_user: text().notNull(), chat_title: text().notNull(),
+  days: integer().notNull(), qty: integer().notNull(), cur: text().notNull(), price: integer().notNull(), payout: integer().notNull(), paid: integer().notNull(),
+  filled: integer().notNull().default(0), refunded: integer().notNull().default(0), status: text().notNull(), created: integer().notNull(), expire_at: integer().notNull()
+});
+export const mkBoostSlots = table('mk_boost_slots', {
+  id: integer().primaryKey({ autoIncrement: true }), order_id: integer().notNull(), user_id: integer().notNull(), boost_id: text().notNull(), starts: integer().notNull(),
+  ends: integer().notNull(), exp: integer().notNull(), status: text().notNull(), removed_at: integer().notNull().default(0), chk: integer().notNull().default(0)
+});
 export const mkUnmatched = table('mk_unmatched', { ref_id: text().primaryKey(), amount: integer().notNull(), comment: text(), created_at: text().notNull() });
 export const mkWithdrawals = table('mk_withdrawals', {
   id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), cur: text().notNull(), amount: integer().notNull(),

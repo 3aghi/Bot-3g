@@ -108,6 +108,26 @@ assert.ok(before.ton >= 2000000000 + 500000, JSON.stringify(before));
 const ap = await open(OWNER);
 await ap.click('#nav [data-v="admin"]'); await ap.click('[data-a="asub"][data-v="tasks"]'); await ap.waitForSelector('#ta_title', { timeout: 8000 });
 await ap.screenshot({ path: out + '/ui_tasks_admin.png' });
+
+// بوست
+M.setApi(async (m, p) => m === 'getChat' ? { id: -1001, title: 'کانال من' } : m === 'getMe' ? { id: 99 } : m === 'getChatMember' ? { status: p.user_id === 99 ? 'administrator' : 'creator' } : m === 'getUserChatBoosts' ? { boosts: [] } : { message_id: 1 });
+await call(OWNER, 'POST', '/api/mini/admin/boost', { action: 'toggle', on: true });
+await call(OWNER, 'POST', '/api/mini/admin/boost', { action: 'set', comm: 10, folders: [{ days: 7, ton_price: '0.5', ton_tax: 5, stars_price: '10', stars_tax: 0 }] });
+const bp = await open(USER);
+await bp.click('#nav [data-v="market"]'); await bp.waitForSelector('[data-a="boostBuy"]', { timeout: 8000 });
+await bp.click('[data-a="boostBuy"]'); await bp.waitForSelector('#bq_chat', { timeout: 5000 });
+await bp.fill('#bq_chat', '@mychan'); await bp.fill('#bq_qty', '2');
+await bp.waitForTimeout(600); await bp.screenshot({ path: out + '/ui_boost_buy.png' });
+bp.on('dialog', d => d.accept());
+await bp.click('[data-a="bqPay"]'); await bp.waitForSelector('[data-a="bqCancel"]', { timeout: 8000 });
+assert.ok((await W.balances(USER)).ton <= before.ton - 1000000000 + 1, 'پول سفارش بوست همان لحظه کم شد');
+await bp.screenshot({ path: out + '/ui_boost_order.png' });
+const ep = await open(OWNER);
+await ep.click('#nav [data-v="earn"]'); await ep.waitForSelector('[data-a="bqClaim"]', { timeout: 8000 });
+await ep.screenshot({ path: out + '/ui_boost_earn.png' });
+const bap = await open(OWNER);
+await bap.click('#nav [data-v="admin"]'); await bap.click('[data-a="asub"][data-v="boost"]'); await bap.waitForSelector('#ba_comm', { timeout: 8000 });
+await bap.screenshot({ path: out + '/ui_boost_admin.png' });
 console.log('prize:', prize, 'errors:', JSON.stringify(errors));
 assert.equal(errors.length, 0, errors.join('\n'));
 await browser.close(); server.close();
