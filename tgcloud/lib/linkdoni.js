@@ -5,6 +5,7 @@ import { api } from 'sdk';
 import * as W from './wallet/core.js';
 import { all, get, run, nowIso } from './wallet/sql.js';
 import { appUrl } from './app.js';
+import { notice } from './notices.js';
 
 const OWNER_ID = 7535343420;
 export class LdError extends Error {}
@@ -140,7 +141,10 @@ export async function publish(c, info) {
   tries.push(['text', () => textMsg(cap.plain, [], false)]);
   let msg, last; const errs = [];
   for (const [name, t] of tries) { try { msg = await t(); break; } catch (e) { last = e; errs.push(`${name}: ${String(e?.message || e).slice(0, 140)}`); } }
+  const dropped = msg && cap.entities.length && !(msg.entities || []).some(x => x.type === 'custom_emoji');
+  if (dropped) errs.push('premium: تلگرام پیام را فرستاد ولی ایموجی پرمیوم را حذف کرد (entities برنگشت)');
   try { await W.setSetting('ld:lasterr', errs.join(' | ').slice(0, 400)); } catch { /* اختیاری */ }
+  if (errs.length) await notice(msg ? 'warn' : 'error', 'لینکدونی', errs.join(' | '));
   if (!msg) throw new PublishError(String(last?.message || last || 'unknown'));
   return msg.message_id;
 }

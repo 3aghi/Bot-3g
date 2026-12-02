@@ -32,8 +32,10 @@ const on = async () => (await W.setting('wheel_on', '0')) === '1';
 async function cfg() {
   return {
     on: await on(),
+    ref: (await W.setting('wheel_ref', '0')) === '1',
     invites: Math.max(0, Math.min(50, Number(await W.setting('wheel_invites', '5')) || 0)),
     share: (await W.setting('wheel_share', '1')) === '1',
+    share_n: Math.max(1, Math.min(50, Number(await W.setting('wheel_share_n', '1')) || 1)),
     channel: String(await W.setting('wheel_channel', '')).trim()
   };
 }
@@ -76,8 +78,8 @@ export async function wheelGet(ctx) {
     enabled: c.on, prizes: PRIZES, items, bonus: Number(s.bonus), star_progress: Number(s.star_micro) / STAR_FULL,
     next_at: next > epoch() ? next : 0, now: epoch(),
     cond: {
-      invites: { need: c.invites, have: ref.count, ok: ref.count >= c.invites },
-      share: { need: c.share && c.invites <= 0, done: !!Number(s.shared), ok: !(c.share && c.invites <= 0) || !!Number(s.shared) },
+      invites: { need: c.ref ? c.invites : 0, have: ref.count, ok: !c.ref || ref.count >= c.invites },
+      share: { need: c.share, n: c.share_n, have: Math.min(Number(s.shared), c.share_n), done: Number(s.shared) >= c.share_n, ok: !c.share || Number(s.shared) >= c.share_n },
       channel: { need: !!chanRef(c.channel), url: chanUrl(c.channel), ok: j.ok, unknown: !j.known }
     }
   };
@@ -87,7 +89,7 @@ export async function wheelShared(ctx) {
   const { uid } = await guard(ctx, true);
   if (!(await on())) err('چرخش روزانه الان خاموش است.');
   await state(uid);
-  await run('UPDATE mk_wheel_state SET shared=1 WHERE user_id=:u', { u: uid });
+  await run('UPDATE mk_wheel_state SET shared=shared+1 WHERE user_id=:u', { u: uid });
   return { ok: true };
 }
 
@@ -132,9 +134,9 @@ export async function wheelSpin(ctx) {
   if (!useBonus) {
     if (Number(s.last_spin) + DAY > now) err('چرخش بعدی هنوز آماده نیست.');
     const ref = await W.referralStats(uid);
-    if (ref.count < c.invites) err(`برای چرخش باید ${c.invites} نفر را دعوت کنی (الان ${ref.count}).`);
+    if (c.ref && ref.count < c.invites) err(`برای چرخش باید ${c.invites} نفر را دعوت کنی (الان ${ref.count}).`);
     if (c.channel) { const j = await joined(uid, c.channel); if (!j.known) err('بررسی عضویت کانال ممکن نیست؛ به مالک خبر بده.'); if (!j.ok) err('اول در کانال عضو شو.'); }
-    if (c.share && c.invites <= 0 && !Number(s.shared)) err('اول دکمهٔ اشتراک‌گذاری را بزن.');
+    if (c.share && Number(s.shared) < c.share_n) err(`اول بنر را ${c.share_n} بار بفرست (الان ${Number(s.shared)}).`);
   }
   // رزرو اتمیک: فقط یک درخواست می‌تواند چرخش را بردارد
   const claimed = useBonus
@@ -187,6 +189,9 @@ export async function wheelAdminPost(ctx, _q, b) {
     if (!Number.isInteger(inv) || inv < 0 || inv > 50) err('تعداد دعوت باید بین ۰ تا ۵۰ باشد.');
     const ch = String(b.channel || '').trim();
     if (ch && !chanRef(ch)) err('کانال را مثل @name وارد کن.');
+    const sn = Number(b.share_n ?? 1);
+    if (!Number.isInteger(sn) || sn < 1 || sn > 50) err('تعداد ارسال بنر باید بین ۱ تا ۵۰ باشد.');
+    await W.setSetting('wheel_ref', b.ref ? '1' : '0'); await W.setSetting('wheel_share_n', String(sn));
     await W.setSetting('wheel_invites', String(inv)); await W.setSetting('wheel_share', b.share ? '1' : '0'); await W.setSetting('wheel_channel', ch ? chanRef(ch) : '');
   } else if (a === 'deliver') {
     const r = await ret("UPDATE mk_wheel_items SET status='delivered' WHERE id=:i AND status='pending' RETURNING user_id", { i: Number(b.id) || 0 });

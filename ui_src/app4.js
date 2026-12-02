@@ -20,7 +20,7 @@ const ACT={
 tab:v=>{if(v==="wallet")v="home";stopAllFun();S.game=null;S.tab=v;S.detail=null;S.win=null;S.prod=null;if(v!=="build"){S.kind=null;S.wz=null}render();window.scrollTo(0,0)},
 bg:()=>closeSheet(),
 resetStats:(v,b)=>ask("همهٔ تراکنش‌ها، موجودی‌ها، سفارش‌ها و چارت‌ها صفر می‌شود و قابل برگشت نیست (بکاپ گرفته می‌شود). ادامه می‌دهی؟",()=>run(b,async()=>{await api("/api/mini/admin/reset",{confirm:true});S.admin=S.market=S.amarket=S.report=S.aorders=S.wallet=S.income=S.wide=S.react=null;await Promise.all([reloadMe(),reloadBots()]);toast("همه‌چیز صفر شد؛ آمار واقعی از حالا شروع می‌شود");render()})),
-bsub:v=>{S.bsub=v;render()},msub:v=>{S.msub=v;S.win=null;S.prod=null;render()},bflt:v=>{S.bflt=v;render()},asub:v=>{S.asub=v;render()},
+notesClear:(v,b)=>run(b,async()=>{S.notes=await api("/api/mini/admin/notices",{action:"clear"});render()}),bsub:v=>{S.bsub=v;render()},msub:v=>{S.msub=v;S.win=null;S.prod=null;render()},bflt:v=>{S.bflt=v;render()},asub:v=>{S.asub=v;if(v==="note")S.notes=null;render()},
 rdays:v=>{S.rdays=Number(v);S.report=null;render()},rcur:v=>{S.rcur=v;render()},
 aoflt:v=>{S.aoflt=v;S.aorders=null;render()},
 openLink:v=>{if(tg&&tg.openTelegramLink)tg.openTelegramLink(v);else window.open(v,"_blank")},

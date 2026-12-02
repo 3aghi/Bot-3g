@@ -1,6 +1,7 @@
 import { EndpointError } from 'sdk';
 import { dispatch } from '../lib/mini/router.js';
 import { MiniError } from '../lib/mini/guard.js';
+import { notice } from '../lib/notices.js';
 
 // Telegram Serverless: شیئی با کلید عددی (مثل {1:..,7:..}) قابل ارسال نیست و با «v8::Object key is not a string» رد می‌شود.
 // همیشه آرایه یا کلید غیرعددی (مثل d7) برگردان. این بررسی خطا را با مسیر دقیق آن نشان می‌دهد.
@@ -25,6 +26,7 @@ export default async function (input, ctx) {
     if (e instanceof MiniError) throw new EndpointError(e.message);
     if (e instanceof EndpointError) throw e;
     console.error('mini route failed', p, e?.message || e);
+    await notice('error', p, String(e?.message || e));
     throw new EndpointError('خطای موقت؛ دوباره تلاش کن.');
   }
 }

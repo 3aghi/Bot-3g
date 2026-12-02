@@ -15,6 +15,7 @@ import * as RR from './report_routes.js';
 import * as BB from './billboard_routes.js';
 import * as SH from './shop_routes.js';
 import * as WH from './wheel_routes.js';
+import * as NT from './notice_routes.js';
 import * as TK from './task_routes.js';
 import * as BO from './boost_routes.js';
 
@@ -53,6 +54,8 @@ const ROUTES = [
   ['POST', '/api/mini/wheel/shared', WH.wheelShared],
   ['POST', '/api/mini/wheel/share', WH.wheelShareMsg],
   ['POST', '/api/mini/wheel/use', WH.wheelUse],
+  ['GET', '/api/mini/admin/notices', NT.noticeGet],
+  ['POST', '/api/mini/admin/notices', NT.noticePost],
   ['GET', '/api/mini/admin/wheel', WH.wheelAdminGet],
   ['POST', '/api/mini/admin/wheel', WH.wheelAdminPost],
   ['GET', '/api/mini/market', SH.marketGet],

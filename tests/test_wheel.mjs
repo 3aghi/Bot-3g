@@ -31,7 +31,7 @@ await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /خام�
 assert.equal((await call(U, 'GET', '/api/mini/me')).features.wheel, false);
 await assert.rejects(() => call(U, 'POST', '/api/mini/admin/wheel', { action: 'toggle', on: true }), /فقط مالک/);
 await call(OWNER, 'POST', '/api/mini/admin/wheel', { action: 'toggle', on: true });
-await call(OWNER, 'POST', '/api/mini/admin/wheel', { action: 'set', invites: 2, share: true, channel: '@ch' });
+await call(OWNER, 'POST', '/api/mini/admin/wheel', { action: 'set', invites: 2, ref: true, share: true, share_n: 1, channel: '@ch' });
 assert.equal((await call(U, 'GET', '/api/mini/me')).features.wheel, true);
 
 await W.ensureUser(U);
@@ -39,6 +39,7 @@ await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /2 نف�
 await W.ensureUser(601, U); await W.ensureUser(602, U);
 await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /عضو شو/);
 joinedSet.add(U);
+await assert.rejects(() => call(U, 'POST', '/api/mini/wheel/spin', {}), /بنر/);
 const sh = await call(U, 'POST', '/api/mini/wheel/share', {});
 assert.equal(sh.prepared_id, 'prep1'); assert.match(sh.link, /start=ref_500$/);
 assert.equal(globalThis.__prep.result.type, 'photo'); assert.match(globalThis.__prep.result.photo_url, /wheel-banner\.jpg$/);

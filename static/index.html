@@ -295,7 +295,7 @@ async function disconnectWallet(){try{if(tc&&tc.connected)await tc.disconnect()}
 /* ───── بارگذاری داده ───── */
 async function load(){try{const [me,ov,bs]=await Promise.all([api("/api/mini/me"),api("/api/mini/overview"),api("/api/mini/bots")]);S.me=me;S.ov=ov;S.bots=bs.bots;render();loadTC()}catch(e){const a=$("#app");delete a.dataset.loading;a.innerHTML='<div class="error">'+esc(e.message)+'<p class="muted">مینی‌اپ را از دکمهٔ «Open App» داخل ربات مادر باز کن.</p></div>'}}
 async function ensure(k,url,force){if(S[k]&&!force)return;if(S["_l"+k])return;S["_l"+k]=1;try{S[k]=await api(url);S["_l"+k]=0;render()}catch(e){S["_l"+k]=0;S[k]=null;toast(e.message,1)}}
-const LOAD={wallet:()=>ensure("wallet","/api/mini/wallet"),wide:()=>ensure("wide","/api/mini/wide"),ld:()=>ensure("ld","/api/mini/linkdoni"),ldadm:()=>ensure("ldadm","/api/mini/admin/linkdoni"),income:()=>ensure("income","/api/mini/income"),market:()=>ensure("market","/api/mini/market"),amarket:()=>ensure("amarket","/api/mini/admin/market"),admin:()=>ensure("admin","/api/mini/admin"),
+const LOAD={wallet:()=>ensure("wallet","/api/mini/wallet"),wide:()=>ensure("wide","/api/mini/wide"),ld:()=>ensure("ld","/api/mini/linkdoni"),ldadm:()=>ensure("ldadm","/api/mini/admin/linkdoni"),notes:()=>ensure("notes","/api/mini/admin/notices"),income:()=>ensure("income","/api/mini/income"),market:()=>ensure("market","/api/mini/market"),amarket:()=>ensure("amarket","/api/mini/admin/market"),admin:()=>ensure("admin","/api/mini/admin"),
  kinds:()=>ensure("kinds","/api/mini/build/kinds"),pricing:()=>ensure("pricing","/api/mini/admin/pricing"),coupons:()=>ensure("coupons","/api/mini/admin/coupons"),funadm:()=>ensure("funadm","/api/mini/admin/fun"),report:()=>ensure("report","/api/mini/admin/report?days="+S.rdays),
  aorders:()=>ensure("aorders","/api/mini/admin/orders?status="+encodeURIComponent(S.aoflt)+"&user="+encodeURIComponent(S.aouser))};
 async function reloadMe(){try{S.me=await api("/api/mini/me")}catch(e){}}
@@ -500,8 +500,8 @@ function receiptSheet(o){const st=ORD_ST[o.status]||[o.status,"off"];const txt="
 S._rc=txt;sheet(I("receipt")+"رسید خرید",'<div class="receipt"><div class="big">'+money(o.cur,o.amount)+'</div><div class="row"><span>شماره سفارش</span><b>#'+o.id+'</b></div><div class="row"><span>محصول</span><b class="rtl">'+esc(noEmoji(o.title))+'</b></div><div class="row"><span>وضعیت</span>'+pillF(st[0],st[1])+'</div><div class="row"><span>تاریخ</span><b class="rtl">'+when(o.created_at)+'</b></div>'+(o.result?'<div class="row"><span>نتیجه</span><b class="rtl">'+esc(o.result)+'</b></div>':"")+'</div><button class="btn ghost full" style="margin-top:12px" data-a="copyRc">'+I("copy")+'کپی رسید</button>')}
 
 /* ───── مدیریت (مالک) ───── */
-function vAdmin(){const a=S.asub;const items=[["wd","برداشت‌ها"],["market","بازار"],["ld","لینکدونی"],["usr","کاربران"],["aord","سفارش‌ها"],["price","قیمت ربات‌سازی"],["fun","سرگرمی"],["tasks","مأموریت‌ها"],["boost","بوست"],["bb","بیلبورد"],["rep","گزارش درآمد"]];
-return chips(items,a,"asub",1)+'<div style="height:12px"></div>'+({wd:vAdminWd,market:vAdminMarket,ld:vAdminLd,usr:vAdminUsers,aord:vAdminOrders,price:vAdminPricing,fun:vAdminFun,tasks:vTasksAdmin,boost:vBoostAdmin,bb:vAdminBB,rep:vReport}[a]||vAdminWd)()+(a==='price'?vCouponCard():'')+(a==='wd'?vResetCard():'')}
+function vAdmin(){const a=S.asub;const items=[["wd","برداشت‌ها"],["note","اعلان‌ها"],["market","بازار"],["ld","لینکدونی"],["usr","کاربران"],["aord","سفارش‌ها"],["price","قیمت ربات‌سازی"],["fun","سرگرمی"],["tasks","مأموریت‌ها"],["boost","بوست"],["bb","بیلبورد"],["rep","گزارش درآمد"]];
+return chips(items,a,"asub",1)+'<div style="height:12px"></div>'+({wd:vAdminWd,note:vAdminNotes,market:vAdminMarket,ld:vAdminLd,usr:vAdminUsers,aord:vAdminOrders,price:vAdminPricing,fun:vAdminFun,tasks:vTasksAdmin,boost:vBoostAdmin,bb:vAdminBB,rep:vReport}[a]||vAdminWd)()+(a==='price'?vCouponCard():'')+(a==='wd'?vResetCard():'')}
 function vCouponCard(){LOAD.coupons();const L=S.coupons&&S.coupons.coupons?S.coupons.coupons:(Array.isArray(S.coupons)?S.coupons:null);
 let h='<div class="card" style="margin-top:18px"><div class="row" style="padding-top:0"><b>'+I("tag")+' کدهای تخفیف</b></div><small class="muted" style="display:block;margin-bottom:10px">برای ساخت ربات و اشتراک اولیه؛ هر کاربر هر کد را یک‌بار می‌تواند استفاده کند.</small>';
 if(!L)return h+skel(2)+'</div>';
@@ -625,6 +625,10 @@ return '<div class="flex" style="gap:8px;margin:8px 0"><button class="btn sm" da
 function adminNote(){const u=(S.ld&&S.ld.bot)||"";return '<div class="muted rtl" style="line-height:1.9">اول «ربات کارخانه»'+(u?' (<b dir="ltr">@'+esc(u)+'</b>)':"")+' را در گروه یا کانالت <b>ادمین</b> کن. با دکمه‌های زیر یک‌لمس انجام می‌شود؛ بعدش برگرد و لینک را بده.</div>'+addBotBtns()}
 function ldMineCard(){const l=S.ld;if(!l||!(l.mine||[]).length)return "";return sec("لینکدونی من","link")+'<div class="card">'+l.mine.map(m=>'<div class="row"><span class="rtl">'+esc(m.title)+'</span><small class="muted">'+fa(m.members)+' عضو</small></div>').join("")+'</div>'}
 function ldChats(l){const c=l.chats||[];if(!c.length)return '<div class="muted" style="margin:8px 0">اگر گروه/کانالت در فهرست نیست: ربات کارخانه را ادمین کن، سپس در گروه یک پیام بفرست؛ برای کانال یا گروه خصوصی یک پست آن را برای ربات (در پیوی) فوروارد کن و دوباره باز کن.</div>';return '<div class="muted" style="margin:8px 0 4px">گروه‌ها و کانال‌های تو (ربات کارخانه در آن‌ها ادمین است):</div><div class="chips">'+c.map(x=>'<button class="chip" data-a="ldpick" data-v="'+x.chat_id+'">'+esc(x.title||x.chat_id)+'</button>').join("")+'</div>'}
+function vAdminNotes(){LOAD.notes();const a=S.notes;let h=hero("اعلان‌ها","خطاها و هشدارهای ربات برای پیدا کردن علت باگ‌ها",false,"info");if(!a)return h+skel(3);
+if(!a.items.length)return h+'<div class="card">'+empty("check-c","فعلاً خطایی ثبت نشده است.")+'</div>';
+return h+'<div class="card">'+a.items.map(n=>'<div class="row" style="align-items:flex-start"><span style="flex:1"><b>'+(n.kind==="error"?"🔴 ":n.kind==="warn"?"🟡 ":"🔵 ")+esc(n.source)+'</b><br><small dir="auto" style="word-break:break-word">'+esc(n.text)+'</small><br><small class="muted">'+esc(String(n.created_at).replace("T"," ").slice(0,16))+'</small></span></div>').join("")+'</div><button class="btn full ghost" style="margin-top:10px" data-a="notesClear">پاک کردن همه</button>'}
+
 
 /* ───── رندر اصلی ───── */
 LOAD.react=()=>ensure("react","/api/mini/react");
@@ -647,7 +651,7 @@ const ACT={
 tab:v=>{if(v==="wallet")v="home";stopAllFun();S.game=null;S.tab=v;S.detail=null;S.win=null;S.prod=null;if(v!=="build"){S.kind=null;S.wz=null}render();window.scrollTo(0,0)},
 bg:()=>closeSheet(),
 resetStats:(v,b)=>ask("همهٔ تراکنش‌ها، موجودی‌ها، سفارش‌ها و چارت‌ها صفر می‌شود و قابل برگشت نیست (بکاپ گرفته می‌شود). ادامه می‌دهی؟",()=>run(b,async()=>{await api("/api/mini/admin/reset",{confirm:true});S.admin=S.market=S.amarket=S.report=S.aorders=S.wallet=S.income=S.wide=S.react=null;await Promise.all([reloadMe(),reloadBots()]);toast("همه‌چیز صفر شد؛ آمار واقعی از حالا شروع می‌شود");render()})),
-bsub:v=>{S.bsub=v;render()},msub:v=>{S.msub=v;S.win=null;S.prod=null;render()},bflt:v=>{S.bflt=v;render()},asub:v=>{S.asub=v;render()},
+notesClear:(v,b)=>run(b,async()=>{S.notes=await api("/api/mini/admin/notices",{action:"clear"});render()}),bsub:v=>{S.bsub=v;render()},msub:v=>{S.msub=v;S.win=null;S.prod=null;render()},bflt:v=>{S.bflt=v;render()},asub:v=>{S.asub=v;if(v==="note")S.notes=null;render()},
 rdays:v=>{S.rdays=Number(v);S.report=null;render()},rcur:v=>{S.rcur=v;render()},
 aoflt:v=>{S.aoflt=v;S.aorders=null;render()},
 openLink:v=>{if(tg&&tg.openTelegramLink)tg.openTelegramLink(v);else window.open(v,"_blank")},
@@ -1481,9 +1485,9 @@ if(!w)return h+skel(3);
 if(!w.enabled)return h+'<div class="card">'+empty("gift","چرخش روزانه فعلاً خاموش است.")+'</div>';
 const c=w.cond,left=wLeft();let ok=true,rows="";
 const row=(done,txt,btn)=>{if(!done)ok=false;return '<div class="row"><span>'+I(done?"check-c":"x-c")+" "+txt+'</span>'+(done?"":(btn||""))+'</div>'};
-if(c.invites.need>0)rows+=row(c.invites.ok,"بنر را برای "+fa(c.invites.need)+" نفر بفرست ("+fa(c.invites.have)+" از "+fa(c.invites.need)+" وارد شدند)",'<button class="btn sm" data-a="wheelShare">اشتراک و دعوت</button>');
+if(c.share.need)rows+=row(c.share.ok,"بنر را "+fa(c.share.n)+" بار بفرست ("+fa(c.share.have)+" از "+fa(c.share.n)+")",'<button class="btn sm" data-a="wheelShare">ارسال بنر</button>');
+if(c.invites.need>0)rows+=row(c.invites.ok,"دعوت "+fa(c.invites.need)+" نفر با لینکت ("+fa(c.invites.have)+" از "+fa(c.invites.need)+")",'<button class="btn sm ghost" data-a="wheelShare">ارسال بنر</button>');
 if(c.channel.need)rows+=row(c.channel.ok,c.channel.unknown?"عضویت در کانال (بررسی ممکن نیست؛ به مالک خبر بده)":"عضویت در کانال",'<span style="display:flex;gap:6px"><button class="btn sm ghost" data-a="openLink" data-v="'+esc(c.channel.url)+'">باز کردن</button><button class="btn sm" data-a="wheelRefresh">بررسی</button></span>');
-if(c.share.need)rows+=row(c.share.ok,"اشتراک‌گذاری لینک با دوستانت",'<button class="btn sm" data-a="wheelShare">اشتراک</button>');
 const free=w.bonus>0;if(free)ok=true;
 h+=wheelDisc(w.prizes)+'<div class="card" style="margin-top:14px">'+(free?'<div class="row"><span>'+I("refresh")+' چرخش دوباره‌ات آماده است (بدون شرط)</span></div>':(left>0?'<div class="row"><span>'+I("clock")+' چرخش بعدی: '+hms(left)+' دیگر</span></div>':"")+rows)+
 '<button class="btn full" id="wSpin" style="margin-top:10px" data-a="wheelSpin"'+((free||(ok&&left<=0))?"":" disabled")+'>'+I("gift")+(free?"چرخش دوباره":"بچرخان")+'</button>'+
@@ -1496,9 +1500,11 @@ function vWheelAdmin(){if(!S.wadm){if(!S._lwadm){S._lwadm=1;api("/api/mini/admin
 const a=S.wadm;
 return '<div class="card" style="margin-top:14px"><div class="row" style="padding-top:0"><b>'+I("gift")+' چرخش روزانه</b>'+pillF(a.on?"روشن":"خاموش",a.on?"on":"off")+'</div>'+
 '<small class="muted" style="display:block;margin-bottom:8px">شرط‌ها: دعوت (تعداد ۰ = بدون شرط)، اشتراک‌گذاری (تأییدپذیر نیست)، عضویت در کانال (ربات مادر باید ادمین کانال باشد). تا ۲۰۰۰ برد استارز لازم است تا ۱ استارز کامل شود.</small>'+
+'<div class="row"><span>شرط ارسال بنر</span><select id="wa_sh"><option value="1"'+(a.share?" selected":"")+'>لازم</option><option value="0"'+(a.share?"":" selected")+'>نه</option></select></div>'+
+'<div class="row"><span>تعداد ارسال بنر</span><input id="wa_sn" inputmode="numeric" value="'+esc(a.share_n)+'" style="width:80px"></div>'+
+'<div class="row"><span>شرط زیرمجموعه‌گیری (ورود با لینک)</span><select id="wa_ref"><option value="1"'+(a.ref?" selected":"")+'>لازم</option><option value="0"'+(a.ref?"":" selected")+'>نه</option></select></div>'+
 '<div class="row"><span>تعداد دعوت لازم</span><input id="wa_inv" inputmode="numeric" value="'+esc(a.invites)+'" style="width:80px"></div>'+
 '<div class="row"><span>کانال اجباری</span><input id="wa_ch" dir="ltr" placeholder="@channel" value="'+esc(a.channel||"")+'" style="width:160px"></div>'+
-'<div class="row"><span>مرحلهٔ اشتراک‌گذاری</span><select id="wa_sh"><option value="1"'+(a.share?" selected":"")+'>لازم</option><option value="0"'+(a.share?"":" selected")+'>نه</option></select></div>'+
 '<div class="row"><span>چرخش‌های انجام‌شده</span><b>'+fa(a.spins)+'</b></div>'+
 (a.pending.length?'<div style="margin-top:8px"><b>گیفت تدی در انتظار ارسال</b>'+a.pending.map(p=>'<div class="row"><span dir="ltr">'+esc(p.user_id)+'</span><button class="btn sm" data-a="wheelDeliver" data-v="'+p.id+'">تحویل شد</button></div>').join("")+'</div>':"")+
 '<div class="flex" style="margin-top:10px"><button class="btn sm" data-a="wheelAdm" data-v="set">ذخیره</button><button class="btn sm ghost" data-a="wheelAdm" data-v="toggle">'+(a.on?"خاموش کردن":"روشن کردن")+'</button></div></div>'}
@@ -1506,7 +1512,7 @@ Object.assign(ACT,{
 profile:()=>profileSheet(),
 pfGo:(v,b)=>{closeSheet();if(v==="all"){ACT.tab("home");return}if(v==="dep"||v==="xfer"||v==="wd")ACT[v]()},
 wheelRefresh:(v,b)=>run(b,async()=>{S.wheel=await api("/api/mini/wheel");S._wt=Date.now();render()}),
-wheelShare:(v,b)=>run(b,async()=>{const mark=async()=>{await api("/api/mini/wheel/shared",{});if(S.wheel){S.wheel.cond.share.done=true;S.wheel.cond.share.ok=true}render()};
+wheelShare:(v,b)=>run(b,async()=>{const mark=async()=>{await api("/api/mini/wheel/shared",{});if(S.wheel){const sh=S.wheel.cond.share;sh.have=Math.min(sh.n,sh.have+1);sh.done=sh.ok=sh.have>=sh.n}render()};
 let r=null;try{r=await api("/api/mini/wheel/share",{})}catch(e){}
 if(r&&r.why)toast("بنر ساخته نشد: "+r.why);
 if(r&&r.prepared_id&&tg&&tg.shareMessage){tg.shareMessage(r.prepared_id,ok=>{if(ok)mark().catch(()=>{})})}
@@ -1515,7 +1521,7 @@ wheelSpin:(v,b)=>run(b,async()=>{const r=await api("/api/mini/wheel/spin",{});wh
 sheet("نتیجهٔ چرخش",'<div style="text-align:center;padding:10px 0"><div style="font-size:64px">'+r.prize.emoji+'</div><h3>'+esc(r.prize.label)+'</h3><p class="muted">'+esc(r.note||"")+'</p>'+(r.code?'<div class="row"><b dir="ltr">'+esc(r.code)+'</b><button class="btn sm" data-a="copyv" data-v="'+esc(r.code)+'">'+I("copy")+'کپی</button></div>':"")+'<button class="btn full" style="margin-top:12px" data-a="bg">باشه</button></div>');
 S.wheel=await api("/api/mini/wheel");S._wt=Date.now();await reloadMe();render()}),
 wheelUse:(v,b)=>ask("یک روز سلف پرو مکس همین الان فعال شود؟",()=>run(b,async()=>{await api("/api/mini/wheel/use",{id:Number(v)});toast("فعال شد");S.wheel=await api("/api/mini/wheel");profileSheet()})),
-wheelAdm:(v,b)=>run(b,async()=>{const body={action:v};if(v==="set"){body.invites=Number(fv("wa_inv"));body.channel=fv("wa_ch");body.share=fv("wa_sh")==="1"}if(v==="toggle")body.on=!(S.wadm&&S.wadm.on);S.wadm=await api("/api/mini/admin/wheel",body);S.wheel=null;await reloadMe();toast("انجام شد");render()}),
+wheelAdm:(v,b)=>run(b,async()=>{const body={action:v};if(v==="set"){body.invites=Number(fv("wa_inv"));body.channel=fv("wa_ch");body.share=fv("wa_sh")==="1";body.share_n=Number(fv("wa_sn"));body.ref=fv("wa_ref")==="1"}if(v==="toggle")body.on=!(S.wadm&&S.wadm.on);S.wadm=await api("/api/mini/admin/wheel",body);S.wheel=null;await reloadMe();toast("انجام شد");render()}),
 wheelDeliver:(v,b)=>run(b,async()=>{S.wadm=await api("/api/mini/admin/wheel",{action:"deliver",id:Number(v)});render()})
 });
 
