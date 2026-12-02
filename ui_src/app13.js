@@ -42,7 +42,7 @@ const base=Math.ceil((S._wrot||0)/360)*360;S._wrot=base+360*6+(360-(i*seg+seg/2)
 function vWheelAdmin(){if(!S.wadm){if(!S._lwadm){S._lwadm=1;api("/api/mini/admin/wheel").then(r=>{S.wadm=r;S._lwadm=0;render()}).catch(()=>{S._lwadm=0})}return '<div class="card" style="margin-top:14px">'+skel(3)+'</div>'}
 const a=S.wadm;
 return '<div class="card" style="margin-top:14px"><div class="row" style="padding-top:0"><b>'+I("gift")+' چرخش روزانه</b>'+pillF(a.on?"روشن":"خاموش",a.on?"on":"off")+'</div>'+
-'<small class="muted" style="display:block;margin-bottom:8px">شرط‌ها: دعوت (تعداد ۰ = بدون شرط)، اشتراک‌گذاری (تأییدپذیر نیست)، عضویت در کانال (ربات مادر باید ادمین کانال باشد). تا ۲۰۰۰ برد استارز لازم است تا ۱ استارز کامل شود.</small>'+
+'<small class="muted" style="display:block;margin-bottom:8px">شرط‌ها (هرکدام جداگانه روشن/خاموش): ارسال بنر (تعداد دلخواه؛ تلگرام تعداد گیرندگان را نمی‌دهد و هر ارسال یک بار شمرده می‌شود)، زیرمجموعه‌گیری با لینک، عضویت در کانال (ربات کارخانه باید ادمین کانال باشد). تا ۲۰۰۰ برد استارز لازم است تا ۱ استارز کامل شود.</small>'+
 '<div class="row"><span>شرط ارسال بنر</span><select id="wa_sh"><option value="1"'+(a.share?" selected":"")+'>لازم</option><option value="0"'+(a.share?"":" selected")+'>نه</option></select></div>'+
 '<div class="row"><span>تعداد ارسال بنر</span><input id="wa_sn" inputmode="numeric" value="'+esc(a.share_n)+'" style="width:80px"></div>'+
 '<div class="row"><span>شرط زیرمجموعه‌گیری (ورود با لینک)</span><select id="wa_ref"><option value="1"'+(a.ref?" selected":"")+'>لازم</option><option value="0"'+(a.ref?"":" selected")+'>نه</option></select></div>'+

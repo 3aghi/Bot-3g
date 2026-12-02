@@ -5,7 +5,7 @@ import { api } from 'sdk';
 import { ret, nowIso } from '../wallet/sql.js';
 
 const wrap = async fn => { try { return await fn(); } catch (e) { if (e instanceof LD.LdError) err(e.message); throw e; } };
-const pub = c => ({ on: c.on === '1', targets: (c.chats || []).map(x => ({ id: String(x.id), title: x.title || '', type: x.type || '', link: x.link || '' })), max: LD.MAX_TARGETS, theme: c.theme, ton: Number(c.ton) || 0, stars: Number(c.stars) || 0 });
+const pub = c => ({ on: c.on === '1', targets: (c.chats || []).map(x => ({ id: String(x.id), title: x.title || '', type: x.type || '', link: x.link || '', theme: x.theme === 'm' ? 'm' : (x.theme === 'f' ? 'f' : c.theme) })), max: LD.MAX_TARGETS, theme: c.theme, ton: Number(c.ton) || 0, stars: Number(c.stars) || 0 });
 
 /** کاربر: پیکربندی عمومی + ثبت‌های خودش. */
 export async function ldGet(ctx) {
@@ -30,6 +30,7 @@ export async function ldAdminSave(ctx, _q, b) {
   const patch = {};
   for (const k of ['on', 'theme', 'ton', 'stars']) if (k in b) patch[k] = b[k];
   if (b.add) await wrap(() => LD.addTarget(b.add));
+  if (b.settheme) await wrap(() => LD.setTargetTheme(b.settheme.id, b.settheme.theme));
   if (b.remove) await wrap(() => LD.removeTarget(b.remove));
   const c = await wrap(() => LD.saveCfg(patch));
   if (c.on === '1' && !c.chats.length) { await W.setSetting('ld:on', '0'); err('اول دست‌کم یک گروه یا کانال برای لینکدونی اضافه کن.'); }

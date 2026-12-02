@@ -228,7 +228,7 @@ export async function prepareManaged(userId, kindId, order = null) {
   needHost(); needKind(kindId);
   if ((await buildQuote(userId, kindId)).mode === 'paid') { if (!order?.cur) fail('این ربات پولی است؛ اول مدت و ارز پرداخت را انتخاب کن.'); }
   else await checkQuota(userId);
-  if (!(await canManage())) fail('ساخت خودکار هنوز فعال نیست. مالک کارخانه باید در @BotFather گزینهٔ Bot Management Mode را برای ربات مادر روشن کند. فعلاً «ساخت با توکن» کار می‌کند.');
+  if (!(await canManage())) fail('ساخت خودکار هنوز فعال نیست. مالک کارخانه باید در @BotFather گزینهٔ Bot Management Mode را برای ربات کارخانه روشن کند. فعلاً «ساخت با توکن» کار می‌کند.');
   const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
   let rand = ''; for (let i = 0; i < 6; i++) rand += abc[Math.floor(Math.random() * abc.length)];
   const username = `${PREFIX[kindId]}_${rand}_bot`, name = findBotKind(kindId).name;

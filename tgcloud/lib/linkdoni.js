@@ -54,9 +54,16 @@ export async function addTarget(ref) {
   const c = await cfg();
   if (c.chats.some(x => String(x.id) === String(chat.id))) bad('این گروه/کانال قبلاً اضافه شده است.');
   if (c.chats.length >= MAX_TARGETS) bad(`حداکثر ${MAX_TARGETS} مقصد مجاز است.`);
-  const list = [...c.chats, { id: String(chat.id), title: String(chat.title || '').slice(0, 120), type: chat.type, link: await targetLink(chat) }];
+  const list = [...c.chats, { id: String(chat.id), title: String(chat.title || '').slice(0, 120), type: chat.type, theme: c.theme, link: await targetLink(chat) }];
   await W.setSetting('ld:chats', JSON.stringify(list));
   await W.setSetting('ld:chat', String(list[0].id));
+  return cfg();
+}
+export async function setTargetTheme(id, theme) {
+  const c = await cfg();
+  if (!c.chats.some(x => String(x.id) === String(id))) bad('مقصد پیدا نشد.');
+  const list = c.chats.map(x => String(x.id) === String(id) ? { ...x, theme: theme === 'm' ? 'm' : 'f' } : x);
+  await W.setSetting('ld:chats', JSON.stringify(list));
   return cfg();
 }
 export async function removeTarget(id) {
@@ -160,7 +167,7 @@ export async function readTarget(refRaw, uid = 0) {
 
 /** پست را در کانال لینکدونی می‌گذارد؛ شناسهٔ پیام را برمی‌گرداند. */
 async function publishOne(c, info, target) {
-  const list = await emojiMap(c.theme);
+  const list = await emojiMap(target.theme === 'm' ? 'm' : target.theme === 'f' ? 'f' : c.theme);
   if (!target.title || !target.link) { try { const ch = await api.getChat({ chat_id: target.id }); target = { ...target, title: target.title || ch.title || '', type: ch.type, link: target.link || await targetLink(ch) }; } catch { /* با نام پیش‌فرض */ } }
   const cap = caption(c, info, list, target);
   const mk = (styled) => ({ inline_keyboard: [[{ text: info.type === 'channel' ? 'ورود به کانال' : 'ورود به گروه', url: info.link, ...(styled ? { style: 'success' } : {}) }], [{ text: 'ثبت لینک', url: mkLink, ...(styled ? { style: 'primary' } : {}) }]] });

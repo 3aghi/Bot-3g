@@ -1,4 +1,4 @@
-// صفحه‌های «🌐 گسترده» در ربات مادر (wd:*).
+// صفحه‌های «🌐 گسترده» در ربات کارخانه (wd:*).
 import { api } from 'sdk';
 import { b, editRich, sendRich, lit } from './emoji.js';
 import { isOwner } from './access.js';
@@ -58,7 +58,7 @@ export async function wideCallback(query) {
         await W.setSetting('wd:on', next);
         if (!(await D.syncHost())) await ack('ذخیره شد ولی به میزبان ربات‌ها نرسید؛ ربات‌های رایگان به‌روز نشدند.');
         await show(await ownView());
-      } else if (a === 'main') { await F.setState(uid, 'wdmain', {}, 600); await show([`📣 کانال اصلی\n${LINE}\n@username کانال را بفرست یا یک پیام از آن فوروارد کن. ربات مادر باید ادمین با دسترسی «دعوت کاربران» باشد.`, kb([back('wd:own', '❌ انصراف')])]); }
+      } else if (a === 'main') { await F.setState(uid, 'wdmain', {}, 600); await show([`📣 کانال اصلی\n${LINE}\n@username کانال را بفرست یا یک پیام از آن فوروارد کن. ربات کارخانه باید ادمین با دسترسی «دعوت کاربران» باشد.`, kb([back('wd:own', '❌ انصراف')])]); }
       else if (a === 'set') {
         const key = rest.join(':');
         if (!(key in D.DEFAULTS) || ['wd:on', 'wd:chat', 'wd:title', 'wd:url'].includes(key)) fail('نامعتبر');
@@ -83,7 +83,7 @@ export async function wideCallback(query) {
         if (!price) fail('این بسته فعلاً موجود نیست.');
         if ((await W.balances(Number(uid)))[cur] < price) fail(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`);
         await F.setState(uid, 'wdchat', { n, cur, price }, 900);
-        await show([`📈 ${n} ممبر · ${W.human(cur, price)}\n${LINE}\n@username کانال/گروهت را بفرست یا یک پیام از آن فوروارد کن.\nربات مادر باید در آن ادمین با دسترسی «دعوت کاربران» باشد. هزینه تا تأیید کم نمی‌شود.`, kb([back('wd:order')])]);
+        await show([`📈 ${n} ممبر · ${W.human(cur, price)}\n${LINE}\n@username کانال/گروهت را بفرست یا یک پیام از آن فوروارد کن.\nربات کارخانه باید در آن ادمین با دسترسی «دعوت کاربران» باشد. هزینه تا تأیید کم نمی‌شود.`, kb([back('wd:order')])]);
       } else if (act === 'ok') {
         const st = await F.getState(uid);
         if (st?.state !== 'wdok') fail('منقضی شده؛ دوباره سفارش بده.');

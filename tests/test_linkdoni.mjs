@@ -73,6 +73,8 @@ const multi = calls.filter(x => x.m === 'sendMessage' && ['-1009', '-1003'].incl
 assert.ok(multi.some(x => String(x.p.chat_id) === '-1009') && multi.some(x => String(x.p.chat_id) === '-1003'));
 const g2 = multi.filter(x => String(x.p.chat_id) === '-1003').pop().p;
 assert.ok(g2.text.includes('گروه دو') && g2.text.trim().endsWith('https://t.me/mygroup2'));
+c = await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { settheme: { id: '-1003', theme: 'm' } });
+assert.equal(c.targets.find(t => t.id === '-1003').theme, 'm'); assert.equal(c.targets.find(t => t.id === '-1009').theme, 'm' === c.theme ? 'm' : 'f');
 c = await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { remove: '-1003' }); assert.equal(c.targets.length, 1);
 console.log('Linkdoni OK');
 // پنل کاربران مالک

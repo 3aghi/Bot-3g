@@ -1,4 +1,4 @@
-// جوین اجباری همگانی (gj:* پایتون): کانال‌ها روی همهٔ ربات‌های ممبرگیر ساخته‌شده اعمال می‌شود. ربات مادر باید در آن‌ها ادمین باشد.
+// جوین اجباری همگانی (gj:* پایتون): کانال‌ها روی همهٔ ربات‌های ممبرگیر ساخته‌شده اعمال می‌شود. ربات کارخانه باید در آن‌ها ادمین باشد.
 import { api, db } from 'sdk';
 import { eq } from 'sdk/db';
 import { factorySettings, auditLog } from '../schema.js';
@@ -31,7 +31,7 @@ export async function gjView() {
   if (cfg.ch.length < MAX) rows.push([b('➕ افزودن کانال', 'gj:add', 'success')]);
   cfg.ch.forEach((c, i) => rows.push([b(`🗑 حذف ${String(c.title || c.chat_id).slice(0, 24)}`, `gj:del:${i}`, 'danger')]));
   rows.push([b('{back} بازگشت', 'ow:menu')]);
-  return [`📣 جوین اجباری همگانی\n${LINE}\nوضعیت: ${cfg.on ? '🟢 روشن' : '⚫ خاموش'}\nکانال‌ها: ${cfg.ch.length}/${MAX}\n${cfg.ch.map(c => '• ' + lit(c.title || String(c.chat_id))).join('\n')}\n\nروی همهٔ ربات‌های ممبرگیر ساخته‌شده اعمال می‌شود. ربات مادر باید در این کانال‌ها ادمین باشد.`, kb(rows)];
+  return [`📣 جوین اجباری همگانی\n${LINE}\nوضعیت: ${cfg.on ? '🟢 روشن' : '⚫ خاموش'}\nکانال‌ها: ${cfg.ch.length}/${MAX}\n${cfg.ch.map(c => '• ' + lit(c.title || String(c.chat_id))).join('\n')}\n\nروی همهٔ ربات‌های ممبرگیر ساخته‌شده اعمال می‌شود. ربات کارخانه باید در این کانال‌ها ادمین باشد.`, kb(rows)];
 }
 
 export async function gjCallback(query) {
@@ -54,7 +54,7 @@ export async function gjCallback(query) {
       await saveGj(cfg, uid, 'gj.del'); await show();
     } else if (act === 'add') {
       await F.setState(uid, 'gjadd', {}, 600);
-      await editRich(query.message.chat.id, query.message.message_id, `➕ کانال جوین اجباری\n${LINE}\n@username کانال، آیدی عددی (-100…) یا یک پیام فورواردشده از آن را بفرست.\nربات مادر باید در کانال ادمین باشد.`, kb([[b('{back} انصراف', 'gj:menu', 'danger')]]));
+      await editRich(query.message.chat.id, query.message.message_id, `➕ کانال جوین اجباری\n${LINE}\n@username کانال، آیدی عددی (-100…) یا یک پیام فورواردشده از آن را بفرست.\nربات کارخانه باید در کانال ادمین باشد.`, kb([[b('{back} انصراف', 'gj:menu', 'danger')]]));
     }
     await ack();
   } catch (e) {
@@ -75,7 +75,7 @@ export async function gjMessage(message) {
   try {
     info = await api.getChat({ chat_id: ref });
     const me = await api.getMe(), mem = await api.getChatMember({ chat_id: info.id, user_id: me.id });
-    if (!['administrator', 'creator'].includes(mem.status)) { await sendRich(chat, '{err} ربات مادر در این کانال ادمین نیست؛ ادمینش کن و دوباره بفرست.'); return true; }
+    if (!['administrator', 'creator'].includes(mem.status)) { await sendRich(chat, '{err} ربات کارخانه در این کانال ادمین نیست؛ ادمینش کن و دوباره بفرست.'); return true; }
     url = info.username ? `https://t.me/${info.username}` : info.invite_link || (await api.createChatInviteLink({ chat_id: info.id, name: 'Global Join' })).invite_link;
   } catch (e) { await sendRich(chat, `{err} کانال پیدا نشد یا ربات به آن دسترسی ندارد.\n${lit(String(e?.description || e?.message || e).slice(0, 150))}`); return true; }
   const cfg = await loadGj();
