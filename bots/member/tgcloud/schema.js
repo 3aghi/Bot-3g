@@ -23,3 +23,4 @@ export const ton_tx = table('ton_tx', { hash: text().primaryKey(), user_id: inte
 export const daily_claims = table('daily_claims', { k: text().primaryKey(), user_id: integer().notNull(), claim_date: text().notNull(), amount: real().notNull(), created_at: integer().notNull() });
 export const level_rewards = table('level_rewards', { k: text().primaryKey(), user_id: integer().notNull(), level: integer().notNull(), amount: real().notNull(), created_at: integer().notNull() });
 export const audit = table('audit', { id: integer().primaryKey({ autoIncrement: true }), actor_id: integer(), action: text().notNull(), details: text().notNull().default(''), created_at: integer().notNull() });
+export const account = table('account', { id: integer().primaryKey(), api_id: integer().notNull().default(0), api_hash: text().notNull().default(''), phone: text().notNull().default(''), session: text().notNull().default(''), ready: integer().notNull().default(0) });

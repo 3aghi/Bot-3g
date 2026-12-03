@@ -5,6 +5,9 @@ import { ownerId, get, run, esc, btn, kb, panel, tg, send, answer, kvGet, kvSet,
 
 export const accountRow = () => get('SELECT * FROM account WHERE id=1');
 export const loggedIn = async () => !!(await accountRow())?.ready;
+/** API ID/HASH از قبل (از ربات مادر هنگام ساخت/ارتقا) در ربات گذاشته شده؟ پس از خروج هم می‌ماند. */
+export const hasCreds = async () => { const r = await accountRow(); return !!(r && r.api_id && r.api_hash); };
+const RESET = "UPDATE account SET session='',phone='',ready=0 WHERE id=1";
 const creds = r => ({ apiId: r.api_id, apiHash: r.api_hash, session: r.session ? JSON.parse(r.session) : '' });
 const save = (r, session) => run('UPDATE account SET session=:s WHERE id=1', { s: session ? JSON.stringify(session) : '' });
 const DEAD = /AUTH_KEY_UNREGISTERED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
@@ -19,7 +22,7 @@ export async function useAccount(op, args = {}) {
     return { ok: true, r: out };
   } catch (e) {
     const error = String(e?.code || e?.message || e);
-    if (DEAD.test(error)) { await run('DELETE FROM account WHERE id=1'); await send(ownerId(), '⚠️ نشست اکانت باطل شده بود و از ربات حذف شد.'); }
+    if (DEAD.test(error)) { await run(RESET); await send(ownerId(), '⚠️ نشست اکانت باطل شده بود و از ربات حذف شد.'); }
     return { ok: false, error };
   }
 }
@@ -50,11 +53,14 @@ export async function accountCallback(q) {
   if (p !== 'ac') return false;
   if (q.from.id !== ownerId()) { await answer(q, 'ورود اکانت فقط برای سازندهٔ ربات است.', true); return true; }
   await answer(q);
-  if (act === 'start') { await kvSet('ac', { step: 'api_id' }, 900); await ask('۱ از ۵ — <b>API ID</b> را بفرست (عدد).'); }
-  else if (act === 'cancel') { await kvDel('ac'); if (!await loggedIn()) await run('DELETE FROM account WHERE id=1'); await send(q.from.id, 'لغو شد. /start'); }
+  if (act === 'start') {
+    if (await hasCreds()) { await kvSet('ac', { step: 'phone' }, 900); await ask('API ID و HASH را کارخانه گذاشته. <b>شمارهٔ اکانت</b> را با کد کشور بفرست (مثل <code>+98912…</code>).'); }
+    else { await kvSet('ac', { step: 'api_id' }, 900); await ask('۱ از ۵ — <b>API ID</b> را بفرست (عدد).'); }
+  }
+  else if (act === 'cancel') { await kvDel('ac'); if (!await loggedIn()) await run(RESET); await send(q.from.id, 'لغو شد. /start'); }
   else if (act === 'logout') {
     const out = await useAccount('logout');
-    await run('DELETE FROM account WHERE id=1');
+    await run(RESET);
     await send(q.from.id, out.ok ? '✅ از اکانت خارج شدی و نشست حذف شد.' : 'نشست از ربات حذف شد، ولی خروج در تلگرام تأیید نشد؛ از تنظیمات ← Devices آن را ببند.');
   }
   return true;

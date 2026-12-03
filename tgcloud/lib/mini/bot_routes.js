@@ -30,6 +30,14 @@ export async function overview(ctx, q, d, p) {
 export async function bots(ctx, q, d, p) {
   if (!F.host()) return Plain.listBots(ctx, q, d, p);
   const { uid } = await guard(ctx); return { bots: (await mine(uid)).map(view) }; }
+async function upgradeGroups(row) {
+  const g = new Map();
+  for (const o of await F.upgradeOptions(row)) {
+    if (!g.has(o.tier)) g.set(o.tier, { tier: o.tier, name: F.TIER_NAME[o.tier] || o.tier, info: '', needs_api: W.accountNeed(row.kind, o.tier), options: [] });
+    g.get(o.tier).options.push({ days: o.days, ton: o.ton / W.NANO, stars: Math.trunc(o.stars) });
+  }
+  return [...g.values()];
+}
 export async function botDetail(ctx, q, d, p) {
   if (!F.host()) return Plain.botDetail(ctx, q, d, p);
   const { uid } = await guard(ctx);
@@ -37,7 +45,7 @@ export async function botDetail(ctx, q, d, p) {
     const row = await F.ownedBot(uid, (p.bot_id ?? p.id)), s = await statsOf(row), sub = F.subscription(row);
     const plans = sub.expiresAt ? (await W.planOptions(row.kind, 'normal', true)).map(o => ({ days: o.days, ton: o.ton / W.NANO, stars: Math.trunc(o.stars) })) : [];
     return { ...view(row), status_label: row.status === 'running' ? 'روشن' : 'خاموش', stats: { users: s.users || 0, groups: s.groups || 0, channels: 0, members: 0, activity: s.activity || 0, items: s.items || [], groups_list: [], members_label: 'اعضای چت‌ها' },
-      plans, tier: F.tierOf(row), tier_label: F.TIER_NAME[F.tierOf(row)] || F.tierOf(row), upgrades: (await F.upgradeOptions(row)).map(o => ({ tier: o.tier, label: F.TIER_NAME[o.tier] || o.tier, days: o.days, ton: o.ton / W.NANO, stars: Math.trunc(o.stars) })), free: !sub.expiresAt, expired: Boolean(sub.expiresAt) && sub.expiresAt < Date.now() / 1000, can_delete: true };
+      plans, tier: F.tierOf(row), tier_label: F.TIER_NAME[F.tierOf(row)] || F.tierOf(row), upgrades: await upgradeGroups(row), api_ok: (await F.accountInfo(row)).creds, free: !sub.expiresAt, expired: Boolean(sub.expiresAt) && sub.expiresAt < Date.now() / 1000, can_delete: true };
   });
 }
 export async function botRenew(ctx, q, d, p) {
@@ -45,7 +53,7 @@ export async function botRenew(ctx, q, d, p) {
   const { uid } = await builder(ctx); return run(() => F.renewBot(uid, (p.bot_id ?? p.id), d.days, d.cur)); }
 export async function botUpgrade(ctx, q, d, p) {
   if (!F.host()) return Plain.botUpgrade(ctx, q, d, p);
-  const { uid } = await builder(ctx); return run(() => F.upgradeBot(uid, (p.bot_id ?? p.id), String(d.tier || ''), String(d.cur || ''), Number(d.days || 0))); }
+  const { uid } = await builder(ctx); return run(() => F.upgradeBot(uid, (p.bot_id ?? p.id), String(d.tier || ''), String(d.cur || ''), Number(d.days || 0), { api_id: d.api_id, api_hash: d.api_hash })); }
 export async function botAction(ctx, q, d, p) {
   if (!F.host()) return Plain.botAction(ctx, q, d, p);
   const { uid } = await builder(ctx); return run(() => F.botAction(uid, (p.bot_id ?? p.id), String(d.action || ''))); }
@@ -69,7 +77,7 @@ export async function buildCreate(ctx, _q, d) {
   if (!F.host()) { await guard(ctx); err('ساخت ربات به زیرساخت provisioning (میزبان Cloudflare) نیاز دارد؛ راهنما: SETUP.fa.md', 501); }
   const { uid } = await builder(ctx);
   return run(async () => {
-    const r = await F.createBot(uid, String(d.kind || ''), d.token, { days: d.days, cur: d.cur, coupon: d.coupon });
+    const r = await F.createBot(uid, String(d.kind || ''), d.token, { days: d.days, cur: d.cur, coupon: d.coupon, api_id: d.api_id, api_hash: d.api_hash });
     return { ok: true, bot_id: r.id, username: r.username, started: true, wallet: await walletView(uid) };
   });
 }

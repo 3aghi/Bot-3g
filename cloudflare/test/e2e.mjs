@@ -189,7 +189,8 @@ ok('حذف ربات');
 // سلف‌ساز: اتصال رسمی به اکانت (Business)
 {
   const T = tok(25), CONN = 'conn-1';
-  r = await mini(OWNER, 'POST', '/api/mini/build/create', { kind: 'selfbot', token: T }); assert.ok(r.ok, r.error);
+  r = await mini(OWNER, 'POST', '/api/mini/build/create', { kind: 'selfbot', token: T }); assert.equal(r.ok, false); assert.match(r.error, /API ID/);
+  r = await mini(OWNER, 'POST', '/api/mini/build/create', { kind: 'selfbot', token: T, api_id: '123456', api_hash: 'b'.repeat(32) }); assert.ok(r.ok, r.error);
   const selfId = r.result.bot_id;
   assert.ok(['business_connection', 'business_message'].every(u => hooks.get(T).allowed_updates.includes(u)));
   clear(); await text(T, OWNER, '/start'); noHandlerError(); assert.ok(sent(T, /Chat Automation/, OWNER));
@@ -254,7 +255,7 @@ ok('حذف ربات');
 }
 // پنج نوع تازه: بازی، مدیا، ری‌اکشن، فروشگاه، ساقی‌پول
 {
-  const build = async (kind, n) => { const T = tok(n); const x = await mini(OWNER, 'POST', '/api/mini/build/create', { kind, token: T }); assert.ok(x.ok, kind + ': ' + x.error); clear(); await text(T, OWNER, '/start'); noHandlerError(); assert.ok(sent(T, /./, OWNER), kind + ' /start'); return T; };
+  const build = async (kind, n) => { const T = tok(n); const x = await mini(OWNER, 'POST', '/api/mini/build/create', { kind, token: T, api_id: '12345678', api_hash: 'a'.repeat(32) }); assert.ok(x.ok, kind + ': ' + x.error); clear(); await text(T, OWNER, '/start'); noHandlerError(); assert.ok(sent(T, /./, OWNER), kind + ' /start'); return T; };
   const G = -100500;
   const say = (T, from, t, extra = {}) => to(T, { message: { message_id: ++mid, date: 1, from: user(from), chat: { id: G, type: 'supergroup', title: 'گروه' }, text: t, ...extra } });
   const out = (T, method = 'sendMessage') => calls.filter(c => c.token === T && c.method === method).map(c => c.p);
@@ -336,11 +337,11 @@ ok('حذف ربات');
 }
 // ورود اختیاری اکانت: سلف (ساعت نام/بیو) و شکارچی گیفت
 {
-  const build = async (kind, n) => { const T = tok(n); const x = await mini(OWNER, 'POST', '/api/mini/build/create', { kind, token: T }); assert.ok(x.ok, kind + ': ' + x.error); return { T, id: x.result.bot_id }; };
+  const build = async (kind, n) => { const T = tok(n); const x = await mini(OWNER, 'POST', '/api/mini/build/create', { kind, token: T, ...(['selfbot', 'gifthunter'].includes(kind) ? { api_id: '12345678', api_hash: 'a'.repeat(32) } : {}) }); assert.ok(x.ok, kind + ': ' + x.error); return { T, id: x.result.bot_id }; };
   const act = (id, action) => mini(OWNER, 'POST', `/api/mini/bots/${id}/action`, { action });
   const ops = () => mtCalls.map(c => c.op);
   const login = async T => {
-    await click(T, OWNER, 'ac:start'); await text(T, OWNER, '12345678'); await text(T, OWNER, 'a'.repeat(32)); await text(T, OWNER, '+98 912 000 0000');
+    await click(T, OWNER, 'ac:start'); await text(T, OWNER, '+98 912 000 0000');
     clear(); await text(T, OWNER, '9-9-9-9-9'); assert.ok(sent(T, /کد اشتباه/, OWNER));
     clear(); await text(T, OWNER, '1-2-3-4-5'); assert.ok(sent(T, /رمز دومرحله‌ای/, OWNER));
     await text(T, OWNER, 'wrong'); clear(); await text(T, OWNER, 'p@ss'); noHandlerError();
@@ -386,8 +387,8 @@ const PAYER = 333;
 r = await mini(PAYER, 'GET', '/api/mini/build/kinds'); assert.ok(r.ok, r.error);
 assert.equal(r.result.kinds.length, 13);
 assert.equal(r.result.kinds.find(k => k.id === 'anonbot').auto, false);
-assert.deepEqual(['ready', 'needs_api', 'needs_login'].map(x => r.result.kinds.find(k => k.id === 'gifthunter')[x]), [true, false, false]);
-assert.deepEqual([r.result.kinds.find(k => k.id === 'selfbot').ready, r.result.kinds.find(k => k.id === 'selfbot').needs_api], [true, false]);
+assert.deepEqual(['ready', 'needs_api', 'needs_login'].map(x => r.result.kinds.find(k => k.id === 'gifthunter')[x]), [true, true, false]);
+assert.deepEqual([r.result.kinds.find(k => k.id === 'selfbot').ready, r.result.kinds.find(k => k.id === 'selfbot').needs_api], [true, true]);
 assert.equal((await mini(PAYER, 'POST', '/api/mini/build/managed', { kind: 'anonbot' })).ok, false);
 const buy = { kind: 'anonbot', token: tok(21), days: 30, cur: 'stars' };
 r = await mini(PAYER, 'POST', '/api/mini/build/create', buy); assert.equal(r.ok, false); assert.match(r.error, /موجودی کافی نیست/);

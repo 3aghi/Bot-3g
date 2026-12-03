@@ -62,7 +62,7 @@ openBot:async v=>{try{S.detail=await api("/api/mini/bots/"+v);render();window.sc
 gotoBot:async v=>{closeSheet();S.tab="build";S.bsub="mine";S.kind=null;S.wz=null;await reloadBots();ACT.openBot(v)},
 bact:(v,b)=>run(b,async()=>{const r=await api("/api/mini/bots/"+S.detail.id+"/action",{action:v});if(!r.ok)toast(r.message||"انجام نشد",1);else toast("انجام شد");S.detail=await api("/api/mini/bots/"+S.detail.id);const x=S.bots.find(q=>q.id===S.detail.id);if(x)x.status=S.detail.status;render()}),
 renew:()=>renewSheet(),upgrade:()=>upgradeSheet(),
-doUp:(v,b)=>{const [tier,d,c]=v.split(":");run(b,async()=>{await api("/api/mini/bots/"+S.detail.id+"/upgrade",{tier,days:Number(d),cur:c});closeSheet();toast("ارتقا انجام شد");S.detail=await api("/api/mini/bots/"+S.detail.id);S.kinds=null;await reloadMe();await reloadBots();render()})},
+doUp:(v,b)=>{const [tier,d,c]=v.split(":");run(b,async()=>{const g=(S.detail.upgrades||[]).find(x=>x.tier===tier),body={tier,days:Number(d),cur:c};if(g&&g.needs_api&&!S.detail.api_ok){body.api_id=fv("up_aid").trim();body.api_hash=fv("up_ah").trim()}await api("/api/mini/bots/"+S.detail.id+"/upgrade",body);closeSheet();toast("ارتقا انجام شد");S.detail=await api("/api/mini/bots/"+S.detail.id);S.kinds=null;await reloadMe();await reloadBots();render()})},
 doRenew:(v,b)=>{const [d,c]=v.split(":");run(b,async()=>{await api("/api/mini/bots/"+S.detail.id+"/renew",{days:d,cur:c});closeSheet();toast("تمدید شد");S.detail=await api("/api/mini/bots/"+S.detail.id);await reloadMe();render()})},
 /* ویزارد ساخت */
 kind:v=>{S.kind=v;render();window.scrollTo(0,0)},kindBack:()=>{S.kind=null;render()},

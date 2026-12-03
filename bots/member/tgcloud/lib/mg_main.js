@@ -2,6 +2,8 @@
 import * as C from './mg_core.js';
 import * as U from './mg_user.js';
 import * as A from './mg_admin.js';
+import { accountMessage, accountCallback, accountView, hasCreds } from './account.js';
+import { edit } from './kit.js';
 const { all, get, run, now, send, answer, getS, kvGet, kvSet } = C;
 
 export async function janitor() {
@@ -15,6 +17,7 @@ export async function onMessage(m) {
   await janitor();
   const c = { uid: m.from.id, chat: m.chat.id, m }, text = (m.text || '').trim();
   if (await C.isBanned(c.uid)) return;
+  if (await accountMessage(m)) return;
   if (m.contact) return U.onContact(c, m);
   if (/^\/start(\s|$)/.test(text)) return U.start(c, m);
   if (!(await C.user(c.uid))) await C.upsert(m.from);
@@ -28,6 +31,11 @@ export async function onCallback(q) {
   if (!q.message || !q.data) return answer(q);
   await janitor();
   const c = { uid: q.from.id, chat: q.message.chat.id, q };
+  if (await accountCallback(q)) return;
+  if (q.data === 'admin:acct') {
+    if (q.from.id !== C.ownerId() || !(await hasCreds())) return answer(q, 'این بخش فقط برای مالک نسخهٔ حرفه‌ای است.', true);
+    await answer(q); const [t, k] = await accountView('admin:home'); return edit(q, t, k);
+  }
   if (q.data.startsWith('admin:')) return A.adminCb(c);
   if (!(await C.user(c.uid))) await C.upsert(q.from);
   if (!(await U.onCb(c))) return answer(q);

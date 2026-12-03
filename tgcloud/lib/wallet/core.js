@@ -102,6 +102,16 @@ export async function planDaysFor(kind = null) {
 
 // ───────────────────────── پلن‌های هر ربات × هر سطح ─────────────────────────
 export const tiersOf = kind => TIER_ORDER[kind] || ['normal'];
+// نیاز به اکانت (API ID/HASH را ربات مادر می‌گیرد؛ ورود با شماره را مالک در ربات انجام می‌دهد).
+// سلف و شکارچی همیشه؛ ممبرگیر فقط از سطح حرفه‌ای به بالا (مشاهدهٔ سطح و خدمات با اکانت)؛ بقیه هرگز.
+export const ACCOUNT_MIN_TIER = { selfbot: 'normal', gifthunter: 'normal', member13: 'pro' };
+const TIER_RANK = ['normal', 'silver', 'pro'];
+export const accountNeed = (kind, tier = 'normal') => { const min = ACCOUNT_MIN_TIER[kind]; return !!min && TIER_RANK.indexOf(tier) >= TIER_RANK.indexOf(min); };
+export const parseApiCreds = d => {
+  const id = String(d?.api_id ?? '').trim(), hash = String(d?.api_hash ?? '').trim();
+  if (!/^\d{3,12}$/.test(id) || !/^[0-9a-fA-F]{32}$/.test(hash)) return null;
+  return { apiId: Number(id), apiHash: hash.toLowerCase() };
+};
 export function tierPkey(kind, tier) {
   if (tier === 'normal' || !PRO_KINDS.includes(kind)) return null;
   return tier === 'silver' ? `pro:${kind}_s` : `pro:${kind}`;

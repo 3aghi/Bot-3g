@@ -111,13 +111,25 @@ export async function upgradeOptions(row) {
   }
   return out;
 }
-export async function upgradeBot(userId, id, tier, cur, days = 0) {
+/** وضعیت اکانت ربات (بدون افشای مقدارها). */
+export async function accountInfo(row) {
+  const h = host(); if (!h?.accountState) return { table: false, creds: false, ready: false };
+  try { return (await h.accountState(row.deploymentRef)) || { table: false, creds: false, ready: false }; } catch { return { table: false, creds: false, ready: false }; }
+}
+export async function upgradeBot(userId, id, tier, cur, days = 0, api = null) {
   const h = needHost(), row = await ownedBot(userId, id);
   if (!W.CURS.includes(cur)) fail('ارز نامعتبر است.');
   return lockBot(h, row.deploymentRef, async () => {
     const fresh = await ownedBot(userId, id), sub = subscription(fresh);
     const opt = (await upgradeOptions(fresh)).find(o => o.tier === tier && o.days === Number(days || 0));
     if (!opt || !opt[cur]) fail('این ارتقا یا قیمتش تعیین نشده است.');
+    // نسخه‌ای که اکانت می‌خواهد: اگر ربات هنوز API ندارد، پیش از کسر پول از مالک گرفته می‌شود.
+    let creds = null;
+    if (api && (api.api_id || api.api_hash)) { creds = W.parseApiCreds(api); if (!creds) fail('API ID باید عدد و API HASH باید ۳۲ نویسهٔ هگز باشد.'); }
+    if (W.accountNeed(fresh.kind, tier) && !creds) {
+      const st = h.accountState ? await h.accountState(fresh.deploymentRef) : { creds: false };
+      if (!st?.creds) fail('این نسخه به اکانت نیاز دارد؛ API ID و API HASH را (از my.telegram.org) وارد کن.');
+    }
     const used = await W.spend(Number(userId), cur, opt[cur], `tier:${fresh.id}:${tier}:${opt.days}`);
     if (!used) fail(`موجودی کافی نیست؛ ${W.human(cur, opt[cur])} لازم است.`);
     let expiresAt = sub.expiresAt || 0;
@@ -127,6 +139,7 @@ export async function upgradeBot(userId, id, tier, cur, days = 0) {
       if (expiresAt !== (sub.expiresAt || 0)) await h.setExpiry(fresh.deploymentRef, expiresAt);
       await db.update(childBots).set({ configJson: JSON.stringify({ ...sub, tier, expiresAt }), updatedAt: nowSeconds() }).where(eq(childBots.id, fresh.id)).run();
       if (h.setTier) await h.setTier(fresh.deploymentRef, tier);
+      if (creds && h.setAccount) await h.setAccount(fresh.deploymentRef, creds);
       if (fresh.status === 'running') await h.start(fresh.deploymentRef);
     } catch (e) { await W.refund(Number(userId), cur, used); throw e; }
     await audit(userId, 'child_bot.upgraded', fresh.id, { tier, days: opt.days, cur });
@@ -163,6 +176,12 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
   const h = needHost(), kind = needKind(kindId);
   const { token, bot } = await verifyToken(rawToken);
   const ref = String(bot.id);
+  let creds = null;
+  if (W.accountNeed(kind.id, 'normal') || order.api_id || order.api_hash) {
+    creds = W.parseApiCreds(order);
+    if (!creds && W.accountNeed(kind.id, 'normal')) fail('API ID باید عدد و API HASH باید ۳۲ نویسهٔ هگز باشد (از my.telegram.org).');
+    if (!creds) fail('API ID یا API HASH درست نیست.');
+  }
   return lockBot(h, ref, async () => {
     const [old] = await db.select().from(childBots).where(eq(childBots.deploymentRef, ref)).limit(1).all();
     if (old && old.ownerTelegramId !== String(userId)) fail('این ربات قبلاً توسط شخص دیگری ثبت شده است.');
@@ -175,7 +194,7 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
       sub = { tier: q.mode === 'exempt' ? 'pro' : 'normal', expiresAt: q.mode === 'paid' && q.days ? nowSeconds() + q.days * 86400 : 0 };
     }
     try {
-      await h.provision(ref, { token, kind: kind.id, dir: RUNNABLE[kind.id], ownerId: Number(userId), username: bot.username || '', expiresAt: sub.expiresAt || 0, tier: sub.tier || 'normal' });
+      await h.provision(ref, { token, kind: kind.id, dir: RUNNABLE[kind.id], ownerId: Number(userId), username: bot.username || '', expiresAt: sub.expiresAt || 0, tier: sub.tier || 'normal', ...(creds ? { account: creds } : {}) });
       const now = nowSeconds();
       const values = { botUsername: bot.username || '', status: 'running', displayName: safeText(bot.first_name || kind.name, 64), configJson: JSON.stringify(sub), updatedAt: now };
       if (old) await db.update(childBots).set(values).where(eq(childBots.id, old.id)).run();
@@ -226,6 +245,7 @@ export const clearState = userId => db.delete(conversationStates).where(eq(conve
 /** آماده‌سازی ساخت خودکار؛ نام کاربری پیشنهادی و لینک رسمی t.me/newbot برمی‌گرداند. */
 export async function prepareManaged(userId, kindId, order = null) {
   needHost(); needKind(kindId);
+  if (W.accountNeed(kindId, 'normal')) fail('این ربات API ID و API HASH می‌خواهد؛ از «ساخت با توکن» استفاده کن.');
   if ((await buildQuote(userId, kindId)).mode === 'paid') { if (!order?.cur) fail('این ربات پولی است؛ اول مدت و ارز پرداخت را انتخاب کن.'); }
   else await checkQuota(userId);
   if (!(await canManage())) fail('ساخت خودکار هنوز فعال نیست. مالک کارخانه باید در @BotFather گزینهٔ Bot Management Mode را برای ربات کارخانه روشن کند. فعلاً «ساخت با توکن» کار می‌کند.');

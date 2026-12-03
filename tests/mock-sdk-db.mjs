@@ -2,5 +2,5 @@
 const col = type => { const c = { type, pk: false, ai: false, unique: false, notNull: false, def: undefined }; const chain = new Proxy(c, { get(t, k) { if (k === '__col') return t; return (...a) => { if (k === 'primaryKey') { t.pk = true; t.ai = !!(a[0] && a[0].autoIncrement); } else if (k === 'unique') t.unique = true; else if (k === 'notNull') t.notNull = true; else if (k === 'default') t.def = a[0]; return chain; }; } }); return chain; };
 export const integer = () => col('integer'), text = () => col('text'), real = () => col('real'), blob = () => col('blob'), json = () => col('json'), boolean = () => col('boolean'), numeric = () => col('numeric');
 export const table = (name, cols) => ({ __table: name, cols: Object.keys(cols), ddl: () => `CREATE TABLE ${name}(` + Object.entries(cols).map(([n, c]) => { const d = c.__col, ty = { integer: 'INTEGER', text: 'TEXT', real: 'REAL' }[d.type] || 'TEXT'; return `${n} ${ty}` + (d.pk ? ' PRIMARY KEY' + (d.ai ? ' AUTOINCREMENT' : '') : '') + (d.unique ? ' UNIQUE' : '') + (d.notNull ? ' NOT NULL' : '') + (d.def !== undefined ? ` DEFAULT ${typeof d.def === 'string' ? `'${d.def.replace(/'/g, "''")}'` : d.def}` : ''); }).join(', ') + ')' });
-export const eq = () => null, desc = () => null, sql = () => null;
+export const eq = (_c, v) => ({ v }), desc = () => null, sql = () => null;
 export { db } from './mock-sdk.mjs';

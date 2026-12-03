@@ -45,6 +45,8 @@ export const remoteHost = {
   setGlobalJoin: cfg => call('gj', { cfg }),
   setWide: cfg => call('wd', { cfg }),
   setTier: (id, tier) => call('setTier', { id, tier }),
+  setAccount: (id, creds) => call('setAccount', { id, creds }),
+  accountState: id => call('accountState', { id }),
   ipClaim: (task, uid) => call('ipclaim', { task, uid }),
   ipRelease: (task, uid) => call('iprelease', { task, uid })
 };

@@ -73,6 +73,30 @@ export class Bot extends DurableObject {
     return true;
   }
   async getWide() { return (await this.ctx.storage.get('wd')) || { on: false, main: null, queue: [] }; }
+  /** API ID/HASH را (از ربات مادر) در جدول account همین ربات می‌گذارد؛ ورود با شماره بعداً توسط مالک ربات انجام می‌شود. */
+  async setAccount(creds) {
+    const cfg = await this.config(); if (!cfg) throw new Error('bot not provisioned');
+    const module = KINDS[cfg.dir]; if (!module) throw new Error('unknown bot kind');
+    this.run(module, {}, () => {});
+    const sql = this.ctx.storage.sql;
+    if (![...sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account'")].length) return false;
+    const id = Number(creds?.apiId), hash = String(creds?.apiHash || '');
+    if (!Number.isSafeInteger(id) || id < 1 || !/^[0-9a-f]{32}$/i.test(hash)) throw new Error('bad api credentials');
+    const old = [...sql.exec('SELECT api_id,api_hash FROM account WHERE id=1')][0];
+    if (old && Number(old.api_id) === id && old.api_hash === hash) return true; // همان مقدار؛ نشست فعلی نمی‌پرد
+    sql.exec("INSERT INTO account(id,api_id,api_hash) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET api_id=?,api_hash=?,phone='',session='',ready=0", id, hash, id, hash);
+    return true;
+  }
+  /** بدون افشای مقدارها: آیا جدول و اعتبارنامه هست و آیا اکانت وارد شده؟ */
+  async accountState() {
+    const cfg = await this.config(); if (!cfg) return { table: false, creds: false, ready: false };
+    const module = KINDS[cfg.dir]; if (!module) return { table: false, creds: false, ready: false };
+    this.run(module, {}, () => {});
+    const sql = this.ctx.storage.sql;
+    if (![...sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account'")].length) return { table: false, creds: false, ready: false };
+    const r = [...sql.exec('SELECT api_id,api_hash,ready FROM account WHERE id=1')][0];
+    return { table: true, creds: !!(r && r.api_id && r.api_hash), ready: !!r?.ready };
+  }
   async setTier(tier) {
     const cfg = await this.config(); if (!cfg) return false;
     await this.ctx.storage.put('cfg', { ...cfg, tier: String(tier || '') });
@@ -229,12 +253,13 @@ export class Bot extends DurableObject {
       }
     }
   }
-  async provision(botId, { token, kind, dir, ownerId, username, keepStopped, expiresAt, tier }, origin) {
+  async provision(botId, { token, kind, dir, ownerId, username, keepStopped, expiresAt, tier, account }, origin) {
     if (!KINDS[dir]) throw new Error('unknown bot kind');
     const cfg = { botId: String(botId), kind, dir, tier: String(tier || ''), ownerId: Number(ownerId), username, expiresAt: Number(expiresAt) || 0, enabled: !keepStopped, token: await seal(master(this.env), token) };
     const old = await this.config();
     this.run(KINDS[dir], {}, () => {}); // ساخت جدول‌ها
     await this.ctx.storage.put('cfg', cfg);
+    if (account) await this.setAccount(account);
     if (cfg.enabled) {
       try { await this.hook(token, cfg, origin, !old); }
       catch (e) { if (old) await this.ctx.storage.put('cfg', old); else await this.ctx.storage.delete('cfg'); throw new Error(e.description || e.message); }
@@ -387,7 +412,7 @@ export default {
         if (path === '/host/iprelease') return json({ ok: true, result: await g.ipRelease(String(b.task), Number(b.uid)) });
         return json({ ok: true, result: path === '/host/wd' ? await g.setWide(b.cfg) : await g.setGlobalJoin(b.cfg) });
       }
-      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver|setTier)$/.exec(path);
+      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver|setTier|setAccount|accountState)$/.exec(path);
       if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host')
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
@@ -404,6 +429,7 @@ export default {
             : o === 'restoreCfg' ? await c.restoreCfg(b.id, b.cfg, origin)
             : o === 'deliver' ? await c.deliver(b.payload)
             : o === 'setTier' ? await c.setTier(b.tier)
+            : o === 'setAccount' ? await c.setAccount(b.creds)
             : o === 'restoreRows' ? await c.restoreRows(b.table, b.columns, b.rows)
             : await c[o]();
           return json({ ok: true, result: result ?? null });

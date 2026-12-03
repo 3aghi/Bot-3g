@@ -33,12 +33,12 @@ export async function catalog(uid,kind){
   const free=W.FREE_TIER_KINDS.includes(kind)&&t==='normal';
   const options=free?[]:(await W.planOptions(kind,t)).map(o=>({days:o.days,ton:unit('ton',o.ton),stars:unit('stars',o.stars)}));
   const surcharge={ton:unit('ton',await W.tierSurcharge(kind,t,'ton')),stars:unit('stars',await W.tierSurcharge(kind,t,'stars'))};
-  tiers.push({id:t,name:TIER_NAME[t]||t,info:'',free,free_days:free?await W.freeDays(kind):0,surcharge,options});
+  tiers.push({id:t,needs_api:W.accountNeed(kind,t),name:TIER_NAME[t]||t,info:'',free,free_days:free?await W.freeDays(kind):0,surcharge,options});
  }
  const paid=tiers.filter(t=>!t.free);
  const priced=!!(build.ton||build.stars||paid.some(t=>t.options.length||t.surcharge.ton||t.surcharge.stars));
  const base=BOT_CATALOG.find(x=>x.id===kind);
- return {id:kind,name:base?.name||kind,desc:DESC[kind]||base?.description||'',needs_api:false,needs_login:kind==='gifthunter'&&!(globalThis.__saghiHost?.()||remoteEnabled()),free_tier:W.FREE_TIER_KINDS.includes(kind),priced:priced||W.FREE_TIER_KINDS.includes(kind),build,tiers};
+ return {id:kind,name:base?.name||kind,desc:DESC[kind]||base?.description||'',needs_api:W.accountNeed(kind,'normal'),needs_login:kind==='gifthunter'&&!(globalThis.__saghiHost?.()||remoteEnabled()),free_tier:W.FREE_TIER_KINDS.includes(kind),priced:priced||W.FREE_TIER_KINDS.includes(kind),build,tiers};
 }
 export async function quote(uid,kind,tier,days,coupon){
  if(!W.KINDS.includes(kind))throw new Error('این نوع ربات وجود ندارد.');
