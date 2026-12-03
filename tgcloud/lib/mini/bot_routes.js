@@ -35,9 +35,9 @@ async function accountFlags(row) {
   return { api_ok: !!st.creds, acct: st.table ? { creds: !!st.creds, ready: !!st.ready, login: !!st.creds } : null };
 }
 async function upgradeGroups(row) {
-  const g = new Map();
+  const g = new Map(), shared = !!(await W.sharedApi());
   for (const o of await F.upgradeOptions(row)) {
-    if (!g.has(o.tier)) g.set(o.tier, { tier: o.tier, name: F.TIER_NAME[o.tier] || o.tier, info: '', needs_api: W.accountNeed(row.kind, o.tier), options: [] });
+    if (!g.has(o.tier)) g.set(o.tier, { tier: o.tier, name: F.TIER_NAME[o.tier] || o.tier, info: '', needs_api: W.accountNeed(row.kind, o.tier) && !shared, options: [] });
     g.get(o.tier).options.push({ days: o.days, ton: o.ton / W.NANO, stars: Math.trunc(o.stars) });
   }
   return [...g.values()];

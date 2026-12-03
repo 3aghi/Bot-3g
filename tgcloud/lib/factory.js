@@ -145,8 +145,9 @@ export async function upgradeBot(userId, id, tier, cur, days = 0, api = null) {
     let creds = null;
     if (api && (api.api_id || api.api_hash)) { creds = W.parseApiCreds(api); if (!creds) fail('API ID باید عدد و API HASH باید ۳۲ نویسهٔ هگز باشد.'); }
     if (W.accountNeed(fresh.kind, tier) && !creds) {
+      creds = await W.sharedApi();
       const st = h.accountState ? await h.accountState(fresh.deploymentRef) : { creds: false };
-      if (!st?.creds) fail('این نسخه به اکانت نیاز دارد؛ API ID و API HASH را (از my.telegram.org) وارد کن.');
+      if (!creds && !st?.creds) fail('این نسخه به اکانت نیاز دارد؛ API ID و API HASH را (از my.telegram.org) وارد کن.');
     }
     const used = await W.spend(Number(userId), cur, opt[cur], `tier:${fresh.id}:${tier}:${opt.days}`);
     if (!used) fail(`موجودی کافی نیست؛ ${W.human(cur, opt[cur])} لازم است.`);
@@ -197,6 +198,7 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
   let creds = null;
   if (W.accountNeed(kind.id, 'normal') || order.api_id || order.api_hash) {
     creds = W.parseApiCreds(order);
+    if (!creds && !order.api_id && !order.api_hash && W.accountNeed(kind.id, 'normal')) creds = await W.sharedApi();
     if (!creds && W.accountNeed(kind.id, 'normal')) fail('API ID باید عدد و API HASH باید ۳۲ نویسهٔ هگز باشد (از my.telegram.org).');
     if (!creds) fail('API ID یا API HASH درست نیست.');
   }
@@ -263,7 +265,7 @@ export const clearState = userId => db.delete(conversationStates).where(eq(conve
 /** آماده‌سازی ساخت خودکار؛ نام کاربری پیشنهادی و لینک رسمی t.me/newbot برمی‌گرداند. */
 export async function prepareManaged(userId, kindId, order = null) {
   needHost(); needKind(kindId);
-  if (W.accountNeed(kindId, 'normal')) fail('این ربات API ID و API HASH می‌خواهد؛ از «ساخت با توکن» استفاده کن.');
+  if (W.accountNeed(kindId, 'normal') && !(await W.sharedApi())) fail('این ربات API ID و API HASH می‌خواهد؛ از «ساخت با توکن» استفاده کن.');
   if ((await buildQuote(userId, kindId)).mode === 'paid') { if (!order?.cur) fail('این ربات پولی است؛ اول مدت و ارز پرداخت را انتخاب کن.'); }
   else await checkQuota(userId);
   if (!(await canManage())) fail('ساخت خودکار هنوز فعال نیست. مالک کارخانه باید در @BotFather گزینهٔ Bot Management Mode را برای ربات کارخانه روشن کند. فعلاً «ساخت با توکن» کار می‌کند.');

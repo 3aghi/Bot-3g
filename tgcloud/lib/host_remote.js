@@ -48,6 +48,7 @@ export const remoteHost = {
   setAccount: (id, creds) => call('setAccount', { id, creds }),
   accountState: id => call('accountState', { id }),
   accountLogin: (id, a) => call('accountLogin', { id, a }),
+  apiCreds: a => call('apicreds', { a }),
   ipClaim: (task, uid) => call('ipclaim', { task, uid }),
   ipRelease: (task, uid) => call('iprelease', { task, uid })
 };

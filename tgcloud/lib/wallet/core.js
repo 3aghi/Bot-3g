@@ -112,6 +112,15 @@ export const parseApiCreds = d => {
   if (!/^\d{3,12}$/.test(id) || !/^[0-9a-fA-F]{32}$/.test(hash)) return null;
   return { apiId: Number(id), apiHash: hash.toLowerCase() };
 };
+/** API ID/HASH مشترکِ مالک: اگر گذاشته شده باشد از کاربران خواسته نمی‌شود و ربات‌های نیازمند اکانت با همین ساخته می‌شوند. */
+export async function sharedApi() {
+  return parseApiCreds({ api_id: await setting('api_shared_id', ''), api_hash: await setting('api_shared_hash', '') });
+}
+export async function setSharedApi(d) {
+  if (!d || (!d.api_id && !d.api_hash)) { await setSetting('api_shared_id', ''); await setSetting('api_shared_hash', ''); return null; }
+  const c = parseApiCreds(d); if (!c) return false;
+  await setSetting('api_shared_id', String(c.apiId)); await setSetting('api_shared_hash', c.apiHash); return c;
+}
 export function tierPkey(kind, tier) {
   if (tier === 'normal' || !PRO_KINDS.includes(kind)) return null;
   return tier === 'silver' ? `pro:${kind}_s` : `pro:${kind}`;

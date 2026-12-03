@@ -1,5 +1,6 @@
 // میزبان کارخانه: یک Worker برای ربات مادر، همهٔ ربات‌های فرزند و مینی‌اپ.
 // هر ربات یک Durable Object جدا با دیتابیس SQLite خودش دارد.
+import * as AC from './apicreds.js';
 import { DurableObject } from 'cloudflare:workers';
 import { als } from './context.js';
 import { migrate } from './sdk-db.js';
@@ -439,6 +440,12 @@ export default {
         } catch (e) { out.error = e.code || e.message; }
         out.ms = Date.now() - t;
         return json(out);
+      }
+      if (path === '/host/apicreds') { // دریافت API از my.telegram.org؛ بی‌حالت و بدون ذخیرهٔ شماره/کد
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        const b = await readJson(request) || {};
+        try { return json({ ok: true, result: b.a?.step === 'send' ? await AC.sendCode(b.a.phone) : await AC.verify(b.a || {}) }); }
+        catch (e) { return json({ ok: false, error: e instanceof AC.ApiCredsError ? e.message : 'خطای غیرمنتظره؛ دوباره امتحان کن.' }, 200); }
       }
       if (path === '/host/gj' || path === '/host/wd' || path === '/host/ipclaim' || path === '/host/iprelease') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
