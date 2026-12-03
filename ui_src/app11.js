@@ -5,7 +5,9 @@ else if(a.step==="code")h=note("کد به تلگرامت (چت «Telegram») ا�
 else h='<div class="receipt"><div class="row"><span>API ID</span><b dir="ltr">'+esc(String(a.res.api_id))+'</b><button class="btn sm" data-a="acCopy" data-v="id">کپی</button></div><div class="row"><span>API HASH</span><b dir="ltr" style="word-break:break-all">'+esc(a.res.api_hash)+'</b><button class="btn sm" data-a="acCopy" data-v="hash">کپی</button></div></div>'+note(a.res.created?"برنامه‌ی جدیدی برایت ساخته شد.":"برنامه‌ی قبلی‌ات پیدا شد.",0,"key")+(a.fill?'<button class="btn full" style="margin-top:12px" data-a="acUse">استفاده در ساخت ربات</button>':"");
 sheet(I("key")+"دریافت API ID و HASH",h,"بدون نیاز به my.telegram.org")}
 function acOpen(fill){S.ac={step:"phone",fill:!!fill};acSheet()}
+function apiGuide(){sheet(I("key")+"گرفتن API ID و HASH",'<ol style="line-height:2;padding-inline-start:20px;margin:0 0 8px"><li>مرورگر گوشی را باز کن و برو به <b dir="ltr">my.telegram.org</b></li><li>شمارهٔ اکانتت را با کد کشور بزن (مثل +98912…) و کدی را که داخل تلگرام برایت می‌آید همان‌جا وارد کن.</li><li>روی <b>API development tools</b> بزن.</li><li>اگر برنامه نداری، <b>App title</b> و <b>Short name</b> را هر چیزی بنویس (مثلاً mybots)، Platform را Other بگذار و Create را بزن.</li><li>دو مقدار <b>api_id</b> (عدد) و <b>api_hash</b> (۳۲ حرف و عدد) را کپی کن و اینجا بگذار.</li></ol>'+note("کد ورود را فقط در سایت رسمی my.telegram.org وارد کن، نه جای دیگر. اگر سایت «ERROR» داد، چند دقیقه صبر کن یا VPN را خاموش کن.",0,"key"),"")}
 Object.assign(ACT,{
+apiGuide:()=>apiGuide(),
 acOpen:()=>acOpen(false),
 acOpenWz:()=>acOpen(true),
 acSend:(v,b)=>run(b,async()=>{const phone=fv("ac_phone").trim();await api("/api/mini/apicreds/send",{phone});S.ac.phone=phone;S.ac.step="code";acSheet()}),
