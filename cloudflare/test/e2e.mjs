@@ -370,7 +370,18 @@ ok('حذف ربات');
   const gift = await build('gifthunter', 38), G = gift.T, posts = () => calls.filter(c => c.token === G && c.method === 'sendMessage' && c.p.chat_id === '@mygifts');
   await text(G, OWNER, '/start'); clear(); await text(G, FRIEND, '/start'); assert.ok(sent(G, /شخصی است/, FRIEND));
   clear(); await click(G, OWNER, 'g:on'); assert.ok(sent(G, /./) === false);
-  await login(G);
+  { // ورود از مینی‌اپ مادر: فقط مالک، کد غلط، رمز دومرحله‌ای، بدون ذخیرهٔ کد/رمز
+    const acc = body => mini(OWNER, 'POST', `/api/mini/bots/${gift.id}/account`, body);
+    let x = await mini(FRIEND, 'POST', `/api/mini/bots/${gift.id}/account`, { step: 'send', phone: '+989120000000' }); assert.equal(x.ok, false);
+    x = await acc({ step: 'send', phone: '12' }); assert.equal(x.ok, false);
+    x = await acc({ step: 'send', phone: '+98 912 000 0000' }); assert.ok(x.ok, x.error); assert.ok(x.result.hash);
+    x = await acc({ step: 'code', hash: x.result.hash, code: '9-9-9-9-9' }); assert.equal(x.ok, false); assert.match(x.error, /کد اشتباه/);
+    x = await acc({ step: 'code', hash: 'h', code: '1-2-3-4-5' }); assert.ok(x.ok && x.result.need_password);
+    x = await acc({ step: 'password', password: 'wrong' }); assert.equal(x.ok, false);
+    x = await acc({ step: 'password', password: 'p@ss' }); assert.ok(x.ok && x.result.done, x.error);
+    x = await mini(OWNER, 'GET', `/api/mini/bots/${gift.id}`); assert.equal(x.result.acct.ready, true);
+    assert.ok(!JSON.stringify(x.result).includes('a'.repeat(32)), 'hash در پاسخ نیست');
+  }
   await click(G, OWNER, 'g:channel'); await text(G, OWNER, 'https://t.me/mygifts'); await click(G, OWNER, 'g:max'); await text(G, OWNER, '۵۰۰'); noHandlerError();
   clear(); await click(G, OWNER, 'g:scan'); await click(G, OWNER, 'g:scan'); noHandlerError();
   assert.equal(posts().length, 2, 'آگهی تکراری دوباره پست نمی‌شود'); assert.match(posts()[0].p.text, /t\.me\/nft\/Cap-7/);

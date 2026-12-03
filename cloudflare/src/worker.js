@@ -45,7 +45,10 @@ export class Bot extends DurableObject {
         setExpiry: (id, at) => child(id).setExpiry(at),
         setGlobalJoin: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setGlobalJoin(cfg),
         setWide: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setWide(cfg),
-        setTier: (id, tier) => child(id).setTier(tier)
+        setTier: (id, tier) => child(id).setTier(tier),
+        setAccount: (id, creds) => child(id).setAccount(creds),
+        accountState: id => child(id).accountState(),
+        accountLogin: (id, a) => child(id).accountLogin(a)
       }
     };
   }
@@ -86,6 +89,39 @@ export class Bot extends DurableObject {
     if (old && Number(old.api_id) === id && old.api_hash === hash) return true; // همان مقدار؛ نشست فعلی نمی‌پرد
     sql.exec("INSERT INTO account(id,api_id,api_hash) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET api_id=?,api_hash=?,phone='',session='',ready=0", id, hash, id, hash);
     return true;
+  }
+  /** ورود/خروج اکانت از مینی‌اپ مادر (بی‌حالت: hash کد را مینی‌اپ نگه می‌دارد). کد/رمز ذخیره نمی‌شود. */
+  async accountLogin(a) {
+    const cfg = await this.config(); if (!cfg) throw new Error('bot not provisioned');
+    const module = KINDS[cfg.dir]; if (!module) throw new Error('unknown bot kind');
+    this.run(module, {}, () => {});
+    const sql = this.ctx.storage.sql;
+    const r = [...sql.exec('SELECT * FROM account WHERE id=1')][0];
+    if (!r || !r.api_id || !r.api_hash) return { ok: false, error: 'NO_API' };
+    const base = () => ({ apiId: r.api_id, apiHash: r.api_hash, session: r.session ? JSON.parse(r.session) : '' });
+    const save = out => { if (out && out.session) sql.exec('UPDATE account SET session=? WHERE id=1', JSON.stringify(out.session)); };
+    const op = async (name, args, keep = true) => { const out = await accountOp(this.env, master(this.env), name, { ...base(), ...args }); if (keep) save(out); return out; };
+    try {
+      if (a.step === 'send') {
+        if (r.ready) return { ok: false, error: 'ALREADY' };
+        const phone = '+' + String(a.phone || '').replace(/\D/g, '');
+        if (phone.length < 8) return { ok: false, error: 'PHONE_NUMBER_INVALID' };
+        const out = await op('sendCode', { phone });
+        sql.exec('UPDATE account SET phone=? WHERE id=1', phone);
+        return { ok: true, hash: out.hash };
+      }
+      if (a.step === 'code') {
+        try { await op('signIn', { phone: r.phone, hash: String(a.hash || ''), code: String(a.code || '').replace(/\D/g, '') }); }
+        catch (e) { if (e.code === 'SESSION_PASSWORD_NEEDED') return { ok: true, need_password: true }; throw e; }
+        sql.exec('UPDATE account SET ready=1 WHERE id=1'); return { ok: true, done: true };
+      }
+      if (a.step === 'password') { await op('password', { password: String(a.password || '') }); sql.exec('UPDATE account SET ready=1 WHERE id=1'); return { ok: true, done: true }; }
+      if (a.step === 'logout') {
+        let tgOk = false; try { if (r.ready) { await op('logout', {}, false); tgOk = true; } } catch {}
+        sql.exec("UPDATE account SET session='',phone='',ready=0 WHERE id=1"); return { ok: true, tg: tgOk };
+      }
+      return { ok: false, error: 'BAD_STEP' };
+    } catch (e) { return { ok: false, error: String(e?.code || e?.message || e) }; }
   }
   /** بدون افشای مقدارها: آیا جدول و اعتبارنامه هست و آیا اکانت وارد شده؟ */
   async accountState() {
@@ -412,7 +448,7 @@ export default {
         if (path === '/host/iprelease') return json({ ok: true, result: await g.ipRelease(String(b.task), Number(b.uid)) });
         return json({ ok: true, result: path === '/host/wd' ? await g.setWide(b.cfg) : await g.setGlobalJoin(b.cfg) });
       }
-      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver|setTier|setAccount|accountState)$/.exec(path);
+      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver|setTier|setAccount|accountState|accountLogin)$/.exec(path);
       if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host')
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
@@ -430,6 +466,7 @@ export default {
             : o === 'deliver' ? await c.deliver(b.payload)
             : o === 'setTier' ? await c.setTier(b.tier)
             : o === 'setAccount' ? await c.setAccount(b.creds)
+            : o === 'accountLogin' ? await c.accountLogin(b.a)
             : o === 'restoreRows' ? await c.restoreRows(b.table, b.columns, b.rows)
             : await c[o]();
           return json({ ok: true, result: result ?? null });

@@ -76,6 +76,7 @@ const ROUTES = [
   ['POST', '/api/mini/bots/:bot_id/action', MB.botAction],
   ['POST', '/api/mini/bots/:bot_id/renew', MB.botRenew],
   ['POST', '/api/mini/bots/:bot_id/upgrade', MB.botUpgrade],
+  ['POST', '/api/mini/bots/:bot_id/account', MB.botAccount],
   ['GET', '/api/mini/wallet', WR.walletGet],
   ['POST', '/api/mini/wallet/address', WR.walletAddress],
   ['POST', '/api/mini/transfer', WR.transfer],

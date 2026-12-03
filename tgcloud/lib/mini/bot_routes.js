@@ -30,6 +30,10 @@ export async function overview(ctx, q, d, p) {
 export async function bots(ctx, q, d, p) {
   if (!F.host()) return Plain.listBots(ctx, q, d, p);
   const { uid } = await guard(ctx); return { bots: (await mine(uid)).map(view) }; }
+async function accountFlags(row) {
+  const st = await F.accountInfo(row);
+  return { api_ok: !!st.creds, acct: st.table ? { creds: !!st.creds, ready: !!st.ready, login: !!st.creds } : null };
+}
 async function upgradeGroups(row) {
   const g = new Map();
   for (const o of await F.upgradeOptions(row)) {
@@ -45,7 +49,7 @@ export async function botDetail(ctx, q, d, p) {
     const row = await F.ownedBot(uid, (p.bot_id ?? p.id)), s = await statsOf(row), sub = F.subscription(row);
     const plans = sub.expiresAt ? (await W.planOptions(row.kind, 'normal', true)).map(o => ({ days: o.days, ton: o.ton / W.NANO, stars: Math.trunc(o.stars) })) : [];
     return { ...view(row), status_label: row.status === 'running' ? 'روشن' : 'خاموش', stats: { users: s.users || 0, groups: s.groups || 0, channels: 0, members: 0, activity: s.activity || 0, items: s.items || [], groups_list: [], members_label: 'اعضای چت‌ها' },
-      plans, tier: F.tierOf(row), tier_label: F.TIER_NAME[F.tierOf(row)] || F.tierOf(row), upgrades: await upgradeGroups(row), api_ok: (await F.accountInfo(row)).creds, free: !sub.expiresAt, expired: Boolean(sub.expiresAt) && sub.expiresAt < Date.now() / 1000, can_delete: true };
+      plans, tier: F.tierOf(row), tier_label: F.TIER_NAME[F.tierOf(row)] || F.tierOf(row), upgrades: await upgradeGroups(row), ...(await accountFlags(row)), free: !sub.expiresAt, expired: Boolean(sub.expiresAt) && sub.expiresAt < Date.now() / 1000, can_delete: true };
   });
 }
 export async function botRenew(ctx, q, d, p) {
@@ -54,6 +58,11 @@ export async function botRenew(ctx, q, d, p) {
 export async function botUpgrade(ctx, q, d, p) {
   if (!F.host()) return Plain.botUpgrade(ctx, q, d, p);
   const { uid } = await builder(ctx); return run(() => F.upgradeBot(uid, (p.bot_id ?? p.id), String(d.tier || ''), String(d.cur || ''), Number(d.days || 0), { api_id: d.api_id, api_hash: d.api_hash })); }
+export async function botAccount(ctx, q, d, p) {
+  if (!F.host()) throw new Error('ورود اکانت فقط روی میزبان فعال است.');
+  const { uid } = await builder(ctx);
+  return run(() => F.accountLogin(uid, (p.bot_id ?? p.id), { step: d.step, phone: d.phone, hash: d.hash, code: d.code, password: d.password }));
+}
 export async function botAction(ctx, q, d, p) {
   if (!F.host()) return Plain.botAction(ctx, q, d, p);
   const { uid } = await builder(ctx); return run(() => F.botAction(uid, (p.bot_id ?? p.id), String(d.action || ''))); }

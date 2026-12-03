@@ -116,6 +116,24 @@ export async function accountInfo(row) {
   const h = host(); if (!h?.accountState) return { table: false, creds: false, ready: false };
   try { return (await h.accountState(row.deploymentRef)) || { table: false, creds: false, ready: false }; } catch { return { table: false, creds: false, ready: false }; }
 }
+/** ورود/خروج اکانت ربات از مینی‌اپ؛ فقط مالک ربات. کد و رمز ذخیره نمی‌شود و فقط به همان ربات می‌رود. */
+export async function accountLogin(userId, id, a) {
+  const h = needHost(), row = await ownedBot(userId, id);
+  if (!h.accountLogin) fail('این میزبان ورود اکانت را پشتیبانی نمی‌کند.');
+  const step = String(a?.step || '');
+  if (!['send', 'code', 'password', 'logout'].includes(step)) fail('مرحلهٔ نامعتبر.');
+  const st = await accountInfo(row);
+  if (!st.table) fail('این ربات اکانت ندارد.');
+  if (!st.creds) fail(W.accountNeed(row.kind, tierOf(row)) ? 'API ID و HASH این ربات گذاشته نشده؛ نسخه را دوباره ارتقا بده.' : 'این نسخه از ربات به اکانت نیاز ندارد.');
+  const out = await h.accountLogin(row.deploymentRef, { step, phone: a.phone, hash: a.hash, code: a.code, password: a.password });
+  if (!out?.ok) fail(LOGIN_ERR(out?.error));
+  return out;
+}
+const LOGIN_ERR = e => {
+  const t = String(e || '');
+  if (/FLOOD_WAIT|FLOOD/.test(t)) return 'تلگرام موقتاً محدود کرده؛ بعداً دوباره امتحان کن.';
+  return ({ API_ID_INVALID: 'API ID یا API HASH درست نیست.', PHONE_NUMBER_INVALID: 'شماره درست نیست.', PHONE_NUMBER_BANNED: 'این شماره مسدود است.', PHONE_CODE_INVALID: 'کد اشتباه است.', PHONE_CODE_EMPTY: 'کد را وارد کن.', PHONE_CODE_EXPIRED: 'کد منقضی شد؛ دوباره «ارسال کد» را بزن.', PASSWORD_HASH_INVALID: 'رمز دومرحله‌ای اشتباه است.', ALREADY: 'اکانت از قبل وصل است.', NO_API: 'API ID/HASH گذاشته نشده.' })[t] || 'ورود انجام نشد: ' + t.slice(0, 60);
+};
 export async function upgradeBot(userId, id, tier, cur, days = 0, api = null) {
   const h = needHost(), row = await ownedBot(userId, id);
   if (!W.CURS.includes(cur)) fail('ارز نامعتبر است.');

@@ -61,7 +61,11 @@ bdel:()=>ask("ربات و همهٔ داده‌هایش برای همیشه حذ�
 openBot:async v=>{try{S.detail=await api("/api/mini/bots/"+v);render();window.scrollTo(0,0)}catch(e){toast(e.message,1)}},closeBot:()=>{S.detail=null;render()},
 gotoBot:async v=>{closeSheet();S.tab="build";S.bsub="mine";S.kind=null;S.wz=null;await reloadBots();ACT.openBot(v)},
 bact:(v,b)=>run(b,async()=>{const r=await api("/api/mini/bots/"+S.detail.id+"/action",{action:v});if(!r.ok)toast(r.message||"انجام نشد",1);else toast("انجام شد");S.detail=await api("/api/mini/bots/"+S.detail.id);const x=S.bots.find(q=>q.id===S.detail.id);if(x)x.status=S.detail.status;render()}),
-renew:()=>renewSheet(),upgrade:()=>upgradeSheet(),
+renew:()=>renewSheet(),upgrade:()=>upgradeSheet(),acct:()=>{S.al=null;acctSheet()},
+alSend:(v,b)=>run(b,async()=>{const r=await api("/api/mini/bots/"+S.detail.id+"/account",{step:"send",phone:fv("al_p").trim()});S.al={step:"code",hash:r.hash};acctSheet();toast("کد فرستاده شد")}),
+alCode:(v,b)=>run(b,async()=>{const r=await api("/api/mini/bots/"+S.detail.id+"/account",{step:"code",hash:(S.al||{}).hash,code:fv("al_c").trim()});if(r.need_password){S.al={step:"password"};acctSheet();return}await alDone()}),
+alPass:(v,b)=>run(b,async()=>{await api("/api/mini/bots/"+S.detail.id+"/account",{step:"password",password:fv("al_w")});await alDone()}),
+alOut:(v,b)=>ask("از اکانت خارج شوم؟",()=>run(b,async()=>{await api("/api/mini/bots/"+S.detail.id+"/account",{step:"logout"});S.al=null;S.detail=await api("/api/mini/bots/"+S.detail.id);closeSheet();toast("خارج شد");render()})),
 doUp:(v,b)=>{const [tier,d,c]=v.split(":");run(b,async()=>{const g=(S.detail.upgrades||[]).find(x=>x.tier===tier),body={tier,days:Number(d),cur:c};if(g&&g.needs_api&&!S.detail.api_ok){body.api_id=fv("up_aid").trim();body.api_hash=fv("up_ah").trim()}await api("/api/mini/bots/"+S.detail.id+"/upgrade",body);closeSheet();toast("ارتقا انجام شد");S.detail=await api("/api/mini/bots/"+S.detail.id);S.kinds=null;await reloadMe();await reloadBots();render()})},
 doRenew:(v,b)=>{const [d,c]=v.split(":");run(b,async()=>{await api("/api/mini/bots/"+S.detail.id+"/renew",{days:d,cur:c});closeSheet();toast("تمدید شد");S.detail=await api("/api/mini/bots/"+S.detail.id);await reloadMe();render()})},
 /* ویزارد ساخت */
