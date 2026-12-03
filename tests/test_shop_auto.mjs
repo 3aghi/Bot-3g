@@ -40,6 +40,13 @@ const gp = (await call(BUYER, 'GET', '/api/mini/market')).windows.find(x => x.bo
 await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton' }), /را وارد کن/);
 r = await call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton', field: '@mygroup' }); assert.equal(r.order.status, 'delivered'); assert.deepEqual(delivered.at(-1), ['800000003', { uid: BUYER, days: 30, ref: '@mygroup' }]);
 fail = 'اول ربات را ادمین کن'; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton', field: '@x_group' }), /ادمین.*برگشت/); fail = null;
+// مدل «ساده»: ربات کارخانه خودش سلف Business است → تحویل محلی (بدون میزبان)
+const st2 = (await call(OWNER, 'POST', '/api/mini/admin/market/selfgrid', { bot_id: self.id, grid, mgrid: { 'vip:7': { stars: '100' } } })).state;
+assert.deepEqual(Object.keys(st2.bots.find(b => b.bot_id === self.id).mgrid), ['vip:7']);
+const mw = (await call(BUYER, 'GET', '/api/mini/market')).windows; const biz = mw.find(x => x.model === 'biz'); assert.ok(biz && biz.products.length === 1 && mw.find(x => x.bot_id === self.id).products.length === 2);
+const nBefore = delivered.length; await W.deposit(BUYER, 'stars', 100, 'seed-m');
+r = await call(BUYER, 'POST', '/api/mini/market/buy', { product_id: biz.products[0].id, cur: 'stars' });
+assert.equal(r.order.status, 'delivered'); assert.equal(delivered.length, nBefore); assert.equal((await get('SELECT tier FROM sb_users WHERE uid=:u', { u: BUYER })).tier, 'vip');
 // میزبان نبود → خرید خودکار رد و پولی کم نمی‌شود
 globalThis.__saghiHost = () => null; process.env.SAGHI_NO_REMOTE = '1';
 const bal = (await call(BUYER, 'GET', '/api/mini/market')).wallet; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: pro.id, cur: 'stars' }), /میزبان|دسترس/);

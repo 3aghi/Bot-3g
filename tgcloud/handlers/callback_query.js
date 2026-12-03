@@ -8,6 +8,7 @@ import { editRich } from '../lib/emoji.js';
 import { onFactoryCallback } from '../lib/factory_chat.js';
 import { wideCallback } from '../lib/wide_chat.js';
 import { clearState } from '../lib/factory.js';
+import { sbCallback } from '../lib/sb/engine.js';
 import * as WAL from '../lib/wallet/core.js';
 import { decideWithdrawal } from '../lib/mini/wallet_routes.js';
 
@@ -19,6 +20,7 @@ async function edit(query,text,reply_markup) {
 export default async function(query) {
   if(!query?.id) return;
   const uid=String(query.from?.id??''), data=String(query.data??'');
+  if(data.startsWith('sb:')) { try { if(await sbCallback(query)) return; } catch(e) { console.error('sb cb', e?.message||e); } }
   if(!(await isAllowed(uid))) return api.answerCallbackQuery({callback_query_id:query.id,text:'❗️ دسترسی شما فعال نیست.',show_alert:true});
   if(await onFactoryCallback(query)) return;
   if(await wideCallback(query)) return;

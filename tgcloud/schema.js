@@ -156,3 +156,16 @@ export const shopOrders = table('shop_orders', {
   title: text().notNull(), cur: text().notNull(), amount: integer().notNull(), field: text().notNull().default(''),
   status: text().notNull(), result: text().notNull().default(''), trace: text().notNull().default('[]'), created_at: text().notNull(), done_at: text()
 });
+
+// سلف Business روی خودِ ربات کارخانه (کپی از bots/self با پیشوند sb_؛ tgcloud/lib/sb/*)
+export const sb_users = table('sb_users', { uid: integer().primaryKey(), name: text().notNull().default(''), allowed: integer().notNull().default(0), until: integer().notNull().default(0), ts: integer().notNull().default(0), tier: text().notNull().default('normal') });
+export const sb_selfs = table('sb_selfs', {
+  uid: integer().primaryKey(), conn: text().notNull().default(''), rights: text().notNull().default('{}'), first_name: text().notNull().default(''), last_name: text().notNull().default(''),
+  enabled: integer().notNull().default(1), ar_on: integer().notNull().default(1), away_on: integer().notNull().default(0), away_text: text().notNull().default(''),
+  clock_on: integer().notNull().default(0), clock_last: text().notNull().default(''), style: text().notNull().default(''), hour: integer().notNull().default(0), sent: integer().notNull().default(0)
+});
+export const sb_replies = table('sb_replies', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), keyword: text().notNull(), answer: text().notNull(), exact: integer().notNull().default(0) });
+export const sb_away = table('sb_away', { k: text().primaryKey(), ts: integer().notNull() });
+export const sb_rels = table('sb_rels', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), target: integer().notNull(), rel: text().notNull(), gender: text().notNull().default('male'), name: text().notNull().default('') });
+export const sb_settings = table('sb_settings', { key: text().primaryKey(), value: text().notNull() });
+export const sb_kv = table('sb_kv', { k: text().primaryKey(), v: text().notNull(), until: integer().notNull().default(0) });

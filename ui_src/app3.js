@@ -45,7 +45,7 @@ const minP=ps=>{const t=ps.filter(p=>p.ton).map(p=>p.ton),st=ps.filter(p=>p.star
 function folderCard(ic,title,sub,act,v,kind){return '<button class="kcard th-'+(kind||"")+'" data-a="'+act+'" data-v="'+v+'"><div class="avatar">'+I(ic)+'</div><b>'+esc(title)+'</b><small>'+sub+'</small></button>'}
 const ordKey=p=>{const n=String(p.code||"").split(":").pop();return /^\d+$/.test(n)?Number(n):(p.stars||p.ton*100||0)};
 function prodFolder(p,ic,kind,small){return '<button class="kcard th-'+kind+'" style="'+(small?"min-height:104px;padding:11px 8px":"")+'" data-a="pf" data-v="'+p.id+'"><div class="avatar" style="'+(small?"width:34px;height:34px":"")+'">'+I(ic)+'</div><b style="'+(small?"font-size:13px":"")+'" class="rtl">'+esc(noEmoji(p.title))+'</b><small>'+minP([p])+'</small></button>'}
-function shopSection(w){const info=KIND_INFO[w.kind]||[w.name,"محصولات این ربات؛ بعد از خرید طبق توضیح هر محصول تحویل داده می‌شود."];
+function shopSection(w){const info=w.model==="biz"?[w.name,"بدون شماره و کد ورود: ربات کارخانه را از تنظیمات تلگرام (Chat Automation) به اکانتت وصل می‌کنی. پاسخ خودکار، منشی، دستورها و استایل دارد؛ ساعت کنار نام و تبچی ندارد."]:w.model==="acct"?[w.name,"سلف کامل روی اکانت خودت با ورود به اکانت: همهٔ قابلیت‌ها از جمله ساعت، تبچی، آنالیز و شنود پیام‌ها (بسته به پلن)."]:KIND_INFO[w.kind]||[w.name,"محصولات این ربات؛ بعد از خرید طبق توضیح هر محصول تحویل داده می‌شود."];
 let cards='';const ic=KIND_ICON[w.kind]||"package";
 if(w.kind==="selfbot"){const m=S.market;cards='<div class="kgrid">'+m.tiers.order.filter(t=>w.products.some(p=>p.tier===t)).map(t=>folderCard(ic,"سلف "+m.tiers.fa[t],minP(w.products.filter(p=>p.tier===t)),"folder",w.bot_id+":"+t,w.kind)).join("")+'</div>'}
 else{const ps=w.products.slice().sort((a,b)=>ordKey(a)-ordKey(b));
@@ -55,8 +55,8 @@ return sec(esc(info[0]),ic)+'<div class="card muted rtl" style="margin-bottom:10
 function priceSheet(pid){const [p,w]=findProd(pid);if(!p)return;
 sheet(I(KIND_ICON[w.kind]||"package")+esc(noEmoji(p.title)),(p.descr?'<div class="muted rtl" style="margin-bottom:8px;line-height:1.9">'+esc(p.descr)+'</div>':"")+(p.prompt?'<div class="row"><span>اطلاعات لازم</span><b class="rtl">'+esc(p.prompt)+'</b></div>':"")+'<div class="muted rtl" style="margin:8px 0">'+(p.delivery==="manual"?"تحویل بعد از تأیید مالک":"تحویل خودکار و فوری")+'</div><div class="flex" style="margin-top:8px">'+priceBtns(p)+'</div>')}
 function folderSheet(v){const [bid,tier]=String(v).split(":");const m=S.market,w=m.windows.find(x=>String(x.bot_id)===bid);if(!w)return;
-const info=KIND_INFO[w.kind]||[w.name,""];let ps=w.products,title=info[0],note=info[1];
-if(w.kind==="selfbot"&&tier){ps=ps.filter(p=>p.tier===tier).sort((a,b)=>a.days-b.days);title="سلف "+m.tiers.fa[tier];note=(TIER_NOTE[tier]||"")+". فعال‌سازی بعد از خرید فوری است و خرید دوباره مدت را اضافه می‌کند."}
+const info=w.model==="biz"?[w.name,""]:KIND_INFO[w.kind]||[w.name,""];let ps=w.products,title=info[0],note=info[1];
+if(w.kind==="selfbot"&&tier){ps=ps.filter(p=>p.tier===tier).sort((a,b)=>a.days-b.days);title=(w.model==="biz"?"سلف ساده ":"سلف ")+m.tiers.fa[tier];note=(TIER_NOTE[tier]||"")+". فعال‌سازی بعد از خرید فوری است و خرید دوباره مدت را اضافه می‌کند."}
 const rows=ps.map(p=>folderCard("clock",fa(p.days)+" روزه",minP([p]),"pf",p.id,w.kind));
 sheet(I(KIND_ICON[w.kind]||"package")+esc(title),'<div class="muted rtl" style="margin-bottom:8px;line-height:1.9">'+esc(note)+'</div>'+idBox(w)+'<div class="kgrid" style="margin-top:8px">'+rows.join("")+'</div>')}
 function idBox(w){return w.username?'<div class="idbox"><span>آیدی ربات</span><b dir="ltr">@'+esc(w.username)+'</b><button class="btn sm" data-a="copyv" data-v="@'+esc(w.username)+'">'+I("copy")+"کپی</button></div>":""}

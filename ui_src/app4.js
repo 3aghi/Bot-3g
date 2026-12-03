@@ -48,7 +48,7 @@ rxPick:v=>{rxKeep();S.rx.emoji=v;rxDraw()},
 rxProbe:(v,b)=>run(b,async()=>{rxKeep();const R=S.rx;const r=await api("/api/mini/react/probe",{target:R.target.trim(),mode:R.mode});R.info=r;R.emoji="";const list=R.mode==="premium"?r.custom:r.plain;if(list.length===1)R.emoji=R.mode==="premium"?list[0].id:list[0].e;rxDraw()}),
 doRx:(v,b)=>run(b,async()=>{rxKeep();const R=S.rx;if(!R.emoji)throw Error("اول ری‌اکشن را انتخاب کن.");const r=await api("/api/mini/react/order",{mode:R.mode,target:R.target.trim(),count:R.count||0,posts:R.mode==="auto"?(R.posts||0):1,cur:R.cur,emoji:R.emoji});closeSheet();toast("سفارش ری‌اکشن #"+r.id+" ثبت شد");S.react=null;await afterMoney();LOAD.react()}),
 /* بازار */
-win:v=>{S.win=Number(v);render();window.scrollTo(0,0)},winClose:()=>{S.win=null;S.prod=null;render()},
+win:v=>{S.win=/^\d+$/.test(v)?Number(v):String(v);render();window.scrollTo(0,0)},winClose:()=>{S.win=null;S.prod=null;render()},
 prod:v=>{S.prod=v;render();window.scrollTo(0,0)},prodBack:()=>{S.prod=null;render()},
 selAcc:v=>{S.selAcc=v;render()},selTier:v=>{S.selTier=v;render()},
 buy:v=>{const [id,c]=v.split(":");buySheet(id,c)},folder:v=>folderSheet(v),pf:v=>priceSheet(v),

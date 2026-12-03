@@ -27,7 +27,7 @@ export async function ownerMenu() {
     [b(pub ? '{moon} خاموش‌کردن حالت عمومی' : '{ok} روشن‌کردن حالت عمومی', 'ow:pub', pub ? 'danger' : 'success')],
     [b('{chart} آمار', 'ow:stats'), b('{eyes} ممیزی', 'ow:audit')],
     [b('{coin} مدیریت مالی', 'mk:menu', 'success'), b('{coin} پشتیبان‌گیری', 'ow:bk')],
-    [b('📣 جوین اجباری همگانی', 'gj:menu')],
+    [b('📣 جوین اجباری همگانی', 'gj:menu'), b('🧩 سلف ربات کارخانه', 'sb:own')],
     [b('{fire} پنل اصلی', 'home')]])];
 }
 async function accessView() {
