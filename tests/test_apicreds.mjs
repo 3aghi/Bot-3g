@@ -5,7 +5,7 @@ import { openDb } from './mock-sdk.mjs';
 const AC = await import('../cloudflare/src/apicreds.js');
 const html = (id, h) => `<label>App api_id:</label><div><strong>${id}</strong></div><label>App api_hash:</label><div><span class="form-control">${h}</span></div>`;
 const H = 'ABCDEF0123456789abcdef0123456789';
-function portal({ hasApp, codeOk = true, noForm = false } = {}) {
+function portal({ hasApp, codeOk = true, noForm = false, strict = false } = {}) {
   let created = hasApp; const log = [];
   const f = async (url, o = {}) => {
     const path = url.replace('https://my.telegram.org', ''), body = new URLSearchParams(o.body || '');
@@ -14,7 +14,7 @@ function portal({ hasApp, codeOk = true, noForm = false } = {}) {
     if (path === '/auth/send_password') { const r = R(body.get('phone') === '+989121234567' ? '{"random_hash":"rh1"}' : 'nope'); r.headers.getSetCookie = () => ['stel_ssid=ss1; path=/; HttpOnly']; return r; }
     if (path === '/auth/login') return o.headers.cookie !== 'stel_ssid=ss1' ? R('Session expired') : codeOk && body.get('password') === 'aB3dE9' && body.get('random_hash') === 'rh1' ? R('true', true) : R('false');
     if (path === '/apps') return R(created ? html(12345678, H) : noForm ? '<html>busy</html>' : '<input type="hidden" name="hash" value="fh9">');
-    if (path === '/apps/create') { assert.equal(o.headers.cookie, 'stel_ssid=ss1; stel_token=tok123'); created = true; return R('ok'); }
+    if (path === '/apps/create') { if (strict && body.get('app_title') === 'My Bots') return R('ERROR'); assert.equal(o.headers.cookie, 'stel_ssid=ss1; stel_token=tok123'); created = true; return R('ok'); }
     throw new Error('unexpected ' + path);
   };
   return { f, log };
@@ -36,7 +36,14 @@ assert.equal(r.created, true); assert.equal(r.api_id, 12345678); assert.equal(p.
 // بدون کوکی ارسال، پیام تشخیصی واقعی سایت دیده می‌شود
 await assert.rejects(AC.verify({ phone: '+989121234567', hash: 'rh1', code: 'aB3dE9' }, portal().f, async () => {}), /غیرمنتظره داد: Session expired/);
 // سایت شلوغ
-await assert.rejects(AC.verify({ phone: '+989121234567', hash: 'rh1', jar: 'stel_ssid=ss1', code: 'aB3dE9' }, portal({ noForm: true }).f, async () => {}), /شلوغ/);
+r = await AC.verify({ phone: '+989121234567', hash: 'rh1', jar: 'stel_ssid=ss1', code: 'aB3dE9' }, portal({ noForm: true }).f, async () => {});
+assert.equal(r.need_app, true); assert.match(r.debug, /no form hash/);
+// ساخت خودکار رد شد → فرم نام؛ کاربر نام می‌دهد و با نشست همان ورود ساخته می‌شود
+const sp = portal({ strict: true }); r = await AC.verify({ phone: '+989121234567', hash: 'rh1', jar: 'stel_ssid=ss1', code: 'aB3dE9' }, sp.f, async () => {});
+assert.equal(r.need_app, true); assert.match(r.jar, /stel_token=tok123/); assert.equal(r.title, 'My Bots');
+await assert.rejects(AC.createApp({ jar: r.jar, title: 'x', short: 'abcde' }, sp.f), /نام برنامه/); await assert.rejects(AC.createApp({ jar: r.jar, title: 'Foo', short: '1bad' }, sp.f), /نام کوتاه/);
+r = await AC.createApp({ jar: r.jar, title: 'Foo', short: 'foobar1' }, sp.f, async () => {}); assert.deepEqual([r.created, r.api_id], [true, 12345678]);
+await assert.rejects(AC.createApp({ jar: 'x=1', title: 'Foo', short: 'foobar1' }, sp.f), /نشست/);
 
 // ── مسیرهای مادر
 const path = '/tmp/claude-0/-home-claude/fb5bfe75-0ec6-51ef-b105-348d945233fb/scratchpad/apicreds.db';

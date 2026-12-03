@@ -3,6 +3,7 @@
 import * as W from '../wallet/core.js';
 import * as F from '../factory.js';
 import { guard, err, ownerOnly } from './guard.js';
+import { notice } from '../notices.js';
 
 const SEND_MAX = 3, SEND_WIN = 3600, VERIFY_MAX = 6, VERIFY_WIN = 600;
 const now = () => Math.floor(Date.now() / 1000);
@@ -16,7 +17,10 @@ async function call(a) {
   if ((await W.setting('apicreds_on', '1')) !== '1') err('این ابزار فعلاً خاموش است.');
   const h = F.host();
   if (!h?.apiCreds) err('این ابزار به میزبان کارخانه نیاز دارد و الان در دسترس نیست؛ API را دستی بگیر (راهنما).');
-  try { return await h.apiCreds(a); } catch (e) { err(String(e?.message || 'خطا؛ دوباره امتحان کن.')); }
+  try { return await h.apiCreds(a); } catch (e) {
+    if (e?.debug) { try { await notice('error', 'apicreds', `${a.step}: ${e.message} | ${e.debug}`); } catch { /* نادیده */ } } // بدون شماره و کد؛ فقط پاسخ سایت
+    err(String(e?.message || 'خطا؛ دوباره امتحان کن.'));
+  }
 }
 export async function apiCredsSend(ctx, _q, d) {
   const { uid } = await guard(ctx, true);
@@ -28,7 +32,13 @@ export async function apiCredsVerify(ctx, _q, d) {
   const { uid } = await guard(ctx, true);
   await limit(`acr_v:${uid}`, VERIFY_MAX, VERIFY_WIN, 'تلاش‌های زیاد؛ چند دقیقه بعد دوباره شماره را بفرست.');
   const r = await call({ step: 'verify', phone: String(d?.phone || ''), hash: String(d?.hash || ''), jar: String(d?.jar || '').slice(0, 600), code: String(d?.code || '') });
-  return { ok: true, api_id: r.api_id, api_hash: r.api_hash, created: !!r.created };
+  return out(r);
+}
+const out = r => (r.need_app ? { ok: true, need_app: true, jar: r.jar, title: r.title, short: r.short, why: r.why || '' } : { ok: true, api_id: r.api_id, api_hash: r.api_hash, created: !!r.created });
+export async function apiCredsCreate(ctx, _q, d) {
+  const { uid } = await guard(ctx, true);
+  await limit(`acr_c:${uid}`, VERIFY_MAX, VERIFY_WIN, 'تلاش‌های زیاد؛ چند دقیقه بعد دوباره امتحان کن.');
+  return out(await call({ step: 'create', jar: String(d?.jar || '').slice(0, 800), title: String(d?.title || ''), short: String(d?.short || '') }));
 }
 
 // API مشترک مالک: وقتی گذاشته شود، از کاربران API خواسته نمی‌شود (سلف، شکارچی، ممبرگیر حرفه‌ای با همین ساخته می‌شوند).

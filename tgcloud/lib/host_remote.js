@@ -15,7 +15,7 @@ async function call(op, body) {
     res = await fetch(HOST_URL + '/host/' + op, { method: 'POST', headers: { authorization: 'Bearer ' + HOST_KEY, 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
     j = await res.json();
   } catch (e) { throw new Error('ارتباط با میزبان ربات‌ها برقرار نشد؛ کمی بعد دوباره تلاش کن.'); }
-  if (!j || !j.ok) throw new Error((j && j.error) || 'خطای میزبان ربات‌ها');
+  if (!j || !j.ok) { const e = new Error((j && j.error) || 'خطای میزبان ربات‌ها'); if (j && j.debug) e.debug = j.debug; throw e; }
   return j.result;
 }
 

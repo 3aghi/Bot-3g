@@ -1,5 +1,5 @@
 // هستهٔ ممبرگیر (پورت member13_db/core/levels): کاربر، یونی، سطح، شرایط ورود، آگهی و پاداش.
-import { all, get, run, now, esc, btn, kb, panel as kpanel, send, edit, answer, tg, getS, putS, flag as kflag, kvGet, kvSet, kvDel, botUsername, ownerId, randomChars } from './kit.js';
+import { all, get, run, now, esc, btn, kb, panel as kpanel, send, edit, answer, tg, getS, putS, flag as kflag, kvGet, kvSet, kvDel, botUsername, ownerId, randomChars, planTier } from './kit.js';
 import { GJ_URL, GJ_SECRET, FACTORY_BOT_ID } from '../config.js';
 import { fetch } from 'sdk';
 export { all, get, run, now, esc, send, edit, answer, tg, getS, putS, kvGet, kvSet, kvDel, botUsername, ownerId };
@@ -21,9 +21,22 @@ export const DEF = {
   join_required_enabled: '0', captcha_enabled: '0', phone_enabled: '0',
   qm_price: '1', qm_tax_pct: '15', qm_packs: '10,25,100', banner_text: '', banner_photo: ''
 };
-export const S = k => getS(k, DEF[k] ?? '');
-export const Sf = async k => { const v = parseFloat(await S(k)); return Number.isFinite(v) ? v : parseFloat(DEF[k] ?? '0') || 0; };
-export const F = async k => (await S(k)) === '1';
+// ── پلن (معادل member13_db.py): normal=رایگان، silver=پولی، pro/خالی=سلطنتی (ربات‌های قدیمی). میزبان tier را می‌دهد.
+export const tier = () => planTier() || 'pro';
+export const plan = () => ({ normal: 'free', silver: 'paid' })[tier()] || 'royal';
+export const FREE_TAX_PCT = 20, PRO_ONLY_FLAGS = new Set(['stars_enabled', 'reaction_orders_enabled', 'ref_traits_enabled', 'daily_auto_enabled', 'levels_enabled', 'fake_enabled']);
+export const S = async k => (k === 'qm_packs' && tier() === 'normal' ? '10,25,100' : getS(k, DEF[k] ?? ''));
+export const Sf = async k => { if (k === 'qm_tax_pct' && tier() === 'normal') return FREE_TAX_PCT; const v = parseFloat(await S(k)); return Number.isFinite(v) ? v : parseFloat(DEF[k] ?? '0') || 0; };
+export const F = async k => (PRO_ONLY_FLAGS.has(k) && tier() !== 'pro' ? false : (await S(k)) === '1');
+const ROYAL_ONLY = /^(qr:|qs:|rx:|star:|fk:|order:rx$|acct:|admin:(fake|lvl:|rules|os:(rx|rxp|stars))|lvl:edit|rule:)/;
+const FREE_DENY = /^(order:(custom|member)|admin:(orderset|advice|settings|gates|join|joindel|joinadd|fin|admins|adminadd|admindel|expiry|broadcast|blocks|blockadd|unblock|blockchat)|fin:|gt:|support:|expiry:|flag:(strict|daily|ref)|money:daily|money:set:(level|daily|referral_premium))/;
+/** پیام «در این پلن نیست» برای دکمه‌ای که پلن فعلی اجازه نمی‌دهد؛ null = آزاد. */
+export const planDenied = data => {
+  const pl = plan(); if (pl === 'royal') return null;
+  if (ROYAL_ONLY.test(data)) return '👑 این امکان فقط در پلن «سلطنتی» فعال است.';
+  if (pl === 'free' && FREE_DENY.test(data)) return '🆓 این بخش در پلن «رایگان» فعال نیست؛ برای دسترسی کامل ربات را «پولی» یا «سلطنتی» کنید.';
+  return null;
+};
 export const isAdmin = async uid => uid === ownerId() || !!(await get('SELECT 1 AS x FROM admins WHERE user_id=:u', { u: uid }));
 export const audit = (actor, action, details = '') => run('INSERT INTO audit(actor_id,action,details,created_at) VALUES(:a,:b,:d,:t)', { a: actor, b: action, d: String(details).slice(0, 500), t: now() });
 

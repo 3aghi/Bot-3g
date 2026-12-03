@@ -9,6 +9,7 @@ import * as F from './factory.js';
 import { findBotKind } from './catalog.js';
 import { finCallback, finMessage } from './owner_fin.js';
 import { gjCallback, gjMessage } from './owner_gj.js';
+import { opsCallback, opsPanelRows } from './owner_ops.js';
 
 const LINE = '━━━━━━━━━━━━━━━━';
 const kb = rows => ({ inline_keyboard: rows });
@@ -28,6 +29,7 @@ export async function ownerMenu() {
     [b('{chart} آمار', 'ow:stats'), b('{eyes} ممیزی', 'ow:audit')],
     [b('{coin} مدیریت مالی', 'mk:menu', 'success'), b('{coin} پشتیبان‌گیری', 'ow:bk')],
     [b('📣 جوین اجباری همگانی', 'gj:menu'), b('🧩 سلف ربات کارخانه', 'sb:own')],
+    ...opsPanelRows(),
     [b('{fire} پنل اصلی', 'home')]])];
 }
 async function accessView() {
@@ -55,6 +57,7 @@ const isOwnerData = d => /^ow:/.test(d);
 export async function onOwnerCallback(query) {
   if (await finCallback(query)) return true;
   if (await gjCallback(query)) return true;
+  if (await opsCallback(query)) return true;
   const data = String(query.data || '');
   if (!isOwnerData(data) || !query.message) return false;
   const uid = String(query.from.id), chat = query.message.chat.id, mid = query.message.message_id;

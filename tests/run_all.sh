@@ -35,6 +35,7 @@ $N tests/test_linkdoni.mjs
 $N tests/test_self_acl.mjs
 $N tests/test_sb.mjs
 $N tests/test_apicreds.mjs
+$N tests/test_owner_ops.mjs
 $N tests/test_mini_report.mjs
 $N tests/test_ton.mjs
 $N tests/test_probe.mjs

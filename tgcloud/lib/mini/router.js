@@ -80,6 +80,7 @@ const ROUTES = [
   ['POST', '/api/mini/bots/:bot_id/account', MB.botAccount],
   ['POST', '/api/mini/apicreds/send', AP.apiCredsSend],
   ['POST', '/api/mini/apicreds/verify', AP.apiCredsVerify],
+  ['POST', '/api/mini/apicreds/create', AP.apiCredsCreate],
   ['GET', '/api/mini/admin/apicreds', AP.apiSharedGet],
   ['POST', '/api/mini/admin/apicreds', AP.apiSharedPost],
   ['GET', '/api/mini/wallet', WR.walletGet],

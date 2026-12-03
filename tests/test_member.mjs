@@ -137,4 +137,14 @@ await cb(OWNER, 'admin:banner:photo'); await pm(OWNER, undefined, { photo: [{ fi
 await cb(A, 'ref:banner'); c = take(); assert.ok(has(c, 'sendPhoto', p => p.photo === 'BIG' && p.caption.includes('&lt;عضو&gt;') && p.caption.includes('start=ref_' + A)));
 await cb(OWNER, 'admin:banner:delphoto'); take(); await cb(A, 'ref:banner'); c = take(); assert.ok(!has(c, 'sendPhoto') && has(c, 'sendMessage', p => p.text.includes('start=ref_' + A))); ok('بنر دعوت با متن و عکس');
 
+// ۱۶) قفل پلن: رایگان/پولی/سلطنتی
+globalThis.__saghiTier = () => 'normal';
+assert.equal(C.plan(), 'free'); assert.equal(await C.F('levels_enabled'), false); assert.equal(await C.Sf('qm_tax_pct'), 20); assert.equal(await C.S('qm_packs'), '10,25,100');
+assert.match(C.planDenied('admin:orderset'), /رایگان/); assert.match(C.planDenied('lvl:edit:3'), /سلطنتی/); assert.equal(C.planDenied('order:new'), null);
+await cb(OWNER, 'admin:settings'); c = take(); assert.ok(has(c, 'answerCallbackQuery', p => /رایگان/.test(p.text || '')));
+globalThis.__saghiTier = () => 'silver';
+assert.equal(C.plan(), 'paid'); assert.equal(C.planDenied('admin:orderset'), null); assert.match(C.planDenied('admin:fake'), /سلطنتی/); assert.equal(await C.F('levels_enabled'), false);
+globalThis.__saghiTier = () => 'pro'; assert.equal(C.plan(), 'royal'); assert.equal(C.planDenied('admin:fake'), null); assert.equal(await C.F('levels_enabled'), true);
+delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطنتی');
+
 console.log(`\nmember: ${pass} tests passed`);

@@ -444,8 +444,8 @@ export default {
       if (path === '/host/apicreds') { // دریافت API از my.telegram.org؛ بی‌حالت و بدون ذخیرهٔ شماره/کد
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
-        try { return json({ ok: true, result: b.a?.step === 'send' ? await AC.sendCode(b.a.phone) : await AC.verify(b.a || {}) }); }
-        catch (e) { return json({ ok: false, error: e instanceof AC.ApiCredsError ? e.message : 'خطای غیرمنتظره؛ دوباره امتحان کن.' }, 200); }
+        try { return json({ ok: true, result: b.a?.step === 'send' ? await AC.sendCode(b.a.phone) : b.a?.step === 'create' ? await AC.createApp(b.a) : await AC.verify(b.a || {}) }); }
+        catch (e) { return json({ ok: false, error: e instanceof AC.ApiCredsError ? e.message : 'خطای غیرمنتظره؛ دوباره امتحان کن.', debug: e?.debug || String(e?.message || e).slice(0, 120) }, 200); }
       }
       if (path === '/host/gj' || path === '/host/wd' || path === '/host/ipclaim' || path === '/host/iprelease') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);

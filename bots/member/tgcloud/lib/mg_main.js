@@ -31,6 +31,7 @@ export async function onCallback(q) {
   if (!q.message || !q.data) return answer(q);
   await janitor();
   const c = { uid: q.from.id, chat: q.message.chat.id, q };
+  const denied = C.planDenied(q.data); if (denied) return answer(q, denied, true);
   if (await accountCallback(q)) return;
   if (q.data === 'admin:acct') {
     if (q.from.id !== C.ownerId() || !(await hasCreds())) return answer(q, 'این بخش فقط برای مالک نسخهٔ حرفه‌ای است.', true);
