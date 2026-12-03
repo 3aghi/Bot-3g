@@ -6,11 +6,23 @@ import { useAccount, loggedIn } from './account.js';
 
 export const MIN_INTERVAL = 15, MAX_JOBS = 10, MAX_TARGETS = 30, PER_TICK = 4, PAGE = 8;
 const short = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
+export const MODES = { sel: 'انتخابی', groups: 'همهٔ گروه‌ها', pv: 'همهٔ پیوی‌ها', both: 'گروه‌ها + پیوی‌ها' };
+export const MAX_ALL = 80, PV_DAY = 150;
+const modeOf = async id => (await kvGet(`tbm:${id}`)) || 'sel';
 const KIND = { ad: '📢 تبلیغ', fwd: '🔁 فوروارد کانال' };
 
 export const jobsOf = () => all('SELECT * FROM tjobs ORDER BY id', {});
 const jobOf = id => get('SELECT * FROM tjobs WHERE id=:i', { i: Number(id) });
-const targetsOf = id => all('SELECT * FROM ttargets WHERE job_id=:i ORDER BY id', { i: Number(id) });
+const rawTargets = id => all('SELECT * FROM ttargets WHERE job_id=:i ORDER BY id', { i: Number(id) });
+// مقصدهای کار: انتخابی، یا همهٔ گروه‌ها/پیوی‌های موجود اکانت (از فهرست زندهٔ اکانت)
+async function targetsOf(id, forRun = false) {
+  const mode = await modeOf(id);
+  if (mode === 'sel' || !forRun) return rawTargets(id);
+  let list = [];
+  if (mode === 'groups' || mode === 'both') { const d = await dialogs(false); list.push(...(d || []).filter(c => c.k !== 'ch').slice(0, MAX_ALL).map(c => ({ k: c.k, cid: c.id, h: c.h, title: c.t }))); }
+  if (mode === 'pv' || mode === 'both') { let p = await kvGet('tb_pvs'); if (!p) { const r = await useAccount('pvs'); p = r.ok ? r.r.chats : []; await kvSet('tb_pvs', p, 600); } list.push(...p.map(c => ({ k: 'u', cid: c.id, h: c.h, title: c.t, pv: 1 }))); }
+  return list;
+}
 
 export async function tbMenu() {
   const jobs = await jobsOf();
@@ -26,8 +38,9 @@ export async function tbMenu() {
 export async function tbJob(id) {
   const j = await jobOf(id); if (!j) return tbMenu();
   const t = await targetsOf(id);
-  const lines = [`نوع: ${KIND[j.kind]}`, j.kind === 'ad' ? `بنر: ${esc(short(j.body || 'ثبت نشده', 60))}` : `کانال مبدا: ${esc(j.src || '—')}`, `مقصد: ${t.length} چت`, ...(j.kind === 'ad' ? [`⏱ هر ${j.interval_min} دقیقه`] : []), `وضعیت: ${j.enabled ? '✅ روشن' : '⛔ خاموش'}`, `آخرین اجرا: ${j.last_run ? new Date(j.last_run * 1000).toISOString().replace('T', ' ').slice(0, 16) : '—'}`];
-  const r1 = [btn(j.enabled ? '⏸ خاموش' : '▶️ روشن', `s:tbg:${j.id}`, ''), btn('🎯 مقصدها', `s:tbt:${j.id}:0`, '')];
+  const mode = await modeOf(id);
+  const lines = [`نوع: ${KIND[j.kind]}`, j.kind === 'ad' ? `بنر: ${esc(short(j.body || 'ثبت نشده', 60))}` : `کانال مبدا: ${esc(j.src || '—')}`, `مقصد: ${mode === 'sel' ? t.length + ' چت (انتخابی)' : MODES[mode]}`, ...(j.kind === 'ad' ? [`⏱ هر ${j.interval_min} دقیقه`] : []), `وضعیت: ${j.enabled ? '✅ روشن' : '⛔ خاموش'}`, `آخرین اجرا: ${j.last_run ? new Date(j.last_run * 1000).toISOString().replace('T', ' ').slice(0, 16) : '—'}`];
+  const r1 = [btn(j.enabled ? '⏸ خاموش' : '▶️ روشن', `s:tbg:${j.id}`, ''), btn('🎯 مقصدها', `s:tbt:${j.id}:0`, ''), btn('🧭 ' + MODES[mode], `s:tbm:${j.id}`, '')];
   if (j.kind === 'ad') r1.push(btn('🚀 ارسال فوری', `s:tbr:${j.id}`, ''));
   const r2 = [];
   if (j.kind === 'ad') r2.push(btn('✏️ متن بنر', `s:tbe:${j.id}:b`, ''), btn('⏱ فاصله', `s:tbe:${j.id}:i`, ''));
@@ -66,12 +79,19 @@ const FLOOD = /FLOOD_WAIT|PEER_FLOOD|SLOWMODE|USER_BANNED_IN_CHANNEL|CHAT_WRITE_
 async function cooldown() { const c = await kvGet('tb_cool'); return !!c; }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+async function pvCapOk() {
+  const d = Math.floor(now() / 86400), c = (await kvGet('tb_pvcnt')) || { d, n: 0 };
+  if (c.d !== d) { c.d = d; c.n = 0; }
+  if (c.n >= PV_DAY) return false;
+  c.n++; await kvSet('tb_pvcnt', c, 172800); return true;
+}
 async function runAd(j) {
-  const t = await targetsOf(j.id);
+  const t = await targetsOf(j.id, true);
   if (!t.length || !j.body) { await run('UPDATE tjobs SET last_run=:n,cursor=0 WHERE id=:i', { n: now(), i: j.id }); return false; }
   let cur = j.cursor || 0, sent = 0;
   while (cur < t.length && sent < PER_TICK) {
     const x = t[cur++];
+    if (x.pv && !await pvCapOk()) { cur = t.length; break; }
     const r = await useAccount('post', { k: x.k, id: x.cid, h: x.h, text: j.body });
     if (!r.ok && FLOOD.test(r.error || '')) { await kvSet('tb_cool', 1, 1800); break; }
     sent++; await sleep(2000 + Math.floor(Math.random() * 2000));
@@ -81,7 +101,7 @@ async function runAd(j) {
   return !done;
 }
 async function runFwd(j) {
-  const t = await targetsOf(j.id); if (!t.length || !j.src) return;
+  const t = (await targetsOf(j.id, true)).filter(x => !x.pv); if (!t.length || !j.src) return;
   const src = await kvGet(`tb_src:${j.id}`) || await (async () => { const r = await useAccount('resolve', { chat: j.src }); if (!r.ok) return null; const v = { k: r.r.k, id: r.r.id, h: r.r.h }; await kvSet(`tb_src:${j.id}`, v, 86400); return v; })();
   if (!src) return;
   const h = await useAccount('history', { ...src, min: j.last_msg });
@@ -130,12 +150,17 @@ export async function tbCallback(q, deps = {}) {
   if (act === 'tbx') { const e = await toggleTarget(id, Number(a2)); await answer(q, e, !!e); await show(tbTargets(id, Math.floor(Number(a2) / PAGE))); return true; }
   if (act === 'tbg') {
     const j = await jobOf(id);
-    if (j && !j.enabled && !(await targetsOf(id)).length) { await answer(q, 'اول مقصد انتخاب کن.', true); return true; }
+    if (j && !j.enabled && (await modeOf(id)) === 'sel' && !(await targetsOf(id)).length) { await answer(q, 'اول مقصد انتخاب کن.', true); return true; }
     if (j && !j.enabled && j.kind === 'ad' && !j.body) { await answer(q, 'اول متن بنر را بنویس.', true); return true; }
     await run('UPDATE tjobs SET enabled=1-enabled,cursor=0 WHERE id=:i', { i: id }); await answer(q); await show(tbJob(id)); return true;
   }
   if (act === 'tbr') {
     const ok = await tbRunNow(id); await answer(q, ok ? 'ارسال شروع شد (ممکن است چند ثانیه طول بکشد).' : 'ناموفق.', !ok); await show(tbJob(id)); return true;
+  }
+  if (act === 'tbm') {
+    const keys = Object.keys(MODES), cur = await modeOf(id), j = await jobOf(id);
+    let nx = keys[(keys.indexOf(cur) + 1) % keys.length]; if (j?.kind === 'fwd' && (nx === 'pv')) nx = 'both'; if (j?.kind === 'fwd' && nx === 'both') nx = 'sel';
+    await kvSet(`tbm:${id}`, nx); await answer(q, MODES[nx] + (nx === 'pv' || nx === 'both' ? ` — فقط طرف‌حساب‌های موجود، حداکثر ${PV_DAY} پیوی در روز` : '')); await show(tbJob(id)); return true;
   }
   if (act === 'tbd') { await run('DELETE FROM ttargets WHERE job_id=:i', { i: id }); await run('DELETE FROM tjobs WHERE id=:i', { i: id }); await answer(q, 'حذف شد.'); await show(tbMenu()); return true; }
   if (act === 'tbe') { await kvSet(`st:${q.from.id}`, { a: a2 === 'b' ? 'tbebody' : 'tbeint', id }); await answer(q); await send(q.message.chat.id, a2 === 'b' ? 'متن جدید بنر را بفرست.' : `فاصله به دقیقه (حداقل ${MIN_INTERVAL}).`); return true; }

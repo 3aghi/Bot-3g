@@ -3,6 +3,7 @@
 // عمداً منتقل نشده: تبچی، ارسال همگانی، فوروارد انبوه، آنالیز گروه، ری‌اکشن خودکار.
 import { planTier, ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, flag, toggle, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
 
+import { gfTick, gfCallback, gfMessage } from './gifts.js';
 import { helpCallback, helpMenu } from './help.js';
 import { acctTick, SCOPES } from './acct.js';
 import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
@@ -238,7 +239,7 @@ async function accountPanel() {
   if (!await loggedIn()) return [t, k];
   const f = await fx();
   const aclOn = await flag('acl_on'), scope = await getS('ar_scope', 'all'), paused = (await getS('acl_paused', '0')) === '1';
-  k.inline_keyboard.unshift([btn(aclOn ? '🟢 شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)' : '⚪️ شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)', 's:acl')], [btn('✏️ متن خوشامد پیوی', 's:aclw')], [btn('🃏 تبچی (تبلیغ و فوروارد کانال)', 's:tb')], [btn('📖 راهنمای پلن‌ها', 's:help')], [btn('🛰 گروه‌های تحت نظر', 's:wg:0'), btn('🔒 جوین اجباری PV', 's:pvg')], [btn(`پاسخ خودکار: ${(SCOPES.find(x => x[0] === scope) || SCOPES[0])[1]}`, 's:arsc'), btn(paused ? '▶️ ادامهٔ سلف' : '⏸ مکث سلف', 's:acp')]);
+  k.inline_keyboard.unshift([btn(aclOn ? '🟢 شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)' : '⚪️ شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)', 's:acl')], [btn('✏️ متن خوشامد پیوی', 's:aclw')], [btn('🃏 تبچی (تبلیغ و فوروارد کانال)', 's:tb')], [btn('📖 راهنمای پلن‌ها', 's:help'), btn('📊 آنالیز گروه (VIP)', 's:an:0')], [btn('🎁 خرید خودکار گیفت (VIP)', 's:gf')], [btn('🛰 گروه‌های تحت نظر', 's:wg:0'), btn('🔒 جوین اجباری PV', 's:pvg')], [btn(`پاسخ خودکار: ${(SCOPES.find(x => x[0] === scope) || SCOPES[0])[1]}`, 's:arsc'), btn(paused ? '▶️ ادامهٔ سلف' : '⏸ مکث سلف', 's:acp')]);
   k.inline_keyboard.unshift([btn('🔤 فونت ساعت: ' + FONTS[Number(await getS('fx_font', '0'))][1], 's:fxf')], [btn(f.name_on ? '🟢 ساعت کنار نام' : '⚪️ ساعت کنار نام', 's:fx:name_on')], [btn(f.bio_on ? '🟢 ساعت در بیو' : '⚪️ ساعت در بیو', 's:fx:bio_on')]);
   return [t, k];
 }
@@ -312,7 +313,7 @@ async function bcStep() {
 // ───── ساعت (میزبان هر دقیقه صدا می‌زند) ─────
 export async function tick() {
   const acc = await fxTick();
-  const acl = await aclTick(), tb = await tbTick();
+  const acl = await aclTick(), tb = await tbTick(), gf = await gfTick();
   const subs = (await jobs()) | 0, bcAgain = await bcStep();
   const rows = await all("SELECT * FROM selfs WHERE clock_on=1 AND conn<>'' ORDER BY clock_last LIMIT :n", { n: CLOCK_BATCH });
   const t = clockText();
@@ -322,7 +323,7 @@ export async function tick() {
     const r = await setName(s, t);
     if (r.ok) await upd(s.uid, 'clock_last', t);
   }
-  if (acl === 'fast' || tb === 'fast') return 'fast';
+  if (acl === 'fast' || tb === 'fast' || gf === 'fast') return 'fast';
   return acc || bcAgain || !!subs || !!(await get("SELECT uid FROM selfs WHERE clock_on=1 AND conn<>'' LIMIT 1"));
 }
 async function restore(s) { if (s.conn && s.clock_last) await setName(s, ''); await upd(s.uid, 'clock_last', ''); }
@@ -412,6 +413,7 @@ export async function onMessage(m) {
   }
   if (await tbMessage(m, state)) return;
   if (await acctMessage(m, state)) return;
+  if (await gfMessage(m, state)) return;
   if (state.a === 'aclw' && isOwner(uid)) { await putS('acl_welcome', text === 'خاموش' ? '' : text.slice(0, 1000)); await kvDel(`st:${uid}`); const [t, k] = await accountPanel(); return void await send(m.chat.id, t, k); }
   if (!await allowed(uid)) return;
   if (state.a === 'kw') { await kvSet(`st:${uid}`, { a: 'ans', kw: text.toLowerCase().slice(0, 100) }); return void await send(m.chat.id, 'حالا جوابی که باید فرستاده شود را بنویس.'); }
@@ -429,6 +431,7 @@ export async function onCallback(q) {
   if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
   if (await accountCallback(q)) return;
   if (await helpCallback(q)) return;
+  if (await gfCallback(q, { tierOf })) return;
   if (await acctCallback(q, { panel: accountPanel, tierOf })) return;
   if (await tbCallback(q, { tierOf })) return;
   const uid = q.from.id, [, act, arg] = String(q.data || '').split(':');

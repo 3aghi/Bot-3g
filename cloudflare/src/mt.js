@@ -149,7 +149,7 @@ const OPS = {
     return { chats: out.slice(0, 80) };
   },
   // ارسال متن به یک گروه/کانال: { k, id, h, text }
-  async post(tg, a) { await tg.call({ _: 'messages.sendMessage', peer: peerOf(a.k, a.id, a.h), message: String(a.text).slice(0, 4000), randomId: rid() }); return {}; },
+  async post(tg, a) { await tg.call({ _: 'messages.sendMessage', peer: a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h), message: String(a.text).slice(0, 4000), randomId: rid() }); return {}; },
   // پست‌های تازهٔ یک کانال بعد از minId (و اگر minId=0 فقط آخرین شناسه): { k, id, h, min } → { last, ids }
   async history(tg, a) {
     const r = await tg.call({ _: 'messages.getHistory', peer: peerOf(a.k, a.id, a.h), offsetId: 0, offsetDate: 0, addOffset: 0, limit: 15, maxId: 0, minId: 0, hash: 0 });
@@ -220,6 +220,40 @@ const OPS = {
     const m = (r.messages || []).find(x => x._ === 'message'); if (!m || !m.fromId || m.fromId._ !== 'peerUser') return { from: 0 };
     const u = (r.users || []).find(x => num(x.id) === num(m.fromId.userId));
     return { from: num(m.fromId.userId), name: u ? [u.firstName, u.lastName].filter(Boolean).join(' ') : '', bot: !!(u && u.bot), hash: u && u.accessHash !== undefined ? String(u.accessHash) : '0' };
+  },
+  // آنالیز گروه (فقط خواندنی، فقط گروه‌هایی که اکانت عضوشان است): پرفعال‌ترین اعضا از روی N پیام آخر. { k, id, h, max } → { total, days, top:[{id,name,username,n,last}] }
+  async analyze(tg, a) {
+    const max = Math.min(Number(a.max) || 1500, 3000), peer = peerOf(a.k, a.id, a.h);
+    const counts = new Map(), users = new Map(); let seen = 0, offsetId = 0, first = 0, lastDate = 0;
+    while (seen < max) {
+      const r = await tg.call({ _: 'messages.getHistory', peer, offsetId, offsetDate: 0, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: 0 });
+      const ms = (r.messages || []).filter(m => m._ === 'message' || m._ === 'messageService'); if (!ms.length) break;
+      for (const u of r.users || []) if (u._ === 'user') users.set(num(u.id), { name: [u.firstName, u.lastName].filter(Boolean).join(' '), username: u.username || '', bot: !!u.bot });
+      for (const m of ms) {
+        seen++; offsetId = m.id; if (!first || m.date < first) first = m.date; if (m.date > lastDate) lastDate = m.date;
+        if (m._ !== 'message' || !m.fromId || m.fromId._ !== 'peerUser') continue;
+        const uid = num(m.fromId.userId), c = counts.get(uid) || { n: 0, last: 0 }; c.n++; if (m.date > c.last) c.last = m.date; counts.set(uid, c);
+      }
+      if (ms.length < 100) break;
+    }
+    const top = [...counts.entries()].map(([id, c]) => ({ id, n: c.n, last: c.last, ...(users.get(id) || { name: '', username: '', bot: false }) })).filter(x => !x.bot).sort((x, y) => y.n - x.n).slice(0, 30);
+    return { total: seen, days: first && lastDate ? Math.max(1, Math.round((lastDate - first) / 86400)) : 0, top };
+  },
+  // گفتگوهای خصوصی موجود (طرف‌حساب‌های واقعی، نه اعضای گروه): { k:'u', id, h, t }
+  async pvs(tg) {
+    const r = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 100, hash: 0 });
+    const out = [], pv = new Set((r.dialogs || []).filter(d => d.peer && d.peer._ === 'peerUser').map(d => num(d.peer.userId)));
+    for (const u of r.users || []) if (u._ === 'user' && pv.has(num(u.id)) && !u.bot && !u.self && !u.deleted && !u.support && u.accessHash !== undefined) out.push({ k: 'u', id: String(u.id), h: String(u.accessHash), t: [u.firstName, u.lastName].filter(Boolean).join(' ') });
+    return { chats: out.slice(0, 100) };
+  },
+  // خرید گیفت ریسیل با Stars اکانت: { slug, max } — قیمت فرم دوباره با سقف مقایسه می‌شود
+  async giftBuy(tg, a) {
+    const invoice = { _: 'inputInvoiceStarGiftResale', slug: String(a.slug), toId: { _: 'inputPeerSelf' } };
+    const form = await tg.call({ _: 'payments.getPaymentForm', invoice });
+    const price = (form.invoice?.prices || []).reduce((t, p) => t + num(p.amount), 0);
+    if (!price || price > Number(a.max)) return { bought: false, price };
+    await tg.call({ _: 'payments.sendStarsForm', formId: form.formId, invoice });
+    return { bought: true, price };
   },
   async logout(tg) { await tg.call({ _: 'auth.logOut' }); return {}; },
   // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان

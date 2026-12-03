@@ -14,6 +14,7 @@ const ddl = [
   `CREATE TABLE ttargets(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL, k TEXT NOT NULL, cid TEXT NOT NULL, h TEXT NOT NULL DEFAULT '0', title TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE wgroups(id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL, cid TEXT NOT NULL, h TEXT NOT NULL DEFAULT '0', title TEXT NOT NULL DEFAULT '', pts INTEGER NOT NULL DEFAULT 0, welcome_on INTEGER NOT NULL DEFAULT 0, welcome_text TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE areact(target INTEGER PRIMARY KEY, emoji TEXT NOT NULL)`,
+  `CREATE TABLE gorders(id INTEGER PRIMARY KEY AUTOINCREMENT, max_stars INTEGER NOT NULL, qty INTEGER NOT NULL DEFAULT 1, bought INTEGER NOT NULL DEFAULT 0, spent INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1)`,
   `CREATE TABLE pvx(uid INTEGER PRIMARY KEY)`,
   `CREATE TABLE rels(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, target INTEGER NOT NULL, rel TEXT NOT NULL, gender TEXT NOT NULL DEFAULT 'male', name TEXT NOT NULL DEFAULT '')`
 ];
@@ -30,7 +31,7 @@ conn.exec(`INSERT INTO settings VALUES('acl_on','1'),('acl_welcome','سلام! �
 conn.exec(`INSERT INTO selfs(uid,ar_on,away_on,away_text) VALUES(${OWNER},1,1,'الان نیستم')`);
 conn.exec(`INSERT INTO replies(uid,keyword,answer,exact) VALUES(${OWNER},'قیمت','قیمت‌ها در کانال است',0)`);
 
-let queue = [], sent = [], posts = [], fwds = [], says = [], reacts = [], dels = [], gq = [];
+let buys = [], queue = [], sent = [], posts = [], fwds = [], says = [], reacts = [], dels = [], gq = [];
 setAccount(async (op, a) => {
   if (op === 'diff') { const r = a.state ? { state: '{"pts":2}', msgs: queue, users: [{ id: 11, hash: '99', bot: false, name: 'علی' }, { id: 12, hash: '98', bot: true, name: 'ب' }, { id: 13, hash: '97', bot: false, name: 'ج' }] } : { state: '{"pts":1}', msgs: [], users: [] }; queue = []; return { ...r, session: undefined }; }
   if (op === 'send') { sent.push(a); return {}; }
@@ -44,6 +45,10 @@ setAccount(async (op, a) => {
   if (op === 'post') { posts.push(a); return {}; }
   if (op === 'resolve') return { k: 'ch', id: '900', h: '5', t: 'منبع' };
   if (op === 'history') return { last: 20, ids: a.min ? [21, 22] : [] };
+  if (op === 'pvs') return { chats: [{ k: 'u', id: '801', h: '1', t: 'پ۱' }, { k: 'u', id: '802', h: '2', t: 'پ۲' }] };
+  if (op === 'analyze') return { total: 100, days: 3, top: [{ id: 1, n: 40, last: Math.floor(Date.now() / 1000), name: 'علی', username: 'ali' }] };
+  if (op === 'giftScan') return { cursor: 3, items: [{ slug: 'Cat-1', title: 'گربه', num: 7, stars: 90 }, { slug: 'Dog-2', title: 'سگ', num: 8, stars: 500 }] };
+  if (op === 'giftBuy') { buys.push(a); return { bought: true, price: 90 }; }
   if (op === 'fwd') { fwds.push(a); return {}; }
   return {};
 });
@@ -104,4 +109,22 @@ conn.exec(`UPDATE tjobs SET enabled=1 WHERE id=${fj.id}`);
 await S.tick(); assert.equal(fwds.length, 0); assert.equal((await T.jobsOf()).find(j => j.kind === 'fwd').last_msg, 20);
 conn.exec(`UPDATE tjobs SET last_run=0 WHERE id=${fj.id}`);
 await S.tick(); assert.equal(fwds.length, 1); assert.deepEqual(fwds[0].ids, [21, 22]);
+// حالت «همهٔ گروه‌ها + پیوی‌ها» در تبچی
+conn.exec(`DELETE FROM tjobs`); conn.exec(`DELETE FROM ttargets`);
+await kvSet('tb_dlg', [{ k: 'g', id: '501', h: '7', t: 'گروه الف' }, { k: 'ch', id: '502', h: '8', t: 'کانال ب' }], 600);
+conn.exec(`INSERT INTO tjobs(kind,name,body,enabled,interval_min) VALUES('ad','x','بنر همه',1,60)`);
+const aj = conn.prepare('SELECT id FROM tjobs').get();
+await T.tbCallback(cb(`s:tbm:${aj.id}`)); await T.tbCallback(cb(`s:tbm:${aj.id}`)); await T.tbCallback(cb(`s:tbm:${aj.id}`)); // sel→groups→pv→both
+posts.length = 0; await S.tick();
+assert.deepEqual(posts.map(p => p.k + p.id), ['g501', 'u801', 'u802']); // کانال نه
+// آنالیز گروه
+const UI = await import('../bots/self/tgcloud/lib/acct_ui.js');
+const [at] = await UI.analysisRun(0); assert.ok(at.includes('علی') && at.includes('40'));
+// خرید خودکار گیفت: فقط زیر سقف
+conn.exec(`UPDATE tjobs SET enabled=0`);
+const G = await import('../bots/self/tgcloud/lib/gifts.js');
+await kvSet(`st:${OWNER}`, { a: 'gfmax' });
+assert.ok(await G.gfMessage(msg('100'), { a: 'gfmax' })); assert.ok(await G.gfMessage(msg('2'), { a: 'gfqty', max: 100 })); assert.ok(await G.gfMessage(msg('24'), { a: 'gfhrs', max: 100, qty: 2 }));
+assert.equal(await G.gfTick(), 'fast');
+assert.deepEqual(buys.map(b => b.slug), ['Cat-1']); assert.equal(conn.prepare('SELECT bought FROM gorders').get().bought, 1);
 console.log('Self account listener OK');

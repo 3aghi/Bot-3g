@@ -26,3 +26,6 @@ export const ttargets = table('ttargets', { id: integer().primaryKey({ autoIncre
 export const wgroups = table('wgroups', { id: integer().primaryKey({ autoIncrement: true }), k: text().notNull(), cid: text().notNull(), h: text().notNull().default('0'), title: text().notNull().default(''), pts: integer().notNull().default(0), welcome_on: integer().notNull().default(0), welcome_text: text().notNull().default('') });
 export const areact = table('areact', { target: integer().primaryKey(), emoji: text().notNull() });
 export const pvx = table('pvx', { uid: integer().primaryKey() });
+
+// خرید خودکار گیفت ریسیل با Stars اکانت: سفارش با سقف قیمت، تعداد و مهلت
+export const gorders = table('gorders', { id: integer().primaryKey({ autoIncrement: true }), max_stars: integer().notNull(), qty: integer().notNull().default(1), bought: integer().notNull().default(0), spent: integer().notNull().default(0), until: integer().notNull().default(0), enabled: integer().notNull().default(1) });

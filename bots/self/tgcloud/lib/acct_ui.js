@@ -1,4 +1,5 @@
 // پنل موتور زندهٔ اکانت: گروه‌های تحت نظر، دامنهٔ پاسخ خودکار، جوین اجباری PV، مکث سلف. فقط مالک.
+import { useAccount } from './account.js';
 import { ownerId, btn, kb, panel, send, edit, answer, kvSet, kvDel, getS, putS, esc } from './kit.js';
 import { dialogs } from './tabchi.js';
 import { watched, toggleWatch, pvGateCfg, SCOPES } from './acct.js';
@@ -24,8 +25,36 @@ export async function pvView() {
   return [panel('🔒 جوین اجباری پیوی', [`وضعیت: ${g.on ? '🟢 روشن' : '⚪️ خاموش'}`, `کانال: ${g.chan ? esc(g.chan) : 'ثبت نشده'}`, 'هر کس در پیوی اکانتت پیام بدهد و عضو کانال نباشد، پیامش پاک می‌شود و لینک کانال را می‌گیرد. اکانت واردشده باید عضو کانال باشد؛ برای معافیت یک نفر در پیوی او بنویس: <code>معاف</code>.']),
     kb([btn(g.on ? '⏸ خاموش کن' : '▶️ روشن کن', 's:pvgt', g.on ? '' : 'success')], [btn('✏️ کانال', 's:pvgc', ''), btn('✏️ متن پیام', 's:pvgx', '')], [btn('بازگشت', 's:acc', '')])];
 }
+export async function analysisView(page) {
+  const d = await dialogs(page === 0);
+  if (!d) return [panel('📊 آنالیز گروه', ['خواندن فهرست گروه‌ها ناموفق بود.']), kb([btn('بازگشت', 's:acc', '')])];
+  const groups = d.filter(c => c.k !== 'ch');
+  const rows = groups.slice(page * PAGE, page * PAGE + PAGE).map((c, i) => [btn(short(c.t || c.id, 34), `s:anx:${page * PAGE + i}`, '')]);
+  const nav = [];
+  if (page > 0) nav.push(btn('◀️', `s:an:${page - 1}`, ''));
+  if ((page + 1) * PAGE < groups.length) nav.push(btn('▶️', `s:an:${page + 1}`, ''));
+  if (nav.length) rows.push(nav);
+  rows.push([btn('بازگشت', 's:acc', '')]);
+  return [panel('📊 آنالیز گروه', ['یکی از گروه‌های اکانتت را انتخاب کن؛ پرفعال‌ترین اعضا از روی ۱۵۰۰ پیام آخر نشان داده می‌شود. فقط خواندنی است و پیامی به کسی نمی‌رود.']), kb(...rows)];
+}
+const when = ts => { const h = Math.max(0, Math.round((Date.now() / 1000 - ts) / 3600)); return h < 1 ? 'الان' : h < 48 ? `${h} ساعت پیش` : `${Math.round(h / 24)} روز پیش`; };
+export async function analysisRun(idx) {
+  const d = await dialogs(false); const c = (d || []).filter(x => x.k !== 'ch')[idx]; if (!c) return [panel('📊 آنالیز', ['فهرست منقضی شد؛ دوباره باز کن.']), kb([btn('بازگشت', 's:an:0', '')])];
+  const r = await useAccount('analyze', { k: c.k, id: c.id, h: c.h, max: 1500 });
+  if (!r.ok) return [panel('📊 آنالیز', [`ناموفق: ${esc(String(r.error || '').slice(0, 120))}`]), kb([btn('بازگشت', 's:an:0', '')])];
+  const { total, days, top } = r.r;
+  const lines = top.slice(0, 25).map((u, i) => `${i + 1}. ${esc(u.name || u.id)}${u.username ? ' @' + esc(u.username) : ''} — ${u.n} پیام · ${when(u.last)}`);
+  return [panel(`📊 ${esc(c.t)}`, [`پیام‌های بررسی‌شده: ${total} (حدود ${days} روز اخیر)`, '', ...(lines.length ? lines : ['پیامی از اعضا پیدا نشد.'])]), kb([btn('بازگشت', 's:an:0', '')])];
+}
 export async function acctCallback(q, deps) {
   const [, act, arg] = String(q.data || '').split(':');
+  if (act === 'an' || act === 'anx') {
+    if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
+    if (!hasTier(await deps.tierOf(q.from.id), 'vip')) { await answer(q, 'آنالیز گروه فقط در سلف VIP / سلف‌ساز طلایی است.', true); return true; }
+    await answer(q, act === 'anx' ? 'در حال بررسی… چند ثانیه صبر کن' : '');
+    const [t, k] = act === 'an' ? await analysisView(Number(arg) || 0) : await analysisRun(Number(arg));
+    await edit(q, t, k); return true;
+  }
   if (!['wg', 'wgx', 'arsc', 'pvg', 'pvgt', 'pvgc', 'pvgx', 'acp'].includes(act)) return false;
   if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
