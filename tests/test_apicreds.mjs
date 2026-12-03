@@ -11,10 +11,10 @@ function portal({ hasApp, codeOk = true, noForm = false } = {}) {
     const path = url.replace('https://my.telegram.org', ''), body = new URLSearchParams(o.body || '');
     log.push([path, Object.fromEntries(body), o.headers?.cookie]);
     const R = (t, cookie) => ({ text: async () => t, headers: { getSetCookie: () => (cookie ? [`stel_token=tok123; path=/`] : []), get: () => '' } });
-    if (path === '/auth/send_password') return R(body.get('phone') === '+989121234567' ? '{"random_hash":"rh1"}' : 'nope');
-    if (path === '/auth/login') return codeOk && body.get('password') === 'aB3dE9' && body.get('random_hash') === 'rh1' ? R('true', true) : R('false');
+    if (path === '/auth/send_password') { const r = R(body.get('phone') === '+989121234567' ? '{"random_hash":"rh1"}' : 'nope'); r.headers.getSetCookie = () => ['stel_ssid=ss1; path=/; HttpOnly']; return r; }
+    if (path === '/auth/login') return o.headers.cookie !== 'stel_ssid=ss1' ? R('Session expired') : codeOk && body.get('password') === 'aB3dE9' && body.get('random_hash') === 'rh1' ? R('true', true) : R('false');
     if (path === '/apps') return R(created ? html(12345678, H) : noForm ? '<html>busy</html>' : '<input type="hidden" name="hash" value="fh9">');
-    if (path === '/apps/create') { assert.equal(o.headers.cookie, 'stel_token=tok123'); created = true; return R('ok'); }
+    if (path === '/apps/create') { assert.equal(o.headers.cookie, 'stel_ssid=ss1; stel_token=tok123'); created = true; return R('ok'); }
     throw new Error('unexpected ' + path);
   };
   return { f, log };
@@ -23,18 +23,20 @@ function portal({ hasApp, codeOk = true, noForm = false } = {}) {
 assert.equal(AC.normPhone('۰۹۱۲۱۲۳۴۵۶۷'.replace('۰۹', '۹۸9')), '+989121234567'); assert.equal(AC.normPhone('00989121234567'), '+989121234567');
 assert.throws(() => AC.normPhone('12'), /نامعتبر/);
 // ارسال کد
-let p = portal(); assert.deepEqual(await AC.sendCode('+98 912 123 4567', p.f), { hash: 'rh1', phone: '+989121234567' });
+let p = portal(); assert.deepEqual(await AC.sendCode('+98 912 123 4567', p.f), { hash: 'rh1', phone: '+989121234567', jar: 'stel_ssid=ss1' });
 await assert.rejects(AC.sendCode('+989000000000', p.f), /نپذیرفت/);
 // کد غلط / درست؛ برنامهٔ موجود
-await assert.rejects(AC.verify({ phone: '+989121234567', hash: 'rh1', code: 'zzzzzz' }, p.f), /اشتباه/);
-await assert.rejects(AC.verify({ phone: '+989121234567', hash: 'rh1', code: 'a b' }, p.f), /حروف و عدد/);
-p = portal({ hasApp: true }); let r = await AC.verify({ phone: '+989121234567', hash: 'rh1', code: 'aB3dE9' }, p.f, async () => {});
+await assert.rejects(AC.verify({ phone: '+989121234567', hash: 'rh1', jar: 'stel_ssid=ss1', code: 'zzzzzz' }, p.f), /نپذیرفت/);
+await assert.rejects(AC.verify({ phone: '+989121234567', hash: 'rh1', jar: 'stel_ssid=ss1', code: 'a b' }, p.f), /حروف و عدد/);
+p = portal({ hasApp: true }); let r = await AC.verify({ phone: '+989121234567', hash: 'rh1', jar: 'stel_ssid=ss1', code: 'aB3dE9' }, p.f, async () => {});
 assert.deepEqual(r, { api_id: 12345678, api_hash: H.toLowerCase(), created: false }); assert.ok(!p.log.some(x => x[0] === '/apps/create'));
 // ساخت برنامهٔ جدید
-p = portal(); r = await AC.verify({ phone: '+989121234567', hash: 'rh1', code: 'aB3dE9' }, p.f, async () => {});
+p = portal(); r = await AC.verify({ phone: '+989121234567', hash: 'rh1', jar: 'stel_ssid=ss1', code: 'aB3dE9' }, p.f, async () => {});
 assert.equal(r.created, true); assert.equal(r.api_id, 12345678); assert.equal(p.log.find(x => x[0] === '/apps/create')[1].hash, 'fh9');
+// بدون کوکی ارسال، پیام تشخیصی واقعی سایت دیده می‌شود
+await assert.rejects(AC.verify({ phone: '+989121234567', hash: 'rh1', code: 'aB3dE9' }, portal().f, async () => {}), /غیرمنتظره داد: Session expired/);
 // سایت شلوغ
-await assert.rejects(AC.verify({ phone: '+989121234567', hash: 'rh1', code: 'aB3dE9' }, portal({ noForm: true }).f, async () => {}), /شلوغ/);
+await assert.rejects(AC.verify({ phone: '+989121234567', hash: 'rh1', jar: 'stel_ssid=ss1', code: 'aB3dE9' }, portal({ noForm: true }).f, async () => {}), /شلوغ/);
 
 // ── مسیرهای مادر
 const path = '/tmp/claude-0/-home-claude/fb5bfe75-0ec6-51ef-b105-348d945233fb/scratchpad/apicreds.db';
@@ -47,7 +49,7 @@ const pf = portal({ hasApp: true });
 globalThis.__saghiHost = () => ({ apiBase: 'https://api.telegram.org', apiCreds: async a => (a.step === 'send' ? AC.sendCode(a.phone, pf.f) : AC.verify(a, pf.f, async () => {})) });
 const U = 777001;
 const s1 = await call(U, '/api/mini/apicreds/send', { phone: '+989121234567' }); assert.equal(s1.hash, 'rh1');
-const v1 = await call(U, '/api/mini/apicreds/verify', { phone: s1.phone, hash: s1.hash, code: 'aB3dE9' });
+const v1 = await call(U, '/api/mini/apicreds/verify', { phone: s1.phone, hash: s1.hash, jar: s1.jar, code: 'aB3dE9' });
 assert.equal(v1.api_id, 12345678); assert.equal(v1.api_hash, H.toLowerCase());
 // چیزی از شماره/کد/نتیجه ذخیره نشده
 const dump = JSON.stringify(await run('SELECT key,value FROM mk_settings').then(() => get("SELECT group_concat(key||'='||value) AS x FROM mk_settings")));
@@ -56,7 +58,7 @@ assert.ok(!dump.includes('989121234567') && !dump.includes('aB3dE9') && !dump.in
 await call(U, '/api/mini/apicreds/send', { phone: '+989121234567' }); await call(U, '/api/mini/apicreds/send', { phone: '+989121234567' });
 await assert.rejects(call(U, '/api/mini/apicreds/send', { phone: '+989121234567' }), /زیاد بود/);
 // خطای portal به کاربر می‌رسد، خاموشی، نبود میزبان
-await assert.rejects(call(888002, '/api/mini/apicreds/verify', { phone: '+989121234567', hash: 'rh1', code: 'bad999' }), /اشتباه/);
+await assert.rejects(call(888002, '/api/mini/apicreds/verify', { phone: '+989121234567', hash: 'rh1', jar: 'stel_ssid=ss1', code: 'bad999' }), /نپذیرفت/);
 await run("INSERT INTO mk_settings(key,value) VALUES('apicreds_on','0') ON CONFLICT(key) DO UPDATE SET value='0'");
 await assert.rejects(call(888003, '/api/mini/apicreds/send', { phone: '+989121234567' }), /خاموش/);
 await run("UPDATE mk_settings SET value='1' WHERE key='apicreds_on'"); globalThis.__saghiHost = () => null; process.env.SAGHI_NO_REMOTE = '1';

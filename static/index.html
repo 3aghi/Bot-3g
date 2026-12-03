@@ -1239,8 +1239,8 @@ else h='<div class="muted" style="margin-bottom:8px">شمارهٔ اکانتت �
 sheet(I("key")+"گرفتن API ID و HASH",h+ownBox,"")}
 Object.assign(ACT,{
 apiManual:()=>apiManual(),acBack:()=>apiGuide({step:"phone"}),acDone:()=>{S.ac=null;closeSheet()},
-acSend:(v,b)=>run(b,async()=>{const phone=fv("ac_phone");const r=await api("/api/mini/apicreds/send",{phone});apiGuide({step:"code",phone:r.phone,hash:r.hash})}),
-acVerify:(v,b)=>run(b,async()=>{const a=S.ac||{};const r=await api("/api/mini/apicreds/verify",{phone:a.phone,hash:a.hash,code:fv("ac_code")});apiGuide({step:"done",id:String(r.api_id),hv:r.api_hash,created:r.created})}),
+acSend:(v,b)=>run(b,async()=>{const phone=fv("ac_phone");const r=await api("/api/mini/apicreds/send",{phone});apiGuide({step:"code",phone:r.phone,hash:r.hash,jar:r.jar})}),
+acVerify:(v,b)=>run(b,async()=>{const a=S.ac||{};const r=await api("/api/mini/apicreds/verify",{phone:a.phone,hash:a.hash,jar:a.jar,code:fv("ac_code")});apiGuide({step:"done",id:String(r.api_id),hv:r.api_hash,created:r.created})}),
 apiGuide:()=>{(S.me&&S.me.is_factory?api("/api/mini/admin/apicreds").then(r=>{S.acs=r}).catch(()=>{}):Promise.resolve()).then(()=>apiGuide({step:"phone"}))},
 acShSave:(v,b)=>run(b,async()=>{const a=S.ac||{};S.acs=await api("/api/mini/admin/apicreds",{api_id:a.id,api_hash:a.hv});toast("برای همهٔ ربات‌ها ثبت شد");apiGuide({step:"done",id:a.id,hv:a.hv,created:a.created})}),
 acShClear:(v,b)=>run(b,async()=>{S.acs=await api("/api/mini/admin/apicreds",{clear:1});apiGuide({step:"phone"})}),

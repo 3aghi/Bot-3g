@@ -22,12 +22,12 @@ export async function apiCredsSend(ctx, _q, d) {
   const { uid } = await guard(ctx, true);
   await limit(`acr_s:${uid}`, SEND_MAX, SEND_WIN, 'تعداد درخواست کد زیاد بود؛ حدود یک ساعت بعد دوباره امتحان کن.');
   const r = await call({ step: 'send', phone: String(d?.phone || '') });
-  return { ok: true, hash: r.hash, phone: r.phone };
+  return { ok: true, hash: r.hash, phone: r.phone, jar: r.jar || '' };
 }
 export async function apiCredsVerify(ctx, _q, d) {
   const { uid } = await guard(ctx, true);
   await limit(`acr_v:${uid}`, VERIFY_MAX, VERIFY_WIN, 'تلاش‌های زیاد؛ چند دقیقه بعد دوباره شماره را بفرست.');
-  const r = await call({ step: 'verify', phone: String(d?.phone || ''), hash: String(d?.hash || ''), code: String(d?.code || '') });
+  const r = await call({ step: 'verify', phone: String(d?.phone || ''), hash: String(d?.hash || ''), jar: String(d?.jar || '').slice(0, 600), code: String(d?.code || '') });
   return { ok: true, api_id: r.api_id, api_hash: r.api_hash, created: !!r.created };
 }
 
