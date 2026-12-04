@@ -454,7 +454,7 @@ if(w.kind==="selfbot"){const m=S.market;cards='<div class="kgrid">'+m.tiers.orde
 else{const ps=w.products.slice().sort((a,b)=>ordKey(a)-ordKey(b));
 if(ps.length<=3)cards='<div class="kgrid">'+ps.map(p=>prodFolder(p,ic,w.kind)).join("")+'</div>';
 else{const top=ps.slice(1,3),rest=ps.filter(p=>!top.includes(p));cards='<div class="kgrid">'+top.map(p=>prodFolder(p,ic,w.kind)).join("")+'</div><div class="kgrid" style="grid-template-columns:repeat(3,1fr);margin-top:10px">'+rest.map(p=>prodFolder(p,ic,w.kind,1)).join("")+'</div>'}}
-return sec(esc(info[0]),ic)+'<div class="card muted rtl" style="margin-bottom:10px;line-height:1.9">'+esc(info[1])+'</div>'+cards}
+return '<div class="card" style="margin-top:12px">'+bt(ic,esc(info[0]))+'<div class="muted rtl" style="margin-bottom:10px;line-height:1.9;font-size:12px">'+esc(info[1])+'</div>'+cards+'</div>'}
 function priceSheet(pid){const [p,w]=findProd(pid);if(!p)return;
 sheet(I(KIND_ICON[w.kind]||"package")+esc(noEmoji(p.title)),(p.descr?'<div class="muted rtl" style="margin-bottom:8px;line-height:1.9">'+esc(p.descr)+'</div>':"")+(p.prompt?'<div class="row"><span>اطلاعات لازم</span><b class="rtl">'+esc(p.prompt)+'</b></div>':"")+'<div class="muted rtl" style="margin:8px 0">'+(p.delivery==="manual"?"تحویل بعد از تأیید مالک":"تحویل خودکار و فوری")+'</div><div class="flex" style="margin-top:8px">'+priceBtns(p)+'</div>')}
 function folderSheet(v){const [bid,tier]=String(v).split(":");const m=S.market,w=m.windows.find(x=>String(x.bot_id)===bid);if(!w)return;
