@@ -381,6 +381,16 @@ ok('حذف ربات');
     x = await acc({ step: 'password', password: 'p@ss' }); assert.ok(x.ok && x.result.done, x.error);
     x = await mini(OWNER, 'GET', `/api/mini/bots/${gift.id}`); assert.equal(x.result.acct.ready, true);
     assert.ok(!JSON.stringify(x.result).includes('a'.repeat(32)), 'hash در پاسخ نیست');
+    // اکانت اسکنر اضافه (فقط شکارچی)
+    x = await mini(FRIEND, "POST", `/api/mini/bots/${gift.id}/account`, { step: "xadd" }); assert.equal(x.ok, false);
+    x = await acc({ step: 'xadd' }); assert.ok(x.ok, x.error); const sl = x.result.slot; assert.ok(sl > 0);
+    x = await acc({ step: 'send', slot: sl, phone: '+98 912 111 2222' }); assert.ok(x.ok, x.error);
+    x = await acc({ step: 'code', slot: sl, hash: x.result.hash, code: '1-2-3-4-5' }); assert.ok(x.ok && x.result.need_password);
+    x = await acc({ step: 'password', slot: sl, password: 'p@ss' }); assert.ok(x.ok && x.result.done, x.error);
+    x = await mini(OWNER, 'GET', `/api/mini/bots/${gift.id}`); assert.equal(x.result.acct.extra.length, 1); assert.equal(x.result.acct.extra[0].ready, true);
+    assert.ok(!/1112222/.test(JSON.stringify(x.result)), 'شماره ماسک است');
+    x = await acc({ step: 'logout', slot: sl }); assert.ok(x.ok);
+    x = await mini(OWNER, 'GET', `/api/mini/bots/${gift.id}`); assert.equal(x.result.acct.extra.length, 0);
   }
   await click(G, OWNER, 'g:channel'); await text(G, OWNER, 'https://t.me/mygifts'); await click(G, OWNER, 'g:max'); await text(G, OWNER, '۵۰۰'); noHandlerError();
   clear(); await click(G, OWNER, 'g:scan'); await click(G, OWNER, 'g:scan'); noHandlerError();

@@ -1,14 +1,18 @@
 // شکارچی گیفت: با اکانت خود مالک بازار فروش مجدد گیفت تلگرام را «فقط می‌خواند» و آگهی‌های ارزان را پست می‌کند.
 // خرید خودکار و بازارهای بیرونی (Portal/Fragment) منتقل نشده.
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, getS, putS, flag, toggle, kvGet, kvSet, kvDel, posInt } from './kit.js';
-import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge } from './account.js';
+import { accountView, accountCallback, accountMessage, useAccount, useExtra, extraAccounts, loggedIn, accountPurge } from './account.js';
 
-const EVERY = 120, POSTS_PER_SCAN = 8;
+const EVERY = 120, MIN_EVERY = 30, POSTS_PER_SCAN = 8;
 
 export async function scan() {
   const max = Number(await getS('max', '0')), channel = await getS('channel', '');
   if (!max || !channel) return { ok: false, error: 'تنظیمات کامل نیست' };
-  const out = await useAccount('giftScan', { max, cursor: Number(await getS('cursor', '0')) });
+  // اکانت اصلی + اسکنرهای اضافه به‌نوبت؛ هر اکانت همان نرخ قبل را دارد ولی پوشش k برابر سریع‌تر می‌شود
+  const xs = await extraAccounts(), rr = Number(await getS('rr', '0')), slot = rr % (xs.length + 1);
+  await putS('rr', (rr + 1) % 1000);
+  const args = { max, cursor: Number(await getS('cursor', '0')) };
+  const out = slot === 0 ? await useAccount('giftScan', args) : await useExtra(xs[slot - 1], 'giftScan', args);
   await putS('last_scan', now());
   if (!out.ok) { await putS('last_error', out.error); return out; }
   await putS('last_error', ''); await putS('cursor', out.r.cursor);
@@ -27,7 +31,8 @@ export async function scan() {
 }
 export async function tick() {
   if (!await flag('on') || !await loggedIn()) return false;
-  if (now() - Number(await getS('last_scan', '0')) >= EVERY) await scan();
+  const k = 1 + (await extraAccounts()).length, gap = Math.max(MIN_EVERY, Math.floor(EVERY / k));
+  if (now() - Number(await getS('last_scan', '0')) >= gap) await scan();
   return true;
 }
 export async function purge() { await accountPurge(); }

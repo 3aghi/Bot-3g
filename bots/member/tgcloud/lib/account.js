@@ -1,7 +1,7 @@
 // ورود «اختیاری» اکانت شخصی، فقط برای مالک همان ربات (کد و رمز دیگران جمع نمی‌شود).
 // نشست رمزنگاری‌شده از میزبان می‌آید و همان‌طور ذخیره می‌شود. جدول لازم: account.
 import { account } from 'sdk';
-import { ownerId, get, run, esc, btn, kb, panel, tg, send, answer, kvGet, kvSet, kvDel, toEn } from './kit.js';
+import { ownerId, all, get, run, esc, btn, kb, panel, tg, send, answer, kvGet, kvSet, kvDel, toEn } from './kit.js';
 
 export const accountRow = () => get('SELECT * FROM account WHERE id=1');
 export const loggedIn = async () => !!(await accountRow())?.ready;
@@ -23,6 +23,21 @@ export async function useAccount(op, args = {}) {
   } catch (e) {
     const error = String(e?.code || e?.message || e);
     if (DEAD.test(error)) { await run(RESET); await send(ownerId(), '⚠️ نشست اکانت باطل شده بود و از ربات حذف شد.'); }
+    return { ok: false, error };
+  }
+}
+
+/** اکانت اسکنر اضافه (جدول xacc، فقط شکارچی): همان API ID/HASH اکانت اصلی را به‌کار می‌برد. */
+export const extraAccounts = () => all("SELECT * FROM xacc WHERE ready=1 AND session<>'' ORDER BY id");
+export async function useExtra(x, op, args = {}) {
+  const r = await accountRow(); if (!r?.api_id || !r?.api_hash) return { ok: false, error: 'NO_API' };
+  try {
+    const out = await account(op, { apiId: r.api_id, apiHash: r.api_hash, session: x.session ? JSON.parse(x.session) : '', ...args });
+    if (out.session) await run('UPDATE xacc SET session=:s WHERE id=:i', { s: JSON.stringify(out.session), i: x.id });
+    return { ok: true, r: out };
+  } catch (e) {
+    const error = String(e?.code || e?.message || e);
+    if (DEAD.test(error)) { await run("UPDATE xacc SET session='',ready=0 WHERE id=:i", { i: x.id }); await send(ownerId(), `⚠️ نشست اکانت اسکنر ${x.id} باطل شد؛ از مینی‌اپ دوباره واردش کن.`); }
     return { ok: false, error };
   }
 }

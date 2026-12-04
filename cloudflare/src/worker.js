@@ -97,29 +97,44 @@ export class Bot extends DurableObject {
     const module = KINDS[cfg.dir]; if (!module) throw new Error('unknown bot kind');
     this.run(module, {}, () => {});
     const sql = this.ctx.storage.sql;
-    const r = [...sql.exec('SELECT * FROM account WHERE id=1')][0];
-    if (!r || !r.api_id || !r.api_hash) return { ok: false, error: 'NO_API' };
-    const base = () => ({ apiId: r.api_id, apiHash: r.api_hash, session: r.session ? JSON.parse(r.session) : '' });
-    const save = out => { if (out && out.session) sql.exec('UPDATE account SET session=? WHERE id=1', JSON.stringify(out.session)); };
-    const op = async (name, args, keep = true) => { const out = await accountOp(this.env, master(this.env), name, { ...base(), ...args }); if (keep) save(out); return out; };
+    const main = [...sql.exec('SELECT * FROM account WHERE id=1')][0];
+    if (!main || !main.api_id || !main.api_hash) return { ok: false, error: 'NO_API' };
+    const slot = Number(a.slot) || 0, X_MAX = 5;
+    const hasX = [...sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='xacc'")].length > 0;
+    if (slot && !hasX) return { ok: false, error: 'NO_SLOT' };
     try {
+      // افزودن اکانت اسکنر اضافه (فقط شکارچی): ردیف خالی می‌سازد و شناسه را برمی‌گرداند
+      if (a.step === 'xadd') {
+        if (!hasX) return { ok: false, error: 'NO_SLOT' };
+        if ([...sql.exec('SELECT id FROM xacc')].length >= X_MAX) return { ok: false, error: 'XMAX' };
+        sql.exec("INSERT INTO xacc(phone,session,ready) VALUES('','',0)");
+        return { ok: true, slot: [...sql.exec('SELECT MAX(id) AS m FROM xacc')][0].m };
+      }
+      const r = slot ? [...sql.exec('SELECT * FROM xacc WHERE id=?', slot)][0] : main;
+      if (!r) return { ok: false, error: 'NO_SLOT' };
+      const tbl = slot ? 'xacc' : 'account', key = slot || 1;
+      const base = () => ({ apiId: main.api_id, apiHash: main.api_hash, session: r.session ? JSON.parse(r.session) : '' });
+      const save = out => { if (out && out.session) sql.exec(`UPDATE ${tbl} SET session=? WHERE id=?`, JSON.stringify(out.session), key); };
+      const op = async (name, args, keep = true) => { const out = await accountOp(this.env, master(this.env), name, { ...base(), ...args }); if (keep) save(out); return out; };
       if (a.step === 'send') {
         if (r.ready) return { ok: false, error: 'ALREADY' };
         const phone = '+' + String(a.phone || '').replace(/\D/g, '');
         if (phone.length < 8) return { ok: false, error: 'PHONE_NUMBER_INVALID' };
         const out = await op('sendCode', { phone });
-        sql.exec('UPDATE account SET phone=? WHERE id=1', phone);
+        sql.exec(`UPDATE ${tbl} SET phone=? WHERE id=?`, phone, key);
         return { ok: true, hash: out.hash };
       }
       if (a.step === 'code') {
         try { await op('signIn', { phone: r.phone, hash: String(a.hash || ''), code: String(a.code || '').replace(/\D/g, '') }); }
         catch (e) { if (e.code === 'SESSION_PASSWORD_NEEDED') return { ok: true, need_password: true }; throw e; }
-        sql.exec('UPDATE account SET ready=1 WHERE id=1'); return { ok: true, done: true };
+        sql.exec(`UPDATE ${tbl} SET ready=1 WHERE id=?`, key); return { ok: true, done: true };
       }
-      if (a.step === 'password') { await op('password', { password: String(a.password || '') }); sql.exec('UPDATE account SET ready=1 WHERE id=1'); return { ok: true, done: true }; }
+      if (a.step === 'password') { await op('password', { password: String(a.password || '') }); sql.exec(`UPDATE ${tbl} SET ready=1 WHERE id=?`, key); return { ok: true, done: true }; }
       if (a.step === 'logout') {
         let tgOk = false; try { if (r.ready) { await op('logout', {}, false); tgOk = true; } } catch {}
-        sql.exec("UPDATE account SET session='',phone='',ready=0 WHERE id=1"); return { ok: true, tg: tgOk };
+        if (slot) sql.exec('DELETE FROM xacc WHERE id=?', slot);
+        else sql.exec("UPDATE account SET session='',phone='',ready=0 WHERE id=1");
+        return { ok: true, tg: tgOk };
       }
       return { ok: false, error: 'BAD_STEP' };
     } catch (e) { return { ok: false, error: String(e?.code || e?.message || e) }; }
@@ -132,7 +147,8 @@ export class Bot extends DurableObject {
     const sql = this.ctx.storage.sql;
     if (![...sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='account'")].length) return { table: false, creds: false, ready: false };
     const r = [...sql.exec('SELECT api_id,api_hash,ready FROM account WHERE id=1')][0];
-    return { table: true, creds: !!(r && r.api_id && r.api_hash), ready: !!r?.ready };
+    const extra = [...sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='xacc'")].length ? [...sql.exec('SELECT id,phone,ready FROM xacc ORDER BY id')].map(x => ({ id: x.id, phone: String(x.phone || '').replace(/\d(?=\d{3})/g, '•'), ready: !!x.ready })) : null;
+    return { table: true, creds: !!(r && r.api_id && r.api_hash), ready: !!r?.ready, ...(extra ? { extra, extra_max: 5 } : {}) };
   }
   async setTier(tier) {
     const cfg = await this.config(); if (!cfg) return false;

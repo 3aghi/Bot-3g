@@ -32,7 +32,7 @@ export async function bots(ctx, q, d, p) {
   const { uid } = await guard(ctx); return { bots: (await mine(uid)).map(view) }; }
 async function accountFlags(row) {
   const st = await F.accountInfo(row);
-  return { api_ok: !!st.creds, acct: st.table ? { creds: !!st.creds, ready: !!st.ready, login: !!st.creds } : null };
+  return { api_ok: !!st.creds, acct: st.table ? { creds: !!st.creds, ready: !!st.ready, login: !!st.creds, extra: st.extra || null, extra_max: st.extra_max || 0 } : null };
 }
 async function upgradeGroups(row) {
   const g = new Map(), shared = !!(await W.sharedApi());
@@ -61,7 +61,7 @@ export async function botUpgrade(ctx, q, d, p) {
 export async function botAccount(ctx, q, d, p) {
   if (!F.host()) throw new Error('ورود اکانت فقط روی میزبان فعال است.');
   const { uid } = await builder(ctx);
-  return run(() => F.accountLogin(uid, (p.bot_id ?? p.id), { step: d.step, phone: d.phone, hash: d.hash, code: d.code, password: d.password }));
+  return run(() => F.accountLogin(uid, (p.bot_id ?? p.id), { step: d.step, slot: d.slot, phone: d.phone, hash: d.hash, code: d.code, password: d.password }));
 }
 export async function botAction(ctx, q, d, p) {
   if (!F.host()) return Plain.botAction(ctx, q, d, p);
