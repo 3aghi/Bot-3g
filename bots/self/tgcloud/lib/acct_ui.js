@@ -124,17 +124,17 @@ export async function acctCallback(q, deps) {
   if (['an', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'sbc'].includes(act)) {
     if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
     if (['an','anx','anp','ann','anres'].includes(act) && !hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'آنالیز گروه از پلن Pro به بالاست.', true); return true; }
-    await answer(q, act === 'anx' ? 'در حال بررسی تاریخچهٔ گروه…' : '');
-    if (act === 'scanrun') {
+        if (act === 'scanrun') {
       if (!hasTier(await deps.tierOf(q.from.id), 'vip')) { await answer(q, 'تشخیص Premium و Gift فقط در پلن VIP فعال است.', true); return true; }
       const saved = await kvGet(ANALYSIS_KEY), ids = await analysisTargets();
       if (!saved?.result || !ids.length) { await answer(q, 'اول یک گروه را آنالیز کن.', true); return true; }
       await answer(q, `در حال بررسی ${ids.length} نفر…`);
-      const r = await useAccount('scanUsers', { rows: saved.result.top, uids: ids });
+      const rows = saved.result.top.map(u => [Number(u.id), { premium: !!u.premium }]).filter(([id]) => Number.isSafeInteger(id));
+      const r = await useAccount('scanUsers', { rows, uids: ids });
       if (!r.ok) { await send(q.message.chat.id, `تشخیص ناموفق: ${esc(String(r.error).slice(0,120))}`); return true; }
       await kvSet(SCAN_KEY, r.r, 3600); const [t,k] = await scanResult(); await edit(q,t,k); return true;
     }
-    if (act === 'anres') { const [t,k] = await analysisResult(0); await edit(q,t,k); return true; }
+    if (act === 'anres') { await answer(q); const [t,k] = await analysisResult(0); await edit(q,t,k); return true; }
     if (act === 'bcast') { const ids = await analysisTargets(); return startBroadcast(q, arg === 'fwd' ? 'fwd' : 'send', ids, false, deps.tierOf); }
     if (act === 'sbc') {
       if (!hasTier(await deps.tierOf(q.from.id), 'vip')) { await answer(q, 'ارسال هدفمند به Premium/Giftدار فقط در پلن VIP است.', true); return true; }
@@ -143,17 +143,21 @@ export async function acctCallback(q, deps) {
       return startBroadcast(q, String(q.data).endsWith(':fwd') ? 'fwd' : 'send', ids, true, deps.tierOf);
     }
     if (act === 'an') {
+      await answer(q);
       const [t, k] = await analysisView(Number(arg) || 0); await edit(q, t, k); return true;
     }
     if (act === 'anx') {
+      await answer(q, 'در حال بررسی تاریخچهٔ گروه…');
       const [t, k] = await analysisRun(Number(arg)); await edit(q, t, k); return true;
     }
     if (act === 'ann') {
+      await answer(q);
       const n = ANALYSIS_COUNTS.includes(Number(arg)) ? Number(arg) : 30;
       const saved = await kvGet(ANALYSIS_KEY);
       if (saved) await kvSet(ANALYSIS_KEY, { ...saved, selected: n }, 3600);
       const [t, k] = await analysisResult(0); await edit(q, t, k); return true;
     }
+    await answer(q);
     const [t, k] = await analysisResult(Number(arg) || 0); await edit(q, t, k); return true;
   }
   if (!['wg', 'wgx', 'arsc', 'pvg', 'pvgt', 'pvgc', 'pvgx', 'acp'].includes(act)) return false;
