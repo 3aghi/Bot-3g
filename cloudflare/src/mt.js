@@ -61,6 +61,25 @@ async function resolveChannel(tg, chat) {
   return ch;
 }
 const rid = () => { const b = new Uint8Array(8); crypto.getRandomValues(b); return BigInt.asIntN(64, BigInt('0x' + [...b].map(x => x.toString(16).padStart(2, '0')).join(''))); };
+async function resolveSourcePeer(tg, chatId) {
+  const ctx = current();
+  if (Number(chatId) === Number(ctx.ownerId)) {
+    const me = await fetch(`${ctx.apiBase}/bot${ctx.token}/getMe`).then(r => r.json());
+    if (!me?.ok || !me.result?.username) throw new Error('BOT_IDENTITY_UNAVAILABLE');
+    const resolved = await tg.call({ _: 'contacts.resolveUsername', username: me.result.username });
+    const bot = (resolved.users || []).find(x => x._ === 'user' && x.accessHash !== undefined);
+    if (!bot) throw new Error('BOT_CHAT_NOT_FOUND');
+    return { _: 'inputPeerUser', userId: bot.id, accessHash: bot.accessHash };
+  }
+  const dialogs = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 100, hash: 0 });
+  const wanted = String(chatId);
+  for (const chat of dialogs.chats || []) {
+    if (chat._ === 'chat' && `-${chat.id}` === wanted) return { _: 'inputPeerChat', chatId: chat.id };
+    if (chat._ === 'channel' && chat.accessHash !== undefined && `-100${chat.id}` === wanted)
+      return { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash };
+  }
+  throw new Error('SOURCE_CHAT_NOT_FOUND_IN_ACCOUNT_DIALOGS');
+}
 const peerOf = (k, id, h) => (k === 'c' ? { _: 'inputPeerChat', chatId: BigInt(String(id)) } : { _: 'inputPeerChannel', channelId: BigInt(String(id)), accessHash: BigInt(String(h)) });
 // پیام ساده‌شده: PV → {chat:0, uid}؛ گروه ساده → {k:'c', cid}؛ ابرگروه → {k:'g', cid}. join=[userId] برای ورود عضو جدید.
 function simpleMsg(m) {
@@ -293,14 +312,7 @@ const OPS = {
   },
   // شناسایی گفتگوی ربات کارخانه از توکن همان ربات و کپی پیام انتخاب‌شده به Saved Messages.
   async stash(tg, a) {
-    const ctx = current();
-    if (Number(a.chat_id) !== Number(ctx.ownerId)) throw new Error('SOURCE_CHAT_MISMATCH');
-    const me = await fetch(`${ctx.apiBase}/bot${ctx.token}/getMe`).then(r => r.json());
-    if (!me?.ok || !me.result?.username) throw new Error('BOT_IDENTITY_UNAVAILABLE');
-    const resolved = await tg.call({ _: 'contacts.resolveUsername', username: me.result.username });
-    const bot = (resolved.users || []).find(x => x._ === 'user' && x.accessHash !== undefined);
-    if (!bot) throw new Error('BOT_CHAT_NOT_FOUND');
-    const fromPeer = { _: 'inputPeerUser', userId: bot.id, accessHash: bot.accessHash };
+    const fromPeer = await resolveSourcePeer(tg, a.chat_id);
     const id = Number(a.message_id);
     if (!Number.isSafeInteger(id) || id < 1) throw new Error('BAD_MESSAGE_ID');
     const copied = await tg.call({ _: 'messages.copyMessages', fromPeer, id: [id], randomId: [rid()], toPeer: { _: 'inputPeerSelf' } });
@@ -325,12 +337,7 @@ const OPS = {
     const selfPeer = { _: 'inputPeerSelf' };
     let fromPeer = selfPeer;
     if (a.mode === 'fwd') {
-      const me = await fetch(`${ctx.apiBase}/bot${ctx.token}/getMe`).then(r => r.json());
-      if (!me?.ok || !me.result?.username) throw new Error('BOT_IDENTITY_UNAVAILABLE');
-      const resolved = await tg.call({ _: 'contacts.resolveUsername', username: me.result.username });
-      const bot = (resolved.users || []).find(x => x._ === 'user' && x.accessHash !== undefined);
-      if (!bot) throw new Error('BOT_CHAT_NOT_FOUND');
-      fromPeer = { _: 'inputPeerUser', userId: bot.id, accessHash: bot.accessHash };
+      fromPeer = await resolveSourcePeer(tg, a.ref?.chat_id);
     }
     const srcId = Number(a.ref?.message_id);
     if (!Number.isSafeInteger(srcId) || srcId < 1) throw new Error('BAD_SOURCE_MESSAGE');
