@@ -127,4 +127,18 @@ await kvSet(`st:${OWNER}`, { a: 'gfmax' });
 assert.ok(await G.gfMessage(msg('100'), { a: 'gfmax' })); assert.ok(await G.gfMessage(msg('2'), { a: 'gfqty', max: 100 })); assert.ok(await G.gfMessage(msg('24'), { a: 'gfhrs', max: 100, qty: 2 }));
 assert.equal(await G.gfTick(), 'fast');
 assert.deepEqual(buys.map(b => b.slug), ['Cat-1']); assert.equal(conn.prepare('SELECT bought FROM gorders').get().bought, 1);
+// پنل شروع: اکانت واردشده → داشبورد کامل؛ بدون ورود ولی با API → صفحهٔ ورود (نه راهنمای Business)
+calls.length = 0;
+await S.onMessage({ message_id: 1, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
+const dash = calls.filter(c => c.m === 'sendMessage').at(-1);
+assert.match(dash.p.text, /پنل سلف/); assert.match(dash.p.text, /متصل/); assert.match(dash.p.text, /پلن/);
+const datas = JSON.stringify(dash.p.reply_markup).match(/s:[a-z:0-9_]+/g);
+for (const d of ['s:acl', 's:ar', 's:tb', 's:an:0', 's:gf', 's:wg:0', 's:pvg', 's:help', 's:own']) assert.ok(datas.includes(d), d);
+conn.exec(`UPDATE account SET ready=0, session=''`); conn.exec(`UPDATE account SET api_id=123456, api_hash='${'a'.repeat(32)}'`);
+calls.length = 0;
+await S.onMessage({ message_id: 2, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
+const login = calls.filter(c => c.m === 'sendMessage').at(-1);
+assert.match(login.p.text, /ورود اکانت/); assert.doesNotMatch(login.p.text, /Chat Automation/); assert.ok(JSON.stringify(login.p.reply_markup).includes('ac:start'));
+conn.exec(`UPDATE account SET ready=1, session='"S"'`);
+console.log('Self dashboard OK');
 console.log('Self account listener OK');

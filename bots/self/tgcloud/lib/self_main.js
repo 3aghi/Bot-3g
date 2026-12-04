@@ -9,7 +9,7 @@ import { acctTick, SCOPES } from './acct.js';
 import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { REL_TEXTS } from './rel_texts.js';
-import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge } from './account.js';
+import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge, accountRow, hasCreds } from './account.js';
 
 // پلن‌ها مثل self_help.py نسخهٔ ۳۲؛ سقف پاسخ خودکار در ساعت: Normal ۳۰ · Pro ۵۰ · Pro Max ۲۰۰ · VIP نامحدود
 export const TIERS = ['normal', 'pro', 'promax', 'vip'];
@@ -231,19 +231,37 @@ async function fxStop() { const f = await fx(); if (f.last) { await fxApply(f, '
 async function aclTick() { ownerTier = await tierOf(ownerId()); return acctTick({ pickRel, cap: () => TIER_CAP[ownerTier] ?? TIER_CAP.normal }); }
 let ownerTier = 'vip';
 async function accountPanel() {
-  const [t0, k] = await accountView('s:home');
-  const pool = (await getS('rx_pool', '1')) !== '0';
-  const note = '\n\n📣 ری‌اکشن بازار: اکانت واردشده می‌تواند برای فروش ری‌اکشن در بازار ربات کارخانه هم استفاده شود (روی پست‌های عمومی ری‌اکشن می‌زند؛ پیام یا اطلاعات شخصی تو خوانده نمی‌شود). هر زمان بخواهی خاموشش کن.';
-  const t = t0 + note;
-  k.inline_keyboard.unshift([btn(pool ? '🟢 استخر ری‌اکشن بازار: روشن' : '⚪️ استخر ری‌اکشن بازار: خاموش', 's:rxp')]);
-  if (!await loggedIn()) return [t, k];
-  const f = await fx();
-  const aclOn = await flag('acl_on'), scope = await getS('ar_scope', 'all'), paused = (await getS('acl_paused', '0')) === '1';
-  k.inline_keyboard.unshift([btn(aclOn ? '🟢 شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)' : '⚪️ شنود پیام‌های اکانت (خوشامد/پاسخ/منشی)', 's:acl')], [btn('✏️ متن خوشامد پیوی', 's:aclw')], [btn('🃏 تبچی (تبلیغ و فوروارد کانال)', 's:tb')], [btn('📖 راهنمای پلن‌ها', 's:help'), btn('📊 آنالیز گروه (VIP)', 's:an:0')], [btn('🎁 خرید خودکار گیفت (VIP)', 's:gf')], [btn('🛰 گروه‌های تحت نظر', 's:wg:0'), btn('🔒 جوین اجباری PV', 's:pvg')], [btn(`پاسخ خودکار: ${(SCOPES.find(x => x[0] === scope) || SCOPES[0])[1]}`, 's:arsc'), btn(paused ? '▶️ ادامهٔ سلف' : '⏸ مکث سلف', 's:acp')]);
-  k.inline_keyboard.unshift([btn('🔤 فونت ساعت: ' + FONTS[Number(await getS('fx_font', '0'))][1], 's:fxf')], [btn(f.name_on ? '🟢 ساعت کنار نام' : '⚪️ ساعت کنار نام', 's:fx:name_on')], [btn(f.bio_on ? '🟢 ساعت در بیو' : '⚪️ ساعت در بیو', 's:fx:bio_on')]);
-  return [t, k];
+  const ok = await loggedIn();
+  if (!ok) {
+    const [t0, k] = await accountView('s:home');
+    k.inline_keyboard.push([btn('🔗 اتصال با Business (بدون شماره)', 's:biz')]);
+    return [t0, k];
+  }
+  const [f, acc, tr] = [await fx(), await accountRow(), await tierOf(ownerId())];
+  const aclOn = await flag('acl_on'), paused = (await getS('acl_paused', '0')) === '1', pool = (await getS('rx_pool', '1')) !== '0';
+  const n = async q => Number((await get(q)).n || 0);
+  const [nr, nw, nt, ng] = [await n('SELECT COUNT(*) AS n FROM replies'), await n('SELECT COUNT(*) AS n FROM wgroups'), await n('SELECT COUNT(*) AS n FROM tjobs WHERE enabled=1'), await n('SELECT COUNT(*) AS n FROM gorders WHERE enabled=1')];
+  const on = v => (v ? '🟢' : '⚪️'), capTxt = TIER_CAP[tr] >= 1e9 ? 'نامحدود' : TIER_CAP[tr];
+  const lock = min => (hasTier(tr, min) ? '' : ' 🔒');
+  const lines = [
+    `📱 اکانت: 🟢 متصل <code>…${esc(String(acc.phone || '').slice(-4))}</code>`,
+    `🏷 پلن: <b>${TIER_NAME[tr]}</b> · پاسخ در ساعت: ${capTxt}`,
+    `${on(aclOn && !paused)} سلف${paused ? ' (مکث)' : ''} · ${on(f.name_on)} ساعت نام · ${on(f.bio_on)} ساعت بیو`,
+    `💬 پاسخ‌ها: ${nr} · 🛰 گروه تحت نظر: ${nw} · 🃏 تبچی: ${nt} · 🎁 سفارش گیفت: ${ng}`,
+    '', '⌨️ دستورها (در هر چت، پیام خودت): <code>پاسخ \'کلمه\' متن</code> · <code>تنظیم عشق</code> (روی ریپلای) · <code>تاس 4</code> · <code>سلف اف</code>/<code>سلف آن</code>',
+    '🔒 = نیاز به پلن بالاتر. اکانت شخصی ممکن است از طرف تلگرام محدود شود؛ مسئولیت استفاده با خودت است.'];
+  const rows = [
+    [btn(aclOn ? '🟢 شنود پیام‌ها: روشن' : '⚪️ شنود پیام‌ها: خاموش', 's:acl', aclOn ? 'success' : ''), btn(paused ? '▶️ ادامهٔ سلف' : '⏸ مکث سلف', 's:acp', '')],
+    [btn('💬 پاسخ‌های خودکار', 's:ar', ''), btn('✏️ خوشامد پیوی', 's:aclw', '')],
+    [btn(`${on(f.name_on)} ساعت کنار نام`, 's:fx:name_on', ''), btn(`${on(f.bio_on)} ساعت در بیو`, 's:fx:bio_on', '')],
+    [btn('🔤 فونت: ' + FONTS[Number(await getS('fx_font', '0'))][1], 's:fxf', ''), btn((pool ? '🟢' : '⚪️') + ' استخر ری‌اکشن بازار', 's:rxp', '')],
+    [btn('🛰 گروه‌های تحت نظر', 's:wg:0', ''), btn('🔒 جوین اجباری PV' + lock('pro'), 's:pvg', '')],
+    [btn('🃏 تبچی و فوروارد' + lock('promax'), 's:tb', ''), btn('📊 آنالیز گروه' + lock('pro'), 's:an:0', '')],
+    [btn('🎁 خرید خودکار گیفت' + lock('vip'), 's:gf', ''), btn('📖 راهنما و پلن‌ها', 's:help', '')],
+    [btn('👤 اکانت و خروج', 's:aci', ''), btn('🔗 Business', 's:biz', '')],
+    [btn('👑 مدیریت مالک', 's:own', 'success')]];
+  return [panel('🧩 پنل سلف', lines), kb(...rows)];
 }
-
 
 // ───── پایش اشتراک (معادل self_extras.py: هشدار انقضا، گزارش روزانه، CSV، تمدید گروهی) ─────
 const DAY = 86400, EXPIRY_DAYS = 3;
@@ -343,6 +361,10 @@ const guideText = async () => {
   ]), me.ok && me.r.can_connect_to_business === false];
 };
 async function home(uid) {
+  if (isOwner(uid) && await allowed(uid) && ((await loggedIn()) || (await hasCreds() && !(await selfOf(uid))?.conn))) return accountPanel();
+  return bizHome(uid);
+}
+async function bizHome(uid) {
   if (!await allowed(uid)) return [panel('🧩 سلف‌ساز', [`آیدی عددی تو: <code>${uid}</code>`, 'برای فعال شدن، این آیدی را برای مالک ربات بفرست.']), kb()];
   const s = await selfOf(uid), owner = isOwner(uid) ? [btn('👑 مدیریت مالک', 's:own', 'success'), btn('👤 ورود اکانت (اختیاری)', 's:acc')] : null;
   if (!s?.conn) {
@@ -458,6 +480,7 @@ export async function onCallback(q) {
     await kvSet(`st:${uid}`, { a: 'aclw' }); await answer(q);
     return void await send(q.message.chat.id, 'متن خوشامد را بفرست؛ به هر کسی که اولین بار در پیوی اکانتت پیام می‌دهد یک‌بار فرستاده می‌شود. برای خاموش‌کردن بنویس: <code>خاموش</code>');
   }
+  if (act === 'aci') { if (!isOwner(uid)) return void await answer(q, 'فقط سازندهٔ ربات.', true); await answer(q); return show(accountView('s:acc')); }
   if (act === 'acc' || act === 'fx') {
     if (!isOwner(uid)) return void await answer(q, 'ورود اکانت فقط برای سازندهٔ ربات است.', true);
     if (act === 'fx' && (arg === 'name_on' || arg === 'bio_on')) {
@@ -469,6 +492,7 @@ export async function onCallback(q) {
   if (!await allowed(uid)) return void await answer(q, 'دسترسی نداری.', true);
   const s = await selfOf(uid);
   if (act === 'home') { await answer(q); return show(home(uid)); }
+  if (act === 'biz') { await answer(q); return show(bizHome(uid)); }
   if (!s) return void await answer(q, 'اول سلف را به اکانتت وصل کن.', true);
   if (act === 't' && ['enabled', 'ar_on', 'away_on'].includes(arg)) {
     if (arg === 'away_on' && !s.away_on && !s.away_text) return void await answer(q, 'اول «متن منشی» را بنویس.', true);
