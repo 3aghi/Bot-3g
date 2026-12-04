@@ -92,6 +92,14 @@ async function analysisTargets() {
   const top = saved.result.top;
   return top.filter(u => String(u.id) !== String(ownerId())).slice(0, saved.selected || 30).map(u => Number(u.id)).filter(Number.isSafeInteger);
 }
+async function accountTargets(ids) {
+  const saved = await kvGet(ANALYSIS_KEY);
+  const byId = new Map((saved?.result?.top || []).map(u => [String(u.id), u]));
+  return ids.map(uid => {
+    const u = byId.get(String(uid));
+    return u && u.hash && u.hash !== '0' ? { uid: Number(uid), hash: String(u.hash) } : null;
+  }).filter(Boolean);
+}
 async function scanResult() {
   const s = await kvGet(SCAN_KEY);
   if (!s) return analysisResult(0);
@@ -112,7 +120,9 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
   if (!hasTier(await tierOf(q.from.id), min)) {
     await answer(q, scan ? 'تشخیص و ارسال هدفمند از پلن VIP است.' : 'سندر از پلن Pro Max به بالاست.', true); return true;
   }
-  await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, scan, ts: Date.now() });
+  const users = await accountTargets(ids);
+  if (!users.length) { await answer(q, 'برای این کاربران access hash قابل استفاده نیست؛ دوباره گروه را آنالیز کن.', true); return true; }
+  await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, users, scan, ts: Date.now() });
   await answer(q);
   await send(q.message.chat.id, mode === 'fwd'
     ? '🔁 پیام موردنظر را همین‌جا فوروارد کن یا روی پیام ریپلای کن و «همین» بفرست. «لغو» = انصراف.'
@@ -130,7 +140,8 @@ export async function acctCallback(q, deps) {
       if (!saved?.result || !ids.length) { await answer(q, 'اول یک گروه را آنالیز کن.', true); return true; }
       await answer(q, `در حال بررسی ${ids.length} نفر…`);
       const rows = saved.result.top.map(u => [Number(u.id), { premium: !!u.premium }]).filter(([id]) => Number.isSafeInteger(id));
-      const r = await useAccount('scanUsers', { rows, uids: ids });
+      const users = await accountTargets(ids);
+      const r = await useAccount('scanUsers', { rows, uids: ids, users });
       if (!r.ok) { await send(q.message.chat.id, `تشخیص ناموفق: ${esc(String(r.error).slice(0,120))}`); return true; }
       await kvSet(SCAN_KEY, r.r, 3600); const [t,k] = await scanResult(); await edit(q,t,k); return true;
     }
@@ -201,7 +212,7 @@ export async function acctMessage(m, state) {
     }
     await kvDel(`st:${m.from.id}`);
     await send(m.chat.id, `🚀 ارسال ${state.mode === 'fwd' ? 'فوروارد' : 'کپی'} به ${state.ids.length} نفر شروع شد. فاصله ارسال مطابق محدودیت‌های اکانت رعایت می‌شود.`);
-    const r = await useAccount('broadcast', { mode: state.mode, ref, uids: state.ids, scan: !!state.scan });
+    const r = await useAccount('broadcast', { mode: state.mode, ref, uids: state.ids, users: state.users || [], scan: !!state.scan });
     if (!r.ok) await send(m.chat.id, `ارسال ناموفق: ${esc(String(r.error).slice(0,120))}`);
     return true;
   }
