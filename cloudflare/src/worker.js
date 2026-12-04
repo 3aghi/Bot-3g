@@ -27,7 +27,7 @@ export class Bot extends DurableObject {
   }
   run(module, store, fn) {
     if (!this.migrated.has(module)) { migrate(this.ctx.storage.sql, module.schema); this.migrated.add(module); }
-    return als.run({ sql: this.ctx.storage.sql, apiBase: apiBase(this.env), account: (op, args) => accountOp(this.env, master(this.env), op, args), ...store }, fn);
+    return als.run({ sql: this.ctx.storage.sql, apiBase: apiBase(this.env), waitUntil: promise => this.ctx.waitUntil(promise), account: (op, args) => accountOp(this.env, master(this.env), op, args), ...store }, fn);
   }
 
   // ── ربات مادر ──

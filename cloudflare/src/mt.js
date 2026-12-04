@@ -9,6 +9,7 @@ import { connectWs } from '@fuman/net';
 import * as W from '@mtcute/wasm';
 import wasmModule from '@mtcute/wasm/mtcute.wasm';
 import { seal, open } from './secure.js';
+import { current } from './context.js';
 
 const SUB = { 1: 'pluto', 2: 'venus', 3: 'aurora', 4: 'vesta', 5: 'flora' };
 class ArraySocket extends WebSocket { constructor(url, protocols) { super(url, protocols); this.binaryType = 'arraybuffer'; } }
@@ -40,13 +41,13 @@ const transport = {
 
 export class AccountError extends Error { constructor(code) { super(code); this.code = code; } }
 
-async function withClient({ apiId, apiHash, session }, fn) {
+async function withClient({ apiId, apiHash, session, timeoutMs = 25000 }, fn) {
   const tg = new BaseTelegramClient({ apiId: Number(apiId), apiHash: String(apiHash), storage: new MemoryStorage(), crypto: new Crypto(), transport, platform, logLevel: 0, disableUpdates: true });
   let timer;
   try {
     return await Promise.race([
       (async () => { if (session) await tg.importSession(session, true); await tg.connect(); return fn(tg); })(),
-      new Promise((_, no) => { timer = setTimeout(() => no(new AccountError('TIMEOUT')), 25000); })
+      new Promise((_, no) => { timer = setTimeout(() => no(new AccountError('TIMEOUT')), timeoutMs); })
     ]);
   } finally { clearTimeout(timer); try { await tg.destroy(); } catch { /* نادیده */ } }
 }
@@ -60,6 +61,25 @@ async function resolveChannel(tg, chat) {
   return ch;
 }
 const rid = () => { const b = new Uint8Array(8); crypto.getRandomValues(b); return BigInt.asIntN(64, BigInt('0x' + [...b].map(x => x.toString(16).padStart(2, '0')).join(''))); };
+async function resolveSourcePeer(tg, chatId) {
+  const ctx = current();
+  if (Number(chatId) === Number(ctx.ownerId)) {
+    const me = await fetch(`${ctx.apiBase}/bot${ctx.token}/getMe`).then(r => r.json());
+    if (!me?.ok || !me.result?.username) throw new Error('BOT_IDENTITY_UNAVAILABLE');
+    const resolved = await tg.call({ _: 'contacts.resolveUsername', username: me.result.username });
+    const bot = (resolved.users || []).find(x => x._ === 'user' && x.accessHash !== undefined);
+    if (!bot) throw new Error('BOT_CHAT_NOT_FOUND');
+    return { _: 'inputPeerUser', userId: bot.id, accessHash: bot.accessHash };
+  }
+  const dialogs = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 100, hash: 0 });
+  const wanted = String(chatId);
+  for (const chat of dialogs.chats || []) {
+    if (chat._ === 'chat' && `-${chat.id}` === wanted) return { _: 'inputPeerChat', chatId: chat.id };
+    if (chat._ === 'channel' && chat.accessHash !== undefined && `-100${chat.id}` === wanted)
+      return { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash };
+  }
+  throw new Error('SOURCE_CHAT_NOT_FOUND_IN_ACCOUNT_DIALOGS');
+}
 const peerOf = (k, id, h) => (k === 'c' ? { _: 'inputPeerChat', chatId: BigInt(String(id)) } : { _: 'inputPeerChannel', channelId: BigInt(String(id)), accessHash: BigInt(String(h)) });
 // پیام ساده‌شده: PV → {chat:0, uid}؛ گروه ساده → {k:'c', cid}؛ ابرگروه → {k:'g', cid}. join=[userId] برای ورود عضو جدید.
 function simpleMsg(m) {
@@ -77,6 +97,12 @@ function simpleMsg(m) {
   if (m.peerId._ === 'peerChannel') return { ...base, chat: 1, k: 'g', cid: String(m.peerId.channelId) };
   return null;
 }
+const activeBroadcasts = new Set();
+const TIER_ORDER = ['normal', 'pro', 'promax', 'vip'];
+const requireTier = min => {
+  const tier = String(current().tier || 'normal').toLowerCase();
+  if (TIER_ORDER.indexOf(tier) < TIER_ORDER.indexOf(min)) throw new Error('TIER_REQUIRED_' + min.toUpperCase());
+};
 const OPS = {
   async ping(tg) { const r = await tg.call({ _: 'help.getNearestDc' }); return { dc: r.thisDc, country: r.country }; },
   async sendCode(tg, a) { const r = await sendCode(tg, { phone: a.phone }); return { hash: r.phoneCodeHash, type: r.type }; },
@@ -221,23 +247,119 @@ const OPS = {
     const u = (r.users || []).find(x => num(x.id) === num(m.fromId.userId));
     return { from: num(m.fromId.userId), name: u ? [u.firstName, u.lastName].filter(Boolean).join(' ') : '', bot: !!(u && u.bot), hash: u && u.accessHash !== undefined ? String(u.accessHash) : '0' };
   },
-  // آنالیز گروه (فقط خواندنی، فقط گروه‌هایی که اکانت عضوشان است): پرفعال‌ترین اعضا از روی N پیام آخر. { k, id, h, max } → { total, days, top:[{id,name,username,n,last}] }
+  // آنالیز کامل مطابق self_engine.py: حداکثر ۱۰٬۰۰۰ پیام در بازهٔ ۷ روز، اعضای فعال با آخرین فعالیت جدیدتر در ابتدا.
   async analyze(tg, a) {
-    const max = Math.min(Number(a.max) || 1500, 3000), peer = peerOf(a.k, a.id, a.h);
-    const counts = new Map(), users = new Map(); let seen = 0, offsetId = 0, first = 0, lastDate = 0;
+    requireTier('pro');
+    const max = Math.min(Math.max(1, Number(a.max) || 10000), 10000);
+    const days = Math.min(Math.max(1, Number(a.days) || 7), 30);
+    const cutoff = Math.floor(Date.now() / 1000) - days * 86400;
+    const peer = peerOf(a.k, a.id, a.h);
+    const counts = new Map(), users = new Map();
+    let seen = 0, offsetId = 0;
     while (seen < max) {
-      const r = await tg.call({ _: 'messages.getHistory', peer, offsetId, offsetDate: 0, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: 0 });
-      const ms = (r.messages || []).filter(m => m._ === 'message' || m._ === 'messageService'); if (!ms.length) break;
-      for (const u of r.users || []) if (u._ === 'user') users.set(num(u.id), { name: [u.firstName, u.lastName].filter(Boolean).join(' '), username: u.username || '', bot: !!u.bot });
-      for (const m of ms) {
-        seen++; offsetId = m.id; if (!first || m.date < first) first = m.date; if (m.date > lastDate) lastDate = m.date;
-        if (m._ !== 'message' || !m.fromId || m.fromId._ !== 'peerUser') continue;
-        const uid = num(m.fromId.userId), c = counts.get(uid) || { n: 0, last: 0 }; c.n++; if (m.date > c.last) c.last = m.date; counts.set(uid, c);
+      const limit = Math.min(100, max - seen);
+      const r = await tg.call({ _: 'messages.getHistory', peer, offsetId, offsetDate: 0, addOffset: 0, limit, maxId: 0, minId: 0, hash: 0 });
+      const ms = (r.messages || []).filter(x => x._ === 'message' || x._ === 'messageService');
+      if (!ms.length) break;
+      for (const x of r.users || []) if (x._ === 'user') users.set(num(x.id), {
+        name: [x.firstName, x.lastName].filter(Boolean).join(' '), username: x.username || '',
+        bot: !!x.bot, premium: !!x.premium, hash: x.accessHash === undefined ? '' : String(x.accessHash)
+      });
+      let olderThanWindow = false;
+      for (const msg of ms) {
+        if (Number(msg.date || 0) < cutoff) { olderThanWindow = true; break; }
+        seen++;
+        offsetId = msg.id;
+        if (msg._ !== 'message' || !msg.fromId || msg.fromId._ !== 'peerUser') continue;
+        const uid = num(msg.fromId.userId);
+        const row = counts.get(uid) || { n: 0, last: 0 };
+        row.n++;
+        if (Number(msg.date || 0) > row.last) row.last = Number(msg.date || 0);
+        counts.set(uid, row);
+        if (seen >= max) break;
       }
-      if (ms.length < 100) break;
+      if (olderThanWindow || ms.length < limit || seen >= max) break;
     }
-    const top = [...counts.entries()].map(([id, c]) => ({ id, n: c.n, last: c.last, ...(users.get(id) || { name: '', username: '', bot: false }) })).filter(x => !x.bot).sort((x, y) => y.n - x.n).slice(0, 30);
-    return { total: seen, days: first && lastDate ? Math.max(1, Math.round((lastDate - first) / 86400)) : 0, top };
+    const top = [...counts.entries()]
+      .map(([id, c]) => ({ id, n: c.n, last: c.last, ...(users.get(id) || { name: '', username: '', bot: false, premium: false, hash: '' }) }))
+      .filter(x => !x.bot)
+      .sort((x, y) => y.last - x.last || y.n - x.n);
+    return { total: seen, days, top };
+  },
+  // تشخیص Premium از دادهٔ پروفایل و Gift عمومی از payments.getSavedStarGifts؛ خطا/حریم خصوصی = unknown.
+  async scanUsers(tg, a) {
+    requireTier('vip');
+    const users = Array.isArray(a.users) ? a.users : (a.uids || []).map(uid => ({ uid, hash: '' }));
+    const byId = new Map(users.map(x => [String(x.uid ?? x.id), x]));
+    const rows = new Map((a.rows || []).map(x => [String(x[0]), x[1] || {}]));
+    const premium = users.filter(x => rows.get(String(x.uid ?? x.id))?.premium).map(x => Number(x.uid ?? x.id));
+    const gift = [], unknown = [];
+    for (const user of users) {
+      const uid = String(user.uid ?? user.id ?? '');
+      if (!uid || !user.hash || user.hash === '0') { unknown.push(Number(uid) || 0); continue; }
+      try {
+        const peer = { _: 'inputPeerUser', userId: BigInt(uid), accessHash: BigInt(String(user.hash)) };
+        const r = await tg.call({ _: 'payments.getSavedStarGifts', peer, offset: '', limit: 1 });
+        if (num(r.count) > 0 || (r.gifts || []).length > 0) gift.push(Number(uid));
+      } catch {
+        unknown.push(Number(uid));
+      }
+      await new Promise(resolve => setTimeout(resolve, 800));
+    }
+    const ids = users.map(x => Number(x.uid ?? x.id)).filter(Number.isSafeInteger);
+    return { premium: ids.filter(id => premium.includes(id)), gift: ids.filter(id => gift.includes(id)),
+      checked: users.length, unknown: unknown.length, ts: Date.now() / 1000 };
+  },
+  // شناسایی گفتگوی ربات کارخانه از توکن همان ربات و کپی پیام انتخاب‌شده به Saved Messages.
+  async stash(tg, a) {
+    const fromPeer = await resolveSourcePeer(tg, a.chat_id);
+    const id = Number(a.message_id);
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error('BAD_MESSAGE_ID');
+    const copied = await tg.call({ _: 'messages.copyMessages', fromPeer, id: [id], randomId: [rid()], toPeer: { _: 'inputPeerSelf' } });
+    let savedId = 0;
+    for (const update of copied.updates || []) {
+      if (update.message?.id) savedId = Math.max(savedId, Number(update.message.id));
+      if (update.id && update._ === 'updateMessageID') savedId = Number(update.id);
+    }
+    if (!savedId) {
+      const history = await tg.call({ _: 'messages.getHistory', peer: { _: 'inputPeerSelf' }, offsetId: 0, offsetDate: 0, addOffset: 0, limit: 1, maxId: 0, minId: 0, hash: 0 });
+      savedId = Number(history.messages?.[0]?.id || 0);
+    }
+    if (!savedId) throw new Error('STASH_COPY_FAILED');
+    return { chat_id: Number(ctx.ownerId), message_id: savedId };
+  },
+  // ارسال/فوروارد تدریجی به کاربران انتخاب‌شده؛ access_hash از همان تاریخچهٔ گروه دریافت می‌شود.
+  async broadcast(tg, a) {
+    requireTier(a.scan ? 'vip' : 'promax');
+    const ctx = current();
+    const users = Array.isArray(a.users) ? a.users : [];
+    if (!users.length) throw new Error('NO_RECIPIENTS');
+    const selfPeer = { _: 'inputPeerSelf' };
+    let fromPeer = selfPeer;
+    if (a.mode === 'fwd') {
+      fromPeer = await resolveSourcePeer(tg, a.ref?.chat_id);
+    }
+    const srcId = Number(a.ref?.message_id);
+    if (!Number.isSafeInteger(srcId) || srcId < 1) throw new Error('BAD_SOURCE_MESSAGE');
+    let ok = 0, bad = 0;
+    for (const user of users) {
+      try {
+        const toPeer = { _: 'inputPeerUser', userId: BigInt(String(user.uid)), accessHash: BigInt(String(user.hash)) };
+        if (a.mode === 'fwd') {
+          await tg.call({ _: 'messages.forwardMessages', fromPeer, toPeer, id: [srcId], randomId: [rid()] });
+        } else {
+          await tg.call({ _: 'messages.copyMessages', fromPeer, toPeer, id: [srcId], randomId: [rid()] });
+        }
+        ok++;
+      } catch { bad++; }
+      await new Promise(resolve => setTimeout(resolve, 1000 + Math.floor(Math.random() * 4001)));
+    }
+    try {
+      await tg.call({ _: 'messages.sendMessage', peer: selfPeer,
+        message: `${a.mode === 'fwd' ? '🔁 فوروارد' : '📨 ارسال'} همگانی تمام شد.\\n✅ موفق: ${ok} | ❌ ناموفق: ${bad}`,
+        randomId: rid() });
+    } catch { /* گزارش نباید نتیجهٔ ارسال را تغییر دهد */ }
+    return { ok, bad, total: users.length };
   },
   // گفتگوهای خصوصی موجود (طرف‌حساب‌های واقعی، نه اعضای گروه): { k:'u', id, h, t }
   async pvs(tg) {
@@ -311,11 +433,41 @@ async function fake(url, op, args) {
 export async function accountOp(env, key, op, args = {}) {
   if (!Object.hasOwn(OPS, op)) throw new AccountError('UNKNOWN_OP');
   const raw = args.session ? await open(key, args.session) : '';
+  if (op === 'broadcast') {
+    const ctx = current();
+    if (typeof ctx.waitUntil === 'function') {
+      const accountKey = String(ctx.ownerId || 'unknown');
+      if (activeBroadcasts.has(accountKey)) throw new AccountError('BROADCAST_BUSY');
+      activeBroadcasts.add(accountKey);
+      const task = (async () => {
+        try {
+          const result = await withClient({ ...args, session: raw, timeoutMs: 600000 }, async tg => {
+            const value = await OPS.broadcast(tg, args);
+            let session; try { session = await tg.exportSession(); } catch { /* نادیده */ }
+            return { result: value, session };
+          });
+          if (result.session) {
+            const sealed = await seal(key, result.session);
+            try { ctx.sql.exec("UPDATE account SET session=? WHERE id=1", JSON.stringify(sealed)); } catch { /* account table may have been reset */ }
+          }
+        } catch (e) {
+          try {
+            await fetch(`${ctx.apiBase}/bot${ctx.token}/sendMessage`, {
+              method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ chat_id: ctx.ownerId, text: `ارسال همگانی متوقف شد: ${String(e?.code || e?.message || e).slice(0, 120)}` })
+            });
+          } catch { /* نادیده */ }
+        } finally { activeBroadcasts.delete(accountKey); }
+      })();
+      ctx.waitUntil(task);
+      return { queued: true, session: args.session || '' };
+    }
+  }
   let out;
   if (env.MT_FAKE_URL) out = await fake(env.MT_FAKE_URL, op, { ...args, session: raw });
   else {
     try {
-      out = await withClient({ ...args, session: raw }, async tg => {
+      out = await withClient({ ...args, session: raw, timeoutMs: op === 'broadcast' ? 600000 : 25000 }, async tg => {
         const result = await OPS[op](tg, args);
         let session; try { session = await tg.exportSession(); } catch { /* هنوز کلید ندارد */ }
         return { result, session };
