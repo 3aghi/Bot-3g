@@ -79,6 +79,11 @@ function simpleMsg(m) {
   return null;
 }
 const activeBroadcasts = new Set();
+const TIER_ORDER = ['normal', 'pro', 'promax', 'vip'];
+const requireTier = min => {
+  const tier = String(current().tier || 'normal').toLowerCase();
+  if (TIER_ORDER.indexOf(tier) < TIER_ORDER.indexOf(min)) throw new Error('TIER_REQUIRED_' + min.toUpperCase());
+};
 const OPS = {
   async ping(tg) { const r = await tg.call({ _: 'help.getNearestDc' }); return { dc: r.thisDc, country: r.country }; },
   async sendCode(tg, a) { const r = await sendCode(tg, { phone: a.phone }); return { hash: r.phoneCodeHash, type: r.type }; },
@@ -225,6 +230,7 @@ const OPS = {
   },
   // آنالیز کامل مطابق self_engine.py: حداکثر ۱۰٬۰۰۰ پیام در بازهٔ ۷ روز، اعضای فعال با آخرین فعالیت جدیدتر در ابتدا.
   async analyze(tg, a) {
+    requireTier('pro');
     const max = Math.min(Math.max(1, Number(a.max) || 10000), 10000);
     const days = Math.min(Math.max(1, Number(a.days) || 7), 30);
     const cutoff = Math.floor(Date.now() / 1000) - days * 86400;
@@ -263,6 +269,7 @@ const OPS = {
   },
   // تشخیص Premium از دادهٔ پروفایل و Gift عمومی از payments.getSavedStarGifts؛ خطا/حریم خصوصی = unknown.
   async scanUsers(tg, a) {
+    requireTier('vip');
     const users = Array.isArray(a.users) ? a.users : (a.uids || []).map(uid => ({ uid, hash: '' }));
     const byId = new Map(users.map(x => [String(x.uid ?? x.id), x]));
     const rows = new Map((a.rows || []).map(x => [String(x[0]), x[1] || {}]));
@@ -311,6 +318,7 @@ const OPS = {
   },
   // ارسال/فوروارد تدریجی به کاربران انتخاب‌شده؛ access_hash از همان تاریخچهٔ گروه دریافت می‌شود.
   async broadcast(tg, a) {
+    requireTier(a.scan ? 'vip' : 'promax');
     const ctx = current();
     const users = Array.isArray(a.users) ? a.users : [];
     if (!users.length) throw new Error('NO_RECIPIENTS');
