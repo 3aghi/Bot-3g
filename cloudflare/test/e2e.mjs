@@ -193,7 +193,7 @@ ok('حذف ربات');
   r = await mini(OWNER, 'POST', '/api/mini/build/create', { kind: 'selfbot', token: T, api_id: '123456', api_hash: 'b'.repeat(32) }); assert.ok(r.ok, r.error);
   const selfId = r.result.bot_id;
   assert.ok(['business_connection', 'business_message'].every(u => hooks.get(T).allowed_updates.includes(u)));
-  clear(); await text(T, OWNER, '/start'); noHandlerError(); assert.ok(sent(T, /Chat Automation/, OWNER));
+  clear(); await text(T, OWNER, '/start'); noHandlerError(); assert.ok(sent(T, /ورود اکانت/, OWNER), 'مالک با API: صفحهٔ ورود'); assert.ok(!sent(T, /Chat Automation/, OWNER));
   clear(); await text(T, FRIEND, '/start'); assert.ok(sent(T, /برای مالک ربات بفرست/, FRIEND), 'بدون دسترسی: قفل');
   const connect = (who, conn) => to(T, { business_connection: { id: conn, user: { id: who, first_name: 'Ali' }, user_chat_id: who, date: 1, is_enabled: true, rights: { can_reply: true, can_edit_name: true } } });
   const biz = (from, chat, t, conn = CONN, extra = {}) => to(T, { business_message: { business_connection_id: conn, message_id: ++mid, date: 1, from: user(from), chat: { id: chat, type: 'private' }, text: t, ...extra } });
