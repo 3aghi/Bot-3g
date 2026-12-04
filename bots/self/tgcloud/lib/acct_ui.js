@@ -97,7 +97,7 @@ async function accountTargets(ids) {
   const byId = new Map((saved?.result?.top || []).map(u => [String(u.id), u]));
   return ids.map(uid => {
     const u = byId.get(String(uid));
-    return u && u.hash && u.hash !== '0' ? { uid: Number(uid), hash: String(u.hash) } : null;
+    return u ? { uid: Number(uid), hash: String(u.hash || '') } : null;
   }).filter(Boolean);
 }
 async function scanResult() {
@@ -120,7 +120,7 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
   if (!hasTier(await tierOf(q.from.id), min)) {
     await answer(q, scan ? 'تشخیص و ارسال هدفمند از پلن VIP است.' : 'سندر از پلن Pro Max به بالاست.', true); return true;
   }
-  const users = await accountTargets(ids);
+  const users = (await accountTargets(ids)).filter(u => u.hash && u.hash !== '0');
   if (!users.length) { await answer(q, 'برای این کاربران access hash قابل استفاده نیست؛ دوباره گروه را آنالیز کن.', true); return true; }
   await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, users, scan, ts: Date.now() });
   await answer(q);
