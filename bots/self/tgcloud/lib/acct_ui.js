@@ -35,7 +35,7 @@ export async function analysisView(page) {
   if ((page + 1) * PAGE < groups.length) nav.push(btn('▶️', `s:an:${page + 1}`, ''));
   if (nav.length) rows.push(nav);
   rows.push([btn('بازگشت', 's:acc', '')]);
-  return [panel('📊 آنالیز گروه', ['یکی از گروه‌های اکانتت را انتخاب کن؛ پرفعال‌ترین اعضا از روی ۱۵۰۰ پیام آخر نشان داده می‌شود. فقط خواندنی است و پیامی به کسی نمی‌رود.']), kb(...rows)];
+  return [panel('📊 آنالیز گروه', ['⚠️ هشدار: خواندن تعداد زیادی پیام گروه ممکن است اکانت شما را از سمت تلگرام محدود کند؛ مسئولیت استفاده با خود شماست. ', '', 'یکی از گروه‌های اکانتت را انتخاب کن؛ پرفعال‌ترین اعضا از روی ۱۵۰۰ پیام آخر نشان داده می‌شود. فقط خواندنی است و پیامی به کسی نمی‌رود.']), kb(...rows)];
 }
 const when = ts => { const h = Math.max(0, Math.round((Date.now() / 1000 - ts) / 3600)); return h < 1 ? 'الان' : h < 48 ? `${h} ساعت پیش` : `${Math.round(h / 24)} روز پیش`; };
 export async function analysisRun(idx) {
@@ -44,7 +44,7 @@ export async function analysisRun(idx) {
   if (!r.ok) return [panel('📊 آنالیز', [`ناموفق: ${esc(String(r.error || '').slice(0, 120))}`]), kb([btn('بازگشت', 's:an:0', '')])];
   const { total, days, top } = r.r;
   const lines = top.slice(0, 25).map((u, i) => `${i + 1}. ${esc(u.name || u.id)}${u.username ? ' @' + esc(u.username) : ''} — ${u.n} پیام · ${when(u.last)}`);
-  return [panel(`📊 ${esc(c.t)}`, [`پیام‌های بررسی‌شده: ${total} (حدود ${days} روز اخیر)`, '', ...(lines.length ? lines : ['پیامی از اعضا پیدا نشد.'])]), kb([btn('بازگشت', 's:an:0', '')])];
+  return [panel(`📊 ${esc(c.t)}`, ['⚠️ هشدار: خواندن تعداد زیادی پیام گروه ممکن است اکانت شما را از سمت تلگرام محدود کند؛ مسئولیت استفاده با خود شماست.', `پیام‌های بررسی‌شده: ${total} (حدود ${days} روز اخیر)`, '', ...(lines.length ? lines : ['پیامی از اعضا پیدا نشد.'])]), kb([btn('بازگشت', 's:an:0', '')])];
 }
 export async function acctCallback(q, deps) {
   const [, act, arg] = String(q.data || '').split(':');
