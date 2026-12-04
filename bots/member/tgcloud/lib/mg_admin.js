@@ -1,6 +1,7 @@
 // پنل مدیریت ممبرگیر (مالک/ادمین‌ها).
 import * as C from './mg_core.js';
 import { hasCreds } from './account.js';
+import * as T from './mg_traits.js';
 import { show, stGet, stSet, stClear, sendBanner } from './mg_user.js';
 const { all, get, run, now, esc, send, answer, tg, getS, putS, kvGet, kvSet, kvDel, ownerId, money, B, K, P, HOME, S, Sf, F, user, isAdmin } = C;
 
@@ -27,7 +28,7 @@ async function homeView() {
   const st = { users: await n('SELECT COUNT(*) AS n FROM users'), a24: await n('SELECT COUNT(*) AS n FROM users WHERE last_seen>:t', { t: t24 }), open: await n("SELECT COUNT(*) AS n FROM orders WHERE status='open'"), done: await n("SELECT COUNT(*) AS n FROM orders WHERE status='done'"),
     joins: await n('SELECT COUNT(*) AS n FROM order_claims'), paid: await n("SELECT COALESCE(SUM(amount),0) AS n FROM transactions WHERE kind='member_earning'"), bal: await n('SELECT COALESCE(SUM(balance),0) AS n FROM users'), ton: await n("SELECT COALESCE(SUM(usd),0) AS n FROM ton_tx WHERE status='paid'"), ban: await n('SELECT COUNT(*) AS n FROM users WHERE banned=1'), bl: await n('SELECT COUNT(*) AS n FROM blocked_chats') };
   return [P('⚙️ پنل مالک ممبرگیری', `👥 کاربران: <b>${st.users}</b> | فعال ۲۴ساعت: <b>${st.a24}</b>`, `📦 آگهی باز: <b>${st.open}</b> | تکمیل‌شده: <b>${st.done}</b>`, `✅ عضویت‌های تأییدشده: <b>${st.joins}</b> | پرداختی به اعضا: <b>${money(st.paid)}🦄</b>`, `💳 مجموع موجودی کاربران: <b>${money(st.bal)}🦄</b> | شارژ TON: <b>${money(st.ton)}🦄</b>`, `🚫 کاربر مسدود: <b>${st.ban}</b> | چت مسدود: <b>${st.bl}</b>`),
-    K([B('👤 کاربران', 'admin:user'), B('📦 آگهی‌ها', 'admin:orders')], [B('🎁 اعداد و پاداش‌ها', 'admin:money', 'success'), B('⚙️ تنظیمات', 'admin:settings', 'success')], [B('🖼 بنر دعوت', 'admin:banner')], [B('📢 جوین اجباری', 'admin:gates'), B('🧾 کانال آگهی‌ها', 'admin:receipt')], [B('🚫 چت‌های مسدود', 'admin:blocks'), B('🧾 لاگ', 'admin:audit')], [B('📣 پیام همگانی', 'admin:bc'), ...(ownerId() ? [B('🛡 ادمین‌ها', 'admin:admins')] : [])], ...(ownerId() === 0 || !(await hasCreds()) ? [] : [[B('👤 اکانت (نسخهٔ حرفه‌ای)', 'admin:acct')]]), [B('🏠 منوی کاربری', 'home', 'danger')])];
+    K([B('👤 کاربران', 'admin:user'), B('📦 آگهی‌ها', 'admin:orders')], [B('🎁 اعداد و پاداش‌ها', 'admin:money', 'success'), B('⚙️ تنظیمات', 'admin:settings', 'success')], [B('🖼 بنر دعوت', 'admin:banner'), ...((await hasCreds()) ? [B('🎁 پاداش گیفت/لول', 'admin:rules')] : [])], [B('📢 جوین اجباری', 'admin:gates'), B('🧾 کانال آگهی‌ها', 'admin:receipt')], [B('🚫 چت‌های مسدود', 'admin:blocks'), B('🧾 لاگ', 'admin:audit')], [B('📣 پیام همگانی', 'admin:bc'), ...(ownerId() ? [B('🛡 ادمین‌ها', 'admin:admins')] : [])], ...(ownerId() === 0 || !(await hasCreds()) ? [] : [[B('👤 اکانت (نسخهٔ حرفه‌ای)', 'admin:acct')]]), [B('🏠 منوی کاربری', 'home', 'danger')])];
 }
 async function moneyView() { const rows = []; for (const [k, l] of NUM) rows.push([B(`${l}: ${money(await Sf(k))}`.slice(0, 60), `admin:set:${k}`)]); rows.push([B('💡 تنظیم پیشنهادی', 'admin:advice', 'success')], [B('🔙 پنل', 'admin:home', 'danger')]); return [P('🎁 اعداد و پاداش‌ها', 'روی هر مورد بزنید و عدد جدید را بفرستید.'), K(...rows)]; }
 async function settingsView() {
@@ -61,6 +62,7 @@ export async function adminCb(c) {
     if (op === 'delphoto') await putS('banner_photo', '');
     await stClear(uid); const [t, k] = await bannerView(); return op === 'preview' ? send(c.chat, t, k) : V(t, k);
   }
+  if (x === 'rules') return T.rulesCb(c, a, V);
   if (x === 'money') { const [t, k] = await moneyView(); return V(t, k); }
   if (x === 'settings') { const [t, k] = await settingsView(); return V(t, k); }
   if (x === 'flag') { const k = a[2]; if (FLAGS.some(f => f[0] === k)) { await putS(k, (await F(k)) ? '0' : '1'); if (k === 'ton_enabled' && (await F(k)) && !Number(await getS('ton_since', '0'))) await putS('ton_since', now()); await C.audit(uid, 'flag', k); } const [t, kk] = await settingsView(); return V(t, kk); }
@@ -101,6 +103,7 @@ async function bcStep(c) {
 export async function adminText(c, m) {
   if (!(await isAdmin(c.uid))) return false; const st = await stGet(c.uid), t = (m.text || '').trim(); if (!st.s || !st.s.startsWith('a')) return false;
   const back = d => K([B('🔙', d, 'danger')]);
+  if (st.s === 'arule') return T.rulesText_(c, m, st);
   if (st.s === 'abtext') {
     if (!t || t.length > 700) { await send(c.chat, '❌ متن باید بین ۱ تا ۷۰۰ نویسه باشد.'); return true; }
     await putS('banner_text', t); await stClear(c.uid); await C.audit(c.uid, 'banner_text'); const [tt, k] = await bannerView('✅ متن ذخیره شد.'); await send(c.chat, tt, k); return true;

@@ -1,4 +1,5 @@
 // بخش کاربر ممبرگیر: منو، شرایط ورود، یونی رایگان، کیف پول، رفرال، آگهی (ثبت/پاداش/لغو)، انتقال، TON، سطح.
+import * as T from './mg_traits.js';
 import * as C from './mg_core.js';
 import { fetch } from 'sdk';
 const { all, get, run, now, esc, send, edit, answer, tg, getS, putS, kvGet, kvSet, kvDel, botUsername, ownerId, money, B, K, P, HOME, BACKB, S, Sf, F, user, bal, isAdmin, filled } = C;
@@ -62,6 +63,7 @@ export async function settleReferral(uid) {
     await send(r[0], lines.join('\n'));
   }
   await C.announceLevel(r[0]);
+  try { await T.settle(uid); } catch { /* بهترین‌تلاش */ }
 }
 
 // ── گیت‌ها ──
@@ -159,7 +161,8 @@ async function acct(c) {
 // ── رفرال ──
 async function refMenu(c) {
   await stClear(c.uid); await C.upsert(c.q.from); const s = await C.summary(c.uid), link = `https://t.me/${(await C.me()).username}?start=ref_${c.uid}`, pb = await Sf('referral_premium_bonus');
-  await answer(c.q); return show(c, P('👥 دعوت دوستان', `🎁 پاداش هر دوست فعال: <b>${money(await Sf('referral_reward'))}🦄</b>`, pb > 0 ? `⭐ پاداش اضافهٔ دعوتِ کاربر پرمیوم: <b>+${money(pb)}🦄</b>` : null, `✅ دوستان فعال: <b>${s.refs}</b> از <b>${s.refs_all}</b> دعوت‌شده`, '', '🔗 لینک اختصاصی شما:', `<code>${link}</code>`, { hint: 'لینک را برای دوستانت بفرست؛ وقتی شرایط ورود را کامل کردند پاداش می‌گیری.' }), K([B('🖼 دریافت بنر آماده', 'ref:banner', 'success')], [B('🔙 بازگشت', 'free:menu', 'danger')]));
+  await answer(c.q); await T.sweep(c.uid); const rt = (await T.enabled()) ? await T.rulesText() : '';
+  return show(c, P('👥 دعوت دوستان', `🎁 پاداش هر دوست فعال: <b>${money(await Sf('referral_reward'))}🦄</b>`, pb > 0 ? `⭐ پاداش اضافهٔ دعوتِ کاربر پرمیوم: <b>+${money(pb)}🦄</b>` : null, `✅ دوستان فعال: <b>${s.refs}</b> از <b>${s.refs_all}</b> دعوت‌شده`, rt ? `\n🎁 <b>پاداش ویژه</b> برای دوست دارای گیفت/لول:\n${rt}` : null, '', '🔗 لینک اختصاصی شما:', `<code>${link}</code>`, { hint: 'لینک را برای دوستانت بفرست؛ وقتی شرایط ورود را کامل کردند پاداش می‌گیری.' }), K([B('🖼 دریافت بنر آماده', 'ref:banner', 'success')], [B('🔙 بازگشت', 'free:menu', 'danger')]));
 }
 export async function sendBanner(chat, uid) {
   const link = `https://t.me/${(await C.me()).username}?start=ref_${uid}`;

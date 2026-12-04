@@ -255,6 +255,33 @@ const OPS = {
     await tg.call({ _: 'payments.sendStarsForm', formId: form.formId, invoice });
     return { bought: true, price };
   },
+  // گیفت/NFT/لول تلگرامی یک کاربر (فقط اطلاعات عمومی پروفایل؛ گیفت‌های مخفی دیده نمی‌شوند). کاربر باید یوزرنیم داشته باشد.
+  async userTraits(tg, a) {
+    const un = String(a.username || '').replace(/^@/, '');
+    if (!un) throw new Error('NO_USERNAME');
+    const r = await tg.call({ _: 'contacts.resolveUsername', username: un });
+    const u = (r.users || []).find(x => x._ === 'user' && x.accessHash !== undefined);
+    if (!u || (a.uid && num(u.id) !== Number(a.uid))) throw new Error('USER_NOT_FOUND');
+    const peer = { _: 'inputPeerUser', userId: u.id, accessHash: u.accessHash }, out = { nft: null, gift: null, level: null };
+    try {
+      const f = await tg.call({ _: 'users.getFullUser', id: { _: 'inputUser', userId: u.id, accessHash: u.accessHash } });
+      const fu = f.fullUser || {};
+      if (fu.starsRating && fu.starsRating.level !== undefined) out.level = num(fu.starsRating.level);
+      if (fu.stargiftsCount !== undefined && fu.stargiftsCount !== null) out.gift = num(fu.stargiftsCount);
+    } catch { /* نادیده */ }
+    try {
+      let nft = 0, total = 0, offset = '';
+      for (let i = 0; i < 5; i++) {
+        const g = await tg.call({ _: 'payments.getSavedStarGifts', peer, offset, limit: 100 });
+        total = Math.max(total, num(g.count));
+        for (const x of g.gifts || []) if (x.gift && x.gift._ === 'starGiftUnique') nft++;
+        offset = g.nextOffset || ''; if (!offset) break;
+      }
+      out.nft = nft; out.gift = Math.max(total, out.gift || 0);
+    } catch { /* نادیده */ }
+    if (out.nft === null && out.gift === null && out.level === null) throw new Error('TRAITS_UNAVAILABLE');
+    return out;
+  },
   async logout(tg) { await tg.call({ _: 'auth.logOut' }); return {}; },
   // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان
   async giftScan(tg, a) {

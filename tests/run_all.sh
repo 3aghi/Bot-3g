@@ -46,6 +46,7 @@ SAGHI_NO_REMOTE= $N tests/test_remote_host.mjs
 $N tests/test_child_backup.mjs
 $N tests/test_groupmgr.mjs
 $N tests/test_member.mjs
+$N tests/test_traits.mjs
 $N tests/test_money_safety.mjs
 $N tests/test_wide.mjs
 $N tests/test_contest.mjs

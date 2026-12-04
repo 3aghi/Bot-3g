@@ -24,3 +24,6 @@ export const daily_claims = table('daily_claims', { k: text().primaryKey(), user
 export const level_rewards = table('level_rewards', { k: text().primaryKey(), user_id: integer().notNull(), level: integer().notNull(), amount: real().notNull(), created_at: integer().notNull() });
 export const audit = table('audit', { id: integer().primaryKey({ autoIncrement: true }), actor_id: integer(), action: text().notNull(), details: text().notNull().default(''), created_at: integer().notNull() });
 export const account = table('account', { id: integer().primaryKey(), api_id: integer().notNull().default(0), api_hash: text().notNull().default(''), phone: text().notNull().default(''), session: text().notNull().default(''), ready: integer().notNull().default(0) });
+// پاداش گیفت/لول دعوت‌شده‌ها (نسخهٔ حرفه‌ای): قانون‌ها و وضعیت سنجش هر کاربر
+export const ref_rules = table('ref_rules', { id: integer().primaryKey({ autoIncrement: true }), kind: text().notNull(), lo: integer().notNull().default(0), hi: integer().notNull().default(0), reward: real().notNull().default(0), created_at: integer().notNull().default(0) });
+export const traits = table('traits', { user_id: integer().primaryKey(), paid: integer().notNull().default(0), tries: integer().notNull().default(0), try_at: integer().notNull().default(0), json: text().notNull().default('') });
