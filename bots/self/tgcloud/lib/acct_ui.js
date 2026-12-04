@@ -106,10 +106,10 @@ async function scanResult() {
        [btn('🔁 فوروارد به Premium', 's:sbc:pr:fwd'), btn('🔁 فوروارد به Giftدار', 's:sbc:gf:fwd')],
        [btn('🔁 فوروارد به هر دو', 's:sbc:all:fwd')], [btn('بازگشت', 's:anres')])];
 }
-async function startBroadcast(q, mode, ids, scan = false) {
+async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => 'normal') {
   if (!ids.length) { await answer(q, 'کاربری برای ارسال وجود ندارد.', true); return true; }
   const min = scan ? 'vip' : 'promax';
-  if (!hasTier(await (q._tierOf || (() => Promise.resolve('normal')))(), min)) {
+  if (!hasTier(await tierOf(q.from.id), min)) {
     await answer(q, scan ? 'تشخیص و ارسال هدفمند از پلن VIP است.' : 'سندر از پلن Pro Max به بالاست.', true); return true;
   }
   await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, scan, ts: Date.now() });
@@ -135,12 +135,12 @@ export async function acctCallback(q, deps) {
       await kvSet(SCAN_KEY, r.r, 3600); const [t,k] = await scanResult(); await edit(q,t,k); return true;
     }
     if (act === 'anres') { const [t,k] = await analysisResult(0); await edit(q,t,k); return true; }
-    if (act === 'bcast') { const ids = await analysisTargets(); return startBroadcast(q, arg === 'fwd' ? 'fwd' : 'send', ids, false); }
+    if (act === 'bcast') { const ids = await analysisTargets(); return startBroadcast(q, arg === 'fwd' ? 'fwd' : 'send', ids, false, deps.tierOf); }
     if (act === 'sbc') {
       if (!hasTier(await deps.tierOf(q.from.id), 'vip')) { await answer(q, 'ارسال هدفمند به Premium/Giftدار فقط در پلن VIP است.', true); return true; }
       const s = await kvGet(SCAN_KEY); if (!s) { await answer(q, 'اول تشخیص را اجرا کن.', true); return true; }
       const ids = arg === 'pr' ? s.premium : arg === 'gf' ? s.gift : [...new Set([...(s.premium||[]), ...(s.gift||[])])];
-      return startBroadcast(q, String(q.data).endsWith(':fwd') ? 'fwd' : 'send', ids, true);
+      return startBroadcast(q, String(q.data).endsWith(':fwd') ? 'fwd' : 'send', ids, true, deps.tierOf);
     }
     if (act === 'an') {
       const [t, k] = await analysisView(Number(arg) || 0); await edit(q, t, k); return true;
