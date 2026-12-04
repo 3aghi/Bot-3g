@@ -20,9 +20,9 @@ await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/market/product',
 await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/market/product', { bot_id: 1, title: 'x' }), /حداقل یک قیمت/);
 let r = await call(OWNER, 'POST', '/api/mini/admin/market/product', { bot_id: 1, title: 'اشتراک ۳۰ روزه', stars: '40', prompt: 'لینک گروه' });
 const pid = r.state.bots[0].products[0].id;
-assert.equal(r.state.bots.length, 1);
+assert.equal(r.state.bots.filter(b => !b.mother).length, 1);
 let m = await call(USER, 'GET', '/api/mini/market');
-assert.equal(m.windows.length, 1); assert.equal(m.windows[0].products[0].stars, 40);
+const mw0 = m.windows.filter(w => w.bot_id !== '0m'); assert.equal(mw0.length, 1); assert.equal(mw0[0].products[0].stars, 40);
 
 await assert.rejects(() => call(USER, 'POST', '/api/mini/market/buy', { product_id: pid, cur: 'stars' }), /لینک گروه/);
 await assert.rejects(() => call(USER, 'POST', '/api/mini/market/buy', { product_id: pid, cur: 'ton', field: 'g' }), /فروخته نمی‌شود/);

@@ -8,7 +8,7 @@ import { findBotKind } from '../catalog.js';
 import * as F from '../factory.js';
 import { guard, ownerOnly, err, audit, tell, esc, OWNER, motherUsername } from './guard.js';
 import { sbDeliver } from '../sb/engine.js';
-import { getS as sbGet } from '../sb/kit.js';
+import { getS as sbGet, putS as sbSet } from '../sb/kit.js';
 
 export const TIERS = ['normal', 'pro', 'promax', 'vip'];
 export const TIER_FA = { normal: 'معمولی', pro: 'پرو', promax: 'پرو مکس', vip: 'VIP' };
@@ -34,16 +34,20 @@ async function ownBot(id) {
 
 export async function marketGet(ctx) {
   const { uid } = await guard(ctx);
+  await ensureMotherSelf();
   const products = await all('SELECT * FROM shop_products WHERE active=1 ORDER BY id LIMIT 500');
   const sbOn = (await sbGet('sb_on', '1')) === '1', mu = await motherUsername().catch(() => '');
   const windows = [];
+  // سلف ساده (Business) مستقیم روی خود ربات مادر؛ بدون نیاز به ربات سلف‌ساز (محصولات با bot_id=0)
+  const motherBiz = products.filter(p => p.bot_id === 0 && p.delivery === 'mselfbot');
+  if (sbOn && motherBiz.length) windows.push({ bot_id: '0m', kind: 'selfbot', model: 'biz', name: 'سلف ساده (بدون ورود اکانت)', username: mu, status: 'running', products: motherBiz.map(productView) });
   for (const b of await ownerBots()) {
     const mine = products.filter(p => p.bot_id === b.id);
     windows.push({ ...botView(b), products: mine.filter(p => p.delivery !== 'mselfbot').map(productView),
       ...(b.kind === 'selfbot' ? { model: 'acct', name: 'سلف کامل (با ورود اکانت)', accounts: [{ id: uid, username: '', phone: 'اکانت تلگرام من', tier: 'normal', active: false, days_left: 0 }], vip_allowed: true } : {}) });
     // مدل «ساده»: خودِ ربات کارخانه سلف Business است (بدون ورود اکانت، روی سرور تلگرام)
     const biz = mine.filter(p => p.delivery === 'mselfbot');
-    if (b.kind === 'selfbot' && sbOn && biz.length) windows.push({ ...botView(b), bot_id: `${b.id}m`, model: 'biz', name: 'سلف ساده (بدون ورود اکانت)', username: mu, status: 'running', products: biz.map(productView) });
+    if (b.kind === 'selfbot' && sbOn && biz.length && !motherBiz.length) windows.push({ ...botView(b), bot_id: `${b.id}m`, model: 'biz', name: 'سلف ساده (بدون ورود اکانت)', username: mu, status: 'running', products: biz.map(productView) });
   }
   const orders = await all('SELECT * FROM shop_orders WHERE user_id=:u ORDER BY id DESC LIMIT 30', { u: uid });
   const bal = await W.balances(uid);
@@ -56,9 +60,9 @@ export async function marketBuy(ctx, _q, b) {
   if (!W.CURS.includes(cur)) err('ارز نامعتبر است.');
   const p = await get('SELECT * FROM shop_products WHERE id=:id AND active=1', { id: Number(b.product_id) || 0 });
   if (!p) err('این محصول در دسترس نیست.');
-  const bot = await get('SELECT id,kind,deploymentRef,status FROM child_bots WHERE id=:id AND ownerTelegramId=:o', { id: p.bot_id, o: String(OWNER) });
-  if (!bot) err('این ربات در بازار نیست.');
   const local = p.delivery === 'mselfbot';
+  const bot = (local && p.bot_id === 0) ? { id: 0, kind: 'mother', status: 'running' } : await get('SELECT id,kind,deploymentRef,status FROM child_bots WHERE id=:id AND ownerTelegramId=:o', { id: p.bot_id, o: String(OWNER) });
+  if (!bot) err('این ربات در بازار نیست.');
   const auto = p.delivery === 'selfbot' || p.delivery === 'coin' || p.delivery === 'groupmgr';
   const parts = String(p.code || '').split(':');
   if (local && (await sbGet('sb_on', '1')) !== '1') err('این سلف الان فروخته نمی‌شود.');
@@ -110,7 +114,10 @@ export async function marketBuy(ctx, _q, b) {
 // ───── مالک ─────
 async function adminState() {
   const products = await all('SELECT * FROM shop_products ORDER BY id LIMIT 800');
-  const bots = (await ownerBots()).map(b => {
+  const mine0 = products.filter(p => p.bot_id === 0 && p.delivery === 'mselfbot'), grid0 = {};
+  for (const p of mine0) { const c = String(p.code || '').split(':'); if (c.length === 3) grid0[c[1] + ':' + c[2]] = { ton: p.ton / W.NANO, stars: p.stars }; }
+  const mother = { bot_id: 0, kind: 'selfbot', name: 'سلف ساده (ربات مادر)', username: '', status: 'running', products: [], grid: grid0, mgrid: grid0, snow: {}, vip_allowed: true, mother: true };
+  const bots = [...(await ownerBots()).map(b => {
     const mine = products.filter(p => p.bot_id === b.id), grid = {}, mgrid = {}, gm = {};
     for (const p of mine) {
       const c = String(p.code || '').split(':');
@@ -119,7 +126,7 @@ async function adminState() {
       if (String(p.code || '').startsWith('gm:')) gm['d' + c[1]] = { ton: p.ton / W.NANO, stars: p.stars };
     }
     return { ...botView(b), products: mine.filter(p => p.delivery !== 'selfbot' && !String(p.code || '').startsWith('gm:')).map(productView), ...(b.kind === 'selfbot' ? { grid, mgrid, snow: {}, vip_allowed: true } : {}), ...(b.kind === 'groupmgr' ? { gm: gm } : {}) };
-  });
+  }), mother];
   const orders = await all("SELECT * FROM shop_orders WHERE status='paid' ORDER BY id LIMIT 50");
   return { bots, orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS };
 }
@@ -187,6 +194,13 @@ async function upsertCoded(botId, code, delivery, title, descr, prompt, ton, sta
 /** جدول قیمت اشتراک سلف: grid = { "tier:days": {ton, stars} } */
 export async function adminSelfGrid(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
+  if (Number(b.bot_id) === 0) {
+    for (const t of TIERS) for (const d of DAYS) {
+      const [ton, stars] = cell(((b.mgrid || b.grid) || {})[t + ':' + d]);
+      await upsertCoded(0, `mself:${t}:${d}`, 'mselfbot', `سلف ساده ${TIER_FA[t]} · ${d} روز`, 'بدون ورود اکانت: ربات کارخانه را در تنظیمات تلگرام (Chat Automation) وصل می‌کنی؛ فعال‌سازی خودکار و تمدید با خرید دوباره.', '', ton, stars);
+    }
+    await audit(uid, 'shop_self_grid', 0, ''); return { ok: true, state: await adminState() };
+  }
   const botId = await ownBot(b.bot_id);
   if (!(await get("SELECT id FROM child_bots WHERE id=:id AND kind='selfbot'", { id: botId }))) err('این ربات سلف‌ساز نیست.');
   for (const t of TIERS) for (const d of DAYS) {
@@ -218,6 +232,19 @@ const SELF_DAY = { normal: 3, pro: 6, promax: 10, vip: 15 }; // استارز د�
 const DISC = { 1: 1, 3: 0.95, 7: 0.9, 15: 0.85, 30: 0.8, 90: 0.7 };
 const COIN_PACKS = [[50, 25], [100, 45], [250, 100], [500, 190], [1000, 350]]; // [♥️، استارز]
 const tonOf = stars => Math.round(stars * 0.01 * 1000) / 1000;
+
+/** سلف ساده روی ربات مادر (bot_id=0): فقط خانه‌های خالی با قیمت پیشنهادی پر می‌شود؛ قیمت‌های مالک دست نمی‌خورد. */
+async function seedMotherSelf() {
+  let n = 0;
+  for (const t of TIERS) for (const d of DAYS) {
+    const code = `mself:${t}:${d}`;
+    if (await get('SELECT id FROM shop_products WHERE bot_id=0 AND code=:c', { c: code })) continue;
+    const stars = Math.max(1, Math.round(SELF_DAY[t] * d * DISC[d] * 0.6)), [ton, st] = cell({ ton: String(tonOf(stars)), stars: String(stars) });
+    await upsertCoded(0, code, 'mselfbot', `سلف ساده ${TIER_FA[t]} · ${d} روز`, 'بدون ورود اکانت: ربات کارخانه را در تنظیمات تلگرام (Chat Automation) وصل می‌کنی؛ فعال‌سازی خودکار و تمدید با خرید دوباره.', '', ton, st); n++;
+  }
+  return n;
+}
+async function ensureMotherSelf() { if ((await sbGet('sb_seeded', '0')) === '1') return; await seedMotherSelf(); await sbSet('sb_seeded', '1'); }
 export async function adminSeed(ctx) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const bots = await ownerBots(); let added = 0;
@@ -226,8 +253,8 @@ export async function adminSeed(ctx) {
     const [ton, st] = cell({ ton: String(tonOf(stars)), stars: String(stars) });
     await upsertCoded(botId, code, dl, title, descr, prompt, ton, st); added++;
   };
+  added += await seedMotherSelf();
   for (const b of bots) {
-    if (b.kind === 'selfbot') for (const t of TIERS) for (const d of DAYS) await put(b.id, `mself:${t}:${d}`, 'mselfbot', `سلف ساده ${TIER_FA[t]} · ${d} روز`, 'بدون ورود اکانت: ربات کارخانه را در تنظیمات تلگرام (Chat Automation) وصل می‌کنی؛ فعال‌سازی فوری.', '', Math.max(1, Math.round(SELF_DAY[t] * d * DISC[d] * 0.6)));
     if (b.kind === 'selfbot') for (const t of TIERS) for (const d of DAYS) await put(b.id, `self:${t}:${d}`, 'selfbot', `اشتراک سلف ${TIER_FA[t]} · ${d} روز`, 'فعال‌سازی خودکار؛ خرید دوباره مدت را اضافه می‌کند.', '', Math.max(1, Math.round(SELF_DAY[t] * d * DISC[d])));
     else if (b.kind === 'groupmgr') for (const d of GM_DAYS) await put(b.id, `gm:${d}`, 'groupmgr', `اشتراک ${d} روزهٔ مدیریت گروه`, 'اول ربات را در گروهت ادمین کن، بعد بخر؛ اشتراک همان لحظه و خودکار برای همان گروه فعال می‌شود.', 'یوزرنیم یا آیدی گروه', Math.max(1, Math.round(d * 1.5 * (d >= 120 ? 0.6 : d >= 60 ? 0.75 : 1))));
     else if (b.kind === 'anonbot') for (const [n, stars] of COIN_PACKS) await put(b.id, `coin:${n}`, 'coin', `${n} ♥️ ارز چت ناشناس`, 'تحویل خودکار؛ اول ربات چت ناشناس را استارت کن.', '', stars);
