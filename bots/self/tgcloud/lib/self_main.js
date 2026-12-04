@@ -8,6 +8,7 @@ import { helpCallback, helpMenu } from './help.js';
 import { acctTick, SCOPES } from './acct.js';
 import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
+import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
 import { REL_TEXTS } from './rel_texts.js';
 import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge, accountRow, hasCreds } from './account.js';
 
@@ -388,23 +389,13 @@ async function arView(uid) {
   return [panel('💬 پاسخ‌های خودکار', rows.map((r, i) => `${i + 1}) <b>${esc(r.keyword)}</b> ← ${esc(r.answer.slice(0, 40))} ${r.exact ? '(فقط خود کلمه)' : '(هر پیام حاوی کلمه)'}`), `سقف: ${HOUR_CAP} پاسخ در ساعت`),
     kb([btn('➕ افزودن', 's:add', 'success')], ...rows.slice(0, 20).map((r, i) => [btn(`${i + 1}) ${r.exact ? 'حالت: دقیق' : 'حالت: حاوی'}`, `s:ex:${r.id}`), btn(`🗑 حذف ${i + 1}`, `s:del:${r.id}`, 'danger')]), [btn('بازگشت', 's:home')])];
 }
-async function ownerView() {
-  const pub = await flag('public'), fe = await featOn('x_expiry'), fr = await featOn('x_report');
-  const rows = await all('SELECT uid,name,until,tier FROM users WHERE allowed=1 ORDER BY ts DESC LIMIT 20');
-  const connected = (await get("SELECT COUNT(*) AS n FROM selfs WHERE conn<>''")).n;
-  return [panel('👑 مدیریت سلف‌ساز', [`اکانت‌های متصل: ${connected}`, `دسترسی: ${pub ? 'برای همه باز' : 'فقط افراد مجاز'}`, ...rows.map(r => `• <code>${r.uid}</code> ${TIER_NAME[r.tier] || TIER_NAME.normal} ${r.until ? (r.until > now() ? Math.ceil((r.until - now()) / 86400) + ' روز' : 'منقضی') : 'دائمی'}`)]),
-    kb([btn(pub ? 'فقط افراد مجاز' : 'باز برای همه', 's:pub')], [btn('➕ دادن دسترسی', 's:grant', 'success'), btn('➖ گرفتن دسترسی', 's:revoke', 'danger')],
-      [btn(fe ? '🟢 هشدار انقضا' : '⚪️ هشدار انقضا', 's:xf:x_expiry'), btn(fr ? '🟢 گزارش روزانه' : '⚪️ گزارش روزانه', 's:xf:x_report')],
-      [btn('📣 ارسال به کاربران', 's:bc', 'success')],
-      [btn('📊 گزارش الان', 's:rep'), btn('📤 خروجی CSV', 's:csv'), btn('📅 تمدید گروهی', 's:extall')],
-      [btn('بازگشت', 's:home')])];
-}
 
 export async function onMessage(m) {
   if (m.chat?.type !== 'private' || !m.from) return;
   if (await accountMessage(m)) return;
   const uid = m.from.id, text = String(m.text || '').trim(), state = await kvGet(`st:${uid}`);
   await run('INSERT INTO users(uid,name,ts) VALUES(:u,:n,:t) ON CONFLICT(uid) DO UPDATE SET name=:n', { u: uid, n: String(m.from.first_name || '').slice(0, 60), t: now() });
+  if (await ownerMessage(m, state)) return;
   if (text.startsWith('/') || !state) { await kvDel(`st:${uid}`); const [t, k] = await home(uid); return void await send(m.chat.id, t, k); }
   if (state?.a === 'bc' && isOwner(uid)) {
     await kvDel(`st:${uid}`);
@@ -422,7 +413,7 @@ export async function onMessage(m) {
     await run('INSERT INTO users(uid,allowed,until,ts,tier) VALUES(:u,:a,:un,:t,:tr) ON CONFLICT(uid) DO UPDATE SET allowed=:a,until=:un,ts=:t,tier=CASE WHEN :a=1 THEN :tr ELSE tier END', { u: id, a: state.a === 'grant' ? 1 : 0, un: state.a === 'grant' && days ? now() + days * 86400 : 0, t: now(), tr: tier || 'normal' });
     await kvDel(`st:${uid}`);
     if (state.a === 'grant') await send(id, '✅ دسترسی سلف برایت فعال شد: /start');
-    const [t, k] = await ownerView(); return void await send(m.chat.id, t, k);
+    const [t, k] = await ownerMenu(); return void await send(m.chat.id, t, k);
   }
   if (state.a === 'extall') {
     if (!isOwner(uid)) return;
@@ -431,7 +422,7 @@ export async function onMessage(m) {
     await kvDel(`st:${uid}`);
     const c = await extendAll(n);
     await send(m.chat.id, `✅ ${c} اشتراک ${n} روز تمدید شد.`);
-    const [t, k] = await ownerView(); return void await send(m.chat.id, t, k);
+    const [t, k] = await ownerMenu(); return void await send(m.chat.id, t, k);
   }
   if (await tbMessage(m, state)) return;
   if (await acctMessage(m, state)) return;
@@ -453,6 +444,7 @@ export async function onCallback(q) {
   if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
   if (await accountCallback(q)) return;
   if (await helpCallback(q)) return;
+  if (await ownerCallback(q)) return;
   if (await gfCallback(q, { tierOf })) return;
   if (await acctCallback(q, { panel: accountPanel, tierOf })) return;
   if (await tbCallback(q, { tierOf })) return;
@@ -468,7 +460,8 @@ export async function onCallback(q) {
     if (act === 'csv') return void await send(q.message.chat.id, `<pre>${esc(await csvText())}</pre>`);
     if (act === 'extall') { await kvSet(`st:${uid}`, { a: 'extall' }); return void await send(q.message.chat.id, 'چند روز به همهٔ اشتراک‌های زمان‌دار اضافه شود؟ (عدد ۱ تا ۳۶۵)'); }
     if (act === 'grant' || act === 'revoke') { await kvSet(`st:${uid}`, { a: act }); return void await send(q.message.chat.id, act === 'grant' ? 'آیدی، تعداد روز و پلن را بفرست (مثل <code>123456 30 pro</code>؛ پلن‌ها: normal, pro, promax, vip؛ بدون روز = دائمی).' : 'آیدی عددی را بفرست.'); }
-    return show(ownerView());
+    if (act === 'xf') return show(toolsView());
+    return show(ownerMenu());
   }
   if (act === 'fxf') {
     if (!isOwner(uid)) return void await answer(q, 'فقط سازندهٔ ربات.', true);

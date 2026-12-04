@@ -141,4 +141,17 @@ const login = calls.filter(c => c.m === 'sendMessage').at(-1);
 assert.match(login.p.text, /ورود اکانت/); assert.doesNotMatch(login.p.text, /Chat Automation/); assert.ok(JSON.stringify(login.p.reply_markup).includes('ac:start'));
 conn.exec(`UPDATE account SET ready=1, session='"S"'`);
 console.log('Self dashboard OK');
+// پنل مالک به سبک پایتون
+conn.exec(`INSERT INTO users(uid,name,allowed,until,tier) VALUES(901,'علی',1,0,'normal'),(902,'رضا',0,${Math.floor(Date.now() / 1000) + 5 * 86400},'pro')`);
+const oc = async data => { calls.length = 0; await S.onCallback({ id: 'q', from: { id: OWNER }, data, message: { message_id: 5, chat: { id: OWNER } } }); return calls.filter(c => c.m === 'editMessageText').at(-1)?.p; };
+let v = await oc('s:own'); assert.match(v.text, /پنل مالک سلف‌ساز/); assert.ok(JSON.stringify(v.reply_markup).includes('s:ol:0'));
+v = await oc('s:ol:0'); assert.match(JSON.stringify(v.reply_markup), /s:oc:901/); assert.match(JSON.stringify(v.reply_markup), /🔴/);
+v = await oc('s:oc:902'); assert.match(v.text, /Pro/);
+await oc('s:oct:902'); assert.equal(conn.prepare('SELECT allowed FROM users WHERE uid=902').get().allowed, 1);
+const u0 = conn.prepare('SELECT until FROM users WHERE uid=902').get().until; await oc('s:ocd:902:30'); assert.equal(conn.prepare('SELECT until FROM users WHERE uid=902').get().until, u0 + 30 * 86400);
+await oc('s:ocd:902:-7'); assert.equal(conn.prepare('SELECT until FROM users WHERE uid=902').get().until, u0 + 23 * 86400);
+await oc('s:ocp:902:vip'); assert.equal(conn.prepare('SELECT tier FROM users WHERE uid=902').get().tier, 'vip');
+await oc('s:ocxy:902'); assert.deepEqual({ ...conn.prepare('SELECT allowed,until,tier FROM users WHERE uid=902').get() }, { allowed: 0, until: 0, tier: 'normal' });
+v = await oc('s:op:pro'); assert.match(v.text, /Pro/);
+console.log('Self owner panel OK');
 console.log('Self account listener OK');
