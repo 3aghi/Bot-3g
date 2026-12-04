@@ -56,10 +56,17 @@ profile:()=>profileSheet(),
 pfGo:(v,b)=>{closeSheet();if(v==="all"){ACT.tab("home");return}if(v==="dep"||v==="xfer"||v==="wd")ACT[v]()},
 wheelRefresh:(v,b)=>run(b,async()=>{S.wheel=await api("/api/mini/wheel");S._wt=Date.now();render()}),
 wheelShare:(v,b)=>run(b,async()=>{const mark=async()=>{await api("/api/mini/wheel/shared",{});if(S.wheel){const sh=S.wheel.cond.share;sh.have=Math.min(sh.n,sh.have+1);sh.done=sh.ok=sh.have>=sh.n}render()};
+if(S._shBusy&&Date.now()-S._shBusy<20000)return toast("پنجرهٔ ارسال باز است؛ همان را کامل کن");
 let r=null;try{r=await api("/api/mini/wheel/share",{})}catch(e){}
 if(r&&r.why)toast("بنر ساخته نشد: "+r.why);
-if(r&&r.prepared_id&&tg&&tg.shareMessage){tg.shareMessage(r.prepared_id,ok=>{if(ok)mark().catch(()=>{})})}
-else{share((r&&r.link)||S.me.ref_link,"🎡 چرخ شانس ساقی: هر ۲۴ ساعت یک بار بچرخان و جایزه ببر");await mark()}}),
+const link=(r&&r.link)||S.me.ref_link,cap="🎡 چرخ شانس ساقی: هر ۲۴ ساعت یک بار بچرخان و جایزه ببر";
+const fallback=async()=>{share(link,cap);setTimeout(()=>ask("لینک را فرستادی؟ (برای شمارش)",()=>mark().catch(()=>{})),4000)};
+if(r&&r.prepared_id&&tg&&tg.shareMessage){
+let done=false,t=null;const fin=ok=>{if(done)return;done=true;clearTimeout(t);S._shBusy=0;if(ok)mark().catch(()=>{});else toast("ارسال انجام نشد")};
+try{S._shBusy=Date.now();tg.shareMessage(r.prepared_id,ok=>fin(!!ok));
+t=setTimeout(()=>{if(done)return;done=true;S._shBusy=0;ask("بنر را فرستادی؟ (تلگرام تأیید ارسال را نداد)",()=>mark().catch(()=>{}))},25000)}
+catch(e){S._shBusy=0;await fallback()}}
+else await fallback()}),
 wheelSpin:(v,b)=>run(b,async()=>{const r=await api("/api/mini/wheel/spin",{});wheelAnim(r.prize);await new Promise(x=>setTimeout(x,4400));
 sheet("نتیجهٔ چرخش",'<div style="text-align:center;padding:10px 0"><div style="font-size:64px">'+r.prize.emoji+'</div><h3>'+esc(r.prize.label)+'</h3><p class="muted">'+esc(r.note||"")+'</p>'+(r.code?'<div class="row"><b dir="ltr">'+esc(r.code)+'</b><button class="btn sm" data-a="copyv" data-v="'+esc(r.code)+'">'+I("copy")+'کپی</button></div>':"")+'<button class="btn full" style="margin-top:12px" data-a="bg">باشه</button></div>');
 S.wheel=await api("/api/mini/wheel");S._wt=Date.now();await reloadMe();render()}),

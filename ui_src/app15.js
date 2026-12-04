@@ -5,7 +5,8 @@ function boostOn(){return !!(S.boost&&S.boost.enabled)}
 function bqSave(){if(!S.bq)S.bq={days:7,cur:"ton",qty:10,chat:""};const q=document.getElementById("bq_qty"),c=document.getElementById("bq_chat");if(q)S.bq.qty=q.value;if(c)S.bq.chat=c.value}
 function bqQuote(){const b=S.boost,s=S.bq,f=b.folders.find(x=>x.days===s.days),p=f&&f[s.cur];if(!p)return null;const q=Math.max(1,Math.min(100,parseInt(String(s.qty).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)),10)||0));
 const base=p.price*q,tax=s.cur==="stars"?Math.ceil(base*p.tax/100):base*p.tax/100;return{q,base,tax,total:base+tax,p}}
-function vBoostCard(){LOAD.boost();if(!boostOn())return"";return '<button class="card gcard" style="width:100%;text-align:right" data-a="boostBuy"><div class="gbody"><b>'+I("rocket")+' خرید بوست کانال</b><small class="muted" style="display:block">۱، ۷، ۱۵ و ۳۰ روزه؛ بوست از کاربران پرمیوم تأمین می‌شود</small></div></button>'}
+function vBoostCard(){LOAD.boost();if(!boostOn())return"";const fs=S.boost.folders||[];
+return '<div class="card" style="margin-top:12px">'+bt("rocket","بوست کانال",pillF("فعال","on"))+'<small class="muted" style="display:block;margin-bottom:8px">بوست واقعی برای کانال یا گروهت از کاربران پرمیوم تلگرام؛ مدت قرارداد را انتخاب کن، آیدی کانال را بده و بوست‌ها تا پایان مدت نگه داشته می‌شود. قبل از سفارش ربات کارخانه را ادمین کانال کن.</small><div class="kgrid" style="grid-template-columns:repeat(2,1fr)">'+BDAYS.map(d=>{const f=fs.find(x=>x.days===d)||{},pr=[f.ton?rw("ton",f.ton.price):"",f.stars?rw("stars",f.stars.price):""].filter(Boolean).join(" / ");return '<button class="kcard" data-a="boostBuy" data-v="'+d+'"><div class="avatar">'+I("rocket")+'</div><b>'+fa(d)+' روزه</b><small>'+(pr?pr+" برای هر بوست":"قیمت تعیین نشده")+'</small></button>'}).join("")+'</div></div>'}
 function bqBox(q){const c=S.bq.cur;return '<div class="row"><span>قیمت هر بوست</span><b>'+rw(c,q.p.price)+'</b></div>'+(q.p.tax?'<div class="row"><span>مالیات ('+fa(q.p.tax)+'٪)</span><b>'+rw(c,q.tax)+'</b></div>':'')+'<div class="row"><span>مبلغ نهایی</span><b>'+rw(c,q.total)+'</b></div>'}
 document.addEventListener("input",e=>{if(e.target&&e.target.id==="bq_qty"){bqSave();const q=bqQuote(),bx=document.getElementById("bq_box");if(q&&bx)bx.innerHTML=bqBox(q)}});
 function boostSheet(){bqSave();const b=S.boost,s=S.bq,q=bqQuote();
@@ -30,7 +31,7 @@ a.folders.map(f=>'<div style="margin-top:10px"><b>'+fa(f.days)+' روزه</b><di
 '<div class="row" style="margin-top:10px"><span>سفارش‌ها / فعال / پرداخت‌شده / شکسته</span><b>'+fa(a.stats.orders)+' / '+fa(a.stats.active)+' / '+fa(a.stats.paid)+' / '+fa(a.stats.broken)+'</b></div>'+
 '<div class="flex" style="margin-top:10px"><button class="btn sm" data-a="boostAdm" data-v="set">ذخیره</button><button class="btn sm ghost" data-a="boostAdm" data-v="toggle">'+(a.on?"خاموش کردن":"روشن کردن")+'</button></div></div>'}
 Object.assign(ACT,{
-boostBuy:()=>{if(!S.bq)S.bq={days:7,cur:"ton",qty:10,chat:""};boostSheet()},
+boostBuy:v=>{if(!S.bq)S.bq={days:7,cur:"ton",qty:10,chat:""};if(v)S.bq.days=Number(v);boostSheet()},
 bqDays:v=>{bqSave();S.bq.days=Number(v);boostSheet()},bqCur:v=>{bqSave();S.bq.cur=v;boostSheet()},
 bqPay:(v,b)=>{bqSave();const q=bqQuote();if(!q)return;ask("پرداخت "+rw(S.bq.cur,q.total)+" برای "+fa(q.q)+" بوست "+fa(S.bq.days)+" روزه؟",()=>run(b,async()=>{await api("/api/mini/boost/order",{chat:S.bq.chat,days:S.bq.days,qty:q.q,cur:S.bq.cur});S.boost=await api("/api/mini/boost");await reloadMe();toast("سفارش ثبت شد");boostSheet()}))},
 bqCancel:(v,b)=>run(b,async()=>{const r=await api("/api/mini/boost/cancel",{id:Number(v)});S.boost=await api("/api/mini/boost");await reloadMe();toast("برگشت: "+rw(r.cur,r.refunded));boostSheet()}),

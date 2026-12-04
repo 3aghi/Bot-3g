@@ -114,8 +114,8 @@ M.setApi(async (m, p) => m === 'getChat' ? { id: -1001, title: 'کانال من'
 await call(OWNER, 'POST', '/api/mini/admin/boost', { action: 'toggle', on: true });
 await call(OWNER, 'POST', '/api/mini/admin/boost', { action: 'set', comm: 10, folders: [{ days: 7, ton_price: '0.5', ton_tax: 5, stars_price: '10', stars_tax: 0 }] });
 const bp = await open(USER);
-await bp.click('#nav [data-v="market"]'); await bp.waitForSelector('[data-a="boostBuy"]', { timeout: 8000 });
-await bp.click('[data-a="boostBuy"]'); await bp.waitForSelector('#bq_chat', { timeout: 5000 });
+await bp.click('#nav [data-v="market"]'); await bp.waitForSelector('[data-a="boostBuy"]', { timeout: 8000 }); await bp.waitForTimeout(600); await bp.screenshot({ path: out + '/ui_market.png', fullPage: true });
+await bp.click('[data-a="boostBuy"][data-v="7"]'); await bp.waitForSelector('#bq_chat', { timeout: 5000 });
 await bp.fill('#bq_chat', '@mychan'); await bp.fill('#bq_qty', '2');
 await bp.waitForTimeout(600); await bp.screenshot({ path: out + '/ui_boost_buy.png' });
 bp.on('dialog', d => d.accept());
