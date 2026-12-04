@@ -78,6 +78,7 @@ function simpleMsg(m) {
   if (m.peerId._ === 'peerChannel') return { ...base, chat: 1, k: 'g', cid: String(m.peerId.channelId) };
   return null;
 }
+const activeBroadcasts = new Set();
 const OPS = {
   async ping(tg) { const r = await tg.call({ _: 'help.getNearestDc' }); return { dc: r.thisDc, country: r.country }; },
   async sendCode(tg, a) { const r = await sendCode(tg, { phone: a.phone }); return { hash: r.phoneCodeHash, type: r.type }; },
@@ -417,6 +418,36 @@ async function fake(url, op, args) {
 export async function accountOp(env, key, op, args = {}) {
   if (!Object.hasOwn(OPS, op)) throw new AccountError('UNKNOWN_OP');
   const raw = args.session ? await open(key, args.session) : '';
+  if (op === 'broadcast') {
+    const ctx = current();
+    if (typeof ctx.waitUntil === 'function') {
+      const accountKey = String(ctx.ownerId || 'unknown');
+      if (activeBroadcasts.has(accountKey)) throw new AccountError('BROADCAST_BUSY');
+      activeBroadcasts.add(accountKey);
+      const task = (async () => {
+        try {
+          const result = await withClient({ ...args, session: raw, timeoutMs: 600000 }, async tg => {
+            const value = await OPS.broadcast(tg, args);
+            let session; try { session = await tg.exportSession(); } catch { /* نادیده */ }
+            return { result: value, session };
+          });
+          if (result.session) {
+            const sealed = await seal(key, result.session);
+            try { ctx.sql.exec("UPDATE account SET session=? WHERE id=1", JSON.stringify(sealed)); } catch { /* account table may have been reset */ }
+          }
+        } catch (e) {
+          try {
+            await fetch(`${ctx.apiBase}/bot${ctx.token}/sendMessage`, {
+              method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ chat_id: ctx.ownerId, text: `ارسال همگانی متوقف شد: ${String(e?.code || e?.message || e).slice(0, 120)}` })
+            });
+          } catch { /* نادیده */ }
+        } finally { activeBroadcasts.delete(accountKey); }
+      })();
+      ctx.waitUntil(task);
+      return { queued: true, session: args.session || '' };
+    }
+  }
   let out;
   if (env.MT_FAKE_URL) out = await fake(env.MT_FAKE_URL, op, { ...args, session: raw });
   else {
