@@ -8,6 +8,7 @@ import { helpCallback, helpMenu } from './help.js';
 import { acctTick, SCOPES } from './acct.js';
 import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
+import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
 import { REL_TEXTS } from './rel_texts.js';
 import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge, accountRow, hasCreds } from './account.js';
@@ -260,6 +261,7 @@ async function accountPanel() {
     [btn('🃏 تبچی و فوروارد' + lock('promax'), 's:tb', ''), btn('📊 آنالیز گروه' + lock('pro'), 's:an:0', '')],
     [btn('🎁 خرید خودکار گیفت' + lock('vip'), 's:gf', ''), btn('📖 راهنما و پلن‌ها', 's:help', '')],
     [btn('👤 اکانت و خروج', 's:aci', ''), btn('🔗 Business', 's:biz', '')],
+    [btn('💎 کیف پول Gram', 'g:w', ''), btn('🛒 تمدید پلن', 'g:sh', '')],
     [btn('👑 مدیریت مالک', 's:own', 'success')]];
   return [panel('🧩 پنل سلف', lines), kb(...rows)];
 }
@@ -366,7 +368,7 @@ async function home(uid) {
   return bizHome(uid);
 }
 async function bizHome(uid) {
-  if (!await allowed(uid)) return [panel('🧩 سلف‌ساز', [`آیدی عددی تو: <code>${uid}</code>`, 'برای فعال شدن، این آیدی را برای مالک ربات بفرست.']), kb()];
+  if (!await allowed(uid)) return [panel('🧩 سلف‌ساز', [`آیدی عددی تو: <code>${uid}</code>`, 'برای فعال شدن: با 💎 Gram پلن بخر (روزانه رایگان هم می‌گیری) یا آیدی را برای مالک بفرست.']), kb([btn('💎 کیف پول Gram', 'g:w', 'success'), btn('🛒 خرید پلن', 'g:sh')])];
   const s = await selfOf(uid), owner = isOwner(uid) ? [btn('👑 مدیریت مالک', 's:own', 'success'), btn('👤 ورود اکانت (اختیاری)', 's:acc')] : null;
   if (!s?.conn) {
     const [t, off] = await guideText();
@@ -382,6 +384,7 @@ async function bizHome(uid) {
       [btn('💬 پاسخ‌های خودکار', 's:ar'), btn(s.ar_on ? 'خاموشی پاسخ' : 'روشنی پاسخ', 's:t:ar_on')],
       [btn(s.away_on ? 'منشی: خاموش کن' : 'منشی: روشن کن', 's:t:away_on'), btn('📝 متن منشی', 's:away')],
       [btn(s.clock_on ? 'ساعت: خاموش کن' : '🕐 ساعت: روشن کن', 's:clock'), btn('✍️ استایل', 's:style')],
+      [btn('💎 کیف پول Gram', 'g:w'), btn('🛒 تمدید پلن', 'g:sh')],
       owner)];
 }
 async function arView(uid) {
@@ -395,6 +398,8 @@ export async function onMessage(m) {
   if (await accountMessage(m)) return;
   const uid = m.from.id, text = String(m.text || '').trim(), state = await kvGet(`st:${uid}`);
   await run('INSERT INTO users(uid,name,ts) VALUES(:u,:n,:t) ON CONFLICT(uid) DO UPDATE SET name=:n', { u: uid, n: String(m.from.first_name || '').slice(0, 60), t: now() });
+  if (/^\/start g\d+$/.test(text)) await gramRef(uid, Number(text.slice(8)), m.from.first_name || '');
+  if (await gramMessage(m, state)) return;
   if (await ownerMessage(m, state)) return;
   if (text.startsWith('/') || !state) { await kvDel(`st:${uid}`); const [t, k] = await home(uid); return void await send(m.chat.id, t, k); }
   if (state?.a === 'bc' && isOwner(uid)) {
@@ -444,6 +449,7 @@ export async function onCallback(q) {
   if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
   if (await accountCallback(q)) return;
   if (await helpCallback(q)) return;
+  if (await gramCallback(q)) return;
   if (await ownerCallback(q)) return;
   if (await gfCallback(q, { tierOf })) return;
   if (await acctCallback(q, { panel: accountPanel, tierOf })) return;

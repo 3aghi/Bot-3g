@@ -27,7 +27,7 @@ export async function ownerMenu() {
     '🏷 <b>پلن‌ها</b> — توضیح Normal / Pro / Pro Max / VIP',
     '🚀 <b>ابزار و هشدارها</b> — هشدار انقضا، گزارش، CSV، تمدید گروهی، ارسال به کاربران']),
   kb([btn('📱 اکانت‌ها', 's:ol:0'), btn('➕ افزودن اکانت', 's:oa', 'success')], [btn('🔎 جستجوی کاربر', 's:ou'), btn('🏷 پلن‌ها', 's:op')],
-    [btn('🚀 ابزار و هشدارها', 's:otl'), btn(pub ? '🔒 خصوصی کن' : '🌐 عمومی کن', 's:pub')], [btn('🏠 پنل کاربری', 's:home')])];
+    [btn('💎 Gram (ارز و فروش)', 'g:cfg', 'success'), btn('🚀 ابزار و هشدارها', 's:otl')], [btn(pub ? '🔒 خصوصی کن' : '🌐 عمومی کن', 's:pub')], [btn('🏠 پنل کاربری', 's:home')])];
 }
 export async function listView(page = 0) {
   const rows = await all('SELECT uid,name,allowed,until,tier FROM users WHERE allowed=1 OR until>0 ORDER BY allowed DESC, until DESC, ts DESC LIMIT :l OFFSET :o', { l: PAGE + 1, o: page * PAGE });

@@ -29,3 +29,9 @@ export const pvx = table('pvx', { uid: integer().primaryKey() });
 
 // خرید خودکار گیفت ریسیل با Stars اکانت: سفارش با سقف قیمت، تعداد و مهلت
 export const gorders = table('gorders', { id: integer().primaryKey({ autoIncrement: true }), max_stars: integer().notNull(), qty: integer().notNull().default(1), bought: integer().notNull().default(0), spent: integer().notNull().default(0), until: integer().notNull().default(0), enabled: integer().notNull().default(1) });
+
+// ── Gram 💎: ارز درون‌ربات سلف‌ساز (جدا از مینی‌اپ مادر؛ معادل «برف» پایتون) ──
+export const gwallet = table('gwallet', { uid: integer().primaryKey(), bal: integer().notNull().default(0), last_daily: integer().notNull().default(0), ref_by: integer().notNull().default(0), invited: integer().notNull().default(0), memo: text().notNull().default(''), name: text().notNull().default('') });
+export const gledger = table('gledger', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), delta: integer().notNull(), kind: text().notNull(), ref: text().notNull().default(''), ts: integer().notNull().default(0) });
+export const gpays = table('gpays', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), nano: integer().notNull(), grams: integer().notNull(), ref: text().notNull(), ts: integer().notNull().default(0), status: integer().notNull().default(0) });
+export const gtx = table('gtx', { hash: text().primaryKey() });

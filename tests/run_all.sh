@@ -47,6 +47,7 @@ $N tests/test_child_backup.mjs
 $N tests/test_groupmgr.mjs
 $N tests/test_member.mjs
 $N tests/test_traits.mjs
+$N tests/test_gram.mjs
 $N tests/test_money_safety.mjs
 $N tests/test_wide.mjs
 $N tests/test_contest.mjs
