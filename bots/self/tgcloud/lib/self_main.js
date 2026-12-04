@@ -1,6 +1,6 @@
 // سلف رسمی: ربات از تنظیمات تلگرام (اتمیشن چت / Business) به اکانت کاربر وصل می‌شود؛ بدون شماره، کد ورود یا session.
 // معادل بخش‌های مجاز self_engine.py نسخهٔ ۳۲: پاسخ خودکار، منشی، ساعت کنار نام، استایل متن.
-// عمداً منتقل نشده: تبچی، ارسال همگانی، فوروارد انبوه، آنالیز گروه، ری‌اکشن خودکار.
+// آنالیز گروه، تشخیص Premium/Gift و سندر در acct_ui.js؛ تبچی در tabchi.js پیاده‌سازی شده‌اند.
 import { planTier, ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, flag, toggle, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
 
 import { gfTick, gfCallback, gfMessage } from './gifts.js';
