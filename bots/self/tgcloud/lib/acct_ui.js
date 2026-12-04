@@ -6,7 +6,7 @@ import { dialogs } from './tabchi.js';
 import { watched, toggleWatch, pvGateCfg, SCOPES } from './acct.js';
 
 const PAGE = 8, RESULT_PAGE = 20, RANK = ['normal', 'pro', 'promax', 'vip'];
-const ANALYSIS_LIMIT = 10000, ANALYSIS_COUNTS = [30, 50, 100], ANALYSIS_KEY = 'analysis:last';
+const ANALYSIS_LIMIT = 10000, ANALYSIS_COUNTS = [30, 50, 100], ANALYSIS_KEY = 'analysis:last', SCAN_KEY = 'analysis:scan';
 const short = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
 export const hasTier = (cur, min) => RANK.indexOf(cur) >= RANK.indexOf(min);
 
@@ -66,12 +66,15 @@ async function analysisResult(page = 0) {
   if (!visible.length) lines.push('پیامی از اعضا پیدا نشد.');
   lines.push('', `صفحه ${p + 1} از ${pages}`);
   const countRow = ANALYSIS_COUNTS.map(n => btn(`${selected === n ? '✔ ' : ''}${n} نفر`, `s:ann:${n}`, selected === n ? 'success' : ''));
+  const scan = await kvGet(SCAN_KEY);
   const nav = [];
   if (p > 0) nav.push(btn('◀️ قبلی', `s:anp:${p - 1}`, ''));
   if (p + 1 < pages) nav.push(btn('بعدی ▶️', `s:anp:${p + 1}`, ''));
   const rows = [countRow];
   if (nav.length) rows.push(nav);
-  rows.push([btn('🔄 آنالیز دوباره', `s:anx:${groupIndex}`, '')], [btn('انتخاب گروه دیگر', 's:an:0', '')]);
+  rows.push([btn('🔄 آنالیز دوباره', `s:anx:${groupIndex}`, '')]);
+  rows.push([btn('📨 ارسال همگانی', 's:bcast:send', ''), btn('🔁 فوروارد همگانی', 's:bcast:fwd', '')]);
+  rows.push([btn(scan ? '💎 نتیجه تشخیص Premium/Gift' : '💎 تشخیص Premium و Gift', 's:scanrun', '')], [btn('انتخاب گروه دیگر', 's:an:0', '')]);
   return [panel(`📊 ${esc(title || 'گروه')}`, lines), kb(...rows)];
 }
 export async function analysisRun(idx) {
@@ -83,12 +86,62 @@ export async function analysisRun(idx) {
   await kvSet(ANALYSIS_KEY, { title: c.t || c.id, result: r.r, selected: 30, groupIndex: idx }, 3600);
   return analysisResult(0);
 }
+async function analysisTargets() {
+  const saved = await kvGet(ANALYSIS_KEY);
+  if (!saved?.result?.top) return [];
+  const top = saved.result.top;
+  return top.filter(u => String(u.id) !== String(ownerId())).slice(0, saved.selected || 30).map(u => Number(u.id)).filter(Number.isSafeInteger);
+}
+async function scanResult() {
+  const s = await kvGet(SCAN_KEY);
+  if (!s) return analysisResult(0);
+  const pr = s.premium || [], gf = s.gift || [], both = [...new Set([...pr, ...gf])];
+  const lines = ['💎 نتیجه تشخیص کاربران', `بررسی‌شده: ${s.checked || 0} نفر`,
+    `⭐ Telegram Premium: ${pr.length}`, `🎁 دارای گیفت عمومی: ${gf.length}`, `🎯 مجموع بدون تکرار: ${both.length}`];
+  if (s.unknown) lines.push(`❔ ${s.unknown} نفر قابل تشخیص نبودند (حریم خصوصی یا محدودیت تلگرام).`);
+  lines.push('', 'مخاطب را انتخاب کن و سپس پیام یا محتوای موردنظر را بفرست.');
+  return [panel('💎 تشخیص Premium و Gift', lines),
+    kb([btn(`💎 ارسال به Premium (${pr.length})`, 's:sbc:pr:send'), btn(`🎁 ارسال به Giftدار (${gf.length})`, 's:sbc:gf:send')],
+       [btn(`🎯 ارسال به هر دو (${both.length})`, 's:sbc:all:send')],
+       [btn('🔁 فوروارد به Premium', 's:sbc:pr:fwd'), btn('🔁 فوروارد به Giftدار', 's:sbc:gf:fwd')],
+       [btn('🔁 فوروارد به هر دو', 's:sbc:all:fwd')], [btn('بازگشت', 's:anres')])];
+}
+async function startBroadcast(q, mode, ids, scan = false) {
+  if (!ids.length) { await answer(q, 'کاربری برای ارسال وجود ندارد.', true); return true; }
+  const min = scan ? 'vip' : 'promax';
+  if (!hasTier(await (q._tierOf || (() => Promise.resolve('normal')))(), min)) {
+    await answer(q, scan ? 'تشخیص و ارسال هدفمند از پلن VIP است.' : 'سندر از پلن Pro Max به بالاست.', true); return true;
+  }
+  await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, scan, ts: Date.now() });
+  await answer(q);
+  await send(q.message.chat.id, mode === 'fwd'
+    ? '🔁 پیام موردنظر را همین‌جا فوروارد کن یا روی پیام ریپلای کن و «همین» بفرست. «لغو» = انصراف.'
+    : '📨 پیام یا رسانه‌ای را که باید به پیوی افراد برسد همین‌جا بفرست؛ برای کپی‌کردن پیام قبلی روی آن ریپلای کن و «همین» بفرست. «لغو» = انصراف.');
+  return true;
+}
 export async function acctCallback(q, deps) {
   const [, act, arg] = String(q.data || '').split(':');
-  if (['an', 'anx', 'anp', 'ann'].includes(act)) {
+  if (['an', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'sbc'].includes(act)) {
     if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
-    if (!hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'آنالیز گروه از پلن Pro به بالاست.', true); return true; }
+    if (['an','anx','anp','ann','anres'].includes(act) && !hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'آنالیز گروه از پلن Pro به بالاست.', true); return true; }
     await answer(q, act === 'anx' ? 'در حال بررسی تاریخچهٔ گروه…' : '');
+    if (act === 'scanrun') {
+      if (!hasTier(await deps.tierOf(q.from.id), 'vip')) { await answer(q, 'تشخیص Premium و Gift فقط در پلن VIP فعال است.', true); return true; }
+      const saved = await kvGet(ANALYSIS_KEY), ids = await analysisTargets();
+      if (!saved?.result || !ids.length) { await answer(q, 'اول یک گروه را آنالیز کن.', true); return true; }
+      await answer(q, `در حال بررسی ${ids.length} نفر…`);
+      const r = await useAccount('scanUsers', { rows: saved.result.top, uids: ids });
+      if (!r.ok) { await send(q.message.chat.id, `تشخیص ناموفق: ${esc(String(r.error).slice(0,120))}`); return true; }
+      await kvSet(SCAN_KEY, r.r, 3600); const [t,k] = await scanResult(); await edit(q,t,k); return true;
+    }
+    if (act === 'anres') { const [t,k] = await analysisResult(0); await edit(q,t,k); return true; }
+    if (act === 'bcast') { const ids = await analysisTargets(); return startBroadcast(q, arg === 'fwd' ? 'fwd' : 'send', ids, false); }
+    if (act === 'sbc') {
+      if (!hasTier(await deps.tierOf(q.from.id), 'vip')) { await answer(q, 'ارسال هدفمند به Premium/Giftدار فقط در پلن VIP است.', true); return true; }
+      const s = await kvGet(SCAN_KEY); if (!s) { await answer(q, 'اول تشخیص را اجرا کن.', true); return true; }
+      const ids = arg === 'pr' ? s.premium : arg === 'gf' ? s.gift : [...new Set([...(s.premium||[]), ...(s.gift||[])])];
+      return startBroadcast(q, String(q.data).endsWith(':fwd') ? 'fwd' : 'send', ids, true);
+    }
     if (act === 'an') {
       const [t, k] = await analysisView(Number(arg) || 0); await edit(q, t, k); return true;
     }
@@ -128,8 +181,27 @@ export async function acctCallback(q, deps) {
   return true;
 }
 export async function acctMessage(m, state) {
-  if (!state?.a || !['pvchan', 'pvtext'].includes(state.a) || m.from.id !== ownerId()) return false;
-  const text = String(m.text || '').trim(); if (!text) return false;
+  if (!state?.a || !['pvchan', 'pvtext', 'ac_bcast'].includes(state.a) || m.from.id !== ownerId()) return false;
+  const text = String(m.text || '').trim();
+  if (state.a === 'ac_bcast') {
+    if (text === 'لغو') { await kvDel(`st:${m.from.id}`); await send(m.chat.id, 'ارسال لغو شد.'); return true; }
+    let ref;
+    if (state.mode === 'fwd') {
+      const src = text === 'همین' && m.reply_to_message ? m.reply_to_message : m;
+      ref = { chat_id: src.chat.id, message_id: src.message_id };
+    } else {
+      const src = text === 'همین' && m.reply_to_message ? m.reply_to_message : m;
+      const stashed = await useAccount('stash', { chat_id: src.chat.id, message_id: src.message_id });
+      if (!stashed.ok) { await send(m.chat.id, `ذخیره پیام ناموفق بود: ${esc(String(stashed.error).slice(0,100))}`); return true; }
+      ref = { chat_id: stashed.r.chat_id, message_id: stashed.r.message_id };
+    }
+    await kvDel(`st:${m.from.id}`);
+    await send(m.chat.id, `🚀 ارسال ${state.mode === 'fwd' ? 'فوروارد' : 'کپی'} به ${state.ids.length} نفر شروع شد. فاصله ارسال مطابق محدودیت‌های اکانت رعایت می‌شود.`);
+    const r = await useAccount('broadcast', { mode: state.mode, ref, uids: state.ids, scan: !!state.scan });
+    if (!r.ok) await send(m.chat.id, `ارسال ناموفق: ${esc(String(r.error).slice(0,120))}`);
+    return true;
+  }
+  if (!text) return false;
   if (state.a === 'pvchan') {
     const mm = /^(?:https?:\/\/)?(?:t\.me\/)?@?([A-Za-z0-9_]{4,32})\/?$/.exec(text);
     if (!mm) { await send(m.chat.id, 'یوزرنیم معتبر بفرست (مثل @mychannel).'); return true; }
