@@ -1,5 +1,6 @@
 // بازار بوست: خریدار پول را همان لحظه می‌دهد (امانت)، کاربر پرمیوم بوست می‌زند، پس از پایان مدت قرارداد (و فقط اگر بوست مانده باشد) پول می‌گیرد.
 // تأیید بوست با getUserChatBoosts (ربات مادر باید ادمین کانال باشد) و رویداد removed_chat_boost انجام می‌شود.
+import { notice } from './notices.js';
 import { api } from 'sdk';
 import * as W from './wallet/core.js';
 import { all, get, run, ret, epoch, nowIso } from './wallet/sql.js';
@@ -31,7 +32,7 @@ async function payOut(slot, o) {
   const got = await ret("UPDATE mk_boost_slots SET status='paid' WHERE id=:i AND status='active' RETURNING id", { i: slot.id });
   if (!got.length) return false;
   try { await W.wideCredit(Number(slot.user_id), o.cur, Number(o.payout), 'boost', `بوست ${o.chat_user}`, 'boost_pay'); }
-  catch { await run("UPDATE mk_boost_slots SET status='active' WHERE id=:i", { i: slot.id }); return false; }
+  catch (e) { await run("UPDATE mk_boost_slots SET status='active' WHERE id=:i", { i: slot.id }); await notice('error', 'بوست', `پرداخت پاداش قرارداد #${slot.id} انجام نشد: ${String(e?.message || e).slice(0, 150)}`); return false; }
   try { await api.sendMessage({ chat_id: Number(slot.user_id), text: `✅ قرارداد بوست ${o.chat_user} تمام شد و ${W.human(o.cur, Number(o.payout))} به کیف پولت اضافه شد.` }); } catch { /* بی‌اثر */ }
   return true;
 }
@@ -55,7 +56,7 @@ export async function sweep(limit = 6) {
     const o = { id: s.oid, chat_user: s.chat_user, cur: s.cur, payout: s.payout };
     await run('UPDATE mk_boost_slots SET chk=:n WHERE id=:i', { n: now, i: s.id });
     let list;
-    try { list = await boostsOf(s.chat_id, Number(s.user_id)); } catch { continue; }
+    try { list = await boostsOf(s.chat_id, Number(s.user_id)); } catch (e) { await notice('warn', 'بوست', `بررسی بوست‌های ${s.chat_id} ناموفق: ${String(e?.message || e).slice(0, 120)}`); continue; }
     const present = list.some(b => b.id === String(s.boost_id));
     if (present) { if (Number(s.ends) <= now) await payOut(s, o); continue; }
     // بوست دیده نمی‌شود

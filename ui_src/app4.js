@@ -57,7 +57,7 @@ receipt:v=>{const o=((S.market||{}).orders||[]).find(x=>String(x.id)===String(v)
 accAdd:v=>accSheet(v),
 /* ربات‌ها */
 managed:(v,b)=>run(b,async()=>{const r=await api("/api/mini/build/managed",{kind:v});ACT.openLink(r.link);toast("ساخت را در تلگرام تأیید کن؛ ربات خودکار روشن می‌شود")}),
-bdel:()=>ask("ربات و همهٔ داده‌هایش برای همیشه حذف شود؟",async()=>{try{await api("/api/mini/bots/"+S.detail.id+"/action",{action:"delete"});S.detail=null;await reloadBots();toast("حذف شد");render()}catch(e){toast(e.message,1)}}),
+bdel:()=>ask("ربات و همهٔ داده‌هایش برای همیشه حذف شود؟"+(S.detail.left_days>0?" ⚠ "+fa(S.detail.left_days)+" روز مدت باقی‌مانده هم از بین می‌رود و پولی برنمی‌گردد.":""),async()=>{try{await api("/api/mini/bots/"+S.detail.id+"/action",{action:"delete"});S.detail=null;await reloadBots();toast("حذف شد");render()}catch(e){toast(e.message,1)}}),
 openBot:async v=>{try{S.detail=await api("/api/mini/bots/"+v);render();window.scrollTo(0,0)}catch(e){toast(e.message,1)}},closeBot:()=>{S.detail=null;render()},
 gotoBot:async v=>{closeSheet();S.tab="build";S.bsub="mine";S.kind=null;S.wz=null;await reloadBots();ACT.openBot(v)},
 bact:(v,b)=>run(b,async()=>{const r=await api("/api/mini/bots/"+S.detail.id+"/action",{action:v});if(!r.ok)toast(r.message||"انجام نشد",1);else toast("انجام شد");S.detail=await api("/api/mini/bots/"+S.detail.id);const x=S.bots.find(q=>q.id===S.detail.id);if(x)x.status=S.detail.status;render()}),

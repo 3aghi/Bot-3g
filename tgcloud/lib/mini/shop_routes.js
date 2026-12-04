@@ -1,6 +1,7 @@
 // بازار ربات‌های مالک؛ معادل factory_shop.py نسخهٔ ۳۲.
 // تحویل: «selfbot» (اشتراک سلف، خودکار داخل ربات سلفِ مالک)، «coin» (ارز ♥️ ربات ناشناس، خودکار) و «manual» (با تأیید مالک؛ مثل مدیریت گروه و ممبر).
 // تفاوت صادقانه با v32: اکانت سلف فعلاً «خودِ کاربر تلگرام» (Business) است نه اکانت با شمارهٔ ورود؛ فعال‌سازی خودکار مدیریت گروه هنوز نیست (دستی).
+import { notice } from '../notices.js';
 import * as W from '../wallet/core.js';
 import { all, get, run, ret, nowIso } from '../wallet/sql.js';
 import { findBotKind } from '../catalog.js';
@@ -81,6 +82,7 @@ export async function marketBuy(ctx, _q, b) {
   } catch (e) {
     await W.refund(uid, cur, used);
     console.error('shop order failed', e?.message || e);
+    await notice('error', 'سفارش فروشگاه', `ثبت سفارش «${p.title}» ناموفق بود (هزینه برگشت): ${String(e?.message || e).slice(0, 150)}`);
     err('ثبت سفارش ناموفق بود؛ هزینه برگشت.');
   }
   await audit(uid, 'mini_shop_buy', p.bot_id, `${p.title} ${cur} ${price}`);
@@ -90,7 +92,8 @@ export async function marketBuy(ctx, _q, b) {
       if (local) await sbDeliver(payload); else await F.host().deliver(bot.deploymentRef, payload);
       [order] = await ret("UPDATE shop_orders SET status='delivered',result=:r,done_at=:at WHERE id=:id RETURNING *", { r: 'تحویل خودکار', at: nowIso(), id: order.id });
     } catch (e) {
-      try { await W.refund(uid, cur, used); } catch { /* بازگشت دستی با مالک */ }
+      let rf = true; try { await W.refund(uid, cur, used); } catch { rf = false; }
+      await notice(rf ? 'warn' : 'error', 'تحویل سفارش', `«${p.title}» برای ${uid}: ${String(e?.message || e).slice(0, 150)}${rf ? ' (هزینه برگشت)' : ' — ⚠ بازگشت پول انجام نشد، دستی برگردان!'}`);
       await run("UPDATE shop_orders SET status='refunded',result=:r,done_at=:at WHERE id=:id", { r: String(e?.message || e).slice(0, 200), at: nowIso(), id: order.id });
       err(String(e?.message || 'تحویل ناموفق بود') + ' — هزینه به کیف پولت برگشت.');
     }

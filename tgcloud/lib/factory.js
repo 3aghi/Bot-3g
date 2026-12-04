@@ -1,5 +1,6 @@
 // منطق مشترک «ساخت و مدیریت ربات» (چت و مینی‌اپ هر دو از این‌جا استفاده می‌کنند).
 // اجرای ربات‌های فرزند به یک «میزبان» نیاز دارد (cloudflare/). روی Telegram Serverless خالص، host وجود ندارد.
+import { notice } from './notices.js';
 import { api, db, fetch } from 'sdk';
 import { eq } from 'sdk/db';
 import { childBots, factorySettings, conversationStates, auditLog } from '../schema.js';
@@ -211,7 +212,7 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
       const q = await buildQuote(userId, kind.id, order);
       if (q.mode !== 'paid') await checkQuota(userId);
       refund = await charge(userId, q, order, `build:${kind.id}`);
-      sub = { tier: q.mode === 'exempt' ? 'pro' : 'normal', expiresAt: q.mode === 'paid' && q.days ? nowSeconds() + q.days * 86400 : 0 };
+      sub = { tier: q.mode === 'exempt' ? 'pro' : 'normal', expiresAt: (q.mode === 'paid' || q.mode === 'free') && q.days ? nowSeconds() + q.days * 86400 : 0 }; // رایگان: مدت را مالک در قیمت‌گذاری تعیین می‌کند (۰ = نامحدود)
     }
     try {
       await h.provision(ref, { token, kind: kind.id, dir: RUNNABLE[kind.id], ownerId: Number(userId), username: bot.username || '', expiresAt: sub.expiresAt || 0, tier: sub.tier || 'normal', ...(creds ? { account: creds } : {}) });
@@ -224,6 +225,7 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
       }
     } catch (e) {
       console.error('provision failed', ref, e?.message || e);
+      await notice('error', 'ساخت ربات', `${kind.id} @${bot.username || ref}: ${String(e?.message || e).slice(0, 200)}`);
       if (!old) { try { await h.destroy(ref); } catch { /* نادیده */ } }
       await refund();
       fail('روشن کردن ربات ناموفق بود' + (order.cur ? ' و هزینه به کیف پولت برگشت' : '') + ': ' + String(e?.message || e).slice(0, 150));

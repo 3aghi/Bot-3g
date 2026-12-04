@@ -1,4 +1,5 @@
 // هستهٔ ری‌اکشن بازار: استخر اکانت‌های سلف، اجرای دسته‌ای و بازگشت بخشی هزینه. مشترک بین مسیرهای مینی‌اپ و هندلر پست کانال.
+import { notice } from './notices.js';
 import { api } from 'sdk';
 import * as W from './wallet/core.js';
 import { all } from './wallet/sql.js';
@@ -23,7 +24,10 @@ export async function pool() {
 /** reaction: { chat, msg, emoji } یا { chat, msg, custom }؛ تعداد موفق را برمی‌گرداند. */
 export async function runReact(accs, count, reaction) {
   let ok = 0;
-  await Promise.all(accs.slice(0, count).map(a => timeout(F.host().deliver(a.deploymentRef, { react: reaction }), 30000).then(() => { ok++; }).catch(() => {})));
+  let lastErr = '';
+  await Promise.all(accs.slice(0, count).map(a => timeout(F.host().deliver(a.deploymentRef, { react: reaction }), 30000).then(() => { ok++; }).catch(e => { lastErr = String(e?.message || e).slice(0, 120); })));
+  const want = Math.min(count, accs.length);
+  if (ok < want) await notice('warn', 'ری‌اکشن', `${ok} از ${want} ری‌اکشن زده شد${lastErr ? ': ' + lastErr : ''}`);
   return ok;
 }
 

@@ -46,6 +46,7 @@ assert.ok(r.started); assert.deepEqual(seen.at(-1).account, { apiId: 123456, api
 // ممبرگیر معمولی: نیازی به API نیست و چیزی به میزبان نمی‌رود
 const m = await F.createBot(USER, 'member13', tok(2), {});
 assert.equal(seen.at(-1).account, undefined);
+const left = seen.at(-1).expiresAt - Math.floor(Date.now() / 1000); assert.ok(left > 29 * 86400 && left <= 30 * 86400 + 5, 'مدت رایگان ۳۰ روزهٔ ممبرگیر اعمال می‌شود');
 // ارتقای حرفه‌ای: بدون API رد می‌شود و پولی کم نمی‌شود؛ با API ذخیره می‌شود
 await W.setSetting('pro:member13:ton', '0.5');
 await W.deposit(USER, 'ton', 5 * W.NANO, 'acc-dep-1');

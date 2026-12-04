@@ -1,5 +1,6 @@
 // «ممبر گسترده» — منطق factory_wide.py: کمپین‌ها، شمارش ورود/خروج، درآمد سازندهٔ لینک و سفارش پولی.
 // ورود با «نام» لینک دعوت شناخته می‌شود: w<کمپین>_<ربات>_<کاربر> و فقط لینک‌هایی که خود ربات کارخانه ساخته پذیرفته می‌شوند.
+import { notice } from './notices.js';
 import { api } from 'sdk';
 import * as W from './wallet/core.js';
 import { all, get, run, ret, epoch, nowIso } from './wallet/sql.js';
@@ -46,7 +47,7 @@ export async function syncHost(strict = false) {
     const queue = on ? await all("SELECT id,chat_id,title FROM mk_wd_campaigns WHERE status='active' AND owner_uid<>0 ORDER BY id LIMIT 20") : [];
     await h.setWide({ on, main: main && { id: main.id, chat_id: main.chat_id, title: main.title }, queue });
     return true;
-  } catch (e) { console.error('wide sync failed', e?.message || e); if (strict) throw e; return false; }
+  } catch (e) { console.error('wide sync failed', e?.message || e); await notice('error', 'ممبر گسترده', 'همگام‌سازی با میزبان ناموفق: ' + String(e?.message || e).slice(0, 150)); if (strict) throw e; return false; }
 }
 
 // ── دعوت ──
