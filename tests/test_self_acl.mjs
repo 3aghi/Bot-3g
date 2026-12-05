@@ -132,7 +132,7 @@ calls.length = 0;
 await S.onMessage({ message_id: 1, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
 const dash = calls.filter(c => c.m === 'sendMessage').at(-1);
 assert.match(dash.p.text, /پنل سلف/); assert.match(dash.p.text, /متصل/); assert.match(dash.p.text, /پلن/);
-const datas = JSON.stringify(dash.p.reply_markup).match(/s:[a-z:0-9_]+/g);
+const datas = JSON.stringify(dash.p.reply_markup).match(/[sg]:[a-z:0-9_]+/g);
 assert.match(dash.p.text, /داشبورد کامل مالک/); assert.match(dash.p.text, /پنل مالک سلف‌ساز/);
 for (const d of ['s:acl', 's:ar', 's:tb', 's:an:0', 's:gf', 's:wg:0', 's:pvg', 's:help', 's:own', 's:ol:0', 's:oa', 's:ou', 's:stats', 's:set', 's:otl', 'g:cfg']) assert.ok(datas.includes(d), d);
 conn.exec(`UPDATE account SET ready=0, session=''`); conn.exec(`UPDATE account SET api_id=123456, api_hash='${'a'.repeat(32)}'`);
