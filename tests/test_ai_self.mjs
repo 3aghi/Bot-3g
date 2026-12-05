@@ -52,4 +52,25 @@ setAccount(async op => (op === 'convo' ? { msgs: [{ o: 0, t: 'سلام عشقم 
 aiCalls.length = 0; setAi(async r => { aiCalls.push(r); return 'جان'; });
 assert.equal(await A.aiReply(m('کجایی؟', 301), 'pv', say, cap, { k: 'u', id: 301, h: '5' }), true);
 assert.ok(aiCalls[0].messages[0].text.includes('[استیکر 😍]') && aiCalls[0].messages[0].text.includes('[گیف]') && aiCalls[0].system.includes('سطح رابطه'));
+// Business: هر کاربر جدا، بدون ورود اکانت؛ حافظهٔ گفتگو با استیکر/گیف؛ خاموشیِ یک کاربر روی دیگری اثر ندارد
+{
+  const sent = []; let capHits = 0;
+  const s1 = { uid: 777 }, s2 = { uid: 888 };
+  const mk = (uid, chatId, o) => ({ from: { id: o ? uid : 5000 + chatId }, chat: { id: chatId, type: 'private' }, ...o });
+  await A.aiBizNote(s1, { from: { id: 9 }, chat: { id: 50 }, text: 'سلام عشقم', sticker: { emoji: '😍' } });
+  await A.aiBizNote(s1, { from: { id: 777 }, chat: { id: 50 }, text: 'سلام جان دل' });
+  await A.aiBizNote(s1, { from: { id: 9 }, chat: { id: 50 }, animation: {} });
+  aiCalls.length = 0; setAi(async r => { aiCalls.push(r); return 'جان'; });
+  const ok1 = await A.aiBizReply(s1, { from: { id: 9 }, chat: { id: 50 }, text: 'کجایی؟' }, t => sent.push(t), async () => { capHits++; return true; });
+  assert.equal(ok1, true); assert.ok(sent[0].includes('پاسخ هوشمند') && capHits === 1);
+  assert.ok(aiCalls[0].messages[0].text.includes('[استیکر 😍]') && aiCalls[0].messages[0].text.includes('[گیف]') && aiCalls[0].messages[0].text.includes('من: سلام جان دل'));
+  // خاموش‌کردن کاربر ۷۷۷ فقط برای خودش
+  const R = await A.aiCallback({ id: 'q', from: { id: 777 }, data: 's:ait', message: { message_id: 1, chat: { id: 777 } } }, async () => ['x', { inline_keyboard: [] }], async () => true);
+  assert.equal(R, true);
+  assert.equal(await A.aiBizReply(s1, { from: { id: 9 }, chat: { id: 50 }, text: 'سلام' }, t => sent.push(t), async () => true), false);
+  assert.equal(await A.aiBizReply(s2, { from: { id: 9 }, chat: { id: 51 }, text: 'سلام' }, t => sent.push(t), async () => true), true);
+  // کاربر غیرمجاز نمی‌تواند تنظیم کند
+  await A.aiCallback({ id: 'q', from: { id: 999 }, data: 's:ait', message: { message_id: 1, chat: { id: 999 } } }, async () => ['x', {}], async () => false);
+  assert.equal(await K.getS('ai_on.999', 'none'), 'none');
+}
 console.log('ok test_ai_self');

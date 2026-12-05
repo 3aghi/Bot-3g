@@ -6,6 +6,9 @@ import { useAccount, loggedIn } from './account.js';
 
 export const AI_SCOPES = [['pv', 'فقط پیوی'], ['all', 'پیوی + گروه (فقط وقتی به پیام من ریپلای شود)']];
 const PER_CHAT_HOUR = 6;
+// تنظیمات هر کاربر جدا؛ مالک (حالت ورود اکانت) همان کلیدهای ساده
+const K = (uid, k) => (!uid || Number(uid) === ownerId() ? k : `${k}.${uid}`);
+const gS = (uid, k, d) => getS(K(uid, k), d), pS = (uid, k, v) => putS(K(uid, k), v);
 
 const STYLE_SYSTEM = 'تو نمونه پیام‌های خودِ صاحب یک اکانت تلگرام را می‌خوانی و «پروفایل لحن» می‌نویسی: زبان، رسمی/صمیمی بودن، طول معمول جمله‌ها، استفاده از ایموجی و اصطلاح‌های تکرارشونده، نحوهٔ سلام و خداحافظی. حداکثر ۹ خط فارسی. هیچ جمله یا نام یا شماره یا لینک مشخصی را از نمونه‌ها نقل نکن. فقط خود پروفایل را بنویس.';
 const sys = (persona, style, label, rel) => `تو دستیار صاحب این اکانت تلگرام هستی و به جای او به پیام مخاطب‌ها کوتاه (حداکثر ۲ تا ۳ جمله) و به همان زبان مخاطب پاسخ می‌دهی.
@@ -15,93 +18,134 @@ ${style ? 'لحن صاحب اکانت (از روی نمونه‌ها):\n' + styl
 - هرگز قول پرداخت، انتقال پول، دادن رمز/کد/اطلاعات شخصی یا قرارهای قطعی نده؛ بگو صاحب اکانت خودش جواب می‌دهد.
 - اگر مطمئن نیستی، بگو صاحب اکانت بعداً پاسخ می‌دهد.${label ? '' : ''}`;
 
-export async function aiCfg() {
-  return { on: (await getS('ai_on', '1')) === '1', scope: await getS('ai_scope', 'pv'), label: (await getS('ai_label', '1')) === '1', persona: await getS('ai_persona', ''), style: await getS('ai_style', ''), at: Number(await getS('ai_style_at', '0')) || 0, err: await getS('ai_err', '') };
+export async function aiCfg(uid) {
+  return { on: (await gS(uid, 'ai_on', '1')) === '1', scope: await gS(uid, 'ai_scope', 'pv'), label: (await gS(uid, 'ai_label', '1')) === '1', persona: await gS(uid, 'ai_persona', ''), style: await gS(uid, 'ai_style', ''), at: Number(await gS(uid, 'ai_style_at', '0')) || 0, err: await gS(uid, 'ai_err', '') };
 }
 const errTxt = e => { const s = String(e?.message || e); if (/AI_NOT_ALLOWED/.test(s)) return 'هوش مصنوعی فقط برای سلف خودِ مالک کارخانه فعال است.'; return /AI_OFF/.test(s) ? 'هوش مصنوعی از طرف مالک کارخانه فعلاً خاموش است.' : /AI_HTTP_429/.test(s) ? 'سقف استفادهٔ سرویس هوش مصنوعی پر است.' : /AI_HTTP_(400|401|403)/.test(s) ? 'کلید یا مدل هوش مصنوعی مشکل دارد؛ به مالک کارخانه بگو.' : 'خطا در سرویس هوش مصنوعی.'; };
 
-/** یادگیری لحن از پیام‌های خودِ صاحب اکانت. */
-export async function aiLearn() {
-  if (!(await loggedIn())) return { ok: false, error: 'ابتدا اکانت را وصل کن.' };
-  const r = await useAccount('myStyle');
-  if (!r.ok) return { ok: false, error: 'خواندن پیام‌های خودت ممکن نشد.' };
-  const texts = (r.r.texts || []).map(x => String(x).slice(0, 300));
-  if (texts.length < 8) return { ok: false, error: 'پیام کافی برای یادگیری نبود؛ بعد از چند گفتگو دوباره بزن یا لحن را دستی بنویس.' };
+// نمونهٔ پیام‌های خودِ کاربر در حالت Business (رد شده از ربات)؛ فقط ۶۰ مورد آخر و کوتاه نگه داشته می‌شود
+const kindOf = m => (m.sticker ? `[استیکر ${m.sticker.emoji || ''}]` : m.animation ? '[گیف]' : m.photo ? '[عکس]' : m.voice ? '[ویس]' : m.video_note ? '[ویدیو‌پیام]' : m.video ? '[ویدیو]' : m.audio ? '[موزیک]' : m.document ? '[فایل]' : '');
+/** هر پیام Business (هر دو طرف) در حافظهٔ کوتاه گفتگو ثبت می‌شود تا هوش مصنوعی سطح رابطه را بفهمد. */
+export async function aiBizNote(s, msg) {
+  try {
+    const mine = msg.from?.id === s.uid, t = `${String(msg.text || msg.caption || '').slice(0, 240)} ${kindOf(msg)}`.trim();
+    if (!t) return;
+    const ck = `aicx:${s.uid}:${msg.chat.id}`, arr = (await kvGet(ck)) || [];
+    arr.push({ o: mine ? 1 : 0, t }); await kvSet(ck, arr.slice(-40), 7 * 86400);
+    if (mine && msg.text && msg.text.length >= 2 && msg.text.length <= 300 && !/https?:\/\//.test(msg.text) && !msg.text.startsWith('/')) {
+      const sk = `aisamp:${s.uid}`, sm = (await kvGet(sk)) || []; sm.push(msg.text.slice(0, 300)); await kvSet(sk, sm.slice(-60), 30 * 86400);
+    }
+  } catch { /* نادیده */ }
+}
+
+/** یادگیری لحن: مالک با ورود اکانت از MTProto؛ بقیه از نمونهٔ پیام‌های Business خودشان. */
+export async function aiLearn(uid) {
+  let texts = [];
+  if (!uid || Number(uid) === ownerId()) {
+    if (await loggedIn()) { const r = await useAccount('myStyle'); if (r.ok) texts = (r.r.texts || []).map(x => String(x).slice(0, 300)); }
+  }
+  if (texts.length < 8 && uid) texts = ((await kvGet(`aisamp:${uid}`)) || []).map(x => String(x).slice(0, 300));
+  if (texts.length < 8) return { ok: false, error: 'هنوز پیام کافی برای یادگیری نیست؛ بعد از چند گفتگو دوباره بزن یا لحن را دستی بنویس.' };
   try {
     const out = await ai({ system: STYLE_SYSTEM, messages: [{ role: 'user', text: texts.map((x, i) => `${i + 1}) ${x}`).join('\n').slice(0, 12000) }], max: 500, temperature: 0.3 });
-    await putS('ai_style', out.slice(0, 900)); await putS('ai_style_at', now()); await putS('ai_err', '');
+    await pS(uid, 'ai_style', out.slice(0, 900)); await pS(uid, 'ai_style_at', now()); await pS(uid, 'ai_err', '');
     return { ok: true, n: texts.length };
   } catch (e) { return { ok: false, error: errTxt(e) }; }
 }
 
-/** پاسخ هوشمند به پیام ورودی؛ true اگر پاسخ داده شد. say(text) توسط acct.js می‌آید. */
+/** هستهٔ پاسخ: متن پاسخ یا null. chat = شناسهٔ گفتگو برای سقف ساعتی، convo = متن گفتگوی اخیر. */
+async function compose(uid, body, chat, capOk, getConvo) {
+  const c = await aiCfg(uid);
+  if (!c.on) return null;
+  const h = Math.floor(now() / 3600), key = `aic:${uid || 0}:${chat}:${h}`;
+  const n = Number(await kvGet(key)) || 0;
+  if (n >= PER_CHAT_HOUR) return null;
+  if (!(await capOk())) return null;
+  await kvSet(key, n + 1, 7200);
+  if (!c.style && (await gS(uid, 'ai_style_try', '0')) !== '1') { await pS(uid, 'ai_style_try', '1'); try { const l = await aiLearn(uid); if (l.ok) c.style = await gS(uid, 'ai_style', ''); } catch { /* نادیده */ } }
+  let convo = ''; try { convo = (await getConvo?.()) || ''; } catch { /* نادیده */ }
+  const hist = (await kvGet(`aih:${uid || 0}:${chat}`)) || [];
+  const msgs = convo ? [{ role: 'user', text: 'گفتگوی اخیر (قدیمی‌ترین اول؛ «من» صاحب اکانت است):\n' + convo + '\n\nآخرین پیام او که باید جوابش را بدهی:\n' + body }] : [...hist.slice(-6), { role: 'user', text: body }];
+  while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+  let out;
+  try { out = await ai({ system: sys(c.persona, c.style, c.label, !!convo), messages: msgs, max: 220 }); }
+  catch (e) { await pS(uid, 'ai_err', errTxt(e)); return null; }
+  out = out.slice(0, 900);
+  await kvSet(`aih:${uid || 0}:${chat}`, [...msgs, { role: 'model', text: out }].slice(-8), 3600);
+  return c.label ? `${out}\n\n🤖 پاسخ هوشمند` : out;
+}
+
+/** حالت ورود اکانت (مالک): true اگر پاسخ داده شد. */
 export async function aiReply(m, scope, say, capOk, peer) {
   const c = await aiCfg();
   if (!c.on || (scope === 'g' && c.scope !== 'all')) return false;
   const body = String(m.text || '').trim().slice(0, 600);
   if (body.length < 2) return false;
   const chat = m.chat === 0 ? `p${m.uid}` : `g${m.cid}:${m.from}`;
-  const h = Math.floor(now() / 3600), key = `aic:${chat}:${h}`;
-  const n = Number(await kvGet(key)) || 0;
-  if (n >= PER_CHAT_HOUR) return false;
-  if (!(await capOk())) return false;
-  await kvSet(key, n + 1, 7200);
-  // یادگیری لحن یک‌بار خودکار (اگر هنوز نشده)؛ شکستش جواب را متوقف نمی‌کند
-  if (!c.style && (await getS('ai_style_try', '0')) !== '1') { await putS('ai_style_try', '1'); try { const l = await aiLearn(); if (l.ok) c.style = await getS('ai_style', ''); } catch { /* نادیده */ } }
-  // در پیوی: ۴۰ پیام آخرِ همین گفتگو (با توضیح استیکر/گیف/عکس) برای فهم سطح رابطه
-  let convo = '';
-  if (peer && peer.k === 'u') { try { const r = await useAccount('convo', { k: 'u', id: peer.id, h: peer.h }); if (r.ok && r.r.msgs?.length) convo = r.r.msgs.map(x => (x.o ? 'من: ' : 'او: ') + x.t).join('\n').slice(-4000); } catch { /* نادیده */ } }
-  const hist = (await kvGet(`aih:${chat}`)) || [];
-  const msgs = convo ? [{ role: 'user', text: 'گفتگوی اخیر (قدیمی‌ترین اول؛ «من» صاحب اکانت است):\n' + convo + '\n\nآخرین پیام او که باید جوابش را بدهی:\n' + body }] : [...hist.slice(-6), { role: 'user', text: body }];
-  while (msgs.length && msgs[0].role !== 'user') msgs.shift();
-  let out;
-  try { out = await ai({ system: sys(c.persona, c.style, c.label, !!convo), messages: msgs, max: 220 }); }
-  catch (e) { await putS('ai_err', errTxt(e)); return false; }
-  out = out.slice(0, 900);
-  await say(c.label ? `${out}\n\n🤖 پاسخ هوشمند` : out);
-  await kvSet(`aih:${chat}`, [...msgs, { role: 'model', text: out }].slice(-8), 3600);
-  return true;
+  const out = await compose(0, body, chat, capOk, async () => {
+    if (!(peer && peer.k === 'u')) return '';
+    const r = await useAccount('convo', { k: 'u', id: peer.id, h: peer.h });
+    return r.ok && r.r.msgs?.length ? r.r.msgs.map(x => (x.o ? 'من: ' : 'او: ') + x.t).join('\n').slice(-4000) : '';
+  });
+  if (!out) return false;
+  await say(out); return true;
 }
 
-export async function aiView() {
-  const c = await aiCfg(), ok = await loggedIn();
+/** حالت Business (هر کاربرِ سلف کارخانه، بدون ورود اکانت): true اگر پاسخ داده شد. */
+export async function aiBizReply(s, msg, reply, capOk) {
+  const body = String(msg.text || msg.caption || '').trim().slice(0, 600) || kindOf(msg);
+  if (body.length < 2) return false;
+  const out = await compose(s.uid, body, `b${msg.chat.id}`, capOk, async () => {
+    const arr = ((await kvGet(`aicx:${s.uid}:${msg.chat.id}`)) || []).slice(-40);
+    return arr.map(x => (x.o ? 'من: ' : 'او: ') + x.t).join('\n').slice(-4000);
+  });
+  if (!out) return false;
+  await reply(out); return true;
+}
+
+export async function aiView(uid) {
+  const c = await aiCfg(uid), isOwn = !uid || Number(uid) === ownerId(), ok = isOwn && await loggedIn();
   const on = v => (v ? '🟢' : '⚪️');
-  const lines = [`${on(c.on)} هوش مصنوعی: <b>${c.on ? 'روشن' : 'خاموش'}</b>`, `🎯 دامنه: ${AI_SCOPES.find(s => s[0] === c.scope)?.[1] || ''}`, `🏷 برچسب «پاسخ هوشمند»: ${c.label ? 'روشن' : 'خاموش'}`,
+  const lines = [`${on(c.on)} هوش مصنوعی: <b>${c.on ? 'روشن' : 'خاموش'}</b>`, isOwn ? `🎯 دامنه: ${AI_SCOPES.find(s => s[0] === c.scope)?.[1] || ''}` : '🎯 دامنه: پیوی‌های Business', `🏷 برچسب «پاسخ هوشمند»: ${c.label ? 'روشن' : 'خاموش'}`,
     `🧠 لحن یادگرفته‌شده: ${c.style ? 'دارد ✅' + (c.at ? ` (${new Date(c.at * 1000).toLocaleDateString('fa-IR')})` : '') : 'هنوز نه'}`, c.persona ? `✍️ دستور شما: ${esc(c.persona.slice(0, 120))}` : '✍️ دستور دستی: ندارد',
     c.err ? `⚠️ ${esc(c.err)}` : '', '',
-    'با روشن کردن، فقط «پیام‌های خودت» برای یادگرفتن لحن به سرویس هوش مصنوعی داده می‌شود و فقط یک خلاصهٔ کوتاه ذخیره می‌شود. پاسخ‌ها را مخاطب‌ها می‌بینند؛ پیشنهاد می‌شود برچسب روشن بماند. از این برای مسائل مالی/قطعی استفاده نکن.'].filter(x => x !== '');
+    isOwn ? 'لحن از «پیام‌های خودت» یاد گرفته می‌شود و فقط یک خلاصهٔ کوتاه ذخیره می‌شود. در پیوی ۴۰ پیام آخر هر گفتگو (با نوع استیکر/گیف/عکس) برای فهم سطح رابطه خوانده می‌شود.' : 'تا وقتی روشن باشد، هوش مصنوعی به پیام‌های پیوی‌ات (Business) جواب می‌دهد؛ هر وقت خواستی از همین‌جا خاموشش کن. لحن از پیام‌هایی که خودت می‌فرستی کم‌کم یاد گرفته می‌شود و سطح رابطه از پیام‌های اخیر همان گفتگو فهمیده می‌شود (استیکر/گیف/عکس به‌صورت نوع‌شان دیده می‌شوند).',
+    'پاسخ‌ها را مخاطب‌ها می‌بینند؛ پیشنهاد می‌شود برچسب روشن بماند. برای مسائل مالی/قطعی استفاده نکن.'].filter(x => x !== '');
   return [panel('🤖 هوش مصنوعی سلف', lines), kb(
     [btn(c.on ? '⚪️ خاموش کردن' : '🟢 روشن کردن', 's:ait', c.on ? '' : 'success')],
-    [btn('🎯 دامنه', 's:aisc', ''), btn(c.label ? '🏷 برچسب: روشن' : '🏷 برچسب: خاموش', 's:aib', '')],
-    [btn(ok ? '🧠 یادگیری دوبارهٔ لحن' : '🧠 (اول اکانت را وصل کن)', 's:ail', ''), btn('✍️ دستور دستی', 's:aip', '')],
+    isOwn ? [btn('🎯 دامنه', 's:aisc', ''), btn(c.label ? '🏷 برچسب: روشن' : '🏷 برچسب: خاموش', 's:aib', '')] : [btn(c.label ? '🏷 برچسب: روشن' : '🏷 برچسب: خاموش', 's:aib', '')],
+    [btn('🧠 یادگیری دوبارهٔ لحن', 's:ail', ''), btn('✍️ دستور دستی', 's:aip', '')],
     [btn('🗑 پاک کردن لحن', 's:aic', ''), btn('◀️ پنل', 's:acc', '')])];
 }
 
-export async function aiCallback(q, panelFn) {
-  const act = String(q.data || '').split(':')[1];
-  if (act === 'acc' && String(q.data).startsWith('s:')) { await answer(q); const [t, k] = await panelFn(); await edit(q, t, k); return true; }
-  if (!['ai', 'ait', 'aisc', 'aib', 'ail', 'aip', 'aic'].includes(act) || String(q.data).split(':')[0] !== 's') return false;
-  if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
-  const show = async () => { const [t, k] = await aiView(); await edit(q, t, k); };
+/** callbackهای s:ai* برای هر کاربر مجاز (allowedFn)؛ تنظیم هر کاربر جداست. */
+export async function aiCallback(q, panelFn, allowedFn) {
+  const parts = String(q.data || '').split(':'), act = parts[1];
+  if (parts[0] !== 's') return false;
+  const uid = q.from.id;
+  if (act === 'acc') { await answer(q); const [t, k] = await panelFn(uid); await edit(q, t, k); return true; }
+  if (!['ai', 'ait', 'aisc', 'aib', 'ail', 'aip', 'aic'].includes(act)) return false;
+  if (allowedFn && !(await allowedFn(uid))) { await answer(q, 'ابتدا باید دسترسی سلف فعال باشد.', true); return true; }
+  const show = async () => { const [t, k] = await aiView(uid); await edit(q, t, k); };
   if (act === 'ai') { await answer(q); await show(); return true; }
   if (act === 'ait') {
-    const c = await aiCfg();
-    if (c.on) { await putS('ai_on', '0'); await answer(q, 'خاموش شد.'); return show().then(() => true); }
-    await putS('ai_on', '1'); await answer(q, 'روشن شد؛ در حال یادگیری لحن…');
-    if (!c.style && await loggedIn()) { const r = await aiLearn(); if (!r.ok) await putS('ai_err', r.error); else await putS('ai_err', ''); }
+    const c = await aiCfg(uid);
+    if (c.on) { await pS(uid, 'ai_on', '0'); await answer(q, 'خاموش شد.'); await show(); return true; }
+    await pS(uid, 'ai_on', '1'); await answer(q, 'روشن شد.');
+    if (!c.style) { const r = await aiLearn(uid); await pS(uid, 'ai_err', r.ok ? '' : r.error); }
     await show(); return true;
   }
-  if (act === 'aisc') { const c = await aiCfg(); await putS('ai_scope', c.scope === 'pv' ? 'all' : 'pv'); await answer(q); await show(); return true; }
-  if (act === 'aib') { const c = await aiCfg(); await putS('ai_label', c.label ? '0' : '1'); await answer(q); await show(); return true; }
-  if (act === 'ail') { await answer(q, 'در حال یادگیری…'); const r = await aiLearn(); await putS('ai_err', r.ok ? '' : r.error); await show(); return true; }
-  if (act === 'aic') { await putS('ai_style', ''); await putS('ai_style_at', '0'); await answer(q, 'پاک شد.'); await show(); return true; }
-  await kvSet(`st:${q.from.id}`, { a: 'aipersona' }); await answer(q);
+  if (act === 'aisc') { const c = await aiCfg(uid); await pS(uid, 'ai_scope', c.scope === 'pv' ? 'all' : 'pv'); await answer(q); await show(); return true; }
+  if (act === 'aib') { const c = await aiCfg(uid); await pS(uid, 'ai_label', c.label ? '0' : '1'); await answer(q); await show(); return true; }
+  if (act === 'ail') { await answer(q, 'در حال یادگیری…'); const r = await aiLearn(uid); await pS(uid, 'ai_err', r.ok ? '' : r.error); await show(); return true; }
+  if (act === 'aic') { await pS(uid, 'ai_style', ''); await pS(uid, 'ai_style_at', '0'); await answer(q, 'پاک شد.'); await show(); return true; }
+  await kvSet(`st:${uid}`, { a: 'aipersona' }); await answer(q);
   await send(q.message.chat.id, 'دستور دستی را بفرست (مثلاً: «محترم و کوتاه جواب بده؛ بگو ساعت ۸ شب آنلاین می‌شوم»). برای پاک کردن بنویس: خاموش');
   return true;
 }
 export async function aiMessage(m, state) {
-  if (state?.a !== 'aipersona' || m.from.id !== ownerId()) return false;
-  const t = String(m.text || '').trim();
-  await putS('ai_persona', t === 'خاموش' ? '' : t.slice(0, 500)); await kvDel(`st:${m.from.id}`);
-  const [x, k] = await aiView(); await send(m.chat.id, x, k); return true;
+  if (state?.a !== 'aipersona') return false;
+  const uid = m.from.id, t = String(m.text || '').trim();
+  await pS(uid, 'ai_persona', t === 'خاموش' ? '' : t.slice(0, 500)); await kvDel(`st:${uid}`);
+  const [x, k] = await aiView(uid); await send(m.chat.id, x, k); return true;
 }

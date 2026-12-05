@@ -6,7 +6,7 @@ import { planTier, ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, e
 import { gfTick, gfCallback, gfMessage } from './gifts.js';
 import { helpCallback, helpMenu } from './help.js';
 import { acctTick, SCOPES } from './acct.js';
-import { aiCallback, aiMessage } from './ai_self.js';
+import { aiCallback, aiMessage, aiBizNote, aiBizReply } from './ai_self.js';
 import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
@@ -175,6 +175,7 @@ export async function onBusinessMessage(msg) {
   if (!msg?.business_connection_id || !msg.from || msg.sender_business_bot) return; // پیام خود ربات دوباره پردازش نشود
   const s = await selfByConn(msg.business_connection_id);
   if (!s || !await allowed(s.uid)) return;
+  await aiBizNote(s, msg); // حافظهٔ کوتاه گفتگو برای فهم سطح رابطه
   if (!s.enabled && !(msg.from.id === s.uid && POWER_ON.includes(String(msg.text || '').trim()))) return; // فقط «سلف آن» وقتی خاموش است کار می‌کند
   const rights = rightsOf(s);
   if (msg.from.id === s.uid) { // پیام خروجی خود کاربر → دستورها یا استایل
@@ -191,6 +192,7 @@ export async function onBusinessMessage(msg) {
     const hits = rows.filter(r => (r.exact ? body === r.keyword : body.includes(r.keyword)));
     if (hits.length) { if (await underCap(s)) await reply(s, msg, hits[Math.floor(Math.random() * hits.length)].answer); return; }
   }
+  if (s.enabled && msg.chat.type === 'private' && await aiBizReply(s, msg, t => reply(s, msg, t), () => underCap(s))) return;
   if (s.away_on && s.away_text) {
     const k = `${s.uid}:${msg.chat.id}`;
     const hit = await all('INSERT INTO away_seen(k,ts) VALUES(:k,:t) ON CONFLICT(k) DO UPDATE SET ts=:t WHERE away_seen.ts<:cut RETURNING k', { k, t: now(), cut: now() - AWAY_GAP });
@@ -387,7 +389,8 @@ async function bizHome(uid) {
       [btn('💬 پاسخ‌های خودکار', 's:ar'), btn(s.ar_on ? 'خاموشی پاسخ' : 'روشنی پاسخ', 's:t:ar_on')],
       [btn(s.away_on ? 'منشی: خاموش کن' : 'منشی: روشن کن', 's:t:away_on'), btn('📝 متن منشی', 's:away')],
       [btn(s.clock_on ? 'ساعت: خاموش کن' : '🕐 ساعت: روشن کن', 's:clock'), btn('✍️ استایل', 's:style')],
-      [btn('💎 کیف پول Gram', 'g:w'), btn('🛒 تمدید پلن', 'g:sh')],
+      [btn('🤖 هوش مصنوعی', 's:ai'), btn('💎 کیف پول Gram', 'g:w')],
+      [btn('🛒 تمدید پلن', 'g:sh')],
       owner)];
 }
 async function arView(uid) {
@@ -456,7 +459,7 @@ export async function onCallback(q) {
   if (await gramCallback(q)) return;
   if (await ownerCallback(q)) return;
   if (await gfCallback(q, { tierOf })) return;
-  if (await aiCallback(q, accountPanel)) return;
+  if (await aiCallback(q, uid => home(uid), allowed)) return;
   if (await acctCallback(q, { panel: accountPanel, tierOf })) return;
   if (await tbCallback(q, { tierOf })) return;
   const uid = q.from.id, [, act, arg] = String(q.data || '').split(':');
