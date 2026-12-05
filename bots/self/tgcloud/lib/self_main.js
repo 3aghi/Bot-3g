@@ -369,8 +369,9 @@ async function home(uid) {
   if (isOwner(uid) && await allowed(uid) && ((await loggedIn()) || (await hasCreds() && !(await selfOf(uid))?.conn))) return accountPanel();
   return bizHome(uid);
 }
+async function supportRow() { const v = await getS('support', ''); const u = /^@/.test(v) ? 'https://t.me/' + v.slice(1) : /^https?:/.test(v) ? v : ''; return u ? [btn('📣 پشتیبانی', '', '', u)] : []; }
 async function bizHome(uid) {
-  if (!await allowed(uid)) return [panel('🧩 سلف‌ساز', [`آیدی عددی تو: <code>${uid}</code>`, 'برای فعال شدن: با 💎 Gram پلن بخر (روزانه رایگان هم می‌گیری) یا آیدی را برای مالک ربات بفرست.']), kb([btn('💎 کیف پول Gram', 'g:w', 'success'), btn('🛒 خرید پلن', 'g:sh')])];
+  if (!await allowed(uid)) return [panel('🧩 سلف‌ساز', [`آیدی عددی تو: <code>${uid}</code>`, 'برای فعال شدن: با 💎 Gram پلن بخر (روزانه رایگان هم می‌گیری) یا آیدی را برای مالک ربات بفرست.']), kb([btn('💎 کیف پول Gram', 'g:w', 'success'), btn('🛒 خرید پلن', 'g:sh')], await supportRow())];
   const s = await selfOf(uid), owner = isOwner(uid) ? [btn('👑 مدیریت مالک', 's:own', 'success'), btn('👤 ورود اکانت (اختیاری)', 's:acc')] : null;
   if (!s?.conn) {
     const [t, off] = await guideText();

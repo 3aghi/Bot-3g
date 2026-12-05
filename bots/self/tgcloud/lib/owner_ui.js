@@ -1,6 +1,7 @@
 // پنل مالک سلف‌ساز به سبک نسخهٔ پایتون: منوی اصلی، فهرست اکانت‌ها با وضعیت، کارت هر اکانت (روشن/خاموش، اشتراک ±، پلن، حذف)، جستجو، توضیح پلن‌ها.
 import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, flag, toggle, kvGet, kvSet, kvDel } from './kit.js';
 import { pages } from './help.js';
+import { setCallback, setMessage, statsView, settingsView } from './owner_set.js';
 
 const TIERS = ['normal', 'pro', 'promax', 'vip'];
 const NAME = { normal: '🥉 Normal', pro: '🥈 Pro', promax: '🥇 Pro Max', vip: '👑 VIP' };
@@ -25,9 +26,12 @@ export async function ownerMenu() {
     '➕ <b>افزودن اکانت</b> — آیدی کاربر + روز + پلن',
     '🔎 <b>جستجوی کاربر</b> — با آیدی یا نام',
     '🏷 <b>پلن‌ها</b> — توضیح Normal / Pro / Pro Max / VIP',
+    '🥰 <b>ری‌اکشن همه</b> — با لینک پست، اکانت ری‌اکشن می‌زند',
+    '📊 <b>آمار و لاگ</b> — آمار کلی و پلن‌ها',
+    '⚙️ <b>تنظیمات</b> — ادمین‌ها، پشتیبانی، اسکات گیفت',
     '🚀 <b>ابزار و هشدارها</b> — هشدار انقضا، گزارش، CSV، تمدید گروهی، ارسال به کاربران']),
   kb([btn('📱 اکانت‌ها', 's:ol:0'), btn('➕ افزودن اکانت', 's:oa', 'success')], [btn('🔎 جستجوی کاربر', 's:ou'), btn('🏷 پلن‌ها', 's:op')],
-    [btn('💎 Gram (ارز و فروش)', 'g:cfg', 'success'), btn('🚀 ابزار و هشدارها', 's:otl')], [btn(pub ? '🔒 خصوصی کن' : '🌐 عمومی کن', 's:pub')], [btn('🏠 پنل کاربری', 's:home')])];
+    [btn('🥰 ری‌اکشن همه', 's:rx'), btn('📊 آمار و لاگ', 's:stats')], [btn('⚙️ تنظیمات', 's:set'), btn('🚀 ابزار و هشدارها', 's:otl')], [btn('💎 Gram (ارز و فروش)', 'g:cfg', 'success'), btn(pub ? '🔒 خصوصی کن' : '🌐 عمومی کن', 's:pub')], [btn('🏠 پنل کاربری', 's:home')])];
 }
 export async function listView(page = 0) {
   const rows = await all('SELECT uid,name,allowed,until,tier FROM users WHERE allowed=1 OR until>0 ORDER BY allowed DESC, until DESC, ts DESC LIMIT :l OFFSET :o', { l: PAGE + 1, o: page * PAGE });
@@ -65,6 +69,7 @@ export const toolsView = async () => {
 
 /** callbackهای پنل مالک؛ true اگر مربوط بود. */
 export async function ownerCallback(q) {
+  if (await setCallback(q)) return true;
   const [, act, a1, a2] = String(q.data || '').split(':');
   if (!['own', 'ol', 'oc', 'oct', 'ocd', 'ocp', 'ocx', 'ocxy', 'oa', 'ou', 'op', 'otl'].includes(act)) return false;
   if (!isOwner(q.from.id)) { await answer(q, 'فقط مالک.', true); return true; }
@@ -92,6 +97,7 @@ export async function ownerCallback(q) {
 }
 /** جستجوی کاربر (FSM). true اگر مصرف شد. */
 export async function ownerMessage(m, state) {
+  if (await setMessage(m, state)) return true;
   if (state?.a !== 'osearch' || !isOwner(m.from.id)) return false;
   await kvDel(`st:${m.from.id}`);
   const t = String(m.text || '').trim().replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
