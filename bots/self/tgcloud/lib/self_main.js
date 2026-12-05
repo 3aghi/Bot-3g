@@ -368,8 +368,26 @@ const guideText = async () => {
     'نیازی به شماره، کد ورود یا رمز نیست.'
   ]), me.ok && me.r.can_connect_to_business === false];
 };
+// داشبورد ریشهٔ مالک: پنل عملیاتی سلف + پنل کامل مدیریت کاربران/اشتراک‌ها در همان /start.
+async function ownerDashboard() {
+  const [[ownerText, ownerMarkup], [selfText, selfMarkup]] = await Promise.all([ownerMenu(), accountPanel()]);
+  const rows = [
+    ...(ownerMarkup?.inline_keyboard || []),
+    ...(selfMarkup?.inline_keyboard || [])
+  ];
+  return [
+    panel('👑 داشبورد کامل مالک سلف‌ساز', [
+      'همهٔ امکانات ربات فرزند از همین‌جا در دسترس است.',
+      '',
+      ownerText,
+      '',
+      selfText
+    ]),
+    kb(...rows)
+  ];
+}
 async function home(uid) {
-  if (isOwner(uid) && await allowed(uid) && ((await loggedIn()) || (await hasCreds() && !(await selfOf(uid))?.conn))) return accountPanel();
+  if (isOwner(uid)) return ownerDashboard();
   return bizHome(uid);
 }
 async function supportRow() { const v = await getS('support', ''); const u = /^@/.test(v) ? 'https://t.me/' + v.slice(1) : /^https?:/.test(v) ? v : ''; return u ? [btn('📣 پشتیبانی', '', '', u)] : []; }
