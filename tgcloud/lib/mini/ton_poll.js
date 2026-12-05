@@ -25,7 +25,7 @@ async function getJson(url, params, headers) {
   let timer;
   const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS); });
   let r;
-  try { r = await Promise.race([fetch(url + qs, headers ? { headers } : undefined), timeout]); } finally { clearTimeout(timer); }
+  try { r = await Promise.race([fetch(url + qs, headers ? { headers } : undefined), timeout]); } finally { if (typeof clearTimeout === "function") clearTimeout(timer); }
   let data;
   try { data = await r.json(); } catch { throw new Error(`HTTP ${r.status} پاسخ نامعتبر`); }
   if (r.status >= 400) throw new Error(`HTTP ${r.status}: ${String(data?.error || JSON.stringify(data)).slice(0, 80)}`);
