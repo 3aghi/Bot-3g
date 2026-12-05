@@ -348,6 +348,7 @@ export async function tick() {
     const r = await setName(s, t);
     if (r.ok) await upd(s.uid, 'clock_last', t);
   }
+  if (acl === 'turbo') return 'turbo';
   if (acl === 'fast' || tb === 'fast' || gf === 'fast') return 'fast';
   return acc || bcAgain || !!subs || !!(await get("SELECT uid FROM selfs WHERE clock_on=1 AND conn<>'' LIMIT 1"));
 }

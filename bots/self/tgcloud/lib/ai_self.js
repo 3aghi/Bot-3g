@@ -39,6 +39,17 @@ export async function aiBizNote(s, msg) {
   } catch { /* نادیده */ }
 }
 
+/** حالت ورود اکانت: هر پیام پیوی (ورودی/خروجی) برای «رفیق» و فهم سطح رابطه ثبت می‌شود. */
+export async function aiAcctNote(m, t, name) {
+  try {
+    if (m.chat !== 0 || !t || t.k !== 'u') return;
+    const uid = ownerId(), mine = m.out ? 1 : 0, id = String(t.id), txt = String(m.text || '').slice(0, 240).trim();
+    if (!txt) return;
+    if (!mine) { const cn = `aicon:${uid}`, cs = (await kvGet(cn)) || {}; cs[id] = { n: String(name || id).slice(0, 40), u: '', t: now(), h: t.h }; const keys = Object.keys(cs).sort((a, b) => cs[b].t - cs[a].t).slice(0, 30), o = {}; for (const k of keys) o[k] = cs[k]; await kvSet(cn, o, 30 * 86400); }
+    const ck = `aicx:${uid}:${id}`, arr = (await kvGet(ck)) || []; arr.push({ o: mine, t: txt }); await kvSet(ck, arr.slice(-40), 7 * 86400);
+  } catch { /* نادیده */ }
+}
+
 /** یادگیری لحن: مالک با ورود اکانت از MTProto؛ بقیه از نمونهٔ پیام‌های Business خودشان. */
 export async function aiLearn(uid) {
   let texts = [];
@@ -58,11 +69,14 @@ export async function aiLearn(uid) {
 async function compose(uid, body, chat, capOk, getConvo, chatId) {
   const c = await aiCfg(uid);
   if (!c.on) return null;
-  const h = Math.floor(now() / 3600), key = `aic:${uid || 0}:${chat}:${h}`;
-  const n = Number(await kvGet(key)) || 0;
-  if (n >= PER_CHAT_HOUR) return null;
-  if (!(await capOk())) return null;
-  await kvSet(key, n + 1, 7200);
+  const unlimited = !uid || Number(uid) === ownerId(); // مالک: بدون هیچ سقفی (فقط کاربران دیگر سقف ساعتی دارند)
+  if (!unlimited) {
+    const h = Math.floor(now() / 3600), key = `aic:${uid || 0}:${chat}:${h}`;
+    const n = Number(await kvGet(key)) || 0;
+    if (n >= PER_CHAT_HOUR) return null;
+    if (!(await capOk())) return null;
+    await kvSet(key, n + 1, 7200);
+  }
   if (!c.style && (await gS(uid, 'ai_style_try', '0')) !== '1') { await pS(uid, 'ai_style_try', '1'); try { const l = await aiLearn(uid); if (l.ok) c.style = await gS(uid, 'ai_style', ''); } catch { /* نادیده */ } }
   let convo = ''; try { convo = (await getConvo?.()) || ''; } catch { /* نادیده */ }
   const hist = (await kvGet(`aih:${uid || 0}:${chat}`)) || [];
@@ -70,7 +84,7 @@ async function compose(uid, body, chat, capOk, getConvo, chatId) {
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
   let out;
   try { out = await ai({ system: sys(c.persona, c.style, c.label, !!convo, (await rulesOf(uid)).map((r, i) => `${i + 1}) ${r}`).join('\n'), chatId ? (await dirsOf(uid))[chatId] || '' : ''), messages: msgs, max: 220 }); }
-  catch (e) { await pS(uid, 'ai_err', errTxt(e)); return null; }
+  catch (e) { await pS(uid, 'ai_err', errTxt(e)); if (/AI_NOT_ALLOWED/.test(String(e?.message || e))) await pS(uid, 'ai_denied', '1'); return null; }
   out = out.slice(0, 900);
   await kvSet(`aih:${uid || 0}:${chat}`, [...msgs, { role: 'model', text: out }].slice(-8), 3600);
   const hasDir = chatId && (await dirsOf(uid))[chatId];
@@ -204,7 +218,7 @@ export async function aiFriend(m) {
   if (j.send?.to && j.send?.text) {
     const id = findContact(cs, j.send.to);
     if (!id) out.push(`⚠️ «${esc(j.send.to)}» را بین مخاطب‌های اخیر پیدا نکردم؛ باید اول به تو پیام داده باشد.`);
-    else { await kvSet(`aipend:${uid}`, { id, text: String(j.send.text).slice(0, 1000) }, 1800); out.push(`✉️ پیش‌نویس برای «${esc(cs[id].n)}»:\n<blockquote>${esc(String(j.send.text).slice(0, 1000))}</blockquote>`); kbd = kb([btn('✅ بفرست', 's:aiy', 'success'), btn('❌ لغو', 's:aix', '')]); }
+    else { await kvSet(`aipend:${uid}`, { id, h: cs[id]?.h || '', text: String(j.send.text).slice(0, 1000) }, 1800); out.push(`✉️ پیش‌نویس برای «${esc(cs[id].n)}»:\n<blockquote>${esc(String(j.send.text).slice(0, 1000))}</blockquote>`); kbd = kb([btn('✅ بفرست', 's:aiy', 'success'), btn('❌ لغو', 's:aix', '')]); }
   }
   await kvSet(`aifh:${uid}`, [...msgs, { role: 'model', text: String(j.say || '').slice(0, 600) }].slice(-10), 6 * 3600);
   await send(m.chat.id, out.join('\n\n'), kbd);
@@ -219,8 +233,11 @@ export async function aiPendingCb(q, allowedFn) {
   const p = await kvGet(`aipend:${uid}`); await kvDel(`aipend:${uid}`);
   if (parts[1] === 'aix') { await answer(q, 'لغو شد'); return true; }
   if (!p) { await answer(q, 'پیش‌نویس منقضی شده.', true); return true; }
-  const self = await get('SELECT conn FROM selfs WHERE uid=:u', { u: uid });
-  if (!self?.conn) { await answer(q, 'اتصال Business فعال نیست.', true); return true; }
+  const self = await get('SELECT conn FROM selfs WHERE uid=:u', { u: uid }).catch(() => null);
+  if (!self?.conn) { // حالت ورود اکانت: ارسال با خود اکانت
+    if (p.h && (await loggedIn())) { const r = await useAccount('say', { k: 'u', id: p.id, h: p.h, text: p.text }); await answer(q, r.ok ? 'فرستاده شد ✅' : 'ارسال نشد ❌', !r.ok); return true; }
+    await answer(q, 'اتصال Business یا ورود اکانت فعال نیست.', true); return true;
+  }
   const r = await tg('sendMessage', { business_connection_id: self.conn, chat_id: Number(p.id), text: p.text });
   await answer(q, r.ok ? 'فرستاده شد ✅' : 'ارسال نشد ❌', !r.ok);
   return true;

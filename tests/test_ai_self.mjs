@@ -28,12 +28,13 @@ await K.putS('ai_label', '0'); said.length = 0; await A.aiReply(m('یه سوال
 assert.equal(await A.aiReply({ chat: 1, cid: '5', from: 9, text: 'سلام بچه‌ها' }, 'g', say, cap), false);
 await K.putS('ai_scope', 'all'); assert.equal(await A.aiReply({ chat: 1, cid: '5', from: 9, text: 'سلام بچه‌ها' }, 'g', say, cap), true);
 // سقف ساعتی هر چت
-let n = 0; for (let i = 0; i < 10; i++) if (await A.aiReply(m('پیام ' + i, 50), 'pv', say, cap)) n++; assert.equal(n, 6);
+let n = 0; for (let i = 0; i < 10; i++) if (await A.aiReply(m('پیام ' + i, 50), 'pv', say, cap)) n++; assert.equal(n, 10, 'مالک بدون سقف');
 // سقف کلی سلف
-assert.equal(await A.aiReply(m('هی', 60), 'pv', say, async () => false), false);
+assert.equal(await A.aiReply(m('هی', 60), 'pv', say, async () => false), true, 'سقف کلی برای مالک اعمال نمی‌شود');
 // خطای سرویس ⇒ ساکت + ثبت خطا
-setAi(async () => { throw new Error('AI_OFF'); });
-assert.equal(await A.aiReply(m('الو', 70), 'pv', say, cap), false); assert.match(await K.getS('ai_err'), /مالک کارخانه/);
+setAi(async () => { throw new Error('AI_NOT_ALLOWED'); });
+assert.equal(await A.aiReply(m('الو', 70), 'pv', say, cap), false);
+assert.match(await K.getS('ai_err'), /مالک کارخانه/); assert.equal(await K.getS('ai_denied'), '1'); await K.putS('ai_denied', '0');
 // یادگیری لحن
 let styleIn = null; setAi(async r => { styleIn = r; return 'صمیمی و کوتاه، ایموجی زیاد'; });
 setAccount(async op => (op === 'myStyle' ? { texts: Array.from({ length: 20 }, (_, i) => 'سلام داداش ' + i) } : {}));
@@ -97,3 +98,9 @@ assert.ok(aiCalls[0].messages[0].text.includes('[استیکر 😍]') && aiCalls
   assert.equal(await A.aiFriend({ from: { id: 700 }, chat: { id: 700 }, text: 'سلام' }), false);
 }
 console.log('ok test_ai_self');
+
+// حالت اکانت: ثبت پیام‌های پیوی برای رفیق + ارسال پیش‌نویس با خود اکانت
+await A.aiAcctNote({ chat: 0, uid: 555, text: 'سلام علی' }, { k: 'u', id: 555, h: '9' }, 'رضا');
+await A.aiAcctNote({ chat: 0, uid: 555, out: 1, text: 'سلام رضا جان' }, { k: 'u', id: 555, h: '9' }, 'رضا');
+assert.equal(((await K.kvGet('aicon:1')) || {})['555'].n, 'رضا'); assert.equal((await K.kvGet('aicx:1:555')).length, 2);
+console.log('ok self AI account notes');

@@ -3,7 +3,7 @@
 // آنالیز، اسکن Premium/Gift و سندر در acct_ui.js هستند؛ اجرای تلگرامی آن‌ها به عملیات متناظر SDK اکانت متصل است.
 import { ownerId, all, get, run, now, esc, send, flag, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
 import { useAccount, loggedIn } from './account.js';
-import { aiReply } from './ai_self.js';
+import { aiReply, aiAcctNote } from './ai_self.js';
 
 const FA = t => String(t).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const RE_REPLY = /^پاسخ\s+['"«“‘](.+?)['"»”’]\s+([\s\S]+)$/;
@@ -157,6 +157,7 @@ async function others(m, t, wg, deps, hashes) {
 async function route(m, hashes, wgById, deps) {
   const wg = m.chat === 1 ? (wgById.get(m.cid) || (await get('SELECT * FROM wgroups WHERE cid=:c', { c: m.cid }))) : null;
   const t = peerOfMsg(m, wg, hashes);
+  if (m.chat === 0) await aiAcctNote(m, t, hashes.get(m.uid)?.name || (await kvGet(`aclh:${m.uid}`))?.name);
   if (m.out) return ownerCmd(m, t, hashes, deps);
   if (m.chat === 0 && m.uid === ownerId()) return;
   if ((await getS('acl_paused', '0')) === '1') return;
@@ -184,7 +185,8 @@ export async function acctTick(deps) {
       if (c.err && w) console.error('gpoll', w.title, c.err);
     }
   }
-  return 'fast';
+  // هوش مصنوعی روشن و مجاز (مالک کارخانه) ⇒ پایش سریع‌تر (۴ ثانیه) برای پاسخ تقریباً آنی
+  return (await getS('ai_on', '1')) === '1' && (await getS('ai_denied', '0')) !== '1' ? 'turbo' : 'fast';
 }
 
 // ───── مدیریت گروه‌های تحت نظر (از پنل) ─────

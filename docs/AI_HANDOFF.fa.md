@@ -287,3 +287,8 @@
 - تایم‌اوت‌ها ۶ث→۲۰ث (مستقیم) و ۱۲ث→۴۰ث (میزبان)؛ AbortSignal در Cloudflare. خطاها جزئیات دارند (`AI_NET:…`, `AI_HOSTDOWN:…`).
 - «تست کامل» در مینی‌اپ: هر سرویس (gemini/groq/llm) × مسیر (سرور تلگرام/Cloudflare) هم‌زمان؛ `AI.probe(cfg, only, via)`، `req.only` در هر دو ai.js. خطاها در اعلان‌ها.
 - ⚠️ **Telegram Serverless نه `setTimeout` دارد نه `clearTimeout`.** هر `setTimeout` بدون `typeof` در مسیر مادر ReferenceError می‌دهد (ریشهٔ «AI_HOSTDOWN/AI_NET» و استخر ری‌اکشن خالی). در `ai.js`, `react_core.js`, `ton_poll.js` محافظ گذاشته شد؛ روی Serverless تایم‌اوت اعمال نمی‌شود. تست: `test_mini_ai.mjs` (بدون تایمر).
+
+## هوش مصنوعی روی اکانت مالک: بدون سقف + رفیق (۱۴۰۵/۰۹)
+- `ai_self.js compose`: مالک (uid=0/ownerId) از سقف ساعتی هر چت و سقف کلی `capOk` معاف است؛ کاربران دیگر سقف ۶ در ساعت را دارند. `ai_denied` وقتی میزبان AI_NOT_ALLOWED بدهد ثبت می‌شود.
+- حالت اکانت: `aiAcctNote` پیام‌های پیوی (ورودی/خروجی) را برای «رفیق» ثبت می‌کند (`aicon/aicx` با hash)؛ پیش‌نویس ارسال در نبود Business با `useAccount('say')`.
+- سرعت: اگر AI روشن و مجاز باشد `acctTick` مقدار `'turbo'` برمی‌گرداند ⇒ آلارم DO هر ۴ ثانیه (به‌جای ۱۵). تأخیر پاسخ ≈ ۴ث + زمان مدل.

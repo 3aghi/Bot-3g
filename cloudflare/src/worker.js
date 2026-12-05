@@ -278,7 +278,7 @@ export class Bot extends DurableObject {
     let again = true; // خطای موقت زنجیرهٔ آلارم را قطع نکند
     try { again = await this.run(kind, await this.childStore(cfg), () => kind.tick()); }
     catch (e) { console.error('tick failed', cfg.botId, e?.message || e); }
-    if (again === 'fast') { const at = Date.now() + 15000, cur = await this.ctx.storage.getAlarm(); if (!cur || cur > at) await this.ctx.storage.setAlarm(at); }
+    if (again === 'fast' || again === 'turbo') { const at = Date.now() + (again === 'turbo' ? 4000 : 15000), cur = await this.ctx.storage.getAlarm(); if (!cur || cur > at) await this.ctx.storage.setAlarm(at); }
     else if (again) await this.arm(); else await this.armExpiry(cfg);
   }
   // ── هشدار پایان اشتراک (۳ روز و ۱ روز مانده) به مالک، با خود ربات فرزند ──
