@@ -7,31 +7,29 @@ else h='<div class="receipt"><div class="row"><span>API ID</span><b dir="ltr">'+
 sheet(I("key")+"دریافت API ID و HASH",h,"بدون نیاز به my.telegram.org")}
 function acOpen(fill){S.ac={step:"phone",fill:!!fill};acSheet()}
 function apiManual(){sheet(I("key")+"گرفتن API ID و HASH",'<ol style="line-height:2;padding-inline-start:20px;margin:0 0 8px"><li>مرورگر گوشی را باز کن و برو به <b dir="ltr">my.telegram.org</b></li><li>شمارهٔ اکانتت را با کد کشور بزن (مثل +98912…) و کدی را که داخل تلگرام برایت می‌آید همان‌جا وارد کن.</li><li>روی <b>API development tools</b> بزن.</li><li>اگر برنامه نداری، <b>App title</b> و <b>Short name</b> را هر چیزی بنویس (مثلاً mybots)، Platform را Other بگذار و Create را بزن.</li><li>دو مقدار <b>api_id</b> (عدد) و <b>api_hash</b> (۳۲ حرف و عدد) را کپی کن و اینجا بگذار.</li></ol>'+note("کد ورود را فقط در سایت رسمی my.telegram.org وارد کن، نه جای دیگر. اگر سایت «ERROR» داد، چند دقیقه صبر کن یا VPN را خاموش کن.",0,"key"),"")}
-function apiGuide(st){const a=S.ac=st||S.ac||{step:"phone"};
+function acSave(a){try{if(a&&(a.step==="code"||a.step==="app"))localStorage.setItem("ac_state",JSON.stringify({t:Date.now(),a:{step:a.step,phone:a.phone,hash:a.hash,jar:a.jar,title:a.title,short:a.short,why:a.why,fill:a.fill}}));else localStorage.removeItem("ac_state")}catch(e){}}
+function acRestore(){try{const r=JSON.parse(localStorage.getItem("ac_state")||"null");if(r&&Date.now()-r.t<600000)return r.a}catch(e){}return null}
+function apiGuide(st){const a=S.ac=st||(S.ac&&S.ac.step!=="phone"?S.ac:acRestore())||S.ac||{step:"phone"};acSave(a);
 const own=S.me&&S.me.is_factory,sh=S.acs;
 const ownBox=own?'<div class="section" style="margin:12px 0 4px">API مشترک همهٔ ربات‌ها</div><div class="muted" style="margin-bottom:8px">'+(sh&&sh.set?"ثبت شده: <b dir=\"ltr\">"+esc(sh.api_id)+"</b> / …"+esc(sh.hash_tail)+" — کاربران دیگر API نمی‌دهند.":"ثبت نشده؛ کاربران باید خودشان API بدهند. بعد از گرفتن API، دکمهٔ «ثبت برای همه» را بزن.")+'</div>'+(sh&&sh.set?'<button class="btn sm ghost danger" data-a="acShClear">پاک کردن API مشترک</button>':""):"";
 const warn=note("شماره و کد فقط برای گرفتن همین API از سایت رسمی my.telegram.org استفاده می‌شود و ذخیره نمی‌شود. کد را به هیچ‌کس دیگر نده. اگر دوست نداری، «راهنمای دستی» را بزن.",0,"key");
 let h;
-if(a.step==="done")h='<div class="muted" style="margin-bottom:8px">'+(a.created?"برنامهٔ جدید ساخته شد.":"برنامهٔ قبلی‌ات پیدا شد.")+' این دو مقدار را کپی کن و در ساخت ربات بگذار:</div><label class="muted">API ID</label><div class="codebox" dir="ltr">'+esc(a.id)+'</div><button class="btn sm ghost" data-a="copyv" data-v="'+esc(a.id)+'">'+I("copy")+'کپی API ID</button><label class="muted" style="display:block;margin-top:10px">API HASH</label><div class="codebox" dir="ltr" style="word-break:break-all">'+esc(a.hv)+'</div><button class="btn sm ghost" data-a="copyv" data-v="'+esc(a.hv)+'">'+I("copy")+'کپی API HASH</button>'+(own?'<button class="btn full success" style="margin-top:12px" data-a="acShSave">ثبت برای همهٔ ربات‌ها (کاربران API نمی‌دهند)</button>':"")+'<button class="btn full" style="margin-top:8px" data-a="acDone">تمام شد</button>'+note("این مقادیر جای دیگری ذخیره نمی‌شود؛ همین‌جا کپی کن.",0,"key");
+if(a.step==="done")h='<div class="muted" style="margin-bottom:8px">'+(a.created?"برنامهٔ جدید ساخته شد.":"برنامهٔ قبلی‌ات پیدا شد.")+' این دو مقدار را کپی کن و در ساخت ربات بگذار:</div><label class="muted">API ID</label><div class="codebox" dir="ltr">'+esc(a.id)+'</div><button class="btn sm ghost" data-a="copyv" data-v="'+esc(a.id)+'">'+I("copy")+'کپی API ID</button><label class="muted" style="display:block;margin-top:10px">API HASH</label><div class="codebox" dir="ltr" style="word-break:break-all">'+esc(a.hv)+'</div><button class="btn sm ghost" data-a="copyv" data-v="'+esc(a.hv)+'">'+I("copy")+'کپی API HASH</button>'+(own?'<button class="btn full success" style="margin-top:12px" data-a="acShSave">ثبت برای همهٔ ربات‌ها (کاربران API نمی‌دهند)</button>':"")+(a.fill&&S.wz?'<button class="btn full success" style="margin-top:8px" data-a="acUse">استفاده در ساخت ربات</button>':"")+'<button class="btn full" style="margin-top:8px" data-a="acDone">تمام شد</button>'+note("این مقادیر جای دیگری ذخیره نمی‌شود؛ همین‌جا کپی کن.",0,"key");
 else if(a.step==="code")h='<div class="muted" style="margin-bottom:8px">تلگرام یک کد (حروف و عدد) داخل خود تلگرام برای <b dir="ltr">'+esc(a.phone)+'</b> فرستاد؛ همان را اینجا بنویس.</div><div class="field"><label>کد تلگرام</label><input id="ac_code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" dir="ltr" placeholder="مثلاً aB3dE9"></div><button class="btn full" data-a="acVerify">تأیید و دریافت API</button><button class="btn sm ghost" style="margin-top:8px" data-a="acBack">شمارهٔ دیگر</button>'+warn;
 else h='<div class="muted" style="margin-bottom:8px">شمارهٔ اکانتت را با کد کشور بنویس تا API ID و HASH را برایت بگیرم.</div><div class="field"><label>شماره</label><input id="ac_phone" inputmode="tel" autocomplete="off" dir="ltr" placeholder="+98912…" value="'+esc(a.phone||"")+'"></div><button class="btn full" data-a="acSend">ارسال کد</button><button class="btn sm ghost" style="margin-top:8px" data-a="apiManual">راهنمای دستی</button>'+warn;
 sheet(I("key")+"گرفتن API ID و HASH",h+ownBox,"")}
 function acResult(r){if(r.need_app)apiGuide({step:"app",jar:r.jar,title:r.title,short:r.short,why:r.why});else apiGuide({step:"done",id:String(r.api_id),hv:r.api_hash,created:r.created})}
 Object.assign(ACT,{
 acCreate:(v,b)=>run(b,async()=>{const a=S.ac||{};acResult(await api("/api/mini/apicreds/create",{jar:a.jar,title:fv("ac_title"),short:fv("ac_short")}))}),
-apiManual:()=>apiManual(),acBack:()=>apiGuide({step:"phone"}),acDone:()=>{S.ac=null;closeSheet()},
+apiManual:()=>apiManual(),acBack:()=>apiGuide({step:"phone"}),acDone:()=>{S.ac=null;acSave(null);closeSheet()},
 acSend:(v,b)=>run(b,async()=>{const phone=fv("ac_phone");const r=await api("/api/mini/apicreds/send",{phone});apiGuide({step:"code",phone:r.phone,hash:r.hash,jar:r.jar})}),
 acVerify:(v,b)=>run(b,async()=>{const a=S.ac||{};const r=await api("/api/mini/apicreds/verify",{phone:a.phone,hash:a.hash,jar:a.jar,code:fv("ac_code")});acResult(r)}),
-apiGuide:()=>{(S.me&&S.me.is_factory?api("/api/mini/admin/apicreds").then(r=>{S.acs=r}).catch(()=>{}):Promise.resolve()).then(()=>apiGuide({step:"phone"}))},
+apiGuide:()=>{(S.me&&S.me.is_factory?api("/api/mini/admin/apicreds").then(r=>{S.acs=r}).catch(()=>{}):Promise.resolve()).then(()=>apiGuide(acRestore()||{step:"phone"}))},
 acShSave:(v,b)=>run(b,async()=>{const a=S.ac||{};S.acs=await api("/api/mini/admin/apicreds",{api_id:a.id,api_hash:a.hv});toast("برای همهٔ ربات‌ها ثبت شد");apiGuide({step:"done",id:a.id,hv:a.hv,created:a.created})}),
 acShClear:(v,b)=>run(b,async()=>{S.acs=await api("/api/mini/admin/apicreds",{clear:1});apiGuide({step:"phone"})}),
-acOpen:()=>acOpen(false),
-acOpenWz:()=>acOpen(true),
-acSend:(v,b)=>run(b,async()=>{const phone=fv("ac_phone").trim();await api("/api/mini/apicreds/send",{phone});S.ac.phone=phone;S.ac.step="code";acSheet()}),
-acVerify:(v,b)=>run(b,async()=>{const code=fv("ac_code").trim();const r=await api("/api/mini/apicreds/verify",{code});S.ac.res={api_id:r.api_id,api_hash:r.api_hash,created:r.created};S.ac.step="done";acSheet()}),
-acBack:()=>{api("/api/mini/apicreds/cancel",{}).catch(()=>{});S.ac.step="phone";acSheet()},
-acCopy:v=>copy(v==="id"?String(S.ac.res.api_id):S.ac.res.api_hash),
-acUse:()=>{if(S.wz){S.wz.api_id=String(S.ac.res.api_id);S.wz.api_hash=S.ac.res.api_hash}S.ac=null;closeSheet();render()}
+acOpen:()=>apiGuide(acRestore()||{step:"phone",fill:0}),
+acOpenWz:()=>apiGuide(acRestore()||{step:"phone",fill:1}),
+acUse:()=>{const a=S.ac||{};if(S.wz&&a.id){S.wz.api_id=String(a.id);S.wz.api_hash=a.hv}S.ac=null;closeSheet();render()}
 });
 
 /* v32: حریف‌های هوش مصنوعی (پنل مالک) */

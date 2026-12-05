@@ -267,3 +267,8 @@
 - Cloudflare: DO سراسری فهرست سلف‌های روشن را نگه می‌دارد (`poolAdd/poolDel/poolList`، قلاب در provision/start/stop/destroy). `childStore` برای ممبرگیر `rx:{pool,run}` می‌دهد؛ در کد با `globalThis.__saghiRx()`.
 - `bots/member/.../mg_rx.js`: دکمهٔ «❤️ ری‌اکشن» فقط پلن سلطنتی؛ لینک پست ← تعداد ← ایموجی ← تأیید؛ کسر یونی، اجرا با اکانت‌های استخر (`deliver({react})`)، بازگشت پول ناموفق‌ها. تنظیمات: `reaction_price_10`, `reaction_max_quantity`, `reaction_tax_pct`, `reaction_orders_enabled`.
 - فقط آزمون خودکار؛ اجرای زنده بررسی نشده. ممبر جعلی/SMM عمداً ساخته نشده.
+
+## رفع خرابی ابزار API (۱۴۰۵/۰۹)
+- علت اصلی: در `ui_src/app11.js` کدِ قدیمی (v31) کلیدهای `acSend/acVerify/acBack` را در همان `Object.assign(ACT,…)` دوباره تعریف می‌کرد و نسخهٔ جدید (با hash/jar/کوکی) را بازنویسی می‌کرد. حذف شد.
+- مرحلهٔ ویزارد (code/app) ۱۰ دقیقه در localStorage می‌ماند تا اگر مینی‌اپ بسته/ریلود شد (رفتن به تلگرام برای خواندن کد) ادامه پیدا کند. دکمهٔ «استفاده در ساخت ربات» هم اضافه شد.
+- ⚠️ هنگام افزودن کلید به `ACT` اول با grep چک کن تکراری نباشد.
