@@ -7,7 +7,7 @@ async function gemini(cfg, req) {
   if (req.system) body.systemInstruction = { parts: [{ text: String(req.system).slice(0, 8000) }] };
   let last = 'AI_EMPTY';
   const express = /^AQ\./.test(cfg.key);
-  for (const model of [...new Set([cfg.model || 'gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash'])]) {
+  for (const model of [...new Set([cfg.model || 'gemini-3.5-flash', 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'])]) {
     for (const url of express ? [`https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent`, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`] : [`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`]) {
       let r;
       try { r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) }); }

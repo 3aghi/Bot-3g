@@ -3,7 +3,9 @@ import * as W from '../wallet/core.js';
 import * as F from '../factory.js';
 import * as AI from '../ai.js';
 import { notice } from '../notices.js';
-import { SUPPORT_SYSTEM } from '../ai_kb.js';
+import { report } from './report_routes.js';
+import { all, get } from '../wallet/sql.js';
+import { SUPPORT_SYSTEM, BOSS_SYSTEM } from '../ai_kb.js';
 import { guard, err, ownerOnly, audit, OWNER } from './guard.js';
 
 const day = () => Math.floor((Date.now() / 1000 + 12600) / 86400);
@@ -25,20 +27,47 @@ export async function supportChat(ctx, _q, d) {
   const { uid } = await guard(ctx, true);
   const c = await AI.config();
   if (!c.on || !c.support || (!c.key && !c.groq_key && !(c.llm_key && c.llm_url))) err('پشتیبان هوشمند فعلاً خاموش است؛ از مالک بپرس.');
-  const q = String(d?.q || '').trim().slice(0, 500);
+  let q = String(d?.q || '').trim().slice(0, 500);
+  const code = String(await W.setting('ai_boss_code', '')).trim();
+  const isOwner = String(uid) === String(OWNER);
+  const strip = t => (code ? String(t).split(code).join('…') : String(t));
+  let boss = false;
+  if (isOwner && code.length >= 4) {
+    if (q.includes(code)) await W.setSetting(`ai_boss:${uid}`, String(Math.floor(Date.now() / 1000) + 3600)); // یک ساعت باز می‌ماند
+    boss = Number(await W.setting(`ai_boss:${uid}`, '0')) > Math.floor(Date.now() / 1000);
+  }
+  q = strip(q);
   if (q.length < 2) err('سؤالت را بنویس.');
-  if (!(await bump(`aiu:${uid}`, c.daily))) err(`سقف روزانهٔ پرسش (${c.daily}) پر شد؛ فردا دوباره بپرس.`);
-  if (!(await bump('aig', GLOBAL_CAP))) err('پشتیبان امروز پرمشغله است؛ کمی بعد دوباره بپرس.');
-  const hist = (Array.isArray(d?.hist) ? d.hist : []).slice(-6).map(h => ({ role: h?.r === 'a' ? 'model' : 'user', text: String(h?.t || '').slice(0, 500) })).filter(m => m.text);
+  if (!boss) {
+    if (!(await bump(`aiu:${uid}`, c.daily))) err(`سقف روزانهٔ پرسش (${c.daily}) پر شد؛ فردا دوباره بپرس.`);
+    if (!(await bump('aig', GLOBAL_CAP))) err('پشتیبان امروز پرمشغله است؛ کمی بعد دوباره بپرس.');
+  }
+  const hist = (Array.isArray(d?.hist) ? d.hist : []).slice(-6).map(h => ({ role: h?.r === 'a' ? 'model' : 'user', text: strip(String(h?.t || '').slice(0, 500)) })).filter(m => m.text);
   while (hist.length && hist[0].role !== 'user') hist.shift();
   const msgs = [...hist, { role: 'user', text: q }];
-  try { return { ok: true, a: await AI.generate(c, { system: SUPPORT_SYSTEM, messages: msgs, max: 420 }) }; }
+  const system = boss ? BOSS_SYSTEM + '\n\nآمار:\n' + (await bossFacts(ctx)) : SUPPORT_SYSTEM + '\n\nوضعیت کاربر (فقط برای مشاوره به خودش):\n' + (await userFacts(uid));
+  try { return { ok: true, a: await AI.generate(c, { system, messages: msgs, max: boss ? 600 : 520 }), boss }; }
   catch (e) { await logAiErr('پشتیبان مینی‌اپ', e, c); err(AI.safeErr(e)); }
+}
+async function userFacts(uid) {
+  try {
+    const bots = await all('SELECT kind,displayName,status FROM child_bots WHERE ownerTelegramId=:u ORDER BY id DESC LIMIT 8', { u: String(uid) });
+    return bots.length ? 'ربات‌های ساخته‌شدهٔ این کاربر: ' + bots.map(b => `${b.kind} «${String(b.displayName).slice(0, 30)}» (${b.status})`).join('، ') : 'این کاربر هنوز رباتی نساخته است.';
+  } catch { return 'نامشخص'; }
+}
+async function bossFacts(ctx) {
+  const out = [];
+  try { const r7 = await report(ctx, null, { days: 7 }), r30 = await report(ctx, null, { days: 30 });
+    out.push(`درآمد خالص ۷ روز: ${r7.net.ton} TON و ${r7.net.stars} استارز؛ ۳۰ روز: ${r30.net.ton} TON و ${r30.net.stars} استارز`, `واریز ۳۰ روز: ${r30.deposits.ton} TON، ${r30.deposits.stars} استارز`, `کاربران جدید ۷ روز: ${r7.new_users}، ۳۰ روز: ${r30.new_users}`,
+      'ساخت ربات ۳۰ روز: ' + (r30.bots_built.map(b => `${b.id}=${b.n}`).join('، ') || 'هیچ'), 'منبع درآمد ۳۰ روز: ' + (r30.categories.map(c => `${c.label}=${c.ton}TON/${c.stars}⭐`).join('، ') || 'هیچ')); } catch { out.push('گزارش درآمد در دسترس نبود'); }
+  const n = async (q) => { try { return Number((await get(q))?.n || 0); } catch { return -1; } };
+  out.push(`کل کاربران: ${await n('SELECT COUNT(*) AS n FROM mk_users')}`, `کل رباتِ ساخته‌شده: ${await n('SELECT COUNT(*) AS n FROM child_bots')}`, `اعلان‌/خطای ثبت‌شده: ${await n('SELECT COUNT(*) AS n FROM admin_notices')}`, `برداشت‌های در انتظار: ${await n("SELECT COUNT(*) AS n FROM mk_withdrawals WHERE status='pending'")}`);
+  return out.join('\n');
 }
 export async function aiGet(ctx) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const c = await AI.config();
-  return { has_key: !!c.key, has_groq: !!c.groq_key, has_llm: !!(c.llm_key && c.llm_url), llm_url: c.llm_url, llm_model: c.llm_model, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, def_model: AI.DEF_MODEL };
+  return { boss_code: await W.setting('ai_boss_code', ''), has_key: !!c.key, has_groq: !!c.groq_key, has_llm: !!(c.llm_key && c.llm_url), llm_url: c.llm_url, llm_model: c.llm_model, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, def_model: AI.DEF_MODEL };
 }
 export async function aiPost(ctx, _q, d) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
@@ -50,6 +79,7 @@ export async function aiPost(ctx, _q, d) {
   if (d?.llm_url !== undefined && d.llm_url !== '') { const u = String(d.llm_url).trim(); if (!/^https:\/\/[A-Za-z0-9.\-]+(:\d+)?(\/[A-Za-z0-9._\-\/]*)?$/.test(u)) err('آدرس باید با https:// شروع شود.'); await W.setSetting('ai_llm_url', u.replace(/\/+$/, '')); }
   if (d?.llm_key !== undefined && d.llm_key !== '') { if (!AI.validKey(d.llm_key)) err('کلید سرویس سوم معتبر نیست.'); await W.setSetting('ai_llm_key', AI.cleanKey(d.llm_key)); }
   if (d?.llm_model !== undefined && d.llm_model !== '') { if (!AI.validModel(d.llm_model)) err('نام مدل سرویس سوم معتبر نیست.'); await W.setSetting('ai_llm_model', String(d.llm_model)); }
+  if (d?.boss_code !== undefined) { const bc = String(d.boss_code).trim(); if (bc && !/^[A-Za-z0-9]{4,20}$/.test(bc)) err('کد رئیس باید ۴ تا ۲۰ حرف انگلیسی یا عدد باشد.'); await W.setSetting('ai_boss_code', bc); }
   if (d?.groq_model === 'auto') await W.setSetting('ai_groq_model', '');
   else if (d?.groq_model) { if (!AI.validModel(d.groq_model)) err('نام مدل Groq معتبر نیست.'); await W.setSetting('ai_groq_model', String(d.groq_model)); }
   if (['auto', 'groq', 'llm'].includes(d?.order)) await W.setSetting('ai_order', d.order);
@@ -77,5 +107,5 @@ export async function aiPost(ctx, _q, d) {
     for (const x of test.matrix) if (!x.ok) await logAiErr(`تست ${x.p} از ${x.via}`, new Error(x.err), c);
   }
   await audit(uid, 'mini_ai_settings', 0, '');
-  return { ok: true, has_key: !!c.key, has_groq: !!c.groq_key, has_llm: !!(c.llm_key && c.llm_url), llm_url: c.llm_url, llm_model: c.llm_model, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, host: pushed, test };
+  return { ok: true, boss_code: await W.setting('ai_boss_code', ''), has_key: !!c.key, has_groq: !!c.groq_key, has_llm: !!(c.llm_key && c.llm_url), llm_url: c.llm_url, llm_model: c.llm_model, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, host: pushed, test };
 }

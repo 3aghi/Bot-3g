@@ -3,7 +3,7 @@ import { fetch } from 'sdk';
 import * as W from './wallet/core.js';
 import * as F from './factory.js';
 
-export const DEF_MODEL = 'gemini-2.5-flash';
+export const DEF_MODEL = 'gemini-3.5-flash';
 const FALLBACK = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest', 'gemini-1.5-flash'];
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -22,20 +22,20 @@ async function gemini(cfg, req) {
   const ms = msgs(req); if (!ms.length || ms[0].role !== 'user') throw new Error('AI_BAD_INPUT');
   const body = { contents: ms.map(m => ({ role: m.role, parts: [{ text: m.text }] })), generationConfig: { maxOutputTokens: Math.min(1024, Number(req.max) || 400), temperature: req.temperature ?? 0.6 } };
   if (req.system) body.systemInstruction = { parts: [{ text: String(req.system).slice(0, 8000) }] };
-  let last = 'AI_EMPTY';
+  let last = 'AI_EMPTY'; const tried = [];
   const express = /^AQ\./.test(cfg.key); // کلید «Express» گوگل‌کلود (Vertex) با AQ. شروع می‌شود
-  for (const model of [...new Set([cfg.model || DEF_MODEL, 'gemini-2.5-flash', 'gemini-2.0-flash'])]) { // مدل شلوغ/ناموجود ⇒ مدل بعدی
+  for (const model of [...new Set([cfg.model || DEF_MODEL, 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'])]) { // مدل شلوغ/ناموجود ⇒ مدل بعدی
     for (const url of express ? [VTX(model), GLV(model)] : [GLV(model)]) {
       let r;
       try { r = await tmo(fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body) }), 20000); }
       catch (e) { throw new Error(netErr(e)); }
       let j = null; try { j = await r.json(); } catch { /* نادیده */ }
       if (r.ok) { const text = (j?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim(); if (text) { direct.used = 'gemini:' + model + (url === VTX(model) ? ':vertex' : ''); return text; } last = 'AI_EMPTY'; continue; }
-      last = code(r, j);
+      last = code(r, j); tried.push(model + (url === VTX(model) ? '/v' : '/g') + '=' + r.status);
       if (![404, 429, 503, 500, 403].includes(r.status) && !(r.status === 400 && /model/i.test(j?.error?.message || ''))) throw new Error(last);
     }
   }
-  throw new Error(last);
+  throw new Error(last + (tried.length ? ' [' + tried.join(' ').slice(0, 110) + ']' : ''));
 }
 const GROQ_PREF = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b', 'meta-llama/llama-4-scout-17b-16e-instruct', 'qwen/qwen3-32b'];
 async function groqPick(key) {
