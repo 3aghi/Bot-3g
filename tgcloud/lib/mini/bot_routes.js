@@ -73,7 +73,6 @@ export async function kinds(ctx, q, d, p) {
   const exempt = await isExempt(uid), list = [];
   for (const id of ORDER) {
     const c = await catalog(Number(uid), id);
-    c.tiers = c.tiers.filter(t => t.id === 'normal');
     const paid = !c.free_tier && c.tiers.some(t => t.options.length);
     list.push({ ...c, priced: !exempt && (c.free_tier || paid), build: c.free_tier ? { ton: 0, stars: 0 } : c.build, ready: Boolean(F.host()) && Boolean(F.RUNNABLE[id]), auto: exempt || !paid });
   }
@@ -86,7 +85,7 @@ export async function buildCreate(ctx, _q, d) {
   if (!F.host()) { await guard(ctx); err('ساخت ربات به زیرساخت provisioning (میزبان Cloudflare) نیاز دارد؛ راهنما: SETUP.fa.md', 501); }
   const { uid } = await builder(ctx);
   return run(async () => {
-    const r = await F.createBot(uid, String(d.kind || ''), d.token, { days: d.days, cur: d.cur, coupon: d.coupon, api_id: d.api_id, api_hash: d.api_hash });
+    const r = await F.createBot(uid, String(d.kind || ''), d.token, { tier: d.tier, days: d.days, cur: d.cur, coupon: d.coupon, api_id: d.api_id, api_hash: d.api_hash });
     return { ok: true, bot_id: r.id, username: r.username, started: true, wallet: await walletView(uid) };
   });
 }

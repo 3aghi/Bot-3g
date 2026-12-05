@@ -368,7 +368,7 @@ async function home(uid) {
   return bizHome(uid);
 }
 async function bizHome(uid) {
-  if (!await allowed(uid)) return [panel('🧩 سلف‌ساز', [`آیدی عددی تو: <code>${uid}</code>`, 'برای فعال شدن: با 💎 Gram پلن بخر (روزانه رایگان هم می‌گیری) یا آیدی را برای مالک بفرست.']), kb([btn('💎 کیف پول Gram', 'g:w', 'success'), btn('🛒 خرید پلن', 'g:sh')])];
+  if (!await allowed(uid)) return [panel('🧩 سلف‌ساز', [`آیدی عددی تو: <code>${uid}</code>`, 'برای فعال شدن: با 💎 Gram پلن بخر (روزانه رایگان هم می‌گیری) یا آیدی را برای مالک ربات بفرست.']), kb([btn('💎 کیف پول Gram', 'g:w', 'success'), btn('🛒 خرید پلن', 'g:sh')])];
   const s = await selfOf(uid), owner = isOwner(uid) ? [btn('👑 مدیریت مالک', 's:own', 'success'), btn('👤 ورود اکانت (اختیاری)', 's:acc')] : null;
   if (!s?.conn) {
     const [t, off] = await guideText();

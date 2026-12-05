@@ -48,8 +48,14 @@ export async function listBots(userId) {
 export const subscription = row => { try { return JSON.parse(row.configJson || '{}'); } catch { return {}; } };
 
 /** قیمت قطعی ساخت. فعلاً فقط سطح پایه فروخته می‌شود (ویژگی‌های سطح‌های بالاتر هنوز در ربات‌ها نیست). */
+/** نسخهٔ انتخابی هنگام ساخت (سلف ۳ پلن؛ اپلودر/بازی ۲ پلن)؛ نامعتبر = خطا. */
+export function orderTier(kindId, order = {}) {
+  const t = String(order.tier || 'normal'), list = W.TIER_ORDER[kindId] || ['normal'];
+  if (!list.includes(t)) fail('این نسخه برای این ربات وجود ندارد.');
+  return t;
+}
 export async function buildQuote(userId, kindId, order = {}) {
-  try { return await quote(Number(userId), kindId, 'normal', order.days, order.coupon || null); }
+  try { return await quote(Number(userId), kindId, orderTier(kindId, order), order.days, order.coupon || null); }
   catch (e) { fail(e.message); }
 }
 
@@ -200,10 +206,11 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
   const { token, bot } = await verifyToken(rawToken);
   const ref = String(bot.id);
   let creds = null;
-  if (W.accountNeed(kind.id, 'normal') || order.api_id || order.api_hash) {
+  const tier0 = orderTier(kind.id, order);
+  if (W.accountNeed(kind.id, tier0) || order.api_id || order.api_hash) {
     creds = W.parseApiCreds(order);
-    if (!creds && !order.api_id && !order.api_hash && W.accountNeed(kind.id, 'normal')) creds = await W.sharedApi();
-    if (!creds && W.accountNeed(kind.id, 'normal')) fail('API ID باید عدد و API HASH باید ۳۲ نویسهٔ هگز باشد (از my.telegram.org).');
+    if (!creds && !order.api_id && !order.api_hash && W.accountNeed(kind.id, tier0)) creds = await W.sharedApi();
+    if (!creds && W.accountNeed(kind.id, tier0)) fail('API ID باید عدد و API HASH باید ۳۲ نویسهٔ هگز باشد (از my.telegram.org).');
     if (!creds) fail('API ID یا API HASH درست نیست.');
   }
   return lockBot(h, ref, async () => {
@@ -215,7 +222,7 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
       const q = await buildQuote(userId, kind.id, order);
       if (q.mode !== 'paid') await checkQuota(userId);
       refund = await charge(userId, q, order, `build:${kind.id}`);
-      sub = { tier: q.mode === 'exempt' ? 'pro' : 'normal', expiresAt: (q.mode === 'paid' || q.mode === 'free') && q.days ? nowSeconds() + q.days * 86400 : 0 }; // رایگان: مدت را مالک در قیمت‌گذاری تعیین می‌کند (۰ = نامحدود)
+      sub = { tier: q.mode === 'exempt' ? 'pro' : tier0, expiresAt: (q.mode === 'paid' || q.mode === 'free') && q.days ? nowSeconds() + q.days * 86400 : 0 }; // رایگان: مدت را مالک در قیمت‌گذاری تعیین می‌کند (۰ = نامحدود)
     }
     try {
       await h.provision(ref, { token, kind: kind.id, dir: RUNNABLE[kind.id], ownerId: Number(userId), username: bot.username || '', expiresAt: sub.expiresAt || 0, tier: sub.tier || 'normal', ...(creds ? { account: creds } : {}) });

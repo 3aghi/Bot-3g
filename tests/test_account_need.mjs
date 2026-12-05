@@ -59,6 +59,14 @@ await assert.rejects(() => F.upgradeBot(USER, row.id, 'pro', 'ton', 0, { api_id:
 await F.upgradeBot(USER, row.id, 'pro', 'ton', 0, { api_id: '777777', api_hash: HASH });
 assert.deepEqual(accSet.at(-1), { apiId: 777777, apiHash: HASH });
 assert.equal((await F.accountInfo(BOTS.find(b => b.kind === 'member13'))).creds, true);
+// انتخاب نسخه هنگام ساخت (۳ پلن سلف / ۲ پلن اپلودر)
+await assert.rejects(() => F.createBot(USER, 'member13', tok(3), { tier: 'bogus' }), /نسخه/);
+await assert.rejects(() => F.createBot(USER, 'uploader', tok(3), { tier: 'silver' }), /نسخه/);
+await assert.rejects(() => F.createBot(USER, 'member13', tok(3), { tier: 'pro' }), /API|اکانت/);
+await W.setSetting('pro:selfbot_s:ton', '0.3'); await W.deposit(USER, 'ton', 5 * W.NANO, 'acc-dep-0');
+await F.createBot(USER, 'member13', tok(3), { tier: 'pro', api_id: '888888', api_hash: HASH, cur: 'ton' });
+assert.equal(seen.at(-1).tier, 'pro'); assert.deepEqual(seen.at(-1).account, { apiId: 888888, apiHash: HASH });
+const s3 = await F.createBot(USER, 'selfbot', tok(4), { tier: 'silver', api_id: '123456', api_hash: HASH, cur: 'ton' }); assert.ok(s3.started); assert.equal(seen.at(-1).tier, 'silver');
 // ساخت خودکار (managed) برای نوعی که API می‌خواهد بسته است
 await assert.rejects(() => F.prepareManaged(USER, 'selfbot'), /ساخت با توکن/);
 console.log('Account need (self/pro) build + upgrade OK');
