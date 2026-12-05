@@ -1,0 +1,179 @@
+// افزودن اکانت با شماره (پلن ← مدت ← شماره ← کد) و فهرست چنداکانتهٔ مالک (تا ۱۲ اکانت، هرکدام aid).
+// «کد ورود» و «فهرست همهٔ اکانت‌ها» فقط برای سلف‌سازِ ساختهٔ مالک اصلی کارخانه فعال است (globalThis.__saghiFactory).
+import { account } from 'sdk';
+import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, tg, kvGet, kvSet, kvDel, toEn } from './kit.js';
+import { price, bal, debit, COIN } from './gram.js';
+
+export const MAX_ACCS = 12;
+const TIERS = ['normal', 'pro', 'promax', 'vip'];
+const NAME = { normal: '🥉 Normal', pro: '🥈 Pro', promax: '🥇 Pro Max', vip: '👑 VIP' };
+const DAY = 86400, TTL = 900;
+const DEAD = /AUTH_KEY_UNREGISTERED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
+export const isFactory = () => !!globalThis.__saghiFactory?.();
+const isOwner = uid => uid === ownerId();
+
+/** کد ورود را از دو قالب می‌خواند: «5 5 2 7 5» (فاصله/خط تیره/نقطه) یا «73837»؛ ارقام فارسی هم پذیرفته می‌شود. null اگر کد معتبر نیست. */
+export function normCode(text) {
+  const t = toEn(text).trim();
+  if (!t || /[^\d\s\-–—_.,·]/.test(t)) return null;
+  const d = t.replace(/\D/g, '');
+  return d.length === 5 || d.length === 6 ? d : null;
+}
+export const CODE_WARN = '⚠️ <b>کد را درست بفرست تا تلگرام باطلش نکند:</b>\nیا با <b>فاصله یا خط تیره</b> بین رقم‌ها (مثل <code>5 5 6 2 6</code> یا <code>5-5-6-2-6</code>)\nیا با <b>ارقام فارسی</b> (مثل <code>۵۵۶۲۶</code>).\nکد بدون فاصله و انگلیسی را مستقیم نفرست؛ ربات خودش آن را به‌هم می‌چسباند.';
+
+const dayTxt = d => (d ? `${d} روز` : 'بدون سقف');
+const cred = async () => { const r = await get('SELECT api_id,api_hash FROM account WHERE id=1'); return r && r.api_id && r.api_hash ? { apiId: r.api_id, apiHash: r.api_hash } : null; };
+const left = a => (!a.until ? 'بدون سقف' : a.until <= now() ? 'منقضی' : `${Math.ceil((a.until - now()) / DAY)} روز`);
+const icon = a => (!a.ready ? '🔴' : a.until && a.until <= now() ? '🔵' : '🟢');
+const mask = p => String(p || '').replace(/(\+\d{2})\d+(\d{3})$/, '$1…$2');
+
+// ── مرحله ۱: پلن ── (مالک: رایگان؛ کاربر عادی: با Gram)
+export function planStep(back = 's:own') {
+  return [panel('➕ افزودن اکانت', ['پلن را انتخاب کن:', '🥉 Normal · 🥈 Pro · 🥇 Pro Max · 👑 VIP']),
+    kb(TIERS.slice(0, 2).map(t => btn(NAME[t], `s:aap:${t}`)), TIERS.slice(2).map(t => btn(NAME[t], `s:aap:${t}`)), [btn('🔙 برگشت', back)])];
+}
+// ── مرحله ۲: مدت ──
+export async function daysStep(uid, tier) {
+  const owner = isOwner(uid), opts = owner ? [7, 30, 90, 180, 365, 0] : [];
+  if (!owner) for (const d of [30, 90]) if (await price(tier, d)) opts.push(d);
+  if (!opts.length) return [panel('❌ فروشی نیست', ['برای این پلن قیمتی ثبت نشده.']), kb([btn('🔙 پلن‌ها', 's:oa')])];
+  const row = async d => btn(owner ? dayTxt(d) : `${dayTxt(d)} · ${await price(tier, d)}💎`, `s:aad:${tier}:${d}`);
+  const bs = []; for (const d of opts) bs.push(await row(d));
+  return [panel(`⏳ مدت — ${NAME[tier]}`, [owner ? 'اکانتی که مالک اضافه کند رایگان است و محدودیت‌های مالک سلف‌ساز را دارد.' : `هزینه از موجودی ${COIN} کم می‌شود (پس از ورود موفق).`, 'مدت را انتخاب کن:']),
+    kb(bs.slice(0, 3), bs.slice(3), [btn('🔙 پلن‌ها', 's:oa')])];
+}
+
+// فراخوان عملیات روی یک اکانت ذخیره‌شده
+async function useAcc(a, op, args = {}) {
+  const c = await cred(); if (!c) return { ok: false, error: 'NO_API' };
+  try {
+    const out = await account(op, { ...c, session: a.session ? JSON.parse(a.session) : '', ...args });
+    if (out.session) await run('UPDATE accs SET session=:s WHERE aid=:i', { s: JSON.stringify(out.session), i: a.aid });
+    return { ok: true, r: out };
+  } catch (e) {
+    const error = String(e?.code || e?.message || e);
+    if (DEAD.test(error)) await run("UPDATE accs SET session='',ready=0 WHERE aid=:i", { i: a.aid });
+    return { ok: false, error };
+  }
+}
+
+export async function listView() {
+  const rows = await all('SELECT aid,uid,phone,ready,tier,until,by_owner FROM accs ORDER BY aid');
+  return [panel(`📱 اکانت‌ها (${rows.length}/${MAX_ACCS})`, [rows.length ? '🟢 فعال · 🔵 منقضی · 🔴 قطع‌شده — با انتخاب هر اکانت می‌توانی «کد ورود» بگیری.' : 'هنوز اکانتی نیست؛ «➕ افزودن اکانت» را بزن.']),
+    kb(...rows.map(a => [btn(`${icon(a)} ${a.aid} · ${mask(a.phone)} · ${NAME[a.tier] || NAME.normal} · ${left(a)}`, `s:acc:${a.aid}`)]),
+      [btn('➕ افزودن اکانت', 's:oa', 'success'), btn('👥 کاربران', 's:olu:0')], [btn('🔙 پنل', 's:own')])];
+}
+export async function cardView(aid, note = null) {
+  const a = await get('SELECT * FROM accs WHERE aid=:i', { i: aid });
+  if (!a) return [panel('❌ پیدا نشد', []), kb([btn('🔙', 's:ol:0')])];
+  return [panel(`${icon(a)} اکانت ${a.aid}`, [...(note ? [note, ''] : []), `📞 شماره: <code>${esc(a.phone)}</code>`, `🏷 پلن: <b>${NAME[a.tier] || NAME.normal}</b> · ⏳ <b>${left(a)}</b>`,
+    `👤 صاحب: <code>${a.uid}</code>${a.by_owner ? ' · اضافه‌شده توسط مالک (رایگان)' : ''}`, `🔌 وضعیت: <b>${a.ready ? 'متصل' : 'قطع (دوباره اضافه کن)'}</b>`]),
+    kb([btn('🔑 کد ورود', `s:acode:${aid}`, 'success')], [btn('➕ ۳۰ روز', `s:acx:${aid}:30`), btn('➕ ۹۰ روز', `s:acx:${aid}:90`)], [btn('🗑 حذف', `s:acdel:${aid}`, 'danger'), btn('🔙 فهرست', 's:ol:0')])];
+}
+
+async function restart(uid, why) {
+  await kvDel(`ad:${uid}`);
+  const [t, k] = planStep(isOwner(uid) ? 's:own' : 's:home');
+  await send(uid, `${why}\n\n🔄 فرایند از اول شروع شد.`); await send(uid, t, k);
+}
+
+/** callbackهای s:aa* و s:ac* و s:oa؛ true اگر مربوط بود. */
+export async function accsCallback(q) {
+  const [, act, a1, a2] = String(q.data || '').split(':');
+  if (!['oa', 'aa', 'aap', 'aad', 'ol', 'acc', 'acode', 'acx', 'acdel', 'acdely'].includes(act)) return false;
+  const uid = q.from.id, owner = isOwner(uid), fac = isFactory() && owner;
+  if (act === 'ol' && !fac) return false; // برای سایر مالک‌ها فهرست قدیمی کاربران
+  if (['ol', 'acc', 'acode', 'acx', 'acdel', 'acdely'].includes(act) && !fac) { await answer(q, 'فقط مالک سلف‌ساز اصلی.', true); return true; }
+  if (act === 'oa' && !owner) return false;
+  await answer(q);
+  const show = async v => { const [t, k] = await v; await edit(q, t, k); };
+  if (act === 'oa' || act === 'aa') { await kvDel(`ad:${uid}`); await show(planStep(owner ? 's:own' : 's:home')); }
+  else if (act === 'aap' && TIERS.includes(a1)) await show(daysStep(uid, a1));
+  else if (act === 'aad' && TIERS.includes(a1)) {
+    const days = Math.trunc(Number(a2)); if (!Number.isFinite(days) || days < 0 || days > 3650) return true;
+    if (!owner) { const p = await price(a1, days); if (!p) return true; if (await bal(uid) < p) { await send(uid, `❌ موجودی کافی نیست؛ لازم: ${p} ${COIN}`); return true; } }
+    if (!(await cred())) { await send(uid, '❌ API این ربات هنوز از کارخانه نیامده؛ کمی بعد دوباره امتحان کن.'); return true; }
+    const cnt = Number((await get('SELECT COUNT(*) AS n FROM accs WHERE ready=1')).n || 0);
+    if (owner && cnt >= MAX_ACCS) { await send(uid, `❌ سقف ${MAX_ACCS} اکانت پر است؛ یکی را حذف کن.`); return true; }
+    await kvSet(`ad:${uid}`, { step: 'phone', tier: a1, days }, TTL);
+    await send(uid, `📞 <b>شمارهٔ اکانت</b> را با کد کشور بفرست (مثل <code>+98912…</code>).\nپلن: ${NAME[a1]} · مدت: ${dayTxt(days)}`, kb([btn('انصراف', 's:aax', 'danger')]));
+  }
+  else if (act === 'ol') await show(listView());
+  else if (act === 'acc') await show(cardView(Number(a1)));
+  else if (act === 'acode') {
+    const a = await get('SELECT * FROM accs WHERE aid=:i AND ready=1', { i: Number(a1) });
+    if (!a) { await send(uid, 'اکانت متصل نیست.'); return true; }
+    const out = await useAcc(a, 'lastcode');
+    if (!out.ok) { await send(uid, `❌ گرفتن کد نشد: <code>${esc(out.error.slice(0, 80))}</code>`); return true; }
+    const r = out.r, ago = r.date ? Math.max(0, now() - r.date) : 0;
+    await send(uid, r.code ? `🔑 کد ورود اکانت ${a.aid} (<code>${esc(a.phone)}</code>):\n<code>${esc(r.code)}</code>\n⏱ ${ago < 120 ? `${ago} ثانیه پیش` : `${Math.round(ago / 60)} دقیقه پیش`}${ago > 600 ? '\n⚠️ قدیمی است؛ اول در تلگرام درخواست ورود بزن، بعد دوباره دکمه را بزن.' : ''}` : '❌ هنوز کدی در چت تلگرام این اکانت نیست؛ اول در تلگرام روی شماره درخواست ورود بزن.', kb([btn('🔄 دوباره', `s:acode:${a.aid}`), btn('🔙 اکانت', `s:acc:${a.aid}`)]));
+  }
+  else if (act === 'acx') { const d = Number(a2); if (d > 0 && d <= 365) { await run('UPDATE accs SET until=MAX(until,:n)+:d WHERE aid=:i AND until>0', { n: now(), d: d * DAY, i: Number(a1) }); await show(cardView(Number(a1), `✅ ${d} روز اضافه شد.`)); } }
+  else if (act === 'acdel') await edit(q, `🗑 اکانت ${a1} حذف شود؟ نشست از تلگرام هم بسته می‌شود.`, kb([btn('✅ بله', `s:acdely:${a1}`, 'danger'), btn('❌ نه', `s:acc:${a1}`)]));
+  else if (act === 'acdely') {
+    const a = await get('SELECT * FROM accs WHERE aid=:i', { i: Number(a1) });
+    if (a?.ready) await useAcc(a, 'logout');
+    await run('DELETE FROM accs WHERE aid=:i', { i: Number(a1) }); await show(listView());
+  }
+  return true;
+}
+/** s:aax = انصراف از مراحل افزودن */
+export async function accsCancel(q) {
+  if (String(q.data) !== 's:aax') return false;
+  await answer(q); await kvDel(`ad:${q.from.id}`); await send(q.from.id, 'لغو شد. /start'); return true;
+}
+
+/** پیام‌های مراحل شماره/کد/رمز. true اگر مصرف شد. */
+export async function accsMessage(m) {
+  if (m.chat?.type !== 'private' || !m.from) return false;
+  const uid = m.from.id, st = await kvGet(`ad:${uid}`);
+  if (!st) return false;
+  const text = String(m.contact?.phone_number || m.text || '').trim();
+  if (text.startsWith('/')) { await kvDel(`ad:${uid}`); return false; }
+  try { await tg('deleteMessage', { chat_id: m.chat.id, message_id: m.message_id }); } catch { /* نادیده */ }
+  const c = await cred(); if (!c) return void await restart(uid, '❌ API در دسترس نیست.') || true;
+  const call = async (op, args) => { try { const out = await account(op, { ...c, session: st.session || '', ...args }); return { ok: true, r: out }; } catch (e) { return { ok: false, error: String(e?.code || e?.message || e) }; } };
+  if (st.step === 'phone') {
+    const phone = '+' + toEn(text).replace(/\D/g, '');
+    if (phone.length < 9) { await send(uid, 'شماره درست نیست؛ با کد کشور بفرست (مثل +98912…).'); return true; }
+    const dup = await get('SELECT aid FROM accs WHERE phone=:p AND ready=1', { p: phone });
+    if (dup) { await restart(uid, '❌ این شماره قبلاً اضافه شده.'); return true; }
+    const out = await call('sendCode', { phone });
+    if (!out.ok) { await restart(uid, `❌ ارسال کد نشد: <code>${esc(out.error.slice(0, 60))}</code>`); return true; }
+    await kvSet(`ad:${uid}`, { ...st, step: 'code', phone, hash: out.r.hash, session: out.r.session || '' }, TTL);
+    await send(uid, `✅ کد به تلگرام <code>${esc(phone)}</code> فرستاده شد.\nکد را بفرست.\n\n${CODE_WARN}`, kb([btn('انصراف', 's:aax', 'danger')])); return true;
+  }
+  if (st.step === 'code') {
+    const code = normCode(text);
+    if (!code) { await restart(uid, '❌ کد معتبر نبود (باید ۵ رقم باشد).'); return true; }
+    const out = await call('signIn', { phone: st.phone, hash: st.hash, code });
+    if (out.ok) return await finish(uid, { ...st, session: out.r.session || st.session }), true;
+    if (out.error === 'SESSION_PASSWORD_NEEDED') { await kvSet(`ad:${uid}`, { ...st, step: 'password', session: out.r?.session || st.session }, TTL); await send(uid, '🔐 <b>رمز دومرحله‌ای</b> اکانت را بفرست.', kb([btn('انصراف', 's:aax', 'danger')])); return true; }
+    await restart(uid, out.error === 'PHONE_CODE_EXPIRED' ? '❌ کد منقضی شد.' : '❌ کد درست نبود.'); return true;
+  }
+  if (st.step === 'password') {
+    const out = await call('password', { password: String(m.text || '') });
+    if (out.ok) return await finish(uid, { ...st, session: out.r.session || st.session }), true;
+    await restart(uid, '❌ رمز درست نبود.'); return true;
+  }
+  return false;
+}
+
+async function finish(uid, st) {
+  const owner = isOwner(uid), cost = owner ? 0 : await price(st.tier, st.days);
+  if (!owner && (!cost || await debit(uid, cost, 'acct', `${st.tier}:${st.days}`) === null)) {
+    try { await account('logout', { ...(await cred()), session: st.session }); } catch { /* نادیده */ }
+    return restart(uid, `❌ موجودی ${COIN} کافی نبود؛ ورود لغو شد.`);
+  }
+  const until = st.days ? now() + st.days * DAY : 0, sess = st.session ? JSON.stringify(st.session) : '';
+  const row = await get('INSERT INTO accs(uid,phone,session,ready,tier,until,by_owner,ts) VALUES(:u,:p,:s,1,:t,:un,:b,:n) RETURNING aid', { u: uid, p: st.phone, s: sess, t: st.tier, un: until, b: owner ? 1 : 0, n: now() });
+  // فعال‌سازی سلف برای صاحب اکانت
+  await run('INSERT INTO users(uid,allowed,until,ts,tier) VALUES(:u,1,:un,:t,:tr) ON CONFLICT(uid) DO UPDATE SET allowed=1,until=:un,ts=:t,tier=:tr', { u: uid, un: until, t: now(), tr: st.tier });
+  // نخستین اکانت مالک، اکانت اصلیِ موتور زنده (پاسخ هوشمند/تبچی/…) می‌شود
+  if (owner) {
+    const p = await get('SELECT ready FROM account WHERE id=1');
+    if (!p?.ready) await run('UPDATE account SET session=:s,phone=:p,ready=1 WHERE id=1', { s: sess, p: st.phone });
+  }
+  await kvDel(`ad:${uid}`);
+  await send(uid, `✅ اکانت ${esc(st.phone)} وصل و سلف ${NAME[st.tier]} (${dayTxt(st.days)}) فعال شد${owner ? ' (رایگان، مالک)' : ` — ${cost} ${COIN} کسر شد`}.${row ? `\nشناسه: ${row.aid}` : ''}`, kb([btn('🏠 منو', owner ? 's:own' : 's:home')]));
+}

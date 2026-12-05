@@ -1,6 +1,7 @@
 // پنل مالک سلف‌ساز به سبک نسخهٔ پایتون: منوی اصلی، فهرست اکانت‌ها با وضعیت، کارت هر اکانت (روشن/خاموش، اشتراک ±، پلن، حذف)، جستجو، توضیح پلن‌ها.
 import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, flag, toggle, kvGet, kvSet, kvDel } from './kit.js';
 import { pages } from './help.js';
+import { accsCallback, accsCancel } from './accs.js';
 import { setCallback, setMessage, statsView, settingsView } from './owner_set.js';
 
 const TIERS = ['normal', 'pro', 'promax', 'vip'];
@@ -23,7 +24,7 @@ export async function ownerMenu() {
     `📱 اکانت‌ها: <b>${tot}</b> · 🟢 فعال: <b>${green}</b> · 🔵 منقضی: <b>${blue}</b> · 🔴 خاموش: <b>${red}</b>`,
     `🔗 متصل به Business: <b>${linked}</b> · حالت: <b>${pub ? '🌐 عمومی' : '🔒 خصوصی'}</b>`, '',
     '📱 <b>اکانت‌ها</b> — فهرست؛ روشن/خاموش، اشتراک، پلن',
-    '➕ <b>افزودن اکانت</b> — آیدی کاربر + روز + پلن',
+    '➕ <b>افزودن اکانت</b> — پلن ← مدت ← شماره ← کد',
     '🔎 <b>جستجوی کاربر</b> — با آیدی یا نام',
     '🏷 <b>پلن‌ها</b> — توضیح Normal / Pro / Pro Max / VIP',
     '🥰 <b>ری‌اکشن همه</b> — با لینک پست، اکانت ری‌اکشن می‌زند',
@@ -70,14 +71,15 @@ export const toolsView = async () => {
 /** callbackهای پنل مالک؛ true اگر مربوط بود. */
 export async function ownerCallback(q) {
   if (await setCallback(q)) return true;
+  if (await accsCancel(q) || await accsCallback(q)) return true;
   const [, act, a1, a2] = String(q.data || '').split(':');
-  if (!['own', 'ol', 'oc', 'oct', 'ocd', 'ocp', 'ocx', 'ocxy', 'oa', 'ou', 'op', 'otl'].includes(act)) return false;
+  if (!['own', 'ol', 'olu', 'oc', 'oct', 'ocd', 'ocp', 'ocx', 'ocxy', 'oa', 'ou', 'op', 'otl'].includes(act)) return false;
   if (!isOwner(q.from.id)) { await answer(q, 'فقط مالک.', true); return true; }
   await answer(q);
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
   const uid = Number(a1);
   if (act === 'own') await show(ownerMenu());
-  else if (act === 'ol') await show(listView(Number(a1) || 0));
+  else if (act === 'ol' || act === 'olu') await show(listView(Number(a1) || 0));
   else if (act === 'oc') await show(cardView(uid));
   else if (act === 'oct') { await run('UPDATE users SET allowed=1-allowed WHERE uid=:u', { u: uid }); await show(cardView(uid)); }
   else if (act === 'ocd') {
@@ -89,7 +91,6 @@ export async function ownerCallback(q) {
   } else if (act === 'ocp') { if (TIERS.includes(a2)) await run('UPDATE users SET tier=:t WHERE uid=:u', { t: a2, u: uid }); await show(cardView(uid, '✅ پلن عوض شد.')); }
   else if (act === 'ocx') await edit(q, `🗑 اکانت <code>${uid}</code> حذف شود؟ دسترسی و اشتراک پاک می‌شود (تنظیمات سلف می‌ماند).`, kb([btn('✅ بله، حذف', `s:ocxy:${uid}`, 'danger'), btn('❌ نه', `s:oc:${uid}`)]));
   else if (act === 'ocxy') { await run('UPDATE users SET allowed=0,until=0,tier=\'normal\' WHERE uid=:u', { u: uid }); await show(listView(0)); }
-  else if (act === 'oa') { await kvSet(`st:${q.from.id}`, { a: 'grant' }); await send(q.message.chat.id, 'آیدی عددی، تعداد روز و پلن را بفرست (مثل <code>123456 30 pro</code>؛ پلن: normal/pro/promax/vip؛ روز ۰ = بدون سقف).'); }
   else if (act === 'ou') { await kvSet(`st:${q.from.id}`, { a: 'osearch' }); await send(q.message.chat.id, '🔎 آیدی عددی یا بخشی از نام را بفرست:'); }
   else if (act === 'op') await show(plansView(a1));
   else if (act === 'otl') await show(toolsView());

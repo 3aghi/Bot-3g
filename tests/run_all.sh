@@ -35,6 +35,7 @@ $N tests/test_shop_auto.mjs
 $N tests/test_linkdoni.mjs
 $N tests/test_self_acl.mjs
 $N tests/test_owner_set.mjs
+$N tests/test_accs.mjs
 $N tests/test_sb.mjs
 $N tests/test_apicreds.mjs
 $N tests/test_owner_ops.mjs

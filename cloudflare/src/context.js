@@ -7,3 +7,5 @@ globalThis.__saghiHost = () => als.getStore()?.host || null;
 globalThis.__saghiGj = uid => als.getStore()?.gj?.(uid) ?? null;
 globalThis.__saghiTier = () => als.getStore()?.tier;
 globalThis.__saghiRx = () => als.getStore()?.rx || null;
+// فقط ربات‌های سلف‌سازِ ساختهٔ مالک اصلی کارخانه (برای فهرست اکانت‌ها و کد ورود)
+globalThis.__saghiFactory = () => !!als.getStore()?.factory;

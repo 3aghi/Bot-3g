@@ -14,6 +14,8 @@ export const replies = table('replies', { id: integer().primaryKey({ autoIncreme
 export const away_seen = table('away_seen', { k: text().primaryKey(), ts: integer().notNull() });
 // اکانت اختیاری مالک (نشست رمزنگاری‌شده) و قابلیت‌های آن
 export const account = table('account', { id: integer().primaryKey(), api_id: integer().notNull().default(0), api_hash: text().notNull().default(''), phone: text().notNull().default(''), session: text().notNull().default(''), ready: integer().notNull().default(0) });
+// اکانت‌های وارد‌شده با شماره (چندتایی با aid). uid=صاحب اکانت (کاربر)، by_owner=1 یعنی مالک اضافه کرده (رایگان)
+export const accs = table('accs', { aid: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull().default(0), phone: text().notNull().default(''), session: text().notNull().default(''), ready: integer().notNull().default(0), tier: text().notNull().default('normal'), until: integer().notNull().default(0), by_owner: integer().notNull().default(0), ts: integer().notNull().default(0) });
 export const acfx = table('acfx', { id: integer().primaryKey(), name_on: integer().notNull().default(0), bio_on: integer().notNull().default(0), first_name: text().notNull().default(''), last_name: text().notNull().default(''), about: text().notNull().default(''), last: text().notNull().default('') });
 // روابط (عشق/رفیق/دشمن) برای هر مخاطب: پیام او را با جملهٔ همان رابطه جواب می‌دهد
 export const rels = table('rels', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), target: integer().notNull(), rel: text().notNull(), gender: text().notNull().default('male'), name: text().notNull().default('') });

@@ -11,6 +11,7 @@ import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
+import { accsMessage } from './accs.js';
 import { REL_TEXTS } from './rel_texts.js';
 import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge, accountRow, hasCreds } from './account.js';
 
@@ -426,6 +427,7 @@ export async function onMessage(m) {
   if (/^\/start g\d+$/.test(text)) await gramRef(uid, Number(text.slice(8)), m.from.first_name || '');
   if (await gramMessage(m, state)) return;
   if (await ownerMessage(m, state)) return;
+  if (await accsMessage(m)) return;
   if (text.startsWith('/') || !state) { await kvDel(`st:${uid}`); const [t, k] = await home(uid); return void await send(m.chat.id, t, k); }
   if (state?.a === 'bc' && isOwner(uid)) {
     await kvDel(`st:${uid}`);

@@ -108,6 +108,23 @@ const OPS = {
   async sendCode(tg, a) { const r = await sendCode(tg, { phone: a.phone }); return { hash: r.phoneCodeHash, type: r.type }; },
   async signIn(tg, a) { await signIn(tg, { phone: a.phone, phoneCodeHash: a.hash, phoneCode: a.code }); return {}; },
   async password(tg, a) { await checkPassword(tg, { password: a.password }); return {}; },
+  // آخرین کد ورود از چت سرویس تلگرام (۷۷۷۰۰۰) تا مالک بتواند وارد همان اکانت شود: { code, text, date }
+  async lastcode(tg) {
+    const get = peer => tg.call({ _: 'messages.getHistory', peer, offsetId: 0, offsetDate: 0, addOffset: 0, limit: 8, maxId: 0, minId: 0, hash: 0 });
+    let r;
+    try { r = await get({ _: 'inputPeerUser', userId: 777000n, accessHash: 0n }); }
+    catch {
+      const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 30, hash: 0 });
+      const u = (d.users || []).find(x => num(x.id) === 777000);
+      if (!u) return { code: '', text: '', date: 0 };
+      r = await get({ _: 'inputPeerUser', userId: 777000n, accessHash: u.accessHash });
+    }
+    for (const m of r.messages || []) {
+      const t = String(m.message || ''), hit = /(?:code|کد)[^\d]{0,40}(\d{5,6})|(\d{5,6})[^\d]{0,40}(?:is your|login)/i.exec(t) || /\b(\d{5})\b/.exec(t);
+      if (hit) return { code: hit[1] || hit[2] || '', text: t.slice(0, 300), date: Number(m.date || 0) };
+    }
+    return { code: '', text: '', date: 0 };
+  },
   async me(tg) { const [u] = await tg.call({ _: 'users.getUsers', id: [{ _: 'inputUserSelf' }] }); return { id: num(u.id), first: u.firstName || '', last: u.lastName || '', premium: !!u.premium }; },
   async about(tg) { const r = await tg.call({ _: 'users.getFullUser', id: { _: 'inputUserSelf' } }); return { about: r.fullUser.about || '' }; },
   async profile(tg, a) {
