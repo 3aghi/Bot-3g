@@ -38,6 +38,15 @@ export async function supportChat(ctx, _q, d) {
   }
   q = strip(q);
   if (q.length < 2) err('سؤالت را بنویس.');
+  if (boss) {
+    const t = q.replace(/[\s….!؟?]+/g, ' ').trim();
+    if (/(از\s*پنل\s*خارج|مثل\s*(یه\s*)?کاربر|حالت\s*عادی|کاربر\s*عادی|خروج\s*از\s*(حالت\s*)?رئیس|رئیس\s*خاموش)/.test(t)) {
+      await W.setSetting(`ai_boss:${uid}`, '0');
+      return { ok: true, a: '👋 باشه رئیس، از حالت رئیس خارج شدم و از الان مثل یک کاربر عادی جواب می‌دهم. هر وقت خواستی کد را بفرست تا برگردم.', boss: false };
+    }
+    if (t.length <= 24 && /^(آمار|گزارش|وضعیت)/.test(t)) return { ok: true, a: '📊 آمار فعلی\n' + (await bossFacts(ctx)).map(x => '• ' + x).join('\n') + '\n\nجزئیات بیشتر: مدیریت ← گزارش درآمد.', boss: true };
+    if (t.length <= 24 && /^تست/.test(t)) return { ok: true, a: await bossTest(c), boss: true };
+  }
   if (!boss) {
     if (!(await bump(`aiu:${uid}`, c.daily))) err(`سقف روزانهٔ پرسش (${c.daily}) پر شد؛ فردا دوباره بپرس.`);
     if (!(await bump('aig', GLOBAL_CAP))) err('پشتیبان امروز پرمشغله است؛ کمی بعد دوباره بپرس.');
@@ -45,7 +54,7 @@ export async function supportChat(ctx, _q, d) {
   const hist = (Array.isArray(d?.hist) ? d.hist : []).slice(-6).map(h => ({ role: h?.r === 'a' ? 'model' : 'user', text: strip(String(h?.t || '').slice(0, 500)) })).filter(m => m.text);
   while (hist.length && hist[0].role !== 'user') hist.shift();
   const msgs = [...hist, { role: 'user', text: q }];
-  const system = boss ? BOSS_SYSTEM + '\n\nآمار:\n' + (await bossFacts(ctx)) : SUPPORT_SYSTEM + '\n\nوضعیت کاربر (فقط برای مشاوره به خودش):\n' + (await userFacts(uid));
+  const system = boss ? BOSS_SYSTEM + '\n\nآمار:\n' + (await bossFacts(ctx)).join('\n') : SUPPORT_SYSTEM + '\n\nوضعیت کاربر (فقط برای مشاوره به خودش):\n' + (await userFacts(uid));
   try { return { ok: true, a: await AI.generate(c, { system, messages: msgs, max: boss ? 600 : 520 }), boss }; }
   catch (e) { await logAiErr('پشتیبان مینی‌اپ', e, c); err(AI.safeErr(e)); }
 }
@@ -62,7 +71,12 @@ async function bossFacts(ctx) {
       'ساخت ربات ۳۰ روز: ' + (r30.bots_built.map(b => `${b.id}=${b.n}`).join('، ') || 'هیچ'), 'منبع درآمد ۳۰ روز: ' + (r30.categories.map(c => `${c.label}=${c.ton}TON/${c.stars}⭐`).join('، ') || 'هیچ')); } catch { out.push('گزارش درآمد در دسترس نبود'); }
   const n = async (q) => { try { return Number((await get(q))?.n || 0); } catch { return -1; } };
   out.push(`کل کاربران: ${await n('SELECT COUNT(*) AS n FROM mk_users')}`, `کل رباتِ ساخته‌شده: ${await n('SELECT COUNT(*) AS n FROM child_bots')}`, `اعلان‌/خطای ثبت‌شده: ${await n('SELECT COUNT(*) AS n FROM admin_notices')}`, `برداشت‌های در انتظار: ${await n("SELECT COUNT(*) AS n FROM mk_withdrawals WHERE status='pending'")}`);
-  return out.join('\n');
+  return out;
+}
+async function bossTest(c) {
+  const rows = await all("SELECT text,created_at FROM admin_notices WHERE source='ai' ORDER BY id DESC LIMIT 3").catch(() => []);
+  const [d, n] = String(await W.setting('aig', '')).split(':').map(Number);
+  return ['🧪 وضعیت هوش مصنوعی', `• Gemini: ${c.key ? 'کلید دارد ✅' : 'کلید ندارد ❌'}`, `• Groq: ${c.groq_key ? 'کلید دارد ✅' : 'کلید ندارد ❌'}`, `• اولویت: ${c.order === 'groq' ? 'اول Groq' : 'اول Gemini'}`, `• مدل Gemini: ${c.model || c.def_model}`, `• کلی: ${c.on ? 'روشن' : 'خاموش'} | پشتیبان: ${c.support ? 'روشن' : 'خاموش'} | سلف مالک: ${c.self_on ? 'روشن' : 'خاموش'}`, `• پرسش‌های امروز (همه): ${d === day() ? n || 0 : 0} از ${GLOBAL_CAP}`, rows.length ? '• آخرین خطاها:\n' + rows.map(r => '   – ' + String(r.text).split('\n').slice(0, 2).join(' | ').slice(0, 120)).join('\n') : '• خطای ثبت‌شده‌ای نیست ✅', 'برای تست کامل زنده: مدیریت ← هوش مصنوعی ← تست کامل.'].join('\n');
 }
 export async function aiGet(ctx) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
@@ -102,7 +116,7 @@ export async function aiPost(ctx, _q, d) {
   try { const h = F.host(); if (h?.setAi) { await h.setAi({ key: c.key, model: c.model, groq_key: c.groq_key, groq_model: c.groq_model, llm_url: c.llm_url, llm_key: c.llm_key, llm_model: c.llm_model, order: c.order, on: c.on && c.self_on, owner: String(OWNER) }); pushed = true; } } catch { pushed = false; }
   if (d?.test === 'all') { // هر سرویس × هر دو مسیر (سرور تلگرام / Cloudflare)، هم‌زمان
     const names = { gemini: c.key, groq: c.groq_key, llm: c.llm_key && c.llm_url }, jobs = [];
-    for (const p of ['gemini', 'groq', 'llm']) if (names[p]) for (const via of ['direct', 'host']) jobs.push(AI.probe(c, p, via).then(r => ({ p, via: via === 'host' ? 'cloudflare' : 'telegram', ...r })));
+    for (const p of ['gemini', 'groq', 'llm']) if (names[p]) for (const via of (p === 'llm' ? ['direct'] : ['direct', 'host'])) jobs.push(AI.probe(c, p, via).then(r => ({ p, via: via === 'host' ? 'cloudflare' : 'telegram', ...r })));
     test = { ok: false, pushed, matrix: await Promise.all(jobs) }; test.ok = test.matrix.some(x => x.ok);
     for (const x of test.matrix) if (!x.ok) await logAiErr(`تست ${x.p} از ${x.via}`, new Error(x.err), c);
   }

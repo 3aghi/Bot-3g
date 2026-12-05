@@ -372,10 +372,10 @@ async function home(uid) {
 async function supportRow() { const v = await getS('support', ''); const u = /^@/.test(v) ? 'https://t.me/' + v.slice(1) : /^https?:/.test(v) ? v : ''; return u ? [btn('📣 پشتیبانی', '', '', u)] : []; }
 async function bizHome(uid) {
   if (!await allowed(uid)) return [panel('🧩 سلف‌ساز', [`آیدی عددی تو: <code>${uid}</code>`, 'برای فعال شدن: با 💎 Gram پلن بخر (روزانه رایگان هم می‌گیری) یا آیدی را برای مالک ربات بفرست.']), kb([btn('💎 کیف پول Gram', 'g:w', 'success'), btn('🛒 خرید پلن', 'g:sh')], await supportRow())];
-  const s = await selfOf(uid), owner = isOwner(uid) ? [btn('👑 مدیریت مالک', 's:own', 'success'), btn('👤 ورود اکانت (اختیاری)', 's:acc')] : null;
+  const s = await selfOf(uid), owner = isOwner(uid) ? [btn('👑 مدیریت مالک', 's:own', 'success'), btn('🔑 اتصال اکانت', 's:acc')] : null;
   if (!s?.conn) {
     const [t, off] = await guideText();
-    return [t + (off && isOwner(uid) ? '\n\n⚠️ <b>مالک:</b> در BotFather برای این ربات «Secretary Mode» (حالت منشی/Business) را روشن کن؛ وگرنه تلگرام اجازهٔ اتصال نمی‌دهد.' : ''), kb([btn('🔄 بررسی اتصال', 's:home')], owner)];
+    return [t + (off && isOwner(uid) ? '\n\n⚠️ <b>مالک:</b> در BotFather برای این ربات «Secretary Mode» (حالت منشی/Business) را روشن کن؛ وگرنه تلگرام اجازهٔ اتصال نمی‌دهد.' : ''), kb(...(isOwner(uid) ? [[btn('🔑 اتصال اکانت (روش اصلی سلف)', 's:acc', 'success')]] : []), [btn('🔄 بررسی اتصال', 's:home')], owner)];
   }
   const r = rightsOf(s), n = (await get('SELECT COUNT(*) AS n FROM replies WHERE uid=:u', { u: uid })).n;
   const on = v => (v ? '🟢' : '⚪️');

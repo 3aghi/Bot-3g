@@ -183,6 +183,25 @@ const OPS = {
     const last = ids.length ? ids[ids.length - 1] : 0;
     return { last, ids: Number(a.min) ? ids.filter(i => i > Number(a.min)) : [] };
   },
+  // آخرین پیام‌های یک گفتگوی خصوصی (برای فهم سطح رابطه): { k:'u', id, h } → { msgs:[{o,t}] } قدیمی‌ترین اول؛ استیکر/گیف/عکس با توضیح کوتاه
+  async convo(tg, a) {
+    const r = await tg.call({ _: 'messages.getHistory', peer: { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) }, offsetId: 0, offsetDate: 0, addOffset: 0, limit: 40, maxId: 0, minId: 0, hash: 0 });
+    const kind = m => {
+      const x = m.media; if (!x) return '';
+      if (x._ === 'messageMediaPhoto') return '[عکس]';
+      if (x._ === 'messageMediaDocument' && x.document) {
+        const at = x.document.attributes || [], st = at.find(y => y._ === 'documentAttributeSticker');
+        if (st) return `[استیکر ${st.alt || ''}]`;
+        if (at.find(y => y._ === 'documentAttributeAnimated')) return '[گیف]';
+        const au = at.find(y => y._ === 'documentAttributeAudio'); if (au) return au.voice ? '[ویس]' : '[موزیک]';
+        if (at.find(y => y._ === 'documentAttributeVideo')) return '[ویدیو]';
+        return '[فایل]';
+      }
+      return '[رسانه]';
+    };
+    const msgs = (r.messages || []).filter(m => m._ === 'message').reverse().map(m => ({ o: m.out ? 1 : 0, t: ((m.message || '') + ' ' + kind(m)).trim().slice(0, 240) })).filter(m => m.t);
+    return { msgs: msgs.slice(-40) };
+  },
   // فوروارد پست‌ها: { from:{k,id,h}, to:{k,id,h}, ids:[...] }
   async fwd(tg, a) {
     await tg.call({ _: 'messages.forwardMessages', fromPeer: peerOf(a.from.k, a.from.id, a.from.h), toPeer: peerOf(a.to.k, a.to.id, a.to.h), id: a.ids.map(Number), randomId: a.ids.map(() => rid()) });

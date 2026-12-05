@@ -127,7 +127,7 @@ async function replyEngine(m, t, deps, scope) {
   if (hits.length) { if (await capOk(cap)) await say(t, hits[Math.floor(Math.random() * hits.length)].answer, m.chat === 0 ? 0 : m.id); return true; }
   // هوش مصنوعی: فقط وقتی هیچ پاسخ کلیدی نخورده؛ در گروه فقط وقتی به پیام خود صاحب اکانت ریپلای شده
   if (m.chat !== 0) { if (!m.reply) return false; const w = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); if (!w.ok || w.r.from !== ownerId()) return false; }
-  return aiReply(m, scope, text => say(t, text, m.chat === 0 ? 0 : m.id), () => capOk(cap));
+  return aiReply(m, scope, text => say(t, text, m.chat === 0 ? 0 : m.id), () => capOk(cap), m.chat === 0 ? { k: 'u', id: t.id, h: t.h } : null);
 }
 async function others(m, t, wg, deps, hashes) {
   if (m.join && m.join.length) {

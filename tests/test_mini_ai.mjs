@@ -45,7 +45,7 @@ r = await call(OWNER, 'POST', '/api/mini/admin/ai', { llm_url: 'https://llm.exam
 r = await call(USER, 'POST', '/api/mini/support', { q: 'جواب بده' }); assert.equal(r.a, 'از سرویس سوم');
 await assert.rejects(call(OWNER, 'POST', '/api/mini/admin/ai', { llm_url: 'http://evil' }));
 r = await call(OWNER, 'POST', '/api/mini/admin/ai', { test: 'all' });
-assert.ok(r.test.matrix.length >= 4); assert.ok(r.test.matrix.find(x => x.p === 'llm' && x.via === 'telegram').ok); assert.ok(!r.test.matrix.find(x => x.p === 'llm' && x.via === 'cloudflare').ok); assert.match(r.test.matrix.find(x => x.via === 'cloudflare').err, /AI_NET|AI_HOSTDOWN/);
+assert.ok(r.test.matrix.length >= 3); assert.ok(r.test.matrix.find(x => x.p === 'llm' && x.via === 'telegram').ok); assert.ok(!r.test.matrix.find(x => x.p === 'llm' && x.via === 'cloudflare')); assert.match(r.test.matrix.find(x => x.via === 'cloudflare').err, /AI_NET|AI_HOSTDOWN/);
 console.log('Mini AI: owner gate, key never leaked, daily limit, toggle OK');
 // Telegram Serverless: setTimeout/clearTimeout وجود ندارد؛ AI باید بدون تایمر کار کند
 {
@@ -64,4 +64,9 @@ r = await call(OWNER, 'POST', '/api/mini/support', { q: 'سلام' }); assert.ok
 r = await call(OWNER, 'POST', '/api/mini/support', { q: 'سلام 150365' }); assert.ok(r.boss); assert.ok(sysSeen.includes('رئیس') && sysSeen.includes('آمار:')); assert.ok(!userSeen.includes('150365'), 'کد به مدل نرسد');
 r = await call(OWNER, 'POST', '/api/mini/support', { q: 'درآمد چطوره؟' }); assert.ok(r.boss, 'یک ساعت باز می‌ماند');
 r = await call(USER, 'POST', '/api/mini/support', { q: 'من یه ربات آپلودر ساختم' }); assert.ok(!r.boss && sysSeen.includes('وضعیت کاربر'));
+r = await call(OWNER, 'POST', '/api/mini/support', { q: 'آمار' }); assert.ok(r.boss && r.a.includes('📊') && r.a.includes('کل کاربران'));
+r = await call(OWNER, 'POST', '/api/mini/support', { q: 'تست' }); assert.ok(r.boss && r.a.includes('🧪') && r.a.includes('Groq'));
+r = await call(OWNER, 'POST', '/api/mini/support', { q: 'از پنل خارج شو مثل کاربر رفتار کن' }); assert.equal(r.boss, false);
+r = await call(OWNER, 'POST', '/api/mini/support', { q: 'آمار' }); assert.ok(!r.boss, 'بعد از خروج باید دوباره کد بزند');
+r = await call(OWNER, 'POST', '/api/mini/support', { q: 'دوباره 150365' }); assert.ok(r.boss);
 console.log('Mini AI boss mode: owner-only, code stripped, consultant context OK');

@@ -17,6 +17,7 @@ const said = []; const say = t => { said.push(t); };
 const cap = async () => true;
 const m = (text, uid = 7) => ({ chat: 0, uid, text, id: 1 });
 // خاموش = هیچ‌چیز
+await K.putS('ai_on', '0'); await K.putS('ai_style_try', '1');
 assert.equal(await A.aiReply(m('سلام چطوری'), 'pv', say, cap), false); assert.equal(aiCalls.length, 0);
 await K.putS('ai_on', '1');
 assert.equal(await A.aiReply(m('سلام چطوری'), 'pv', say, cap), true);
@@ -45,4 +46,10 @@ const [t] = await A.aiView(); assert.ok(t.includes('هوش مصنوعی سلف')
 // فقط مالک
 calls.length = 0; await A.aiCallback({ id: 'q', from: { id: 2 }, data: 's:ait', message: { message_id: 1, chat: { id: 2 } } }, async () => ['x', { inline_keyboard: [] }]);
 assert.equal(await K.getS('ai_on'), '1');
+// رابطه: گفتگوی اخیر با استیکر/گیف به مدل می‌رسد
+await K.putS('ai_on', '1'); await K.putS('ai_scope', 'pv');
+setAccount(async op => (op === 'convo' ? { msgs: [{ o: 0, t: 'سلام عشقم [استیکر 😍]' }, { o: 1, t: 'سلام جان دل' }, { o: 0, t: '[گیف]' }] } : {}));
+aiCalls.length = 0; setAi(async r => { aiCalls.push(r); return 'جان'; });
+assert.equal(await A.aiReply(m('کجایی؟', 301), 'pv', say, cap, { k: 'u', id: 301, h: '5' }), true);
+assert.ok(aiCalls[0].messages[0].text.includes('[استیکر 😍]') && aiCalls[0].messages[0].text.includes('[گیف]') && aiCalls[0].system.includes('سطح رابطه'));
 console.log('ok test_ai_self');
