@@ -73,4 +73,27 @@ assert.ok(aiCalls[0].messages[0].text.includes('[استیکر 😍]') && aiCalls
   await A.aiCallback({ id: 'q', from: { id: 999 }, data: 's:ait', message: { message_id: 1, chat: { id: 999 } } }, async () => ['x', {}], async () => false);
   assert.equal(await K.getS('ai_on.999', 'none'), 'none');
 }
+// رفیق: دستور دائمی، دستور ویژه، پیش‌نویس با تأیید
+{
+  const sent = []; setApi(async (m, p) => { sent.push([m, p]); return { message_id: 1 }; });
+  conn.prepare("CREATE TABLE IF NOT EXISTS selfs_tmp(x)").run();
+  const s1 = { uid: 700 };
+  await A.aiBizNote(s1, { from: { id: 61 }, chat: { id: 61, first_name: 'علی' }, text: 'پول داری؟' });
+  await A.aiBizNote(s1, { from: { id: 62 }, chat: { id: 62, first_name: 'سارا' }, text: 'سلام' });
+  let outJ = '{"say":"باشه رفیق","rule":"اگر کسی پول خواست بگو ندارم","send":{"to":"علی","text":"فردا میبینمت"},"directive":{"to":"سارا","text":"گرم و صمیمی باش"}}';
+  setAi(async r => { aiCalls.push(r); return outJ; });
+  await A.aiPendingCb({ id: 'q', from: { id: 700 }, data: 's:aif', message: { message_id: 1, chat: { id: 700 } } }, async () => true);
+  assert.equal(await A.aiFriendActive(700), true);
+  assert.equal(await A.aiFriend({ from: { id: 700 }, chat: { id: 700 }, text: 'اگه کسی پول خواست بگو ندارم؛ به علی بگو فردا میبینمش؛ با سارا گرم باش' }), true);
+  assert.ok(String(await K.getS('ai_rules.700')).includes('ندارم')); assert.ok(String(await K.getS('ai_dirs.700')).includes('گرم'));
+  assert.ok(sent.some(([m, p]) => m === 'sendMessage' && String(p.text).includes('پیش‌نویس') && String(p.text).includes('فردا میبینمت')), 'پیش‌نویس به مالک نشان داده شود');
+  assert.ok(!sent.some(([m, p]) => m === 'sendMessage' && Number(p.chat_id) === 61), 'بدون تأیید چیزی به علی نرود');
+  // دستور ویژه در پاسخ به سارا + برچسب همیشگی
+  outJ = 'تو جواب'; aiCalls.length = 0; const o2 = []; await K.putS('ai_label.700', '0');
+  assert.equal(await A.aiBizReply(s1, { from: { id: 62 }, chat: { id: 62 }, text: 'چطوری؟' }, t => o2.push(t), async () => true), true);
+  assert.ok(aiCalls.at(-1).system.includes('ندارم') && aiCalls.at(-1).system.includes('گرم و صمیمی') && o2[0].includes('پاسخ هوشمند'));
+  // خروج
+  assert.equal(await A.aiFriend({ from: { id: 700 }, chat: { id: 700 }, text: 'خروج' }), true); assert.equal(await A.aiFriendActive(700), false);
+  assert.equal(await A.aiFriend({ from: { id: 700 }, chat: { id: 700 }, text: 'سلام' }), false);
+}
 console.log('ok test_ai_self');

@@ -6,7 +6,7 @@ import { planTier, ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, e
 import { gfTick, gfCallback, gfMessage } from './gifts.js';
 import { helpCallback, helpMenu } from './help.js';
 import { acctTick, SCOPES } from './acct.js';
-import { aiCallback, aiMessage, aiBizNote, aiBizReply } from './ai_self.js';
+import { aiCallback, aiMessage, aiBizNote, aiBizReply, aiPendingCb } from './ai_self.js';
 import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
@@ -459,6 +459,7 @@ export async function onCallback(q) {
   if (await gramCallback(q)) return;
   if (await ownerCallback(q)) return;
   if (await gfCallback(q, { tierOf })) return;
+  if (await aiPendingCb(q, allowed)) return;
   if (await aiCallback(q, uid => home(uid), allowed)) return;
   if (await acctCallback(q, { panel: accountPanel, tierOf })) return;
   if (await tbCallback(q, { tierOf })) return;
