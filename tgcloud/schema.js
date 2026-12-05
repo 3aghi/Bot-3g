@@ -72,6 +72,11 @@ export const mkWdJoins = table('mk_wd_joins', {
   key: text().primaryKey(), campaign_id: integer().notNull(), creator_uid: integer().notNull(), bot_id: integer().notNull().default(0),
   joiner_id: integer().notNull(), joined_at: integer().notNull(), left_at: integer().notNull().default(0), paid: integer().notNull().default(0)
 });
+export const mkStakes = table('mk_stakes', {
+  id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), principal: integer().notNull(), days: integer().notNull(),
+  pct_bp: integer().notNull(), started_at: integer().notNull(), ends_at: integer().notNull(), claimed: integer().notNull().default(0),
+  status: text().notNull().default('active'), trace: text().notNull().default('[]'), done_at: integer().notNull().default(0)
+});
 export const rxAuto = table('rx_auto', {
   id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), chat_id: integer().notNull(), username: text().notNull(),
   emoji: text().notNull(), per_post: integer().notNull(), posts_total: integer().notNull(), posts_left: integer().notNull(), cur: text().notNull(),

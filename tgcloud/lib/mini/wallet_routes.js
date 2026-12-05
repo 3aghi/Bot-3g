@@ -5,6 +5,7 @@ import { all, get } from '../wallet/sql.js';
 // نمایش: استارز کسری جایزهٔ چرخش (۰٫۰۰۰۵…) کنار استارز کامل دیده می‌شود؛ خرج‌کردن فقط با مقدار صحیح است.
 const fracStars = async uid => Number((await get('SELECT star_micro FROM mk_wheel_state WHERE user_id=:u', { u: uid }))?.star_micro || 0) / 10000;
 import { pollIfDue, pollStatus } from './ton_poll.js';
+import { settleDue } from './stake_routes.js';
 import { pushSharedThrottled } from './apicreds_routes.js';
 import { applySetting } from '../wallet/owner_settings.js';
 import { importChunk, importVerify } from './import_v32.js';
@@ -36,6 +37,7 @@ export async function walletState(uid) {
 export async function me(ctx) {
   const { u, uid } = await guard(ctx);
   await pollIfDue(20);
+  try { await settleDue(uid, 2); } catch { /* استیک نباید باز شدن مینی‌اپ را خراب کند */ }
   if (OWNER === uid) await pushSharedThrottled();
   const st = await walletState(uid);
   const ref = await W.referralStats(uid);

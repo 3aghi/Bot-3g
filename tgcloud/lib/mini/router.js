@@ -20,6 +20,7 @@ import * as TK from './task_routes.js';
 import * as BO from './boost_routes.js';
 import * as AP from './apicreds_routes.js';
 import * as AIR from './ai_routes.js';
+import * as SK from './stake_routes.js';
 
 // [method, pattern, handler]. بخش‌های منتقل‌نشده صریحاً NOT_PORTED برمی‌گردانند (نه داده‌ی جعلی).
 const ROUTES = [
@@ -27,6 +28,11 @@ const ROUTES = [
   ['GET', '/api/mini/overview', MB.overview],
   ['GET', '/api/mini/bots', MB.bots],
   ['GET', '/api/mini/income', IR.income],
+  ['GET', '/api/mini/stake', SK.stakeGet],
+  ['POST', '/api/mini/stake/open', SK.stakeOpen],
+  ['POST', '/api/mini/stake/claim', SK.stakeClaim],
+  ['GET', '/api/mini/admin/stake', SK.stakeAdminGet],
+  ['POST', '/api/mini/admin/stake', SK.stakeAdminPost],
   ['GET', '/api/mini/wide', WD.wideGet],
   ['GET', '/api/mini/react', RX.reactGet],
   ['POST', '/api/mini/admin/user/find', USR.userFind],

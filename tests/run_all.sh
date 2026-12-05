@@ -16,6 +16,7 @@ $N tests/test_pvp_admin.mjs
 $N tests/test_mini_build.mjs
 $N tests/test_mini_bots.mjs
 $N tests/test_mini_income.mjs
+$N tests/test_stake.mjs
 $N tests/test_billboard.mjs
 $N tests/test_shop.mjs
 $N tests/test_wheel.mjs

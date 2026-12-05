@@ -1,6 +1,7 @@
 // DDL معادل SCHEMA نسخهٔ ۳۲ (factory_wallet.py) + دو جدول کمکی Serverless (mk_locks, mk_ops).
 // در محیط واقعی جدول‌ها با schema.js و `tgcloud migrate` ساخته می‌شوند؛ این فایل فقط برای آزمون محلی است.
 export const DDL = [
+  `CREATE TABLE IF NOT EXISTS mk_stakes(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, principal INTEGER NOT NULL, days INTEGER NOT NULL, pct_bp INTEGER NOT NULL, started_at INTEGER NOT NULL, ends_at INTEGER NOT NULL, claimed INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active', trace TEXT NOT NULL DEFAULT '[]', done_at INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE IF NOT EXISTS child_bots(id INTEGER PRIMARY KEY AUTOINCREMENT, ownerTelegramId TEXT NOT NULL, kind TEXT NOT NULL, displayName TEXT NOT NULL, botUsername TEXT, deploymentRef TEXT, status TEXT NOT NULL DEFAULT 'draft', configJson TEXT NOT NULL DEFAULT '{}', createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS access_grants(telegramId TEXT PRIMARY KEY, grantedBy TEXT NOT NULL, createdAt INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS banned_users(telegramId TEXT PRIMARY KEY, reason TEXT NOT NULL DEFAULT '', bannedBy TEXT NOT NULL, createdAt INTEGER NOT NULL)`,

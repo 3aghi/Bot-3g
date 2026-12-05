@@ -9,7 +9,7 @@ export const ICON = { ton: '💎', stars: '⭐' };
 export const NAME = { ton: 'تون', stars: 'استارز' };
 export const SOURCE_LABEL = {
   deposit: 'شارژ مستقیم', referral: 'پاداش زیرمجموعه', transfer_in: 'انتقال از کاربر', refund: 'بازگشت وجه',
-  admin: 'شارژ مدیر', restore: 'بازگشت برداشت ردشده', duel: 'برد دوئل بمب', game: 'برد بازی', wheel: 'جایزهٔ چرخش'
+  admin: 'شارژ مدیر', restore: 'بازگشت برداشت ردشده', duel: 'برد دوئل بمب', game: 'برد بازی', wheel: 'جایزهٔ چرخش', stake_profit: 'سود استیک'
 };
 export const PLAN_DAYS = [1, 3, 7, 15, 30, 90, 120, 365];
 export const KINDS = ['selfbot', 'gifthunter', 'groupmgr', 'saghipool', 'mediabot', 'anonbot', 'contest', 'storebuilder', 'gamebot', 'ultrabot', 'reactionbot', 'member13', 'uploader'];
@@ -421,6 +421,45 @@ export async function adminAdjust(uid, cur, delta, by = 0) {
     if (delta < 0) return (await debit(t, uid, cur, -delta, 'admin_sub', '', '')) !== null;
     return false;
   }, `adjust ${uid} ${cur} ${delta}`);
+}
+
+// ───────────────────────── استیک تون ─────────────────────────
+// اصل پول از لات‌های کیف پول کم می‌شود و ردّ منشأ نگه داشته می‌شود؛ سود خطی با زمان جمع می‌شود.
+export const stakeTotal = s => Number((BigInt(s.principal) * BigInt(s.pct_bp)) / 10000n);
+export function stakeEarned(s, now = epoch()) {
+  const dur = s.ends_at - s.started_at, passed = Math.max(0, Math.min(now - s.started_at, dur));
+  return Number((BigInt(stakeTotal(s)) * BigInt(passed)) / BigInt(dur));
+}
+export async function stakeOpen(uid, amt, days, bp) {
+  uid = toInt(uid); amt = toInt(amt);
+  return withTx('stake_open', async t => {
+    const used = await debit(t, uid, 'ton', amt, 'stake_lock', `استیک ${days} روزه`, 'stake');
+    if (used === null) return null;
+    const now = epoch();
+    const [row] = await ret("INSERT INTO mk_stakes(user_id,principal,days,pct_bp,started_at,ends_at,claimed,status,trace,done_at) VALUES(:u,:p,:d,:b,:s,:e,0,'active',:t,0) RETURNING id",
+      { u: uid, p: amt, d: days, b: bp, s: now, e: now + days * 86400, t: JSON.stringify(used) });
+    t.undo(() => run('DELETE FROM mk_stakes WHERE id=:i', { i: row.id }));
+    return Number(row.id);
+  }, `stake ${uid} ${amt} ${days}`);
+}
+/** برداشت سود جمع‌شده؛ اگر مدت تمام شده باشد اصل پول و باقی سود هم آزاد می‌شود. خروجی: { profit, principal } */
+export async function stakeCollect(uid, id, minProfit = 1) {
+  uid = toInt(uid); id = toInt(id);
+  return withTx('stake_collect', async t => {
+    const s = await get('SELECT * FROM mk_stakes WHERE id=:i AND user_id=:u', { i: id, u: uid });
+    const none = { profit: 0, principal: 0 };
+    if (!s || s.status !== 'active') return none;
+    const now = epoch(), matured = now >= s.ends_at;
+    const profit = stakeEarned(s, now) - s.claimed;
+    if (!matured && profit < minProfit) return none;
+    const ok = await ret("UPDATE mk_stakes SET claimed=claimed+:p,status=:st,done_at=:d WHERE id=:i AND status='active' AND claimed=:old RETURNING id",
+      { p: profit, st: matured ? 'done' : 'active', d: matured ? now : 0, i: id, old: s.claimed });
+    if (!ok.length) return none;
+    t.undo(() => run("UPDATE mk_stakes SET claimed=:old,status='active',done_at=0 WHERE id=:i", { old: s.claimed, i: id }));
+    if (profit > 0) await credit(t, uid, 'ton', profit, 'stake_profit', 0, `سود استیک #${id}`, `stake${id}`, 'stake_profit');
+    if (matured) await restore(t, uid, 'ton', JSON.parse(s.trace || '[]'), 'stake_return', `stake${id}`);
+    return { profit, principal: matured ? s.principal : 0 };
+  }, `stake_collect ${uid} ${id}`);
 }
 
 // ───────────────────────── برداشت ─────────────────────────
