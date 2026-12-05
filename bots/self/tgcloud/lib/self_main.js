@@ -12,6 +12,7 @@ import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
 import { accsMessage } from './accs.js';
+import { pyHome, pyCallback, initPy } from './py_panel.js';
 import { REL_TEXTS } from './rel_texts.js';
 import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge, accountRow, hasCreds } from './account.js';
 
@@ -234,7 +235,7 @@ async function fxTick() {
 }
 async function fxStop() { const f = await fx(); if (f.last) { await fxApply(f, ''); await run("UPDATE acfx SET last='' WHERE id=1"); } }
 // ───── موتور زندهٔ اکانت (acct.js): نظرسنجی PV/گروه‌ها، دستورهای مالک، خوشامد، ری‌اکشن، جوین اجباری ─────
-async function aclTick() { ownerTier = await tierOf(ownerId()); return acctTick({ pickRel, cap: () => TIER_CAP[ownerTier] ?? TIER_CAP.normal }); }
+async function aclTick() { ownerTier = await tierOf(ownerId()); return acctTick({ pickRel, cap: () => TIER_CAP[ownerTier] ?? TIER_CAP.normal, openPanel: async () => { const [t, k] = await accountPanel(); await send(ownerId(), t, k); } }); }
 let ownerTier = 'vip';
 async function accountPanel() {
   const ok = await loggedIn();
@@ -243,6 +244,10 @@ async function accountPanel() {
     k.inline_keyboard.push([btn('🔗 اتصال با Business (بدون شماره)', 's:biz')]);
     return [t0, k];
   }
+  initPy({ tierOf, fx, fxToggle, fonts: FONTS });
+  return pyHome();
+}
+async function accountPanelLegacy() {
   const [f, acc, tr] = [await fx(), await accountRow(), await tierOf(ownerId())];
   const aclOn = await flag('acl_on'), paused = (await getS('acl_paused', '0')) === '1', pool = (await getS('rx_pool', '1')) !== '0';
   const n = async q => Number((await get(q)).n || 0);
@@ -371,6 +376,7 @@ const guideText = async () => {
 };
 // داشبورد ریشهٔ مالک: پنل عملیاتی سلف + پنل کامل مدیریت کاربران/اشتراک‌ها در همان /start.
 async function ownerDashboard() {
+  if (await loggedIn()) return accountPanel();
   const [[ownerText, ownerMarkup], [selfText, selfMarkup]] = await Promise.all([ownerMenu(), accountPanel()]);
   const rows = [
     ...(ownerMarkup?.inline_keyboard || []),
@@ -476,6 +482,8 @@ export async function onCallback(q) {
   if (q.data === 'ac:logout' && isOwner(q.from.id)) { await fxStop(); await run('UPDATE acfx SET name_on=0,bio_on=0 WHERE id=1'); }
   if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
   if (await accountCallback(q)) return;
+  initPy({ tierOf, fx, fxToggle, fonts: FONTS });
+  if (await pyCallback(q)) return;
   if (await helpCallback(q)) return;
   if (await gramCallback(q)) return;
   if (await ownerCallback(q)) return;

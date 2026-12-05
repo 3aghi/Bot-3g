@@ -40,6 +40,7 @@ async function ownerCmd(m, t, hashes, deps) {
   const del = () => useAccount('del', { k: t.k, id: t.id, h: t.h, ids: [m.id] });
   const target = async () => { if (!m.reply) return null; const r = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); return r.ok && r.r.from && !r.r.bot ? r.r : null; };
   if (POWER_ON.includes(text) || POWER_OFF.includes(text)) { await putS('acl_paused', POWER_OFF.includes(text) ? '1' : '0'); await del(); return void await note(POWER_OFF.includes(text) ? '⚪️ سلف خاموش شد (فقط دستورها کار می‌کنند).' : '🟢 سلف روشن شد.'); }
+  if (['پنل', '/panel', 'panel'].includes(text)) { await del(); if (deps?.openPanel) await deps.openPanel(); return; }
   const mr = RE_REPLY.exec(text);
   if (mr) {
     await del();

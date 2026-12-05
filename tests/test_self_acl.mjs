@@ -72,6 +72,8 @@ conn.exec(`DELETE FROM settings WHERE key='acl_welcome'`);
 conn.exec(`INSERT INTO wgroups(k,cid,h,title,welcome_on,welcome_text) VALUES('g','601','9','گ',1,'خوش اومدی {نام_کاربر}')`);
 queue = [{ id: 10, chat: 0, uid: 5, out: true, from: 0, text: "پاسخ 'سلام' علیک", date: 1 }]; await S.tick();
 assert.equal((await get2('SELECT answer FROM replies')).answer, 'علیک'); assert.equal(dels.length, 1); // دستور پاک شد
+calls.length = 0; queue = [{ id: 11, chat: 0, uid: 5, out: true, from: 0, text: 'پنل', date: 1 }]; await S.tick();
+assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === OWNER && /پنل سلف/.test(c.p.text) && /Auto AD/.test(JSON.stringify(c.p.reply_markup))), 'دستور پنل ← پنل در پیوی ربات');
 gq = [{ id: 30, chat: 1, k: 'g', cid: '601', from: 77, out: false, text: 'سلام بچه‌ها', date: 5 }, { id: 31, chat: 1, k: 'g', cid: '601', from: 77, out: false, text: '', date: 5, join: [77] }];
 conn.exec(`INSERT INTO areact(target,emoji) VALUES(77,'🔥')`); await S.tick();
 assert.ok(reacts.some(r => r.msg === 30 && r.emoji === '🔥')); assert.ok(says.some(x => x.text === 'علیک' && x.reply === 30)); assert.ok(says.some(x => x.text === 'خوش اومدی رضا'));
@@ -131,10 +133,10 @@ assert.deepEqual(buys.map(b => b.slug), ['Cat-1']); assert.equal(conn.prepare('S
 calls.length = 0;
 await S.onMessage({ message_id: 1, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
 const dash = calls.filter(c => c.m === 'sendMessage').at(-1);
-assert.match(dash.p.text, /پنل سلف/); assert.match(dash.p.text, /متصل/); assert.match(dash.p.text, /پلن/);
+assert.match(dash.p.text, /پنل سلف/); assert.match(dash.p.text, /Auto AD/); assert.match(dash.p.text, /پلن/);
 const datas = JSON.stringify(dash.p.reply_markup).match(/[sg]:[a-z:0-9_]+/g);
-assert.match(dash.p.text, /داشبورد کامل مالک/); assert.match(dash.p.text, /پنل مالک سلف‌ساز/);
-for (const d of ['s:acl', 's:ar', 's:tb', 's:an:0', 's:gf', 's:wg:0', 's:pvg', 's:help', 's:own', 's:ol:0', 's:oa', 's:ou', 's:stats', 's:set', 's:otl', 'g:cfg']) assert.ok(datas.includes(d), d);
+for (const d of ['s:tabchi', 's:gf', 's:chat', 's:clk', 's:tools', 's:help', 's:ai', 'g:w', 's:acp', 's:aci', 's:own']) assert.ok(datas.includes(d), d);
+for (const t of ['Auto AD | تبچی', 'Auto Nft | خرید', 'Auto chat | چت', 'Story | وضعیت', 'ابزار ها | Tools', 'Halp | راهنما']) assert.ok(JSON.stringify(dash.p.reply_markup).includes(t), t);
 conn.exec(`UPDATE account SET ready=0, session=''`); conn.exec(`UPDATE account SET api_id=123456, api_hash='${'a'.repeat(32)}'`);
 calls.length = 0;
 await S.onMessage({ message_id: 2, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
@@ -160,6 +162,13 @@ const u0 = conn.prepare('SELECT until FROM users WHERE uid=902').get().until; aw
 await oc('s:ocd:902:-7'); assert.equal(conn.prepare('SELECT until FROM users WHERE uid=902').get().until, u0 + 23 * 86400);
 await oc('s:ocp:902:vip'); assert.equal(conn.prepare('SELECT tier FROM users WHERE uid=902').get().tier, 'vip');
 await oc('s:ocxy:902'); assert.deepEqual({ ...conn.prepare('SELECT allowed,until,tier FROM users WHERE uid=902').get() }, { allowed: 0, until: 0, tier: 'normal' });
+// پنل به‌سبک پایتون: زیرصفحه‌ها
+v = await oc('s:chat'); assert.match(v.text, /Auto chat/); assert.ok(JSON.stringify(v.reply_markup).includes('s:prel'));
+v = await oc('s:tabchi'); assert.match(v.text, /Auto AD/); assert.ok(JSON.stringify(v.reply_markup).includes('s:an:0'));
+v = await oc('s:tools'); assert.match(v.text, /Tools/); assert.match(v.text, /پنل/);
+v = await oc('s:clk'); assert.match(v.text, /Story/); assert.ok(JSON.stringify(v.reply_markup).includes('s:pfx:name_on'));
+v = await oc('s:prel'); assert.match(v.text, /عشق/); v = await oc('s:prx'); assert.match(v.text, /ری‌اکشن خودکار/);
+v = await oc('s:home'); assert.match(v.text, /Auto AD/);
 v = await oc('s:op:pro'); assert.match(v.text, /Pro/);
 console.log('Self owner panel OK');
 console.log('Self account listener OK');
