@@ -225,7 +225,7 @@ ok('حذف ربات');
   await click(T, OWNER, 's:grant'); clear(); await text(T, OWNER, `${FRIEND} 30`); noHandlerError(); assert.ok(sent(T, /فعال شد/, FRIEND));
   { // پلن‌ها: ثبت پلن با دسترسی، نمایش، سقف
     await click(T, OWNER, 's:grant'); clear(); await text(T, OWNER, `${FRIEND} 30 vip`); noHandlerError();
-    clear(); await click(T, OWNER, 's:ol:0'); assert.ok(sent(T, /VIP/, OWNER), 'پلن در فهرست مالک');
+    clear(); await click(T, OWNER, 's:olu:0'); assert.ok(sent(T, /VIP/, OWNER), 'پلن در فهرست مالک');
     await click(T, OWNER, 's:grant'); clear(); await text(T, OWNER, `${FRIEND} 30 bogus extra more`); assert.ok(sent(T, /قالب/, OWNER));
     await click(T, OWNER, 's:grant'); await text(T, OWNER, `${FRIEND} 30`); noHandlerError();
   }
