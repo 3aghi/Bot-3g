@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { aiGenerate } from '../cloudflare/src/ai.js';
+const real = globalThis.fetch; let seen;
+globalThis.fetch = async (u, o) => { seen = { u, o }; return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'سلام' }] } }] }) }; };
+await assert.rejects(aiGenerate({ key: '', on: true }, { messages: [{ role: 'user', text: 'x' }] }), /AI_OFF/);
+await assert.rejects(aiGenerate({ key: 'k', on: false }, { messages: [{ role: 'user', text: 'x' }] }), /AI_OFF/);
+const t = await aiGenerate({ key: 'TESTKEY', on: true, model: 'm1' }, { system: 's', messages: [{ role: 'user', text: 'hi' }] });
+assert.equal(t, 'سلام');
+assert.ok(seen.u.includes('/models/m1:'));
+assert.ok(!seen.u.includes('TESTKEY') && seen.o.headers['x-goog-api-key'] === 'TESTKEY');
+globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => ({}) });
+await assert.rejects(aiGenerate({ key: 'k', on: true }, { messages: [{ role: 'user', text: 'x' }] }), /AI_HTTP_429/);
+globalThis.fetch = real;
+console.log('ok test_ai_host');

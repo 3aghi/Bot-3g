@@ -19,6 +19,7 @@ import * as NT from './notice_routes.js';
 import * as TK from './task_routes.js';
 import * as BO from './boost_routes.js';
 import * as AP from './apicreds_routes.js';
+import * as AIR from './ai_routes.js';
 
 // [method, pattern, handler]. بخش‌های منتقل‌نشده صریحاً NOT_PORTED برمی‌گردانند (نه داده‌ی جعلی).
 const ROUTES = [
@@ -78,6 +79,9 @@ const ROUTES = [
   ['POST', '/api/mini/bots/:bot_id/renew', MB.botRenew],
   ['POST', '/api/mini/bots/:bot_id/upgrade', MB.botUpgrade],
   ['POST', '/api/mini/bots/:bot_id/account', MB.botAccount],
+  ['POST', '/api/mini/support', AIR.supportChat],
+  ['GET', '/api/mini/admin/ai', AIR.aiGet],
+  ['POST', '/api/mini/admin/ai', AIR.aiPost],
   ['POST', '/api/mini/apicreds/send', AP.apiCredsSend],
   ['POST', '/api/mini/apicreds/verify', AP.apiCredsVerify],
   ['POST', '/api/mini/apicreds/create', AP.apiCredsCreate],

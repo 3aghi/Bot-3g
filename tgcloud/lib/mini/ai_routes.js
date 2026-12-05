@@ -1,0 +1,52 @@
+// پشتیبان هوشمند مینی‌اپ + تنظیمات هوش مصنوعی (مالک). کلید هرگز به کلاینت برنمی‌گردد.
+import * as W from '../wallet/core.js';
+import * as F from '../factory.js';
+import * as AI from '../ai.js';
+import { SUPPORT_SYSTEM } from '../ai_kb.js';
+import { guard, err, ownerOnly, audit } from './guard.js';
+
+const day = () => Math.floor((Date.now() / 1000 + 12600) / 86400);
+async function bump(key, max) {
+  const [d, n] = String(await W.setting(key, '')).split(':').map(Number);
+  const cur = d === day() ? n || 0 : 0;
+  if (cur >= max) return false;
+  await W.setSetting(key, `${day()}:${cur + 1}`); return true;
+}
+const GLOBAL_CAP = 3000;
+
+export async function supportChat(ctx, _q, d) {
+  const { uid } = await guard(ctx, true);
+  const c = await AI.config();
+  if (!c.on || !c.support || !c.key) err('پشتیبان هوشمند فعلاً خاموش است؛ از مالک بپرس.');
+  const q = String(d?.q || '').trim().slice(0, 500);
+  if (q.length < 2) err('سؤالت را بنویس.');
+  if (!(await bump(`aiu:${uid}`, c.daily))) err(`سقف روزانهٔ پرسش (${c.daily}) پر شد؛ فردا دوباره بپرس.`);
+  if (!(await bump('aig', GLOBAL_CAP))) err('پشتیبان امروز پرمشغله است؛ کمی بعد دوباره بپرس.');
+  const hist = (Array.isArray(d?.hist) ? d.hist : []).slice(-6).map(h => ({ role: h?.r === 'a' ? 'model' : 'user', text: String(h?.t || '').slice(0, 500) })).filter(m => m.text);
+  while (hist.length && hist[0].role !== 'user') hist.shift();
+  const msgs = [...hist, { role: 'user', text: q }];
+  try { return { ok: true, a: await AI.generate({ key: c.key, model: c.model }, { system: SUPPORT_SYSTEM, messages: msgs, max: 420 }) }; }
+  catch (e) { err(AI.safeErr(e)); }
+}
+export async function aiGet(ctx) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const c = await AI.config();
+  return { has_key: !!c.key, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, def_model: AI.DEF_MODEL };
+}
+export async function aiPost(ctx, _q, d) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  if (d?.key !== undefined && d.key !== '') {
+    if (!AI.validKey(d.key)) err('کلید معتبر به نظر نمی‌رسد.');
+    await W.setSetting('ai_key', AI.cleanKey(d.key));
+  }
+  if (d?.clear_key) await W.setSetting('ai_key', '');
+  if (d?.model !== undefined && d.model !== '') { if (!AI.validModel(d.model)) err('نام مدل معتبر نیست.'); await W.setSetting('ai_model', String(d.model)); }
+  for (const k of ['on', 'support', 'self_on']) if (d && typeof d[k] === 'boolean') await W.setSetting(k === 'on' ? 'ai_on' : k === 'support' ? 'ai_support_on' : 'ai_self_on', d[k] ? '1' : '0');
+  if (d?.daily !== undefined) { const n = Math.floor(Number(d.daily)); if (!(n >= 1 && n <= 500)) err('سقف روزانه بین ۱ تا ۵۰۰ باشد.'); await W.setSetting('ai_daily', String(n)); }
+  const c = await AI.config();
+  // برای سلف‌های روی میزبان؛ شکست آن نباید ذخیره را خراب کند
+  let pushed = null;
+  try { const h = F.host(); if (h?.setAi) { await h.setAi({ key: c.key, model: c.model, on: c.on && c.self_on }); pushed = true; } } catch { pushed = false; }
+  await audit(uid, 'mini_ai_settings', 0, '');
+  return { ok: true, has_key: !!c.key, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, host: pushed };
+}

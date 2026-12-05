@@ -33,4 +33,6 @@ export const api = new Proxy({}, {
 });
 // اکانت شخصی اختیاری (فقط روی میزبان Cloudflare)
 export const account = (op, args) => current().account(op, args);
+/** هوش مصنوعی (فقط روی میزبان؛ کلید در دسترس کد ربات نیست). */
+export const ai = req => current().ai(req);
 export const fetch = (url, options) => globalThis.fetch(url, options);

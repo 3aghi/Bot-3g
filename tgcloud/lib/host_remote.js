@@ -44,6 +44,7 @@ export const remoteHost = {
   deliver: (id, payload) => call('deliver', { id, payload }),
   setGlobalJoin: cfg => call('gj', { cfg }),
   setWide: cfg => call('wd', { cfg }),
+  setAi: cfg => call('ai', { cfg }),
   setTier: (id, tier) => call('setTier', { id, tier }),
   setAccount: (id, creds) => call('setAccount', { id, creds }),
   accountState: id => call('accountState', { id }),

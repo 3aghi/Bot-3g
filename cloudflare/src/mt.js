@@ -404,6 +404,20 @@ const OPS = {
     if (out.nft === null && out.gift === null && out.level === null) throw new Error('TRAITS_UNAVAILABLE');
     return out;
   },
+  // نمونهٔ پیام‌های خودِ صاحب اکانت (فقط خروجی‌ها) برای یادگیری لحن؛ متن خام فقط برای خلاصه‌سازی استفاده و ذخیره نمی‌شود
+  async myStyle(tg) {
+    const r = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 40, hash: 0 });
+    const users = new Map((r.users || []).filter(u => u._ === 'user' && !u.bot && !u.self && u.accessHash !== undefined).map(u => [num(u.id), u]));
+    const peers = (r.dialogs || []).filter(d => d.peer && d.peer._ === 'peerUser' && users.has(num(d.peer.userId))).slice(0, 10);
+    const texts = [];
+    for (const d of peers) {
+      const u = users.get(num(d.peer.userId));
+      const h = await tg.call({ _: 'messages.getHistory', peer: { _: 'inputPeerUser', userId: u.id, accessHash: u.accessHash }, offsetId: 0, offsetDate: 0, addOffset: 0, limit: 40, maxId: 0, minId: 0, hash: 0 });
+      for (const m of h.messages || []) if (m._ === 'message' && m.out && m.message && m.message.length >= 2 && m.message.length <= 300 && !/https?:\/\//.test(m.message)) texts.push(m.message);
+      if (texts.length >= 120) break;
+    }
+    return { texts: texts.slice(0, 120) };
+  },
   async logout(tg) { await tg.call({ _: 'auth.logOut' }); return {}; },
   // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان
   async giftScan(tg, a) {

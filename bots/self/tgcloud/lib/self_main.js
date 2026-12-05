@@ -6,6 +6,7 @@ import { planTier, ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, e
 import { gfTick, gfCallback, gfMessage } from './gifts.js';
 import { helpCallback, helpMenu } from './help.js';
 import { acctTick, SCOPES } from './acct.js';
+import { aiCallback, aiMessage } from './ai_self.js';
 import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
@@ -260,7 +261,8 @@ async function accountPanel() {
     [btn('🛰 گروه‌های تحت نظر', 's:wg:0', ''), btn('🔒 جوین اجباری PV' + lock('pro'), 's:pvg', '')],
     [btn('🃏 تبچی و فوروارد' + lock('promax'), 's:tb', ''), btn('📊 آنالیز گروه' + lock('pro'), 's:an:0', '')],
     [btn('🎁 خرید خودکار گیفت' + lock('vip'), 's:gf', ''), btn('📖 راهنما و پلن‌ها', 's:help', '')],
-    [btn('👤 اکانت و خروج', 's:aci', ''), btn('🔗 Business', 's:biz', '')],
+    [btn('🤖 هوش مصنوعی', 's:ai', ''), btn('👤 اکانت و خروج', 's:aci', '')],
+    [btn('🔗 Business', 's:biz', '')],
     [btn('💎 کیف پول Gram', 'g:w', ''), btn('🛒 تمدید پلن', 'g:sh', '')],
     [btn('👑 مدیریت مالک', 's:own', 'success')]];
   return [panel('🧩 پنل سلف', lines), kb(...rows)];
@@ -430,6 +432,7 @@ export async function onMessage(m) {
     const [t, k] = await ownerMenu(); return void await send(m.chat.id, t, k);
   }
   if (await tbMessage(m, state)) return;
+  if (await aiMessage(m, state)) return;
   if (await acctMessage(m, state)) return;
   if (await gfMessage(m, state)) return;
   if (state.a === 'aclw' && isOwner(uid)) { await putS('acl_welcome', text === 'خاموش' ? '' : text.slice(0, 1000)); await kvDel(`st:${uid}`); const [t, k] = await accountPanel(); return void await send(m.chat.id, t, k); }
@@ -452,6 +455,7 @@ export async function onCallback(q) {
   if (await gramCallback(q)) return;
   if (await ownerCallback(q)) return;
   if (await gfCallback(q, { tierOf })) return;
+  if (await aiCallback(q, accountPanel)) return;
   if (await acctCallback(q, { panel: accountPanel, tierOf })) return;
   if (await tbCallback(q, { tierOf })) return;
   const uid = q.from.id, [, act, arg] = String(q.data || '').split(':');

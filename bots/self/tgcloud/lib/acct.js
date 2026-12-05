@@ -3,6 +3,7 @@
 // آنالیز، اسکن Premium/Gift و سندر در acct_ui.js هستند؛ اجرای تلگرامی آن‌ها به عملیات متناظر SDK اکانت متصل است.
 import { ownerId, all, get, run, now, esc, send, flag, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
 import { useAccount, loggedIn } from './account.js';
+import { aiReply } from './ai_self.js';
 
 const FA = t => String(t).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
 const RE_REPLY = /^پاسخ\s+['"«“‘](.+?)['"»”’]\s+([\s\S]+)$/;
@@ -124,7 +125,9 @@ async function replyEngine(m, t, deps, scope) {
   const rows = await all('SELECT keyword,answer FROM replies WHERE uid=:u', { u: ownerId() });
   const hits = rows.filter(r => body.includes(r.keyword));
   if (hits.length) { if (await capOk(cap)) await say(t, hits[Math.floor(Math.random() * hits.length)].answer, m.chat === 0 ? 0 : m.id); return true; }
-  return false;
+  // هوش مصنوعی: فقط وقتی هیچ پاسخ کلیدی نخورده؛ در گروه فقط وقتی به پیام خود صاحب اکانت ریپلای شده
+  if (m.chat !== 0) { if (!m.reply) return false; const w = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); if (!w.ok || w.r.from !== ownerId()) return false; }
+  return aiReply(m, scope, text => say(t, text, m.chat === 0 ? 0 : m.id), () => capOk(cap));
 }
 async function others(m, t, wg, deps, hashes) {
   if (m.join && m.join.length) {
