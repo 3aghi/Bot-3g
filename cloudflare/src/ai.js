@@ -6,14 +6,17 @@ async function gemini(cfg, req) {
   const body = { contents: ms.map(m => ({ role: m.role, parts: [{ text: m.text }] })), generationConfig: { maxOutputTokens: Math.min(1024, Number(req.max) || 300), temperature: req.temperature ?? 0.7 } };
   if (req.system) body.systemInstruction = { parts: [{ text: String(req.system).slice(0, 8000) }] };
   let last = 'AI_EMPTY';
-  for (const model of [...new Set([cfg.model || 'gemini-2.5-flash', 'gemini-2.0-flash'])]) {
-    let r;
-    try { r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) }); }
-    catch (e) { throw new Error('AI_NET:' + String(e?.name || e?.message).slice(0, 30)); }
-    const j = await r.json().catch(() => null);
-    if (r.ok) { const text = (j?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim(); if (text) return text; last = 'AI_EMPTY'; continue; }
-    last = 'AI_HTTP_' + r.status + (j?.error?.status ? ':' + j.error.status : '');
-    if (![404, 429, 503, 500].includes(r.status)) break;
+  const express = /^AQ\./.test(cfg.key);
+  for (const model of [...new Set([cfg.model || 'gemini-2.5-flash', 'gemini-2.5-flash', 'gemini-2.0-flash'])]) {
+    for (const url of express ? [`https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent`, `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`] : [`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`]) {
+      let r;
+      try { r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) }); }
+      catch (e) { throw new Error('AI_NET:' + String(e?.name || e?.message).slice(0, 30)); }
+      const j = await r.json().catch(() => null);
+      if (r.ok) { const text = (j?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim(); if (text) return text; last = 'AI_EMPTY'; continue; }
+      last = 'AI_HTTP_' + r.status + (j?.error?.status ? ':' + j.error.status : '');
+      if (![404, 429, 503, 500, 403].includes(r.status)) throw new Error(last);
+    }
   }
   throw new Error(last);
 }
@@ -37,7 +40,17 @@ async function groq(cfg, req) {
   try { r = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.groq_key }, body: JSON.stringify(body), signal: AbortSignal.timeout(25000) }); }
   catch (e) { throw new Error('AI_NET:' + String(e?.name || e?.message).slice(0, 30)); }
   const j = await r.json().catch(() => null);
-  if (!r.ok) throw new Error('AI_HTTP_' + r.status + (j?.error?.code ? ':' + String(j.error.code).slice(0, 24) : ''));
+  if (!r.ok) {
+    if ((r.status === 404 || /model/i.test(String(j?.error?.code || ''))) && !req._retried) {
+      try {
+        const lr = await fetch('https://api.groq.com/openai/v1/models', { headers: { authorization: 'Bearer ' + cfg.groq_key }, signal: AbortSignal.timeout(15000) }); const lj = await lr.json();
+        const ids = (lj?.data || []).map(x => String(x.id)).filter(i => !/whisper|guard|tts|embed|playai|distil/i.test(i));
+        const m = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b'].find(i => ids.includes(i)) || ids[0];
+        if (m && m !== (cfg.groq_model || GROQ_MODEL)) return groq({ ...cfg, groq_model: m }, { ...req, _retried: 1 });
+      } catch { /* نادیده */ }
+    }
+    throw new Error('AI_HTTP_' + r.status + (j?.error?.code ? ':' + String(j.error.code).slice(0, 24) : ''));
+  }
   const text = String(j?.choices?.[0]?.message?.content || '').trim();
   if (!text) throw new Error('AI_EMPTY');
   return text;
