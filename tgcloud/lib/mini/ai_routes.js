@@ -24,7 +24,7 @@ const AI_LAST = AI.generate;
 export async function supportChat(ctx, _q, d) {
   const { uid } = await guard(ctx, true);
   const c = await AI.config();
-  if (!c.on || !c.support || (!c.key && !c.groq_key)) err('پشتیبان هوشمند فعلاً خاموش است؛ از مالک بپرس.');
+  if (!c.on || !c.support || (!c.key && !c.groq_key && !(c.llm_key && c.llm_url))) err('پشتیبان هوشمند فعلاً خاموش است؛ از مالک بپرس.');
   const q = String(d?.q || '').trim().slice(0, 500);
   if (q.length < 2) err('سؤالت را بنویس.');
   if (!(await bump(`aiu:${uid}`, c.daily))) err(`سقف روزانهٔ پرسش (${c.daily}) پر شد؛ فردا دوباره بپرس.`);
@@ -38,7 +38,7 @@ export async function supportChat(ctx, _q, d) {
 export async function aiGet(ctx) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const c = await AI.config();
-  return { has_key: !!c.key, has_groq: !!c.groq_key, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, def_model: AI.DEF_MODEL };
+  return { has_key: !!c.key, has_groq: !!c.groq_key, has_llm: !!(c.llm_key && c.llm_url), llm_url: c.llm_url, llm_model: c.llm_model, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, def_model: AI.DEF_MODEL };
 }
 export async function aiPost(ctx, _q, d) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
@@ -47,9 +47,12 @@ export async function aiPost(ctx, _q, d) {
     await W.setSetting('ai_key', AI.cleanKey(d.key));
   }
   if (d?.groq_key !== undefined && d.groq_key !== '') { if (!AI.validKey(d.groq_key)) err('کلید Groq معتبر به نظر نمی‌رسد.'); await W.setSetting('ai_groq_key', AI.cleanKey(d.groq_key)); }
+  if (d?.llm_url !== undefined && d.llm_url !== '') { const u = String(d.llm_url).trim(); if (!/^https:\/\/[A-Za-z0-9.\-]+(:\d+)?(\/[A-Za-z0-9._\-\/]*)?$/.test(u)) err('آدرس باید با https:// شروع شود.'); await W.setSetting('ai_llm_url', u.replace(/\/+$/, '')); }
+  if (d?.llm_key !== undefined && d.llm_key !== '') { if (!AI.validKey(d.llm_key)) err('کلید سرویس سوم معتبر نیست.'); await W.setSetting('ai_llm_key', AI.cleanKey(d.llm_key)); }
+  if (d?.llm_model !== undefined && d.llm_model !== '') { if (!AI.validModel(d.llm_model)) err('نام مدل سرویس سوم معتبر نیست.'); await W.setSetting('ai_llm_model', String(d.llm_model)); }
   if (d?.groq_model === 'auto') await W.setSetting('ai_groq_model', '');
   else if (d?.groq_model) { if (!AI.validModel(d.groq_model)) err('نام مدل Groq معتبر نیست.'); await W.setSetting('ai_groq_model', String(d.groq_model)); }
-  if (d?.order === 'auto' || d?.order === 'groq') await W.setSetting('ai_order', d.order);
+  if (['auto', 'groq', 'llm'].includes(d?.order)) await W.setSetting('ai_order', d.order);
   if (d?.clear_key) await W.setSetting('ai_key', '');
   if (d?.model === 'auto') await W.setSetting('ai_model', '');
   else if (d?.model !== undefined && d.model !== '') { if (!AI.validModel(d.model)) err('نام مدل معتبر نیست.'); await W.setSetting('ai_model', String(d.model)); }
@@ -66,7 +69,7 @@ export async function aiPost(ctx, _q, d) {
   }
   // برای سلف‌های روی میزبان؛ شکست آن نباید ذخیره را خراب کند
   let pushed = null;
-  try { const h = F.host(); if (h?.setAi) { await h.setAi({ key: c.key, model: c.model, groq_key: c.groq_key, groq_model: c.groq_model, order: c.order, on: c.on && c.self_on, owner: String(OWNER) }); pushed = true; } } catch { pushed = false; }
+  try { const h = F.host(); if (h?.setAi) { await h.setAi({ key: c.key, model: c.model, groq_key: c.groq_key, groq_model: c.groq_model, llm_url: c.llm_url, llm_key: c.llm_key, llm_model: c.llm_model, order: c.order, on: c.on && c.self_on, owner: String(OWNER) }); pushed = true; } } catch { pushed = false; }
   await audit(uid, 'mini_ai_settings', 0, '');
-  return { ok: true, has_key: !!c.key, has_groq: !!c.groq_key, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, host: pushed, test };
+  return { ok: true, has_key: !!c.key, has_groq: !!c.groq_key, has_llm: !!(c.llm_key && c.llm_url), llm_url: c.llm_url, llm_model: c.llm_model, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, host: pushed, test };
 }

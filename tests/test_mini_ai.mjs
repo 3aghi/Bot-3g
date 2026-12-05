@@ -38,4 +38,10 @@ const GK = 'gsk_FAKEGROQKEYFORTEST0123456789ABCD';
 r = await call(OWNER, 'POST', '/api/mini/admin/ai', { groq_key: GK, support: true, daily: 100 }); assert.equal(r.has_groq, true); assert.ok(!JSON.stringify(r).includes(GK));
 r = await call(USER, 'POST', '/api/mini/support', { q: 'جواب بده' }); assert.equal(r.a, 'از گروق');
 r = await call(OWNER, 'POST', '/api/mini/admin/ai', { order: 'groq', test: true }); assert.equal(r.test.ok, true); assert.match(r.test.used, /^groq:/);
+// سرویس سوم (OpenAI سازگار): وقتی Gemini و Groq خراب‌اند، همین جواب می‌دهد
+const LK = 'sk-FAKELLMKEYFORTEST-0123456789';
+setFetch(async (u, o) => u.startsWith('https://llm.example.test/v1/chat/completions') ? { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'از سرویس سوم' } }] }) } : { ok: false, status: 503, json: async () => ({}) });
+r = await call(OWNER, 'POST', '/api/mini/admin/ai', { llm_url: 'https://llm.example.test/v1', llm_key: LK, llm_model: 'freeauto', order: 'auto', support: true, daily: 100 }); assert.equal(r.has_llm, true); assert.ok(!JSON.stringify(r).includes(LK));
+r = await call(USER, 'POST', '/api/mini/support', { q: 'جواب بده' }); assert.equal(r.a, 'از سرویس سوم');
+await assert.rejects(call(OWNER, 'POST', '/api/mini/admin/ai', { llm_url: 'http://evil' }));
 console.log('Mini AI: owner gate, key never leaked, daily limit, toggle OK');

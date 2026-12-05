@@ -17,6 +17,19 @@ async function gemini(cfg, req) {
   }
   throw new Error(last);
 }
+async function llm(cfg, req) {
+  const ms = msgs(req); if (!ms.length || ms[0].role !== 'user') throw new Error('AI_BAD_INPUT');
+  const base = String(cfg.llm_url || '').replace(/\/+$/, '');
+  const body = { model: cfg.llm_model || 'freeauto', max_tokens: Math.min(1024, Number(req.max) || 300), temperature: req.temperature ?? 0.7, messages: [...(req.system ? [{ role: 'system', content: String(req.system).slice(0, 8000) }] : []), ...ms.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }))] };
+  let r;
+  try { r = await fetch(base + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.llm_key }, body: JSON.stringify(body) }); }
+  catch { throw new Error('AI_NET'); }
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error('AI_HTTP_' + r.status);
+  const text = String(j?.choices?.[0]?.message?.content || '').trim();
+  if (!text) throw new Error('AI_EMPTY');
+  return text;
+}
 async function groq(cfg, req) {
   const ms = msgs(req); if (!ms.length || ms[0].role !== 'user') throw new Error('AI_BAD_INPUT');
   const body = { model: cfg.groq_model || GROQ_MODEL, max_tokens: Math.min(1024, Number(req.max) || 300), temperature: req.temperature ?? 0.7, messages: [...(req.system ? [{ role: 'system', content: String(req.system).slice(0, 8000) }] : []), ...ms.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }))] };
@@ -30,12 +43,12 @@ async function groq(cfg, req) {
   return text;
 }
 export async function aiGenerate(cfg, req) {
-  if ((!cfg?.key && !cfg?.groq_key) || !cfg.on) throw new Error('AI_OFF');
+  if ((!cfg?.key && !cfg?.groq_key && !(cfg?.llm_key && cfg?.llm_url)) || !cfg.on) throw new Error('AI_OFF');
   if (cfg.owner && String(cfg.owner) !== String(req.ownerId)) throw new Error('AI_NOT_ALLOWED'); // فقط سلف خودِ مالک کارخانه
-  const order = (cfg.order === 'groq' ? ['groq', 'gemini'] : ['gemini', 'groq']).filter(p => (p === 'gemini' ? cfg.key : cfg.groq_key));
+  const order = (cfg.order === 'llm' ? ['llm', 'gemini', 'groq'] : cfg.order === 'groq' ? ['groq', 'gemini', 'llm'] : ['gemini', 'groq', 'llm']).filter(p => (p === 'gemini' ? cfg.key : p === 'groq' ? cfg.groq_key : cfg.llm_key && cfg.llm_url));
   let last = 'AI_EMPTY', allNet = true;
   for (const p of order) {
-    try { return await (p === 'gemini' ? gemini(cfg, req) : groq(cfg, req)); }
+    try { return await (p === 'gemini' ? gemini(cfg, req) : p === 'groq' ? groq(cfg, req) : llm(cfg, req)); }
     catch (e) { last = String(e?.message || e); if (/AI_BAD_INPUT/.test(last)) throw e; if (!/AI_NET/.test(last)) allNet = false; }
   }
   throw new Error(allNet ? 'AI_NET' : last);

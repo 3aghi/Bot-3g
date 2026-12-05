@@ -45,12 +45,25 @@ async function groq(cfg, req) {
   if (!text) throw new Error('AI_EMPTY');
   direct.used = 'groq:' + model; return text;
 }
+async function llm(cfg, req) {
+  const ms = msgs(req); if (!ms.length || ms[0].role !== 'user') throw new Error('AI_BAD_INPUT');
+  const base = String(cfg.llm_url || '').replace(/\/+$/, ''), model = cfg.llm_model || 'freeauto';
+  const body = { model, max_tokens: Math.min(1024, Number(req.max) || 400), temperature: req.temperature ?? 0.6, messages: [...(req.system ? [{ role: 'system', content: String(req.system).slice(0, 8000) }] : []), ...ms.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }))] };
+  let r;
+  try { r = await tmo(fetch(base + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.llm_key }, body: JSON.stringify(body) }), 9000); }
+  catch (e) { throw new Error(/AI_TIMEOUT/.test(String(e?.message)) ? 'AI_TIMEOUT' : 'AI_NET'); }
+  let j = null; try { j = await r.json(); } catch { /* نادیده */ }
+  if (!r.ok) throw new Error('AI_HTTP_' + r.status);
+  const text = String(j?.choices?.[0]?.message?.content || '').trim();
+  if (!text) throw new Error('AI_EMPTY');
+  direct.used = 'llm:' + model; return text;
+}
 async function direct(cfg, req) {
-  const order = (cfg?.order === 'groq' ? ['groq', 'gemini'] : ['gemini', 'groq']).filter(p => (p === 'gemini' ? cfg?.key : cfg?.groq_key));
+  const order = (cfg?.order === 'llm' ? ['llm', 'gemini', 'groq'] : cfg?.order === 'groq' ? ['groq', 'gemini', 'llm'] : ['gemini', 'groq', 'llm']).filter(p => (p === 'gemini' ? cfg?.key : p === 'groq' ? cfg?.groq_key : cfg?.llm_key && cfg?.llm_url));
   if (!order.length) throw new Error('AI_NO_KEY');
   let last = 'AI_EMPTY', allNet = true;
   for (const p of order) {
-    try { return await (p === 'gemini' ? gemini(cfg, req) : groq(cfg, req)); }
+    try { return await (p === 'gemini' ? gemini(cfg, req) : p === 'groq' ? groq(cfg, req) : llm(cfg, req)); }
     catch (e) { last = String(e?.message || e); if (/AI_BAD_INPUT/.test(last)) throw e; if (!/AI_NET|AI_TIMEOUT/.test(last)) allNet = false; }
   }
   throw new Error(allNet ? 'AI_NET' : last);
@@ -75,7 +88,7 @@ export async function listModels(key) { if (await viaHostFirst()) return viaHost
 export const detail = e => String(e?.message || e).slice(0, 80);
 export async function config() {
   return { key: await W.setting('ai_key', ''), model: (await W.setting('ai_model', DEF_MODEL)) || DEF_MODEL, on: (await W.setting('ai_on', '0')) === '1', support: (await W.setting('ai_support_on', '1')) === '1',
-    groq_key: await W.setting('ai_groq_key', ''), groq_model: await W.setting('ai_groq_model', ''), order: await W.setting('ai_order', 'auto'),
+    groq_key: await W.setting('ai_groq_key', ''), llm_url: await W.setting('ai_llm_url', ''), llm_key: await W.setting('ai_llm_key', ''), llm_model: await W.setting('ai_llm_model', ''), groq_model: await W.setting('ai_groq_model', ''), order: await W.setting('ai_order', 'auto'),
     daily: Math.max(1, Number(await W.setting('ai_daily', '20')) || 20), self_on: (await W.setting('ai_self_on', '1')) === '1' };
 }
 export const safeErr = e => { const m = String(e?.message || e); return /AI_HTTP_(401|403)/.test(m) ? 'کلید هوش مصنوعی معتبر نیست یا اجازه ندارد.' : /AI_HTTP_429/.test(m) ? 'سقف مصرف هوش مصنوعی پر شده؛ کمی بعد دوباره امتحان کن.' : /AI_HTTP_404/.test(m) ? 'مدل هوش مصنوعی پیدا نشد؛ مالک باید مدل را در مدیریت درست کند.' : /AI_NET/.test(m) ? 'ارتباط با سرور هوش مصنوعی برقرار نشد.' : 'هوش مصنوعی الان پاسخ نداد؛ کمی بعد دوباره امتحان کن.'; };

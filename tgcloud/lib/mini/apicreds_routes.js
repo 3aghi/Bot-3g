@@ -4,6 +4,7 @@ import * as W from '../wallet/core.js';
 import * as F from '../factory.js';
 import { guard, err, ownerOnly } from './guard.js';
 import { notice } from '../notices.js';
+import { all } from '../wallet/sql.js';
 
 const SEND_MAX = 3, SEND_WIN = 3600, VERIFY_MAX = 6, VERIFY_WIN = 600;
 const now = () => Math.floor(Date.now() / 1000);
@@ -43,10 +44,27 @@ export async function apiCredsCreate(ctx, _q, d) {
 
 // API مشترک مالک: وقتی گذاشته شود، از کاربران API خواسته نمی‌شود (سلف، شکارچی، ممبرگیر حرفه‌ای با همین ساخته می‌شوند).
 const view = async () => { const c = await W.sharedApi(); return { ok: true, set: !!c, api_id: c ? String(c.apiId) : '', hash_tail: c ? c.apiHash.slice(-4) : '' }; };
-export async function apiSharedGet(ctx) { const { uid } = await guard(ctx, false); ownerOnly(uid); return view(); }
+async function pushShared(c) {
+  let pushed = 0;
+  try {
+    const h = F.host();
+    if (h?.setAccount) for (const b of await all("SELECT deploymentRef FROM child_bots WHERE status='running' AND deploymentRef IS NOT NULL AND deploymentRef!='' AND kind IN ('selfbot','gifthunter','member13') LIMIT 200")) { try { if (await h.setAccount(b.deploymentRef, c)) pushed++; } catch { /* نادیده */ } }
+  } catch { /* نادیده */ }
+  return pushed;
+}
+/** مالک مینی‌اپ را باز کند، ربات‌های قدیمی‌تر بدون API هم (حداکثر هر ۱۰ دقیقه) API مشترک را می‌گیرند. */
+export async function pushSharedThrottled() {
+  try {
+    const c = await W.sharedApi(), t = Math.floor(Date.now() / 1000);
+    if (c && t - Number(await W.setting('api_push_at', '0')) > 600) { await W.setSetting('api_push_at', String(t)); await pushShared(c); }
+  } catch { /* نادیده */ }
+}
+export async function apiSharedGet(ctx) { const { uid } = await guard(ctx, false); ownerOnly(uid); await pushSharedThrottled(); return view(); }
 export async function apiSharedPost(ctx, _q, d) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   if (d?.clear) { await W.setSharedApi(null); return view(); }
-  if (!(await W.setSharedApi(d))) err('API ID باید عدد و API HASH باید ۳۲ نویسهٔ هگز باشد.');
-  return view();
+  const c = await W.setSharedApi(d);
+  if (!c) err('API ID باید عدد و API HASH باید ۳۲ نویسهٔ هگز باشد.');
+  const pushed = await pushShared(c);
+  return { ...(await view()), pushed };
 }
