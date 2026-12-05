@@ -60,7 +60,7 @@ async function useAcc(a, op, args = {}) {
 export async function listView() {
   const rows = await all('SELECT aid,uid,phone,ready,tier,until,by_owner FROM accs ORDER BY aid');
   return [panel(`📱 اکانت‌ها (${rows.length}/${MAX_ACCS})`, [rows.length ? '🟢 فعال · 🔵 منقضی · 🔴 قطع‌شده — با انتخاب هر اکانت می‌توانی «کد ورود» بگیری.' : 'هنوز اکانتی نیست؛ «➕ افزودن اکانت» را بزن.']),
-    kb(...rows.map(a => [btn(`${icon(a)} ${a.aid} · ${mask(a.phone)} · ${NAME[a.tier] || NAME.normal} · ${left(a)}`, `s:acc:${a.aid}`)]),
+    kb(...rows.map(a => [btn(`${icon(a)} ${a.aid} · ${mask(a.phone)} · ${NAME[a.tier] || NAME.normal} · ${left(a)}`, `s:acd:${a.aid}`)]),
       [btn('➕ افزودن اکانت', 's:oa', 'success'), btn('👥 کاربران', 's:olu:0')], [btn('🔙 پنل', 's:own')])];
 }
 export async function cardView(aid, note = null) {
@@ -80,10 +80,10 @@ async function restart(uid, why) {
 /** callbackهای s:aa* و s:ac* و s:oa؛ true اگر مربوط بود. */
 export async function accsCallback(q) {
   const [, act, a1, a2] = String(q.data || '').split(':');
-  if (!['oa', 'aa', 'aap', 'aad', 'ol', 'acc', 'acode', 'acx', 'acdel', 'acdely'].includes(act)) return false;
+  if (!['oa', 'aa', 'aap', 'aad', 'ol', 'acd', 'acode', 'acx', 'acdel', 'acdely'].includes(act)) return false;
   const uid = q.from.id, owner = isOwner(uid), fac = isFactory() && owner;
   if (act === 'ol' && !fac) return false; // برای سایر مالک‌ها فهرست قدیمی کاربران
-  if (['ol', 'acc', 'acode', 'acx', 'acdel', 'acdely'].includes(act) && !fac) { await answer(q, 'فقط مالک سلف‌ساز اصلی.', true); return true; }
+  if (['ol', 'acd', 'acode', 'acx', 'acdel', 'acdely'].includes(act) && !fac) { await answer(q, 'فقط مالک سلف‌ساز اصلی.', true); return true; }
   if (act === 'oa' && !owner) return false;
   await answer(q);
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
@@ -99,17 +99,17 @@ export async function accsCallback(q) {
     await send(uid, `📞 <b>شمارهٔ اکانت</b> را با کد کشور بفرست (مثل <code>+98912…</code>).\nپلن: ${NAME[a1]} · مدت: ${dayTxt(days)}`, kb([btn('انصراف', 's:aax', 'danger')]));
   }
   else if (act === 'ol') await show(listView());
-  else if (act === 'acc') await show(cardView(Number(a1)));
+  else if (act === 'acd') await show(cardView(Number(a1)));
   else if (act === 'acode') {
     const a = await get('SELECT * FROM accs WHERE aid=:i AND ready=1', { i: Number(a1) });
     if (!a) { await send(uid, 'اکانت متصل نیست.'); return true; }
     const out = await useAcc(a, 'lastcode');
     if (!out.ok) { await send(uid, `❌ گرفتن کد نشد: <code>${esc(out.error.slice(0, 80))}</code>`); return true; }
     const r = out.r, ago = r.date ? Math.max(0, now() - r.date) : 0;
-    await send(uid, r.code ? `🔑 کد ورود اکانت ${a.aid} (<code>${esc(a.phone)}</code>):\n<code>${esc(r.code)}</code>\n⏱ ${ago < 120 ? `${ago} ثانیه پیش` : `${Math.round(ago / 60)} دقیقه پیش`}${ago > 600 ? '\n⚠️ قدیمی است؛ اول در تلگرام درخواست ورود بزن، بعد دوباره دکمه را بزن.' : ''}` : '❌ هنوز کدی در چت تلگرام این اکانت نیست؛ اول در تلگرام روی شماره درخواست ورود بزن.', kb([btn('🔄 دوباره', `s:acode:${a.aid}`), btn('🔙 اکانت', `s:acc:${a.aid}`)]));
+    await send(uid, r.code ? `🔑 کد ورود اکانت ${a.aid} (<code>${esc(a.phone)}</code>):\n<code>${esc(r.code)}</code>\n⏱ ${ago < 120 ? `${ago} ثانیه پیش` : `${Math.round(ago / 60)} دقیقه پیش`}${ago > 600 ? '\n⚠️ قدیمی است؛ اول در تلگرام درخواست ورود بزن، بعد دوباره دکمه را بزن.' : ''}` : '❌ هنوز کدی در چت تلگرام این اکانت نیست؛ اول در تلگرام روی شماره درخواست ورود بزن.', kb([btn('🔄 دوباره', `s:acode:${a.aid}`), btn('🔙 اکانت', `s:acd:${a.aid}`)]));
   }
   else if (act === 'acx') { const d = Number(a2); if (d > 0 && d <= 365) { await run('UPDATE accs SET until=MAX(until,:n)+:d WHERE aid=:i AND until>0', { n: now(), d: d * DAY, i: Number(a1) }); await show(cardView(Number(a1), `✅ ${d} روز اضافه شد.`)); } }
-  else if (act === 'acdel') await edit(q, `🗑 اکانت ${a1} حذف شود؟ نشست از تلگرام هم بسته می‌شود.`, kb([btn('✅ بله', `s:acdely:${a1}`, 'danger'), btn('❌ نه', `s:acc:${a1}`)]));
+  else if (act === 'acdel') await edit(q, `🗑 اکانت ${a1} حذف شود؟ نشست از تلگرام هم بسته می‌شود.`, kb([btn('✅ بله', `s:acdely:${a1}`, 'danger'), btn('❌ نه', `s:acd:${a1}`)]));
   else if (act === 'acdely') {
     const a = await get('SELECT * FROM accs WHERE aid=:i', { i: Number(a1) });
     if (a?.ready) await useAcc(a, 'logout');
