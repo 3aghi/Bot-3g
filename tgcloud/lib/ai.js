@@ -11,6 +11,7 @@ export const validKey = k => /^[A-Za-z0-9._\-]{20,200}$/.test(cleanKey(k));
 export const validModel = m => /^[a-z0-9.\-]{3,60}$/.test(String(m || ''));
 
 /** req: { system, messages:[{role:'user'|'model', text}], max?, temperature? } → متن پاسخ */
+const tmo = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('AI_TIMEOUT')), ms))]);
 async function direct(cfg, req) {
   if (!cfg?.key) throw new Error('AI_NO_KEY');
   const contents = (req.messages || []).filter(m => m && String(m.text || '').trim()).map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: String(m.text).slice(0, 4000) }] }));
@@ -21,7 +22,7 @@ async function direct(cfg, req) {
   let last = 'AI_EMPTY';
   for (const model of models) {
     let r;
-    try { r = await fetch(`${URL_BASE}${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body) }); }
+    try { r = await tmo(fetch(`${URL_BASE}${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body) }), 7000); }
     catch { throw new Error('AI_NET'); }
     let j = null; try { j = await r.json(); } catch { /* نادیده */ }
     if (r.ok) {
@@ -34,20 +35,23 @@ async function direct(cfg, req) {
   }
   throw new Error(last);
 }
-const viaHost = async b => { const h = F.host(); if (!h?.aiChat) throw new Error('AI_NET'); try { return await h.aiChat(b); } catch (e) { const m = String(e?.message || ''); throw new Error(/AI_[A-Z0-9_]+/.test(m) ? m.match(/AI_[A-Z0-9_:]+/)[0] : 'AI_NET'); } };
+const viaHost = async b => { const h = F.host(); if (!h?.aiChat) throw new Error('AI_NET'); try { return await tmo(h.aiChat(b), 12000); } catch (e) { const m = String(e?.message || ''); throw new Error(/AI_[A-Z0-9_]+/.test(m) ? m.match(/AI_[A-Z0-9_:]+/)[0] : 'AI_NET'); } };
 /** اگر سرور تلگرام به گوگل راه نداشت (AI_NET)، از طریق میزبان Cloudflare می‌رود. */
+const viaHostFirst = async () => Number(await W.setting('ai_host_until', '0')) > Math.floor(Date.now() / 1000);
+const markHost = () => W.setSetting('ai_host_until', String(Math.floor(Date.now() / 1000) + 1800)).catch(() => {});
 export async function generate(cfg, req) {
-  try { const t = await direct(cfg, req); generate.used = direct.used || generate.used; return t; }
-  catch (e) { if (!/AI_NET/.test(String(e?.message))) throw e; generate.via = 'host'; return viaHost({ req }); }
+  if (await viaHostFirst()) { generate.via = 'host'; return viaHost({ req }); }
+  try { const t = await direct(cfg, req); generate.used = direct.used || generate.used; generate.via = 'direct'; return t; }
+  catch (e) { if (!/AI_NET/.test(String(e?.message))) throw e; generate.via = 'host'; await markHost(); return viaHost({ req }); }
 }
 /** فهرست مدل‌های قابل‌استفادهٔ کلید (برای تست و انتخاب خودکار) */
 async function listDirect(key) {
-  let r; try { r = await fetch(`${URL_BASE.replace(/models\/$/, 'models')}?pageSize=100`, { headers: { 'x-goog-api-key': key } }); } catch { throw new Error('AI_NET'); }
+  let r; try { r = await tmo(fetch(`${URL_BASE.replace(/models\/$/, 'models')}?pageSize=100`, { headers: { 'x-goog-api-key': key } }), 6000); } catch { throw new Error('AI_NET'); }
   let j = null; try { j = await r.json(); } catch { /* نادیده */ }
   if (!r.ok) throw new Error('AI_HTTP_' + r.status + (j?.error?.status ? ':' + j.error.status : ''));
   return (j?.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => String(m.name || '').replace(/^models\//, '')).filter(n => /^gemini/.test(n) && !/embed|image|tts|live|vision/.test(n));
 }
-export async function listModels(key) { try { return await listDirect(key); } catch (e) { if (!/AI_NET/.test(String(e?.message))) throw e; return viaHost({ list: true }); } }
+export async function listModels(key) { if (await viaHostFirst()) return viaHost({ list: true }); try { return await listDirect(key); } catch (e) { if (!/AI_NET/.test(String(e?.message))) throw e; return viaHost({ list: true }); } }
 export const detail = e => String(e?.message || e).slice(0, 80);
 export async function config() {
   return { key: await W.setting('ai_key', ''), model: (await W.setting('ai_model', DEF_MODEL)) || DEF_MODEL, on: (await W.setting('ai_on', '0')) === '1', support: (await W.setting('ai_support_on', '1')) === '1',

@@ -14,7 +14,7 @@ async function bump(key, max) {
   await W.setSetting(key, `${day()}:${cur + 1}`); return true;
 }
 const GLOBAL_CAP = 3000;
-const WHY = { AI_NET: 'ارتباط با گوگل (هم مستقیم، هم از راه میزبان) برقرار نشد', AI_NO_KEY: 'کلید ثبت نشده', AI_OFF: 'هوش مصنوعی روی میزبان خاموش/بدون کلید است (یک بار از مدیریت ذخیره بزن)', AI_EMPTY: 'مدل جواب خالی داد', AI_HTTP_400: 'درخواست رد شد (مدل یا کلید)', AI_HTTP_401: 'کلید نامعتبر', AI_HTTP_403: 'کلید اجازه ندارد یا منطقه محدود است', AI_HTTP_404: 'مدل پیدا نشد', AI_HTTP_429: 'سقف مصرف گوگل پر است' };
+const WHY = { AI_TIMEOUT: 'پاسخ از سمت میزبان دیر شد', AI_NET: 'ارتباط با گوگل (هم مستقیم، هم از راه میزبان) برقرار نشد', AI_NO_KEY: 'کلید ثبت نشده', AI_OFF: 'هوش مصنوعی روی میزبان خاموش/بدون کلید است (یک بار از مدیریت ذخیره بزن)', AI_EMPTY: 'مدل جواب خالی داد', AI_HTTP_400: 'درخواست رد شد (مدل یا کلید)', AI_HTTP_401: 'کلید نامعتبر', AI_HTTP_403: 'کلید اجازه ندارد یا منطقه محدود است', AI_HTTP_404: 'مدل پیدا نشد', AI_HTTP_429: 'سقف مصرف گوگل پر است' };
 async function logAiErr(where, e, c) {
   const code = AI.detail(e), base = code.split(':')[0];
   try { await notice('error', 'ai', `خطای هوش مصنوعی (${where})\nکد: ${code}\nمعنی: ${WHY[base] || 'نامشخص'}\nمدل: ${c?.model || '-'}${AI_LAST.via ? '\nمسیر: ' + AI_LAST.via : ''}`); } catch { /* نادیده */ }
@@ -55,9 +55,10 @@ export async function aiPost(ctx, _q, d) {
   let test = null;
   if (d?.test) {
     test = { ok: false };
-    try { test.models = (await AI.listModels(c.key)).slice(0, 12); } catch (e) { test.models = []; test.list_err = AI.detail(e); }
-    try { test.text = (await AI.generate({ key: c.key, model: c.model }, { messages: [{ role: 'user', text: 'فقط بنویس: سلام' }], max: 30 })).slice(0, 80); test.ok = true; test.used = AI.generate.used; }
+    test.models = [];
+    try { test.text = (await AI.generate({ key: c.key, model: c.model }, { messages: [{ role: 'user', text: 'فقط بنویس: سلام' }], max: 30 })).slice(0, 80); test.ok = true; test.used = AI.generate.used; test.via = AI.generate.via; }
     catch (e) { test.err = AI.detail(e); await logAiErr('تست مدیریت', e, c); }
+    if (test.ok) { try { test.models = (await AI.listModels(c.key)).slice(0, 12); } catch (e) { test.list_err = AI.detail(e); } }
   }
   // برای سلف‌های روی میزبان؛ شکست آن نباید ذخیره را خراب کند
   let pushed = null;
