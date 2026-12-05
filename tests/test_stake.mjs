@@ -36,8 +36,14 @@ assert.ok(Math.abs(c.profit - 15) < 0.001); assert.equal(c.principal, 0); assert
 await call(OWNER, 'POST', '/api/mini/admin/stake', { pct: { d365: '1' } });
 // کاربر دیگر نمی‌تواند برداشت کند
 await assert.rejects(() => call(999, 'POST', '/api/mini/stake/claim', { id: y.id }), /نرسیده/);
+// ۵ روز مانده: یک اعلان، فقط یک بار
+const warns = async () => (await get("SELECT COUNT(*) AS n FROM admin_notices WHERE source='استیک' AND kind='warn'")).n;
+assert.equal(await warns(), 0);
+await shift(a.id, 26 * 86400);
+await call(OWNER, 'GET', '/api/mini/admin/notices'); await call(OWNER, 'GET', '/api/mini/admin/notices');
+assert.equal(await warns(), 1);
 // پایان مدت: هنگام باز شدن مینی‌اپ خودکار تسویه می‌شود، فقط یک بار
-await shift(y.id, 365 * 86400); await shift(a.id, 31 * 86400);
+await shift(y.id, 365 * 86400); await shift(a.id, 5 * 86400);
 await call(USER, 'GET', '/api/mini/me'); await call(USER, 'GET', '/api/mini/stake');
 assert.ok(Math.abs((await bal()) - (100 + 30 + 0.4)) < 1e-6, String(await bal()));
 assert.equal((await get("SELECT COUNT(*) AS n FROM mk_stakes WHERE status='active'")).n, 0);

@@ -2,7 +2,7 @@
 // سود لحظه‌ای جمع می‌شود و هر وقت بخواهد برداشت می‌شود؛ اصل پول تا پایان مدت قفل است.
 // Serverless زمان‌بند ندارد: استیک تمام‌شده هنگام باز شدن مینی‌اپ (خود کاربر، یا هر بازدید تب استیک) خودکار تسویه می‌شود.
 import * as W from '../wallet/core.js';
-import { all, get, epoch } from '../wallet/sql.js';
+import { all, get, ret, epoch } from '../wallet/sql.js';
 import { guard, ownerOnly, err, audit, tell, OWNER } from './guard.js';
 import { notice } from '../notices.js';
 
@@ -25,8 +25,23 @@ async function settle(rows) {
     } catch (e) { await notice('error', 'استیک', `تسویهٔ #${s.id}: ${String(e?.message || e).slice(0, 150)}`); }
   }
 }
+const WARN_DAYS = 5;
+/** ۵ روز مانده به پایان هر استیک: یک‌بار در تب «اعلان‌ها» و پیام به مالک. */
+async function warnOwner() {
+  const now = epoch();
+  const rows = await all("SELECT * FROM mk_stakes s WHERE status='active' AND ends_at<=:soon AND NOT EXISTS(SELECT 1 FROM mk_settings m WHERE m.key='stake_warn_'||s.id) ORDER BY ends_at LIMIT 10", { soon: now + WARN_DAYS * 86400 });
+  for (const s of rows) {
+    const claim = await ret('INSERT OR IGNORE INTO mk_settings(key,value) VALUES(:k,:v) RETURNING key', { k: `stake_warn_${s.id}`, v: String(now) });
+    if (!claim.length) continue;
+    const left = Math.max(0, Math.ceil((s.ends_at - now) / 86400));
+    const msg = `استیک #${s.id} کاربر ${s.user_id}: ${left ? left + ' روز دیگر' : 'همین حالا'} تمام می‌شود. اصل ${W.human('ton', s.principal)} + سود باقی‌مانده ${W.human('ton', W.stakeTotal(s) - s.claimed)} = ${W.human('ton', s.principal + W.stakeTotal(s) - s.claimed)}؛ این مقدار تون را در ولت آماده کن.`;
+    await notice('warn', 'استیک', msg);
+    await tell(OWNER, '⏰ ' + msg);
+  }
+}
 /** استیک‌های سررسیدشدهٔ این کاربر، و چند مورد از بقیه. */
 export async function settleDue(uid, others = 5) {
+  await warnOwner();
   const now = epoch();
   await settle(await all("SELECT id,user_id FROM mk_stakes WHERE status='active' AND ends_at<=:n AND user_id=:u LIMIT 20", { n: now, u: uid }));
   if (others) await settle(await all("SELECT id,user_id FROM mk_stakes WHERE status='active' AND ends_at<=:n AND user_id!=:u ORDER BY ends_at LIMIT :l", { n: now, u: uid, l: others }));
