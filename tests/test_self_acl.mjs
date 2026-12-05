@@ -133,13 +133,21 @@ await S.onMessage({ message_id: 1, from: { id: OWNER, first_name: 'م' }, chat: 
 const dash = calls.filter(c => c.m === 'sendMessage').at(-1);
 assert.match(dash.p.text, /پنل سلف/); assert.match(dash.p.text, /متصل/); assert.match(dash.p.text, /پلن/);
 const datas = JSON.stringify(dash.p.reply_markup).match(/s:[a-z:0-9_]+/g);
-for (const d of ['s:acl', 's:ar', 's:tb', 's:an:0', 's:gf', 's:wg:0', 's:pvg', 's:help', 's:own']) assert.ok(datas.includes(d), d);
+assert.match(dash.p.text, /داشبورد کامل مالک/); assert.match(dash.p.text, /پنل مالک سلف‌ساز/);
+for (const d of ['s:acl', 's:ar', 's:tb', 's:an:0', 's:gf', 's:wg:0', 's:pvg', 's:help', 's:own', 's:ol:0', 's:oa', 's:ou', 's:stats', 's:set', 's:otl', 'g:cfg']) assert.ok(datas.includes(d), d);
 conn.exec(`UPDATE account SET ready=0, session=''`); conn.exec(`UPDATE account SET api_id=123456, api_hash='${'a'.repeat(32)}'`);
 calls.length = 0;
 await S.onMessage({ message_id: 2, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
 const login = calls.filter(c => c.m === 'sendMessage').at(-1);
 assert.match(login.p.text, /ورود اکانت/); assert.doesNotMatch(login.p.text, /Chat Automation/); assert.ok(JSON.stringify(login.p.reply_markup).includes('ac:start'));
-conn.exec(`UPDATE account SET ready=1, session='"S"'`);
+// حتی اگر API ID/HASH هم هنوز ثبت نشده باشد، مالک باید داشبورد کامل مدیریت را ببیند.
+conn.exec(`UPDATE account SET ready=0, session='', api_id=0, api_hash=''`);
+calls.length = 0;
+await S.onMessage({ message_id: 3, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
+const bare = calls.filter(c => c.m === 'sendMessage').at(-1);
+assert.match(bare.p.text, /داشبورد کامل مالک/); assert.match(bare.p.text, /پنل مالک سلف‌ساز/);
+assert.ok(JSON.stringify(bare.p.reply_markup).includes('s:ol:0'));
+conn.exec(`UPDATE account SET ready=1, session='"S"', api_id=123456, api_hash='${'a'.repeat(32)}'`);
 console.log('Self dashboard OK');
 // پنل مالک به سبک پایتون
 conn.exec(`INSERT INTO users(uid,name,allowed,until,tier) VALUES(901,'علی',1,0,'normal'),(902,'رضا',0,${Math.floor(Date.now() / 1000) + 5 * 86400},'pro')`);
