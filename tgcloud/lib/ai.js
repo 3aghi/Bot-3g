@@ -5,6 +5,8 @@ import * as F from './factory.js';
 
 export const DEF_MODEL = 'gemini-2.5-flash';
 const FALLBACK = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest', 'gemini-1.5-flash'];
+const GROQ_MODEL = 'llama-3.3-70b-versatile';
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 export const cleanKey = k => String(k || '').trim().replace(/\s+/g, '');
 export const validKey = k => /^[A-Za-z0-9._\-]{20,200}$/.test(cleanKey(k));
@@ -12,36 +14,54 @@ export const validModel = m => /^[a-z0-9.\-]{3,60}$/.test(String(m || ''));
 
 /** req: { system, messages:[{role:'user'|'model', text}], max?, temperature? } → متن پاسخ */
 const tmo = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('AI_TIMEOUT')), ms))]);
-async function direct(cfg, req) {
-  if (!cfg?.key) throw new Error('AI_NO_KEY');
-  const contents = (req.messages || []).filter(m => m && String(m.text || '').trim()).map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: String(m.text).slice(0, 4000) }] }));
-  if (!contents.length || contents[0].role !== 'user') throw new Error('AI_BAD_INPUT');
-  const body = { contents, generationConfig: { maxOutputTokens: Math.min(1024, Number(req.max) || 400), temperature: req.temperature ?? 0.6 } };
+const msgs = req => (req.messages || []).filter(m => m && String(m.text || '').trim()).map(m => ({ role: m.role === 'model' ? 'model' : 'user', text: String(m.text).slice(0, 4000) }));
+const code = (r, j) => 'AI_HTTP_' + r.status + (j?.error?.status ? ':' + j.error.status : '');
+async function gemini(cfg, req) {
+  const ms = msgs(req); if (!ms.length || ms[0].role !== 'user') throw new Error('AI_BAD_INPUT');
+  const body = { contents: ms.map(m => ({ role: m.role, parts: [{ text: m.text }] })), generationConfig: { maxOutputTokens: Math.min(1024, Number(req.max) || 400), temperature: req.temperature ?? 0.6 } };
   if (req.system) body.systemInstruction = { parts: [{ text: String(req.system).slice(0, 8000) }] };
-  const models = [...new Set([cfg.model || DEF_MODEL, ...FALLBACK])];
   let last = 'AI_EMPTY';
-  for (const model of models) {
+  for (const model of [...new Set([cfg.model || DEF_MODEL, 'gemini-2.0-flash'])]) { // مدل شلوغ/ناموجود ⇒ مدل بعدی
     let r;
-    try { r = await tmo(fetch(`${URL_BASE}${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body) }), 7000); }
-    catch { throw new Error('AI_NET'); }
+    try { r = await tmo(fetch(`${URL_BASE}${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body) }), 6000); }
+    catch (e) { throw new Error(/AI_TIMEOUT/.test(String(e?.message)) ? 'AI_TIMEOUT' : 'AI_NET'); }
     let j = null; try { j = await r.json(); } catch { /* نادیده */ }
-    if (r.ok) {
-      const text = (j?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-      if (text) { direct.used = model; return text; }
-      last = 'AI_EMPTY'; continue;
-    }
-    last = 'AI_HTTP_' + r.status + (j?.error?.status ? ':' + j.error.status : '');
-    if (r.status !== 404 && !(r.status === 400 && /model/i.test(j?.error?.message || ''))) break; // فقط «مدل پیدا نشد» مدل بعدی را امتحان می‌کند
+    if (r.ok) { const text = (j?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim(); if (text) { direct.used = 'gemini:' + model; return text; } last = 'AI_EMPTY'; continue; }
+    last = code(r, j);
+    if (![404, 429, 503, 500].includes(r.status) && !(r.status === 400 && /model/i.test(j?.error?.message || ''))) break;
   }
   throw new Error(last);
 }
-const viaHost = async b => { const h = F.host(); if (!h?.aiChat) throw new Error('AI_NET'); try { return await tmo(h.aiChat(b), 12000); } catch (e) { const m = String(e?.message || ''); throw new Error(/AI_[A-Z0-9_]+/.test(m) ? m.match(/AI_[A-Z0-9_:]+/)[0] : 'AI_NET'); } };
+async function groq(cfg, req) {
+  const ms = msgs(req); if (!ms.length || ms[0].role !== 'user') throw new Error('AI_BAD_INPUT');
+  const model = cfg.groq_model || GROQ_MODEL;
+  const body = { model, max_tokens: Math.min(1024, Number(req.max) || 400), temperature: req.temperature ?? 0.6, messages: [...(req.system ? [{ role: 'system', content: String(req.system).slice(0, 8000) }] : []), ...ms.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }))] };
+  let r;
+  try { r = await tmo(fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.groq_key }, body: JSON.stringify(body) }), 8000); }
+  catch (e) { throw new Error(/AI_TIMEOUT/.test(String(e?.message)) ? 'AI_TIMEOUT' : 'AI_NET'); }
+  let j = null; try { j = await r.json(); } catch { /* نادیده */ }
+  if (!r.ok) throw new Error('AI_HTTP_' + r.status + (j?.error?.code ? ':' + String(j.error.code).slice(0, 24) : ''));
+  const text = String(j?.choices?.[0]?.message?.content || '').trim();
+  if (!text) throw new Error('AI_EMPTY');
+  direct.used = 'groq:' + model; return text;
+}
+async function direct(cfg, req) {
+  const order = (cfg?.order === 'groq' ? ['groq', 'gemini'] : ['gemini', 'groq']).filter(p => (p === 'gemini' ? cfg?.key : cfg?.groq_key));
+  if (!order.length) throw new Error('AI_NO_KEY');
+  let last = 'AI_EMPTY', allNet = true;
+  for (const p of order) {
+    try { return await (p === 'gemini' ? gemini(cfg, req) : groq(cfg, req)); }
+    catch (e) { last = String(e?.message || e); if (/AI_BAD_INPUT/.test(last)) throw e; if (!/AI_NET|AI_TIMEOUT/.test(last)) allNet = false; }
+  }
+  throw new Error(allNet ? 'AI_NET' : last);
+}
+const viaHost = async b => { const h = F.host(); if (!h?.aiChat) throw new Error('AI_NET'); try { return await tmo(h.aiChat(b), 12000); } catch (e) { const m = String(e?.message || ''); throw new Error(/AI_[A-Z0-9_]+/.test(m) ? m.match(/AI_[A-Z0-9_:]+/)[0] : 'AI_HOSTDOWN'); } };
 /** اگر سرور تلگرام به گوگل راه نداشت (AI_NET)، از طریق میزبان Cloudflare می‌رود. */
 const viaHostFirst = async () => Number(await W.setting('ai_host_until', '0')) > Math.floor(Date.now() / 1000);
 const markHost = () => W.setSetting('ai_host_until', String(Math.floor(Date.now() / 1000) + 1800)).catch(() => {});
 export async function generate(cfg, req) {
-  if (await viaHostFirst()) { generate.via = 'host'; return viaHost({ req }); }
-  try { const t = await direct(cfg, req); generate.used = direct.used || generate.used; generate.via = 'direct'; return t; }
+  if (await viaHostFirst()) { try { const t = await viaHost({ req }); generate.via = 'host'; generate.used = 'host'; return t; } catch { /* مستقیم هم امتحان می‌شود */ } }
+  try { const t = await direct(cfg, req); generate.used = direct.used; generate.via = 'direct'; return t; }
   catch (e) { if (!/AI_NET/.test(String(e?.message))) throw e; generate.via = 'host'; await markHost(); return viaHost({ req }); }
 }
 /** فهرست مدل‌های قابل‌استفادهٔ کلید (برای تست و انتخاب خودکار) */
@@ -55,6 +75,7 @@ export async function listModels(key) { if (await viaHostFirst()) return viaHost
 export const detail = e => String(e?.message || e).slice(0, 80);
 export async function config() {
   return { key: await W.setting('ai_key', ''), model: (await W.setting('ai_model', DEF_MODEL)) || DEF_MODEL, on: (await W.setting('ai_on', '0')) === '1', support: (await W.setting('ai_support_on', '1')) === '1',
+    groq_key: await W.setting('ai_groq_key', ''), groq_model: await W.setting('ai_groq_model', ''), order: await W.setting('ai_order', 'auto'),
     daily: Math.max(1, Number(await W.setting('ai_daily', '20')) || 20), self_on: (await W.setting('ai_self_on', '1')) === '1' };
 }
 export const safeErr = e => { const m = String(e?.message || e); return /AI_HTTP_(401|403)/.test(m) ? 'کلید هوش مصنوعی معتبر نیست یا اجازه ندارد.' : /AI_HTTP_429/.test(m) ? 'سقف مصرف هوش مصنوعی پر شده؛ کمی بعد دوباره امتحان کن.' : /AI_HTTP_404/.test(m) ? 'مدل هوش مصنوعی پیدا نشد؛ مالک باید مدل را در مدیریت درست کند.' : /AI_NET/.test(m) ? 'ارتباط با سرور هوش مصنوعی برقرار نشد.' : 'هوش مصنوعی الان پاسخ نداد؛ کمی بعد دوباره امتحان کن.'; };

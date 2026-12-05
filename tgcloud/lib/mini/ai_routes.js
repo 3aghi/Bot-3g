@@ -14,7 +14,7 @@ async function bump(key, max) {
   await W.setSetting(key, `${day()}:${cur + 1}`); return true;
 }
 const GLOBAL_CAP = 3000;
-const WHY = { AI_TIMEOUT: 'پاسخ از سمت میزبان دیر شد', AI_NET: 'ارتباط با گوگل (هم مستقیم، هم از راه میزبان) برقرار نشد', AI_NO_KEY: 'کلید ثبت نشده', AI_OFF: 'هوش مصنوعی روی میزبان خاموش/بدون کلید است (یک بار از مدیریت ذخیره بزن)', AI_EMPTY: 'مدل جواب خالی داد', AI_HTTP_400: 'درخواست رد شد (مدل یا کلید)', AI_HTTP_401: 'کلید نامعتبر', AI_HTTP_403: 'کلید اجازه ندارد یا منطقه محدود است', AI_HTTP_404: 'مدل پیدا نشد', AI_HTTP_429: 'سقف مصرف گوگل پر است' };
+const WHY = { AI_TIMEOUT: 'پاسخ از سمت میزبان دیر شد', AI_HOSTDOWN: 'ارتباط با میزبان Cloudflare برقرار نشد', AI_NET: 'ارتباط با سرویس هوش مصنوعی (هم مستقیم، هم از راه میزبان) برقرار نشد', AI_NO_KEY: 'کلید ثبت نشده', AI_OFF: 'هوش مصنوعی روی میزبان خاموش/بدون کلید است (یک بار از مدیریت ذخیره بزن)', AI_EMPTY: 'مدل جواب خالی داد', AI_HTTP_400: 'درخواست رد شد (مدل یا کلید)', AI_HTTP_401: 'کلید نامعتبر', AI_HTTP_403: 'کلید اجازه ندارد یا منطقه محدود است', AI_HTTP_404: 'مدل پیدا نشد', AI_HTTP_429: 'سقف مصرف پر است', AI_HTTP_503: 'سرویس شلوغ است (موقت)', AI_HTTP_500: 'خطای موقت سرویس' };
 async function logAiErr(where, e, c) {
   const code = AI.detail(e), base = code.split(':')[0];
   try { await notice('error', 'ai', `خطای هوش مصنوعی (${where})\nکد: ${code}\nمعنی: ${WHY[base] || 'نامشخص'}\nمدل: ${c?.model || '-'}${AI_LAST.via ? '\nمسیر: ' + AI_LAST.via : ''}`); } catch { /* نادیده */ }
@@ -24,7 +24,7 @@ const AI_LAST = AI.generate;
 export async function supportChat(ctx, _q, d) {
   const { uid } = await guard(ctx, true);
   const c = await AI.config();
-  if (!c.on || !c.support || !c.key) err('پشتیبان هوشمند فعلاً خاموش است؛ از مالک بپرس.');
+  if (!c.on || !c.support || (!c.key && !c.groq_key)) err('پشتیبان هوشمند فعلاً خاموش است؛ از مالک بپرس.');
   const q = String(d?.q || '').trim().slice(0, 500);
   if (q.length < 2) err('سؤالت را بنویس.');
   if (!(await bump(`aiu:${uid}`, c.daily))) err(`سقف روزانهٔ پرسش (${c.daily}) پر شد؛ فردا دوباره بپرس.`);
@@ -32,13 +32,13 @@ export async function supportChat(ctx, _q, d) {
   const hist = (Array.isArray(d?.hist) ? d.hist : []).slice(-6).map(h => ({ role: h?.r === 'a' ? 'model' : 'user', text: String(h?.t || '').slice(0, 500) })).filter(m => m.text);
   while (hist.length && hist[0].role !== 'user') hist.shift();
   const msgs = [...hist, { role: 'user', text: q }];
-  try { return { ok: true, a: await AI.generate({ key: c.key, model: c.model }, { system: SUPPORT_SYSTEM, messages: msgs, max: 420 }) }; }
+  try { return { ok: true, a: await AI.generate(c, { system: SUPPORT_SYSTEM, messages: msgs, max: 420 }) }; }
   catch (e) { await logAiErr('پشتیبان مینی‌اپ', e, c); err(AI.safeErr(e)); }
 }
 export async function aiGet(ctx) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const c = await AI.config();
-  return { has_key: !!c.key, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, def_model: AI.DEF_MODEL };
+  return { has_key: !!c.key, has_groq: !!c.groq_key, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, def_model: AI.DEF_MODEL };
 }
 export async function aiPost(ctx, _q, d) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
@@ -46,6 +46,10 @@ export async function aiPost(ctx, _q, d) {
     if (!AI.validKey(d.key)) err('کلید معتبر به نظر نمی‌رسد.');
     await W.setSetting('ai_key', AI.cleanKey(d.key));
   }
+  if (d?.groq_key !== undefined && d.groq_key !== '') { if (!AI.validKey(d.groq_key)) err('کلید Groq معتبر به نظر نمی‌رسد.'); await W.setSetting('ai_groq_key', AI.cleanKey(d.groq_key)); }
+  if (d?.groq_model === 'auto') await W.setSetting('ai_groq_model', '');
+  else if (d?.groq_model) { if (!AI.validModel(d.groq_model)) err('نام مدل Groq معتبر نیست.'); await W.setSetting('ai_groq_model', String(d.groq_model)); }
+  if (d?.order === 'auto' || d?.order === 'groq') await W.setSetting('ai_order', d.order);
   if (d?.clear_key) await W.setSetting('ai_key', '');
   if (d?.model === 'auto') await W.setSetting('ai_model', '');
   else if (d?.model !== undefined && d.model !== '') { if (!AI.validModel(d.model)) err('نام مدل معتبر نیست.'); await W.setSetting('ai_model', String(d.model)); }
@@ -56,13 +60,13 @@ export async function aiPost(ctx, _q, d) {
   if (d?.test) {
     test = { ok: false };
     test.models = [];
-    try { test.text = (await AI.generate({ key: c.key, model: c.model }, { messages: [{ role: 'user', text: 'فقط بنویس: سلام' }], max: 30 })).slice(0, 80); test.ok = true; test.used = AI.generate.used; test.via = AI.generate.via; }
+    try { test.text = (await AI.generate(c, { messages: [{ role: 'user', text: 'فقط بنویس: سلام' }], max: 30 })).slice(0, 80); test.ok = true; test.used = AI.generate.used; test.via = AI.generate.via; }
     catch (e) { test.err = AI.detail(e); await logAiErr('تست مدیریت', e, c); }
-    if (test.ok) { try { test.models = (await AI.listModels(c.key)).slice(0, 12); } catch (e) { test.list_err = AI.detail(e); } }
+    if (test.ok) { try { if (!c.key) throw new Error('AI_NO_KEY'); test.models = (await AI.listModels(c.key)).slice(0, 12); } catch (e) { test.list_err = AI.detail(e); } }
   }
   // برای سلف‌های روی میزبان؛ شکست آن نباید ذخیره را خراب کند
   let pushed = null;
-  try { const h = F.host(); if (h?.setAi) { await h.setAi({ key: c.key, model: c.model, on: c.on && c.self_on, owner: String(OWNER) }); pushed = true; } } catch { pushed = false; }
+  try { const h = F.host(); if (h?.setAi) { await h.setAi({ key: c.key, model: c.model, groq_key: c.groq_key, groq_model: c.groq_model, order: c.order, on: c.on && c.self_on, owner: String(OWNER) }); pushed = true; } } catch { pushed = false; }
   await audit(uid, 'mini_ai_settings', 0, '');
-  return { ok: true, has_key: !!c.key, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, host: pushed, test };
+  return { ok: true, has_key: !!c.key, has_groq: !!c.groq_key, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, host: pushed, test };
 }

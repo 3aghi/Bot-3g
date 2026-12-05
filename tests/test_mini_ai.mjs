@@ -32,4 +32,10 @@ r = await call(USER, 'POST', '/api/mini/support', { q: 'یه سوال دیگه' 
 await call(OWNER, 'POST', '/api/mini/admin/ai', { daily: 100, support: true });
 r = await call(USER, 'POST', '/api/mini/support', { q: 'یه سوال دیگه' }); assert.equal(r.a, 'از میزبان');
 delete globalThis.__saghiHost;
+// Groq: Gemini شلوغ (503) ⇒ Groq جواب می‌دهد؛ کلیدها لو نمی‌روند
+setFetch(async (u, o) => u.includes('generativelanguage') ? { ok: false, status: 503, json: async () => ({ error: { status: 'UNAVAILABLE' } }) } : { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'از گروق' } }] }) });
+const GK = 'gsk_FAKEGROQKEYFORTEST0123456789ABCD';
+r = await call(OWNER, 'POST', '/api/mini/admin/ai', { groq_key: GK, support: true, daily: 100 }); assert.equal(r.has_groq, true); assert.ok(!JSON.stringify(r).includes(GK));
+r = await call(USER, 'POST', '/api/mini/support', { q: 'جواب بده' }); assert.equal(r.a, 'از گروق');
+r = await call(OWNER, 'POST', '/api/mini/admin/ai', { order: 'groq', test: true }); assert.equal(r.test.ok, true); assert.match(r.test.used, /^groq:/);
 console.log('Mini AI: owner gate, key never leaked, daily limit, toggle OK');

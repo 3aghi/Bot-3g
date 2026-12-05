@@ -90,9 +90,9 @@ export class Bot extends DurableObject {
     if (!this.aiCache || t - this.aiCache.at > 30000) this.aiCache = { at: t, v: await this.env.BOTS.get(this.env.BOTS.idFromName('global')).getAi() };
     return this.aiCache.v;
   }
-  async setAi(v) { await this.ctx.storage.put('ai', { owner: String(v?.owner || ''), key: String(v?.key || '').slice(0, 200), model: String(v?.model || '').slice(0, 60), on: !!v?.on }); return true; }
+  async setAi(v) { await this.ctx.storage.put('ai', { owner: String(v?.owner || ''), key: String(v?.key || '').slice(0, 200), model: String(v?.model || '').slice(0, 60), groq_key: String(v?.groq_key || '').slice(0, 200), groq_model: String(v?.groq_model || '').slice(0, 60), order: v?.order === 'groq' ? 'groq' : 'auto', on: !!v?.on }); return true; }
   async aiChat(b) { const cfg = await this.getAi(); if (b?.list) return aiList(cfg.key); return aiGenerate({ ...cfg, on: true, owner: '' }, b?.req || {}); }
-  async getAi() { return (await this.ctx.storage.get('ai')) || { key: '', model: '', on: false }; }
+  async getAi() { return (await this.ctx.storage.get('ai')) || { key: '', model: '', groq_key: '', on: false }; }
   // ── جوین اجباری همگانی مادر: تنظیمات در یک DO مشترک؛ عضویت با توکن ربات مادر بررسی می‌شود ──
   async setWide(v) {
     const row = c => ({ id: Number(c?.id) || 0, chat_id: Number(c?.chat_id) || 0, title: String(c?.title || '').slice(0, 100) });
