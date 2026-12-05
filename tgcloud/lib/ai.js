@@ -13,7 +13,8 @@ export const validKey = k => /^[A-Za-z0-9._\-]{20,200}$/.test(cleanKey(k));
 export const validModel = m => /^[a-z0-9.\-]{3,60}$/.test(String(m || ''));
 
 /** req: { system, messages:[{role:'user'|'model', text}], max?, temperature? } → متن پاسخ */
-const tmo = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('AI_TIMEOUT')), ms))]);
+const netErr = e => (/AI_TIMEOUT/.test(String(e?.message)) ? 'AI_TIMEOUT' : 'AI_NET:' + String(e?.message || e).replace(/\s+/g, ' ').slice(0, 40));
+const tmo = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('AI_TIMEOUT')), ms); })]).finally(() => clearTimeout(t)); };
 const msgs = req => (req.messages || []).filter(m => m && String(m.text || '').trim()).map(m => ({ role: m.role === 'model' ? 'model' : 'user', text: String(m.text).slice(0, 4000) }));
 const code = (r, j) => 'AI_HTTP_' + r.status + (j?.error?.status ? ':' + j.error.status : '');
 async function gemini(cfg, req) {
@@ -23,8 +24,8 @@ async function gemini(cfg, req) {
   let last = 'AI_EMPTY';
   for (const model of [...new Set([cfg.model || DEF_MODEL, 'gemini-2.0-flash'])]) { // مدل شلوغ/ناموجود ⇒ مدل بعدی
     let r;
-    try { r = await tmo(fetch(`${URL_BASE}${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body) }), 6000); }
-    catch (e) { throw new Error(/AI_TIMEOUT/.test(String(e?.message)) ? 'AI_TIMEOUT' : 'AI_NET'); }
+    try { r = await tmo(fetch(`${URL_BASE}${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key }, body: JSON.stringify(body) }), 20000); }
+    catch (e) { throw new Error(netErr(e)); }
     let j = null; try { j = await r.json(); } catch { /* نادیده */ }
     if (r.ok) { const text = (j?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim(); if (text) { direct.used = 'gemini:' + model; return text; } last = 'AI_EMPTY'; continue; }
     last = code(r, j);
@@ -37,8 +38,8 @@ async function groq(cfg, req) {
   const model = cfg.groq_model || GROQ_MODEL;
   const body = { model, max_tokens: Math.min(1024, Number(req.max) || 400), temperature: req.temperature ?? 0.6, messages: [...(req.system ? [{ role: 'system', content: String(req.system).slice(0, 8000) }] : []), ...ms.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }))] };
   let r;
-  try { r = await tmo(fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.groq_key }, body: JSON.stringify(body) }), 8000); }
-  catch (e) { throw new Error(/AI_TIMEOUT/.test(String(e?.message)) ? 'AI_TIMEOUT' : 'AI_NET'); }
+  try { r = await tmo(fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.groq_key }, body: JSON.stringify(body) }), 20000); }
+  catch (e) { throw new Error(netErr(e)); }
   let j = null; try { j = await r.json(); } catch { /* نادیده */ }
   if (!r.ok) throw new Error('AI_HTTP_' + r.status + (j?.error?.code ? ':' + String(j.error.code).slice(0, 24) : ''));
   const text = String(j?.choices?.[0]?.message?.content || '').trim();
@@ -50,8 +51,8 @@ async function llm(cfg, req) {
   const base = String(cfg.llm_url || '').replace(/\/+$/, ''), model = cfg.llm_model || 'freeauto';
   const body = { model, max_tokens: Math.min(1024, Number(req.max) || 400), temperature: req.temperature ?? 0.6, messages: [...(req.system ? [{ role: 'system', content: String(req.system).slice(0, 8000) }] : []), ...ms.map(m => ({ role: m.role === 'model' ? 'assistant' : 'user', content: m.text }))] };
   let r;
-  try { r = await tmo(fetch(base + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.llm_key }, body: JSON.stringify(body) }), 9000); }
-  catch (e) { throw new Error(/AI_TIMEOUT/.test(String(e?.message)) ? 'AI_TIMEOUT' : 'AI_NET'); }
+  try { r = await tmo(fetch(base + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.llm_key }, body: JSON.stringify(body) }), 25000); }
+  catch (e) { throw new Error(netErr(e)); }
   let j = null; try { j = await r.json(); } catch { /* نادیده */ }
   if (!r.ok) throw new Error('AI_HTTP_' + r.status);
   const text = String(j?.choices?.[0]?.message?.content || '').trim();
@@ -59,19 +60,29 @@ async function llm(cfg, req) {
   direct.used = 'llm:' + model; return text;
 }
 async function direct(cfg, req) {
-  const order = (cfg?.order === 'llm' ? ['llm', 'gemini', 'groq'] : cfg?.order === 'groq' ? ['groq', 'gemini', 'llm'] : ['gemini', 'groq', 'llm']).filter(p => (p === 'gemini' ? cfg?.key : p === 'groq' ? cfg?.groq_key : cfg?.llm_key && cfg?.llm_url));
+  const order0 = (cfg?.order === 'llm' ? ['llm', 'gemini', 'groq'] : cfg?.order === 'groq' ? ['groq', 'gemini', 'llm'] : ['gemini', 'groq', 'llm']).filter(p => (p === 'gemini' ? cfg?.key : p === 'groq' ? cfg?.groq_key : cfg?.llm_key && cfg?.llm_url)), order = req.only ? order0.filter(p => p === req.only) : order0;
   if (!order.length) throw new Error('AI_NO_KEY');
   let last = 'AI_EMPTY', allNet = true;
   for (const p of order) {
     try { return await (p === 'gemini' ? gemini(cfg, req) : p === 'groq' ? groq(cfg, req) : llm(cfg, req)); }
     catch (e) { last = String(e?.message || e); if (/AI_BAD_INPUT/.test(last)) throw e; if (!/AI_NET|AI_TIMEOUT/.test(last)) allNet = false; }
   }
-  throw new Error(allNet ? 'AI_NET' : last);
+  throw new Error(allNet ? (/^AI_NET/.test(last) ? last : 'AI_NET:timeout') : last);
 }
-const viaHost = async b => { const h = F.host(); if (!h?.aiChat) throw new Error('AI_NET'); try { return await tmo(h.aiChat(b), 12000); } catch (e) { const m = String(e?.message || ''); throw new Error(/AI_[A-Z0-9_]+/.test(m) ? m.match(/AI_[A-Z0-9_:]+/)[0] : 'AI_HOSTDOWN'); } };
+const viaHost = async b => {
+  const h = F.host(); if (!h?.aiChat) throw new Error('AI_NET:no-host');
+  try { return await tmo(h.aiChat(b), 40000); }
+  catch (e) { const m = String(e?.message || ''); throw new Error(/AI_[A-Z0-9_]+/.test(m) ? m.match(/AI_[A-Z0-9_:]+/)[0] : 'AI_HOSTDOWN:' + m.replace(/\s+/g, ' ').slice(0, 50)); }
+};
 /** اگر سرور تلگرام به گوگل راه نداشت (AI_NET)، از طریق میزبان Cloudflare می‌رود. */
 const viaHostFirst = async () => Number(await W.setting('ai_host_until', '0')) > Math.floor(Date.now() / 1000);
 const markHost = () => W.setSetting('ai_host_until', String(Math.floor(Date.now() / 1000) + 1800)).catch(() => {});
+/** تست مسیرها: via='direct' (از همین سرور تلگرام) یا 'host' (از Cloudflare)، فقط با یک سرویس (gemini|groq|llm). */
+export async function probe(cfg, only, via) {
+  const t0 = Date.now(), req = { messages: [{ role: 'user', text: 'فقط بنویس: سلام' }], max: 30, only };
+  try { const text = via === 'host' ? await viaHost({ req }) : await direct(cfg, req); return { ok: true, ms: Date.now() - t0, text: String(text).slice(0, 40), used: via === 'host' ? 'host' : direct.used }; }
+  catch (e) { return { ok: false, ms: Date.now() - t0, err: detail(e) }; }
+}
 export async function generate(cfg, req) {
   if (await viaHostFirst()) { try { const t = await viaHost({ req }); generate.via = 'host'; generate.used = 'host'; return t; } catch { /* مستقیم هم امتحان می‌شود */ } }
   try { const t = await direct(cfg, req); generate.used = direct.used; generate.via = 'direct'; return t; }

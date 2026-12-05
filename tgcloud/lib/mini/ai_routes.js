@@ -60,7 +60,7 @@ export async function aiPost(ctx, _q, d) {
   if (d?.daily !== undefined) { const n = Math.floor(Number(d.daily)); if (!(n >= 1 && n <= 500)) err('سقف روزانه بین ۱ تا ۵۰۰ باشد.'); await W.setSetting('ai_daily', String(n)); }
   const c = await AI.config();
   let test = null;
-  if (d?.test) {
+  if (d?.test && d.test !== 'all') {
     test = { ok: false };
     test.models = [];
     try { test.text = (await AI.generate(c, { messages: [{ role: 'user', text: 'فقط بنویس: سلام' }], max: 30 })).slice(0, 80); test.ok = true; test.used = AI.generate.used; test.via = AI.generate.via; }
@@ -70,6 +70,12 @@ export async function aiPost(ctx, _q, d) {
   // برای سلف‌های روی میزبان؛ شکست آن نباید ذخیره را خراب کند
   let pushed = null;
   try { const h = F.host(); if (h?.setAi) { await h.setAi({ key: c.key, model: c.model, groq_key: c.groq_key, groq_model: c.groq_model, llm_url: c.llm_url, llm_key: c.llm_key, llm_model: c.llm_model, order: c.order, on: c.on && c.self_on, owner: String(OWNER) }); pushed = true; } } catch { pushed = false; }
+  if (d?.test === 'all') { // هر سرویس × هر دو مسیر (سرور تلگرام / Cloudflare)، هم‌زمان
+    const names = { gemini: c.key, groq: c.groq_key, llm: c.llm_key && c.llm_url }, jobs = [];
+    for (const p of ['gemini', 'groq', 'llm']) if (names[p]) for (const via of ['direct', 'host']) jobs.push(AI.probe(c, p, via).then(r => ({ p, via: via === 'host' ? 'cloudflare' : 'telegram', ...r })));
+    test = { ok: false, pushed, matrix: await Promise.all(jobs) }; test.ok = test.matrix.some(x => x.ok);
+    for (const x of test.matrix) if (!x.ok) await logAiErr(`تست ${x.p} از ${x.via}`, new Error(x.err), c);
+  }
   await audit(uid, 'mini_ai_settings', 0, '');
   return { ok: true, has_key: !!c.key, has_groq: !!c.groq_key, has_llm: !!(c.llm_key && c.llm_url), llm_url: c.llm_url, llm_model: c.llm_model, order: c.order, groq_model: c.groq_model, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, host: pushed, test };
 }

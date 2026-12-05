@@ -44,4 +44,6 @@ setFetch(async (u, o) => u.startsWith('https://llm.example.test/v1/chat/completi
 r = await call(OWNER, 'POST', '/api/mini/admin/ai', { llm_url: 'https://llm.example.test/v1', llm_key: LK, llm_model: 'freeauto', order: 'auto', support: true, daily: 100 }); assert.equal(r.has_llm, true); assert.ok(!JSON.stringify(r).includes(LK));
 r = await call(USER, 'POST', '/api/mini/support', { q: 'جواب بده' }); assert.equal(r.a, 'از سرویس سوم');
 await assert.rejects(call(OWNER, 'POST', '/api/mini/admin/ai', { llm_url: 'http://evil' }));
+r = await call(OWNER, 'POST', '/api/mini/admin/ai', { test: 'all' });
+assert.ok(r.test.matrix.length >= 4); assert.ok(r.test.matrix.find(x => x.p === 'llm' && x.via === 'telegram').ok); assert.ok(!r.test.matrix.find(x => x.p === 'llm' && x.via === 'cloudflare').ok); assert.match(r.test.matrix.find(x => x.via === 'cloudflare').err, /AI_NET/);
 console.log('Mini AI: owner gate, key never leaked, daily limit, toggle OK');

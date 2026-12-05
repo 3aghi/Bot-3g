@@ -497,7 +497,7 @@ export default {
         const g = env.BOTS.get(env.BOTS.idFromName('global'));
         if (path === '/host/ipclaim') return json({ ok: true, result: await g.ipClaim(String(b.task), Number(b.uid)) });
         if (path === '/host/iprelease') return json({ ok: true, result: await g.ipRelease(String(b.task), Number(b.uid)) });
-        if (path === '/host/aichat') { try { return json({ ok: true, result: await g.aiChat(b) }); } catch (e) { return json({ ok: false, error: String(e?.message || e).replace(/^.*?(AI_[A-Z0-9_]+).*$/s, '$1').slice(0, 60) }); } }
+        if (path === '/host/aichat') { try { return json({ ok: true, result: await g.aiChat(b) }); } catch (e) { return json({ ok: false, error: String(e?.message || e).replace(/^.*?(AI_[A-Z0-9_]+(?::[\w .\-]{0,30})?).*$/s, '$1').slice(0, 70) }); } }
         return json({ ok: true, result: path === '/host/ai' ? await g.setAi(b.cfg) : path === '/host/wd' ? await g.setWide(b.cfg) : await g.setGlobalJoin(b.cfg) });
       }
       const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver|setTier|setAccount|accountState|accountLogin)$/.exec(path);
