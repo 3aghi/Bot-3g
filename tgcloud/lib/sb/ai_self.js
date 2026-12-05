@@ -68,7 +68,6 @@ export async function aiLearn(uid) {
 
 /** هستهٔ پاسخ: متن پاسخ یا null. chat = شناسهٔ گفتگو برای سقف ساعتی، convo = متن گفتگوی اخیر. */
 async function compose(uid, body, chat, capOk, getConvo, chatId) {
-  if (uid && Number(uid) !== ownerId()) return null; // روی مادر: هوش مصنوعی فقط برای سلف مالک کارخانه
   const c = await aiCfg(uid);
   if (!c.on) return null;
   const unlimited = !uid || Number(uid) === ownerId(); // مالک: بدون هیچ سقفی (فقط کاربران دیگر سقف ساعتی دارند)

@@ -31,7 +31,7 @@ eng += '\n' + readFileSync(new URL('./sb_tail.js', import.meta.url), 'utf8').rep
 out('engine.js', eng);
 // هوش مصنوعی سلف: همان کد سلف فرزند، با میزبان AI خودِ مادر (tgcloud/lib/ai.js) و بدون ورود اکانت
 let aiSrc = src('ai_self.js').replace("import { ai } from 'sdk';", "import { ai } from './ai_sdk.js';").replace("import { useAccount, loggedIn } from './account.js';", "const useAccount = async () => ({ ok: false }), loggedIn = async () => false; // روی مادر ورود اکانت نیست");
-aiSrc = aiSrc.replace("  const c = await aiCfg(uid);\n  if (!c.on) return null;", "  if (uid && Number(uid) !== ownerId()) return null; // روی مادر: هوش مصنوعی فقط برای سلف مالک کارخانه\n  const c = await aiCfg(uid);\n  if (!c.on) return null;");
+// هر کاربرِ سلف کارخانه هوش مصنوعی دارد (مالک بدون سقف، بقیه با سقف ساعتی هر چت)
 out('ai_self.js', tables(aiSrc));
 out('ai_sdk.js', `import * as AI from '../ai.js';
 /** هم‌شکل با sdk.ai در فرزندها: { system, messages, max } ← متن. روی سرور تلگرام مستقیم یا از راه Cloudflare. */

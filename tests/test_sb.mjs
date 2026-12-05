@@ -64,10 +64,11 @@ await cb('sb:on'); assert.equal(row(`SELECT value FROM sb_settings WHERE key='sb
   await E.onBusinessMessage({ business_connection_id: 'c2', message_id: 11, chat: { id: 777, type: 'private' }, from: { id: 777, first_name: 'دوست' }, text: 'سلام چطوری؟' });
   const out = calls.slice(before).filter(c => c.m === 'sendMessage' && c.p.business_connection_id === 'c2');
   assert.equal(out.length, 1); assert.match(out[0].p.text, /سلام! صاحب اکانت/); assert.equal(out[0].p.chat_id, 777);
-  const b2 = calls.length; // کاربر غیرمالک: هوش مصنوعی ندارد
+  conn.exec(`UPDATE sb_selfs SET enabled=1 WHERE uid=${USER}`);
+  const b2 = calls.length; // کاربر عادی سلف کارخانه هم هوش مصنوعی دارد (فقط با سقف ساعتی)
   await E.onBusinessMessage({ business_connection_id: 'c1', message_id: 12, chat: { id: FRIEND, type: 'private' }, from: { id: FRIEND, first_name: 'ب' }, text: 'سلام چطوری؟' });
-  assert.equal(calls.slice(b2).filter(c => c.m === 'sendMessage' && c.p.business_connection_id === 'c1').length, 0);
-  console.log('  ✓ AI سلف مادر (مالک: جواب؛ غیرمالک: بی‌صدا)');
+  assert.equal(calls.slice(b2).filter(c => c.m === 'sendMessage' && c.p.business_connection_id === 'c1').length, 1);
+  console.log('  ✓ AI سلف مادر (مالک و کاربر عادی: جواب)');
 }
 
 console.log('Mother Business self (sb): connect, access, auto-reply, away, owner cmds, market delivery, panel OK');
