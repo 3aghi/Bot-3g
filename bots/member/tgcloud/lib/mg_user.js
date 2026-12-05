@@ -1,13 +1,14 @@
 // بخش کاربر ممبرگیر: منو، شرایط ورود، یونی رایگان، کیف پول، رفرال، آگهی (ثبت/پاداش/لغو)، انتقال، TON، سطح.
 import * as T from './mg_traits.js';
 import * as C from './mg_core.js';
+import { rxOn, rxText, rxCb, rxClear } from './mg_rx.js';
 import { fetch } from 'sdk';
 const { all, get, run, now, esc, send, edit, answer, tg, getS, putS, kvGet, kvSet, kvDel, botUsername, ownerId, money, B, K, P, HOME, BACKB, S, Sf, F, user, bal, isAdmin, filled } = C;
 
 // ── FSM ──
 export const stGet = async uid => (await kvGet(`st:${uid}`)) || { s: null, d: {} };
 export const stSet = (uid, s, d = {}) => kvSet(`st:${uid}`, { s, d }, 7200);
-export const stClear = uid => kvDel(`st:${uid}`);
+export const stClear = uid => { rxClear(uid).catch(() => {}); return kvDel(`st:${uid}`); };
 export async function show(c, text, markup) {
   if (c.q && c.q.message) { const r = await edit(c.q, text, markup); if (r.ok || /not modified/i.test(r.err || '')) return r; await tg('deleteMessage', { chat_id: c.q.message.chat.id, message_id: c.q.message.message_id }); }
   return send(c.chat, text, markup);
@@ -25,7 +26,8 @@ export async function homeScreen(uid) {
   const u = await user(uid), s = await C.summary(uid), b = u.balance;
   const next = s.orders_open ? '📊 سفارش فعال داری؛ پیشرفتش را از «حساب من ← سفارش‌ها» ببین.' : b <= 0 ? '👉 قدم اول: دکمهٔ «🎁 یونی بگیر» را بزن و چند یونی رایگان جمع کن.' : '👉 قدم بعدی: با یونی‌هایت «🚀 سفارش» را بزن و ممبر بگیر.';
   const rows = [[B('🚀 سفارش', 'order:new', 'success'), B('🎁 یونی بگیر', 'free:menu', 'success')], [await supportBtn(), B('📘 راهنما', 'help')], [B('👤 حساب من', 'acct')]];
-  if (await isAdmin(uid)) rows[2].push(B('⚙️ پنل مدیریت', 'admin:home'));
+  if (await rxOn()) rows.splice(2, 0, [B('❤️ ری‌اکشن', 'rx:menu')]);
+  if (await isAdmin(uid)) rows[rows.length - 1].push(B('⚙️ پنل مدیریت', 'admin:home'));
   return [P('🦄 ممبرگیر', `👋 سلام <b>${esc(u.first_name || 'دوست من')}</b>`, `🦄 یونی تو: <b>${money(b)}</b>   🏅 سطح <b>${u.level}</b>`, '', next, '', 'ساده است: <b>یونی بگیر</b> ← <b>یونی خرج کن</b> ← کانالت رشد می‌کند 🚀', { hint: '🤔 گیج شدی؟ «📘 راهنما» را بزن.' }), K(...rows)];
 }
 export async function home(c) { await stClear(c.uid); const [t, k] = await homeScreen(c.uid); return show(c, t, k); }
@@ -365,6 +367,7 @@ async function help(c, i) { i = Math.max(0, Math.min(HELP.length - 1, i)); await
 // ── متن آزاد (FSM) ──
 export async function onText(c, m) {
   const st = await stGet(c.uid), text = (m.text || '').trim();
+  if (!st.s && (await rxText(c, m))) return true;
   if (st.s === 'order_target') { const [info, err] = await C.resolveTarget(m); if (!info) return send(c.chat, '❌ ' + err, BACKB('home', '❌ انصراف')); return proceedTarget(c, info, st.d.quick || null); }
   if (st.s === 'order_qty') { const q = fint(text), mn = Math.round(await Sf('member_min_qty')), mx = Math.round(await Sf('member_max_qty')); if (q === null || q < mn || q > mx) return send(c.chat, `❌ تعداد باید عدد صحیح بین ${mn} و ${mx} باشد.`);
     await stSet(c.uid, 'order_price', { ...st.d, qty: q }); return send(c.chat, P('🦄 قیمت هر عضو', `بین <b>${money(await Sf('member_min_price'))}🦄</b> و <b>${money(await Sf('member_max_price'))}🦄</b>`, await C.cancelNotice(), { hint: 'هر کاربر برای عضو شدن چند 🦄 بگیرد؟ (عدد بفرستید)' }), BACKB('home', '❌ انصراف')); }
@@ -390,6 +393,7 @@ export async function onText(c, m) {
 /** دکمه‌های کاربر؛ true اگر مصرف شد. */
 export async function onCb(c) {
   const d = c.q.data, a = d.split(':');
+  if (d.startsWith('rx:') && (await rxCb(c))) return true;
   if (d === 'home') { await answer(c.q); await home(c); return true; }
   if (a[0] === 'gate') { await gateCb(c, a.slice(1).join(':')); return true; }
   if (await C.isBanned(c.uid)) { await answer(c.q, '⛔ حساب شما مسدود است.', true); return true; }

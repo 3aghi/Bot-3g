@@ -6,3 +6,4 @@ globalThis.__saghiOwnerId = () => als.getStore()?.ownerId;
 globalThis.__saghiHost = () => als.getStore()?.host || null;
 globalThis.__saghiGj = uid => als.getStore()?.gj?.(uid) ?? null;
 globalThis.__saghiTier = () => als.getStore()?.tier;
+globalThis.__saghiRx = () => als.getStore()?.rx || null;

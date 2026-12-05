@@ -146,5 +146,19 @@ globalThis.__saghiTier = () => 'silver';
 assert.equal(C.plan(), 'paid'); assert.equal(C.planDenied('admin:orderset'), null); assert.match(C.planDenied('admin:fake'), /سلطنتی/); assert.equal(await C.F('levels_enabled'), false);
 globalThis.__saghiTier = () => 'pro'; assert.equal(C.plan(), 'royal'); assert.equal(C.planDenied('admin:fake'), null); assert.equal(await C.F('levels_enabled'), true);
 delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطنتی');
+// ۱۷) پل ری‌اکشن (سلطنتی)
+{
+  const done = []; let ready = 3;
+  globalThis.__saghiTier = () => 'pro';
+  globalThis.__saghiRx = () => ({ pool: async () => Array.from({ length: ready }, (_, i) => ({ id: 's' + i })), run: async (id, r) => { if (id === 's2') throw new Error('x'); done.push([id, r]); } });
+  await pm(W6, '/start'); take(); await C.addBal(W6, 5, 'test');
+  await cb(W6, 'rx:menu'); take(); await pm(W6, 't.me/chan_x/12'); await pm(W6, '3'); take();
+  await cb(W6, 'rx:e:1'); c = take(); assert.ok(has(c, 'editMessageText', p => /تأیید/.test(p.text)));
+  const before = await C.bal(W6); await cb(W6, 'rx:go'); c = take();
+  assert.equal(done.length, 2); assert.deepEqual(done[0][1], { chat: 'chan_x', msg: 12, emoji: '❤️' });
+  const after = await C.bal(W6); assert.ok(Math.abs(before - after - 0.2) < 1e-6, 'spent 0.3, refund 0.1 → net 0.2: ' + (before - after));
+  globalThis.__saghiTier = () => 'silver'; await cb(W6, 'rx:menu'); c = take(); assert.ok(has(c, 'answerCallbackQuery', p => /سلطنتی/.test(p.text || '')));
+  delete globalThis.__saghiTier; delete globalThis.__saghiRx; ok('پل ری‌اکشن سلطنتی: اجرا/بازگشت پول/قفل');
+}
 
 console.log(`\nmember: ${pass} tests passed`);

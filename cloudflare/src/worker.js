@@ -69,7 +69,19 @@ export class Bot extends DurableObject {
 
   // ── ربات فرزند ──
   async config() { return (await this.ctx.storage.get('cfg')) || null; }
-  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, tier: cfg.tier, gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : null }; }
+  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, tier: cfg.tier, gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
+  // ── پل ری‌اکشن: ممبرگیر سلطنتی ← اکانت‌های سلف (استخر در DO سراسری) ──
+  async poolAdd(id) { const l = (await this.ctx.storage.get('pl')) || []; id = String(id); if (!l.includes(id)) { l.push(id); await this.ctx.storage.put('pl', l.slice(-200)); } return true; }
+  async poolDel(id) { const l = (await this.ctx.storage.get('pl')) || []; await this.ctx.storage.put('pl', l.filter(x => x !== String(id))); return true; }
+  async poolList() { return (await this.ctx.storage.get('pl')) || []; }
+  rxApi() {
+    const g = () => this.env.BOTS.get(this.env.BOTS.idFromName('global')), ch = id => this.env.BOTS.get(this.env.BOTS.idFromName('bot:' + id));
+    const to = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+    return {
+      pool: async () => { const ids = await g().poolList(); const r = await Promise.all(ids.slice(0, 40).map(id => to(ch(id).deliver({ pool: 1 }), 6000).then(x => (x && x.ready && x.share ? { id, premium: !!x.premium } : null)).catch(() => null))); return r.filter(Boolean); },
+      run: (id, reaction) => to(ch(id).deliver({ react: reaction }), 30000),
+    };
+  }
   // ── جوین اجباری همگانی مادر: تنظیمات در یک DO مشترک؛ عضویت با توکن ربات مادر بررسی می‌شود ──
   async setWide(v) {
     const row = c => ({ id: Number(c?.id) || 0, chat_id: Number(c?.chat_id) || 0, title: String(c?.title || '').slice(0, 100) });
@@ -318,12 +330,14 @@ export class Bot extends DurableObject {
       catch (e) { if (old) await this.ctx.storage.put('cfg', old); else await this.ctx.storage.delete('cfg'); throw new Error(e.description || e.message); }
     }
     try { await callApi(apiBase(this.env), token, 'setMyCommands', { commands: KINDS[dir].commands }); } catch { /* اختیاری */ }
+    if (dir === 'self') { try { await this.env.BOTS.get(this.env.BOTS.idFromName('global')).poolAdd(botId); } catch { /* اختیاری */ } }
     await this.armExpiry(cfg);
   }
   async start(origin) {
     const cfg = await this.config(); if (!cfg) throw new Error('bot not provisioned');
     await this.hook(await open(master(this.env), cfg.token), cfg, origin, false);
     await this.ctx.storage.put('cfg', { ...cfg, enabled: true });
+    if (cfg.dir === 'self') { try { await this.env.BOTS.get(this.env.BOTS.idFromName('global')).poolAdd(cfg.botId); } catch { /* */ } }
     if (KINDS[cfg.dir].tick) await this.arm();
     await this.armExpiry({ ...cfg, enabled: true });
   }
@@ -334,12 +348,14 @@ export class Bot extends DurableObject {
   async stop() {
     const cfg = await this.config(); if (!cfg) return;
     await this.ctx.storage.put('cfg', { ...cfg, enabled: false });
+    if (cfg.dir === 'self') { try { await this.env.BOTS.get(this.env.BOTS.idFromName('global')).poolDel(cfg.botId); } catch { /* */ } }
     await this.ctx.storage.deleteAlarm();
     await this.cleanup(cfg);
     await this.removeHook(cfg);
   }
   async destroy() {
     const cfg = await this.config(); if (cfg) {
+      if (cfg.dir === 'self') { try { await this.env.BOTS.get(this.env.BOTS.idFromName('global')).poolDel(cfg.botId); } catch { /* */ } }
       await this.cleanup(cfg);
       const kind = KINDS[cfg.dir];
       if (kind?.purge) { try { await this.run(kind, await this.childStore(cfg), () => kind.purge()); } catch (e) { console.error('purge failed', cfg.botId, e?.message || e); } }
