@@ -19,3 +19,11 @@ export async function aiGenerate(cfg, req) {
   }
   throw new Error(last);
 }
+
+export async function aiList(key) {
+  if (!key) throw new Error('AI_OFF');
+  let r; try { r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { headers: { 'x-goog-api-key': key } }); } catch { throw new Error('AI_NET'); }
+  const j = await r.json().catch(() => null);
+  if (!r.ok) throw new Error('AI_HTTP_' + r.status);
+  return (j?.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => String(m.name || '').replace(/^models\//, '')).filter(n => /^gemini/.test(n) && !/embed|image|tts|live|vision/.test(n));
+}

@@ -1,5 +1,7 @@
 // هوش مصنوعی (Gemini REST). کلید فقط در دیتابیس خصوصی مادر (mk_settings) و حافظهٔ میزبان می‌ماند؛ هرگز در مخزن/پاسخ API نمی‌آید.
+import { fetch } from 'sdk';
 import * as W from './wallet/core.js';
+import * as F from './factory.js';
 
 export const DEF_MODEL = 'gemini-2.5-flash';
 const FALLBACK = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-flash-latest', 'gemini-1.5-flash'];
@@ -9,7 +11,7 @@ export const validKey = k => /^[A-Za-z0-9._\-]{20,200}$/.test(cleanKey(k));
 export const validModel = m => /^[a-z0-9.\-]{3,60}$/.test(String(m || ''));
 
 /** req: { system, messages:[{role:'user'|'model', text}], max?, temperature? } → متن پاسخ */
-export async function generate(cfg, req) {
+async function direct(cfg, req) {
   if (!cfg?.key) throw new Error('AI_NO_KEY');
   const contents = (req.messages || []).filter(m => m && String(m.text || '').trim()).map(m => ({ role: m.role === 'model' ? 'model' : 'user', parts: [{ text: String(m.text).slice(0, 4000) }] }));
   if (!contents.length || contents[0].role !== 'user') throw new Error('AI_BAD_INPUT');
@@ -24,7 +26,7 @@ export async function generate(cfg, req) {
     let j = null; try { j = await r.json(); } catch { /* نادیده */ }
     if (r.ok) {
       const text = (j?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
-      if (text) { generate.used = model; return text; }
+      if (text) { direct.used = model; return text; }
       last = 'AI_EMPTY'; continue;
     }
     last = 'AI_HTTP_' + r.status + (j?.error?.status ? ':' + j.error.status : '');
@@ -32,13 +34,20 @@ export async function generate(cfg, req) {
   }
   throw new Error(last);
 }
+const viaHost = async b => { const h = F.host(); if (!h?.aiChat) throw new Error('AI_NET'); try { return await h.aiChat(b); } catch (e) { const m = String(e?.message || ''); throw new Error(/AI_[A-Z0-9_]+/.test(m) ? m.match(/AI_[A-Z0-9_:]+/)[0] : 'AI_NET'); } };
+/** اگر سرور تلگرام به گوگل راه نداشت (AI_NET)، از طریق میزبان Cloudflare می‌رود. */
+export async function generate(cfg, req) {
+  try { const t = await direct(cfg, req); generate.used = direct.used || generate.used; return t; }
+  catch (e) { if (!/AI_NET/.test(String(e?.message))) throw e; generate.via = 'host'; return viaHost({ req }); }
+}
 /** فهرست مدل‌های قابل‌استفادهٔ کلید (برای تست و انتخاب خودکار) */
-export async function listModels(key) {
+async function listDirect(key) {
   let r; try { r = await fetch(`${URL_BASE.replace(/models\/$/, 'models')}?pageSize=100`, { headers: { 'x-goog-api-key': key } }); } catch { throw new Error('AI_NET'); }
   let j = null; try { j = await r.json(); } catch { /* نادیده */ }
   if (!r.ok) throw new Error('AI_HTTP_' + r.status + (j?.error?.status ? ':' + j.error.status : ''));
   return (j?.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => String(m.name || '').replace(/^models\//, '')).filter(n => /^gemini/.test(n) && !/embed|image|tts|live|vision/.test(n));
 }
+export async function listModels(key) { try { return await listDirect(key); } catch (e) { if (!/AI_NET/.test(String(e?.message))) throw e; return viaHost({ list: true }); } }
 export const detail = e => String(e?.message || e).slice(0, 80);
 export async function config() {
   return { key: await W.setting('ai_key', ''), model: (await W.setting('ai_model', DEF_MODEL)) || DEF_MODEL, on: (await W.setting('ai_on', '0')) === '1', support: (await W.setting('ai_support_on', '1')) === '1',

@@ -45,6 +45,7 @@ export const remoteHost = {
   setGlobalJoin: cfg => call('gj', { cfg }),
   setWide: cfg => call('wd', { cfg }),
   setAi: cfg => call('ai', { cfg }),
+  aiChat: b => call('aichat', b),
   setTier: (id, tier) => call('setTier', { id, tier }),
   setAccount: (id, creds) => call('setAccount', { id, creds }),
   accountState: id => call('accountState', { id }),

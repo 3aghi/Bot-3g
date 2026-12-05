@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { rmSync, existsSync } from 'node:fs';
-import { openDb } from './mock-sdk.mjs';
+import { openDb, setFetch } from './mock-sdk.mjs';
 const path = '/tmp/saghi-mini-ai.db'; for (const s of ['', '-wal', '-shm']) if (existsSync(path + s)) rmSync(path + s); openDb(path);
 const mini = (await import('../tgcloud/endpoints/mini.js')).default, OWNER = 7535343420, USER = 44444444;
 const ctx = id => ({ initData: { user: { id, first_name: 'T' } } }), call = (id, m, p, b) => mini({ m, p, b }, ctx(id));
 const KEY = 'AIzaSyFAKEKEYFORTESTONLY0123456789abcd';
-let seen = []; globalThis.fetch = (async (u, o) => { seen.push({ u, o }); return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'جواب تست' }] } }] }) }; });
+let seen = []; setFetch(async (u, o) => { seen.push({ u, o }); return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'جواب تست' }] } }] }) }; });
 await assert.rejects(() => call(USER, 'GET', '/api/mini/admin/ai'), /فقط مالک/);
 await assert.rejects(() => call(USER, 'POST', '/api/mini/admin/ai', { key: KEY }), /فقط مالک/);
 await assert.rejects(() => call(USER, 'POST', '/api/mini/support', { q: 'سلام' }), /خاموش/);
@@ -20,9 +20,16 @@ await assert.rejects(() => call(USER, 'POST', '/api/mini/support', { q: 'سؤا�
 await call(OWNER, 'POST', '/api/mini/admin/ai', { support: false });
 await assert.rejects(() => call(44444445, 'POST', '/api/mini/support', { q: 'سلام' }), /خاموش/);
 // مدل اشتباه ⇒ خودکار مدل بعدی؛ تست کلید
-globalThis.fetch = async (u) => u.includes('/models/bogus-model:') ? { ok: false, status: 404, json: async () => ({ error: { status: 'NOT_FOUND' } }) } : u.includes('?pageSize') ? { ok: true, status: 200, json: async () => ({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] }] }) } : { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'سلام' }] } }] }) };
+setFetch(async (u) => u.includes('/models/bogus-model:') ? { ok: false, status: 404, json: async () => ({ error: { status: 'NOT_FOUND' } }) } : u.includes('?pageSize') ? { ok: true, status: 200, json: async () => ({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] }] }) } : { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'سلام' }] } }] }) });
 r = await call(OWNER, 'POST', '/api/mini/admin/ai', { model: 'bogus-model', test: true });
 assert.equal(r.test.ok, true); assert.deepEqual(r.test.models, ['gemini-2.5-flash']); assert.notEqual(r.test.used, 'bogus-model');
 assert.ok(!JSON.stringify(r).includes(KEY));
 r = await call(OWNER, 'POST', '/api/mini/admin/ai', { model: 'auto' }); assert.ok(r.model);
+// اگر fetch سرور تلگرام به گوگل نرسد ⇒ مسیر میزبان
+setFetch(async () => { throw new Error('blocked'); });
+globalThis.__saghiHost = () => ({ aiChat: async b => (b.list ? ['gemini-2.5-flash'] : 'از میزبان') });
+r = await call(USER, 'POST', '/api/mini/support', { q: 'یه سوال دیگه' }).catch(e => e); 
+await call(OWNER, 'POST', '/api/mini/admin/ai', { daily: 100, support: true });
+r = await call(USER, 'POST', '/api/mini/support', { q: 'یه سوال دیگه' }); assert.equal(r.a, 'از میزبان');
+delete globalThis.__saghiHost;
 console.log('Mini AI: owner gate, key never leaked, daily limit, toggle OK');

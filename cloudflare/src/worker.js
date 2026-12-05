@@ -9,7 +9,7 @@ import { MOTHER, KINDS } from './registry.js';
 import { hmac, sha256, safeEqual, seal, open, verifyInitData } from './secure.js';
 
 import { accountOp } from './mt.js';
-import { aiGenerate } from './ai.js';
+import { aiGenerate, aiList } from './ai.js';
 const master = env => env.MASTER_KEY || env.BOT_TOKEN;
 const apiBase = env => env.TELEGRAM_API_BASE || 'https://api.telegram.org';
 const hookSecret = (env, id) => hmac(master(env), 'hook:' + id);
@@ -48,6 +48,7 @@ export class Bot extends DurableObject {
         setGlobalJoin: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setGlobalJoin(cfg),
         setWide: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setWide(cfg),
         setAi: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setAi(cfg),
+        aiChat: b => this.env.BOTS.get(this.env.BOTS.idFromName('global')).aiChat(b),
         setTier: (id, tier) => child(id).setTier(tier),
         setAccount: (id, creds) => child(id).setAccount(creds),
         accountState: id => child(id).accountState(),
@@ -90,6 +91,7 @@ export class Bot extends DurableObject {
     return this.aiCache.v;
   }
   async setAi(v) { await this.ctx.storage.put('ai', { owner: String(v?.owner || ''), key: String(v?.key || '').slice(0, 200), model: String(v?.model || '').slice(0, 60), on: !!v?.on }); return true; }
+  async aiChat(b) { const cfg = await this.getAi(); if (b?.list) return aiList(cfg.key); return aiGenerate({ ...cfg, on: true, owner: '' }, b?.req || {}); }
   async getAi() { return (await this.ctx.storage.get('ai')) || { key: '', model: '', on: false }; }
   // ── جوین اجباری همگانی مادر: تنظیمات در یک DO مشترک؛ عضویت با توکن ربات مادر بررسی می‌شود ──
   async setWide(v) {
@@ -488,12 +490,13 @@ export default {
         try { return json({ ok: true, result: b.a?.step === 'send' ? await AC.sendCode(b.a.phone) : b.a?.step === 'create' ? await AC.createApp(b.a) : await AC.verify(b.a || {}) }); }
         catch (e) { return json({ ok: false, error: e instanceof AC.ApiCredsError ? e.message : 'خطای غیرمنتظره؛ دوباره امتحان کن.', debug: e?.debug || String(e?.message || e).slice(0, 120) }, 200); }
       }
-      if (path === '/host/gj' || path === '/host/wd' || path === '/host/ai' || path === '/host/ipclaim' || path === '/host/iprelease') {
+      if (path === '/host/gj' || path === '/host/wd' || path === '/host/ai' || path === '/host/aichat' || path === '/host/ipclaim' || path === '/host/iprelease') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
         const g = env.BOTS.get(env.BOTS.idFromName('global'));
         if (path === '/host/ipclaim') return json({ ok: true, result: await g.ipClaim(String(b.task), Number(b.uid)) });
         if (path === '/host/iprelease') return json({ ok: true, result: await g.ipRelease(String(b.task), Number(b.uid)) });
+        if (path === '/host/aichat') { try { return json({ ok: true, result: await g.aiChat(b) }); } catch (e) { return json({ ok: false, error: String(e?.message || e).replace(/^.*?(AI_[A-Z0-9_]+).*$/s, '$1').slice(0, 60) }); } }
         return json({ ok: true, result: path === '/host/ai' ? await g.setAi(b.cfg) : path === '/host/wd' ? await g.setWide(b.cfg) : await g.setGlobalJoin(b.cfg) });
       }
       const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver|setTier|setAccount|accountState|accountLogin)$/.exec(path);
