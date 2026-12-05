@@ -18,8 +18,8 @@ const S={tab:(location.hash==="#ld"?"market":"home"),me:null,ov:null,bots:[],wal
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fa=n=>Number(n||0).toLocaleString("fa-IR");
-const tonF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:4});
-const starF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:4});
+const tonF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:8});
+const starF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:8});
 const noEmoji=s=>String(s==null?"":s).replace(/[\u{1F000}-\u{1FFFF}☀-➿⬀-⯿←-⇿️‍]/gu,"").replace(/\s+/g," ").trim();
 const I=(n,c)=>'<svg class="ic '+(c||"")+'" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
 const kI=(k,c)=>I(KIND_ICON[k]||"bot",c);

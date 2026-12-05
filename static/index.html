@@ -263,8 +263,8 @@ const S={tab:(location.hash==="#ld"?"market":"home"),me:null,ov:null,bots:[],wal
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fa=n=>Number(n||0).toLocaleString("fa-IR");
-const tonF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:4});
-const starF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:4});
+const tonF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:8});
+const starF=x=>Number(x||0).toLocaleString("en-US",{maximumFractionDigits:8});
 const noEmoji=s=>String(s==null?"":s).replace(/[\u{1F000}-\u{1FFFF}☀-➿⬀-⯿←-⇿️‍]/gu,"").replace(/\s+/g," ").trim();
 const I=(n,c)=>'<svg class="ic '+(c||"")+'" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
 const kI=(k,c)=>I(KIND_ICON[k]||"bot",c);
@@ -1524,7 +1524,7 @@ let h='<div class="pfhead"><span class="pav big"></span><div><b>'+esc(me.first_n
 '<div class="actions" style="margin:12px 0"><button class="act" data-a="pfGo" data-v="dep">'+I("down")+'شارژ</button><button class="act" data-a="pfGo" data-v="xfer">'+I("swap")+'انتقال</button><button class="act" data-a="pfGo" data-v="wd">'+I("up")+'برداشت</button></div>';
 h+=sec("جایزه‌های من","gift")+'<div class="card">'+((wl.items||[]).map(it=>{const st=WSTATUS[it.status]||[it.status,"off"];const left=it.kind==="coupon"&&it.status==="ready"?Math.max(0,it.exp-Math.floor(Date.now()/1000)):0;
 return '<div class="row"><span>'+esc(it.label)+(it.code?'<br><b dir="ltr" style="font-size:12px">'+esc(it.code)+'</b>'+(left?'<small class="muted"> · '+fa(Math.max(1,Math.ceil(left/3600)))+' ساعت اعتبار</small>':""):"")+'</span><span style="display:flex;gap:6px;align-items:center">'+(it.code&&it.status==="ready"?'<button class="btn sm ghost" data-a="copyv" data-v="'+esc(it.code)+'">'+I("copy")+'</button>':"")+(it.kind==="self1d"&&it.status==="ready"?'<button class="btn sm" data-a="wheelUse" data-v="'+it.id+'">فعال‌سازی</button>':pillF(st[0],st[1]))+'</span></div>'}).join("")||empty("gift","هنوز جایزه‌ای نگرفته‌ای."))+
-(wl.star_progress>0?'<small class="muted" style="display:block;margin-top:8px">استارز کسری جمع‌شده: '+fa(wl.star_progress.toFixed(4))+' از ۱ استارز</small>':"")+'</div>';
+(wl.star_progress>0?'<small class="muted" style="display:block;margin-top:8px">بخش کسریِ استارز (از چرخش): '+wl.star_progress.toFixed(8).replace(/0+$/,"").replace(/\.$/,"")+' — در موجودی استارزت هم دیده می‌شود.</small>':"")+'</div>';
 h+=sec("دعوت دوستان","users")+'<div class="card"><div class="row"><span>زیرمجموعه‌ها</span><b>'+fa(me.ref_count)+'</b></div><div class="flex" style="margin-top:8px"><button class="btn sm" data-a="copyRef">'+I("copy")+'کپی لینک</button><button class="btn sm ghost" data-a="shareRef">'+I("share")+'اشتراک</button></div></div>';
 h+=sec("تراکنش‌ها","list")+'<div class="card">'+((w.history||[]).map(txRow).join("")||empty("receipt","هنوز تراکنشی نداری."))+'</div><button class="btn ghost full" style="margin-top:10px" data-a="pfGo" data-v="all">همهٔ تراکنش‌ها و برداشت‌ها</button>';
 sheet("پروفایل",h);
@@ -1542,18 +1542,20 @@ const row=(done,txt,btn)=>{if(!done)ok=false;return '<div class="row"><span>'+I(
 if(c.share.need)rows+=row(c.share.ok,"بنر را "+fa(c.share.n)+" بار بفرست ("+fa(c.share.have)+" از "+fa(c.share.n)+")",'<button class="btn sm" data-a="wheelShare">ارسال بنر</button>');
 if(c.invites.need>0)rows+=row(c.invites.ok,"دعوت "+fa(c.invites.need)+" نفر با لینکت ("+fa(c.invites.have)+" از "+fa(c.invites.need)+")",'<button class="btn sm ghost" data-a="wheelShare">ارسال بنر</button>');
 if(c.channel.need)rows+=row(c.channel.ok,c.channel.unknown?"عضویت در کانال (بررسی ممکن نیست؛ به مالک خبر بده)":"عضویت در کانال",'<span style="display:flex;gap:6px"><button class="btn sm ghost" data-a="openLink" data-v="'+esc(c.channel.url)+'">باز کردن</button><button class="btn sm" data-a="wheelRefresh">بررسی</button></span>');
+const todo=[];if(c.share.need&&!c.share.ok)todo.push(fa(c.share.n-c.share.have)+" ارسال بنر");if(c.invites.need>0&&!c.invites.ok)todo.push(fa(c.invites.need-c.invites.have)+" دعوت");if(c.channel.need&&!c.channel.ok)todo.push("عضویت در کانال");
 const free=w.bonus>0;if(free)ok=true;
 h+=wheelDisc(w.prizes)+'<div class="card" style="margin-top:14px">'+(free?'<div class="row"><span>'+I("refresh")+' چرخش دوباره‌ات آماده است (بدون شرط)</span></div>':(left>0?'<div class="row"><span>'+I("clock")+' چرخش بعدی: '+hms(left)+' دیگر</span></div>':"")+rows)+
 '<button class="btn full" id="wSpin" style="margin-top:10px" data-a="wheelSpin"'+((free||(ok&&left<=0))?"":" disabled")+'>'+I("gift")+(free?"چرخش دوباره":"بچرخان")+'</button>'+
-(c.share.need&&!free?'<small class="muted" style="display:block;margin-top:8px">بنر چرخ شانس با دکمهٔ «ورود» برای گفتگوهایی که انتخاب می‌کنی فرستاده می‌شود (تعداد گفتگوها را تلگرام نمی‌گوید).</small>':"")+'</div>';
-h+=sec("جایزه‌های چرخش","trophy")+'<div class="pgrid">'+w.prizes.map(p=>'<div class="pcell"><span class="pem">'+WEMO[p.id]+'</span><b>'+esc(p.label)+'</b></div>').join("")+'</div><small class="muted" style="display:block;margin-top:8px">جایزه‌هایی که می‌بری در پروفایلت (بالا-چپ) ذخیره می‌شود. استارز کسری جمع می‌شود و با ۱ استارز کامل به کیف پولت می‌رود؛ کد تخفیف ۰٫۵ تون فقط موقع ساخت ربات با پرداخت تون کم می‌شود.</small>';
+(free?"":'<div class="row" style="margin-top:8px"><span>'+(todo.length?I("list")+" کارهای مانده: <b>"+todo.join(" + ")+"</b>":I("check-c")+" همهٔ شرط‌ها انجام شده")+'</span><button class="btn sm ghost" data-a="wheelRefresh">'+I("refresh")+' به‌روزرسانی</button></div>')+
+(c.share.need&&!free?'<small class="muted" style="display:block;margin-top:8px">هر بار که بنر را بفرستی (به هر چند گفتگو) یک ارسال حساب می‌شود؛ تلگرام تعداد گفتگوها را نمی‌گوید. اگر بعد از ارسال شمارش عوض نشد، «به‌روزرسانی» را بزن.</small>':"")+'</div>';
+h+=sec("جایزه‌های چرخش","trophy")+'<div class="pgrid">'+w.prizes.map(p=>'<div class="pcell"><span class="pem">'+WEMO[p.id]+'</span><b>'+esc(p.label)+'</b></div>').join("")+'</div><small class="muted" style="display:block;margin-top:8px">جایزه‌هایی که می‌بری در پروفایلت (بالا-چپ) ذخیره می‌شود. استارز چرخش تا ۸ رقم اعشار به موجودی استارزت اضافه می‌شود؛ کد تخفیف ۰٫۵ تون فقط موقع ساخت ربات با پرداخت تون کم می‌شود.</small>';
 return h}
 function wheelAnim(prize){const w=S.wheel,i=w.prizes.findIndex(p=>p.id===prize.id),n=w.prizes.length,seg=360/n;const el=document.getElementById("wDisc");if(!el)return;
 const base=Math.ceil((S._wrot||0)/360)*360;S._wrot=base+360*6+(360-(i*seg+seg/2));el.style.transition="transform 4.2s cubic-bezier(.12,.7,.15,1)";el.style.transform="rotate("+S._wrot+"deg)"}
 function vWheelAdmin(){if(!S.wadm){if(!S._lwadm){S._lwadm=1;api("/api/mini/admin/wheel").then(r=>{S.wadm=r;S._lwadm=0;render()}).catch(()=>{S._lwadm=0})}return '<div class="card" style="margin-top:14px">'+skel(3)+'</div>'}
 const a=S.wadm;
 return '<div class="card" style="margin-top:14px"><div class="row" style="padding-top:0"><b>'+I("gift")+' چرخش روزانه</b>'+pillF(a.on?"روشن":"خاموش",a.on?"on":"off")+'</div>'+
-'<small class="muted" style="display:block;margin-bottom:8px">شرط‌ها (هرکدام جداگانه روشن/خاموش): ارسال بنر (تعداد دلخواه؛ تلگرام تعداد گیرندگان را نمی‌دهد و هر ارسال یک بار شمرده می‌شود)، زیرمجموعه‌گیری با لینک، عضویت در کانال (ربات کارخانه باید ادمین کانال باشد). تا ۲۰۰۰ برد استارز لازم است تا ۱ استارز کامل شود.</small>'+
+'<small class="muted" style="display:block;margin-bottom:8px">شرط‌ها (هرکدام جداگانه روشن/خاموش): ارسال بنر (تعداد دلخواه؛ تلگرام تعداد گیرندگان را نمی‌دهد و هر ارسال یک بار شمرده می‌شود)، زیرمجموعه‌گیری با لینک، عضویت در کانال (ربات کارخانه باید ادمین کانال باشد).</small>'+
 '<div class="row"><span>شرط ارسال بنر</span><select id="wa_sh"><option value="1"'+(a.share?" selected":"")+'>لازم</option><option value="0"'+(a.share?"":" selected")+'>نه</option></select></div>'+
 '<div class="row"><span>تعداد ارسال بنر</span><input id="wa_sn" inputmode="numeric" value="'+esc(a.share_n)+'" style="width:80px"></div>'+
 '<div class="row"><span>شرط زیرمجموعه‌گیری (ورود با لینک)</span><select id="wa_ref"><option value="1"'+(a.ref?" selected":"")+'>لازم</option><option value="0"'+(a.ref?"":" selected")+'>نه</option></select></div>'+
@@ -1565,8 +1567,8 @@ return '<div class="card" style="margin-top:14px"><div class="row" style="paddin
 Object.assign(ACT,{
 profile:()=>profileSheet(),
 pfGo:(v,b)=>{closeSheet();if(v==="all"){ACT.tab("home");return}if(v==="dep"||v==="xfer"||v==="wd")ACT[v]()},
-wheelRefresh:(v,b)=>run(b,async()=>{S.wheel=await api("/api/mini/wheel");S._wt=Date.now();render()}),
-wheelShare:(v,b)=>run(b,async()=>{const mark=async()=>{await api("/api/mini/wheel/shared",{});if(S.wheel){const sh=S.wheel.cond.share;sh.have=Math.min(sh.n,sh.have+1);sh.done=sh.ok=sh.have>=sh.n}render()};
+wheelRefresh:(v,b)=>run(b,async()=>{S.wheel=await api("/api/mini/wheel");S._wt=Date.now();render();const c=S.wheel.cond,t=[];if(c.share.need&&!c.share.ok)t.push(fa(c.share.n-c.share.have)+" ارسال بنر");if(c.invites.need>0&&!c.invites.ok)t.push(fa(c.invites.need-c.invites.have)+" دعوت");if(c.channel.need&&!c.channel.ok)t.push("عضویت در کانال");toast(t.length?"مانده: "+t.join(" + "):"همهٔ شرط‌ها انجام شده")}),
+wheelShare:(v,b)=>run(b,async()=>{const mark=async()=>{const r=await api("/api/mini/wheel/shared",{});if(S.wheel&&r&&r.need!=null){const sh=S.wheel.cond.share;sh.have=r.have;sh.done=sh.ok=r.left<=0}toast(r&&r.left>0?"ارسال شمرده شد؛ "+fa(r.left)+" ارسال دیگر مانده":"شرط ارسال کامل شد");try{S.wheel=await api("/api/mini/wheel");S._wt=Date.now()}catch(e){}render()};
 if(S._shBusy&&Date.now()-S._shBusy<20000)return toast("پنجرهٔ ارسال باز است؛ همان را کامل کن");
 let r=null;try{r=await api("/api/mini/wheel/share",{})}catch(e){}
 if(r&&r.why)toast("بنر ساخته نشد: "+r.why);

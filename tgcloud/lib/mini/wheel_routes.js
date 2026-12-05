@@ -89,8 +89,10 @@ export async function wheelShared(ctx) {
   const { uid } = await guard(ctx, true);
   if (!(await on())) err('چرخش روزانه الان خاموش است.');
   await state(uid);
-  await run('UPDATE mk_wheel_state SET shared=shared+1 WHERE user_id=:u', { u: uid });
-  return { ok: true };
+  const c = await cfg();
+  const [r] = await ret('UPDATE mk_wheel_state SET shared=shared+1 WHERE user_id=:u RETURNING shared', { u: uid });
+  const have = Math.min(Number(r?.shared || 0), c.share_n);
+  return { ok: true, have, need: c.share_n, left: Math.max(0, c.share_n - have) };
 }
 
 async function grant(uid, p) {
@@ -104,9 +106,9 @@ async function grant(uid, p) {
       await run('UPDATE mk_wheel_state SET star_micro=star_micro-:d WHERE user_id=:u', { d: whole * STAR_FULL, u: uid });
       try { await W.wideCredit(uid, 'stars', whole, 'wheel', 'جایزهٔ چرخش روزانه', 'wheel_win'); }
       catch (e) { await run('UPDATE mk_wheel_state SET star_micro=star_micro+:d WHERE user_id=:u', { d: whole * STAR_FULL, u: uid }); throw e; }
-      return { note: `استارز جمع شد و ${whole} استارز کامل به کیف پولت اضافه شد.` };
     }
-    return { note: 'استارز کسری است؛ جمع می‌شود و با رسیدن به ۱ استارز کامل به کیف پولت می‌رود.' };
+    const b = await W.balances(uid), tot = b.stars + Number(await get('SELECT star_micro FROM mk_wheel_state WHERE user_id=:u', { u: uid }).then(x => x?.star_micro || 0)) / STAR_FULL;
+    return { note: `۰٫۰۰۰۵ استارز به موجودی استارزت اضافه شد؛ موجودی الان ${tot.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')} استارز است (کسری هم در موجودی دیده می‌شود).` };
   }
   if (p.id === 'coupon') {
     const code = 'WHL-' + randomChars('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 8);
