@@ -18,7 +18,7 @@ ${style ? 'لحن صاحب اکانت (از روی نمونه‌ها):\n' + styl
 export async function aiCfg() {
   return { on: (await getS('ai_on', '0')) === '1', scope: await getS('ai_scope', 'pv'), label: (await getS('ai_label', '1')) === '1', persona: await getS('ai_persona', ''), style: await getS('ai_style', ''), at: Number(await getS('ai_style_at', '0')) || 0, err: await getS('ai_err', '') };
 }
-const errTxt = e => { const s = String(e?.message || e); return /AI_OFF/.test(s) ? 'هوش مصنوعی از طرف مالک کارخانه فعلاً خاموش است.' : /AI_HTTP_429/.test(s) ? 'سقف استفادهٔ سرویس هوش مصنوعی پر است.' : /AI_HTTP_(400|401|403)/.test(s) ? 'کلید یا مدل هوش مصنوعی مشکل دارد؛ به مالک کارخانه بگو.' : 'خطا در سرویس هوش مصنوعی.'; };
+const errTxt = e => { const s = String(e?.message || e); if (/AI_NOT_ALLOWED/.test(s)) return 'هوش مصنوعی فقط برای سلف خودِ مالک کارخانه فعال است.'; return /AI_OFF/.test(s) ? 'هوش مصنوعی از طرف مالک کارخانه فعلاً خاموش است.' : /AI_HTTP_429/.test(s) ? 'سقف استفادهٔ سرویس هوش مصنوعی پر است.' : /AI_HTTP_(400|401|403)/.test(s) ? 'کلید یا مدل هوش مصنوعی مشکل دارد؛ به مالک کارخانه بگو.' : 'خطا در سرویس هوش مصنوعی.'; };
 
 /** یادگیری لحن از پیام‌های خودِ صاحب اکانت. */
 export async function aiLearn() {

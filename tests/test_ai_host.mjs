@@ -10,5 +10,8 @@ assert.ok(seen.u.includes('/models/m1:'));
 assert.ok(!seen.u.includes('TESTKEY') && seen.o.headers['x-goog-api-key'] === 'TESTKEY');
 globalThis.fetch = async () => ({ ok: false, status: 429, json: async () => ({}) });
 await assert.rejects(aiGenerate({ key: 'k', on: true }, { messages: [{ role: 'user', text: 'x' }] }), /AI_HTTP_429/);
+await assert.rejects(aiGenerate({ key: 'k', on: true, owner: '5' }, { ownerId: 9, messages: [{ role: 'user', text: 'x' }] }), /AI_NOT_ALLOWED/);
+globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'ok' }] } }] }) });
+assert.equal(await aiGenerate({ key: 'k', on: true, owner: '5' }, { ownerId: 5, messages: [{ role: 'user', text: 'x' }] }), 'ok');
 globalThis.fetch = real;
 console.log('ok test_ai_host');

@@ -3,7 +3,7 @@ import * as W from '../wallet/core.js';
 import * as F from '../factory.js';
 import * as AI from '../ai.js';
 import { SUPPORT_SYSTEM } from '../ai_kb.js';
-import { guard, err, ownerOnly, audit } from './guard.js';
+import { guard, err, ownerOnly, audit, OWNER } from './guard.js';
 
 const day = () => Math.floor((Date.now() / 1000 + 12600) / 86400);
 async function bump(key, max) {
@@ -40,13 +40,21 @@ export async function aiPost(ctx, _q, d) {
     await W.setSetting('ai_key', AI.cleanKey(d.key));
   }
   if (d?.clear_key) await W.setSetting('ai_key', '');
-  if (d?.model !== undefined && d.model !== '') { if (!AI.validModel(d.model)) err('نام مدل معتبر نیست.'); await W.setSetting('ai_model', String(d.model)); }
+  if (d?.model === 'auto') await W.setSetting('ai_model', '');
+  else if (d?.model !== undefined && d.model !== '') { if (!AI.validModel(d.model)) err('نام مدل معتبر نیست.'); await W.setSetting('ai_model', String(d.model)); }
   for (const k of ['on', 'support', 'self_on']) if (d && typeof d[k] === 'boolean') await W.setSetting(k === 'on' ? 'ai_on' : k === 'support' ? 'ai_support_on' : 'ai_self_on', d[k] ? '1' : '0');
   if (d?.daily !== undefined) { const n = Math.floor(Number(d.daily)); if (!(n >= 1 && n <= 500)) err('سقف روزانه بین ۱ تا ۵۰۰ باشد.'); await W.setSetting('ai_daily', String(n)); }
   const c = await AI.config();
+  let test = null;
+  if (d?.test) {
+    test = { ok: false };
+    try { test.models = (await AI.listModels(c.key)).slice(0, 12); } catch (e) { test.models = []; test.list_err = AI.detail(e); }
+    try { test.text = (await AI.generate({ key: c.key, model: c.model }, { messages: [{ role: 'user', text: 'فقط بنویس: سلام' }], max: 30 })).slice(0, 80); test.ok = true; test.used = AI.generate.used; }
+    catch (e) { test.err = AI.detail(e); }
+  }
   // برای سلف‌های روی میزبان؛ شکست آن نباید ذخیره را خراب کند
   let pushed = null;
-  try { const h = F.host(); if (h?.setAi) { await h.setAi({ key: c.key, model: c.model, on: c.on && c.self_on }); pushed = true; } } catch { pushed = false; }
+  try { const h = F.host(); if (h?.setAi) { await h.setAi({ key: c.key, model: c.model, on: c.on && c.self_on, owner: String(OWNER) }); pushed = true; } } catch { pushed = false; }
   await audit(uid, 'mini_ai_settings', 0, '');
-  return { ok: true, has_key: !!c.key, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, host: pushed };
+  return { ok: true, has_key: !!c.key, model: c.model, on: c.on, support: c.support, self_on: c.self_on, daily: c.daily, host: pushed, test };
 }

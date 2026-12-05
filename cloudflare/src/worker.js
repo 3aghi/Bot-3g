@@ -28,7 +28,7 @@ export class Bot extends DurableObject {
   }
   run(module, store, fn) {
     if (!this.migrated.has(module)) { migrate(this.ctx.storage.sql, module.schema); this.migrated.add(module); }
-    return als.run({ sql: this.ctx.storage.sql, apiBase: apiBase(this.env), waitUntil: promise => this.ctx.waitUntil(promise), account: (op, args) => accountOp(this.env, master(this.env), op, args), ai: async req => aiGenerate(await this.aiCfg(), req), ...store }, fn);
+    return als.run({ sql: this.ctx.storage.sql, apiBase: apiBase(this.env), waitUntil: promise => this.ctx.waitUntil(promise), account: (op, args) => accountOp(this.env, master(this.env), op, args), ai: async req => aiGenerate(await this.aiCfg(), { ...req, ownerId: store.ownerId }), ...store }, fn);
   }
 
   // ── ربات مادر ──
@@ -89,7 +89,7 @@ export class Bot extends DurableObject {
     if (!this.aiCache || t - this.aiCache.at > 30000) this.aiCache = { at: t, v: await this.env.BOTS.get(this.env.BOTS.idFromName('global')).getAi() };
     return this.aiCache.v;
   }
-  async setAi(v) { await this.ctx.storage.put('ai', { key: String(v?.key || '').slice(0, 200), model: String(v?.model || '').slice(0, 60), on: !!v?.on }); return true; }
+  async setAi(v) { await this.ctx.storage.put('ai', { owner: String(v?.owner || ''), key: String(v?.key || '').slice(0, 200), model: String(v?.model || '').slice(0, 60), on: !!v?.on }); return true; }
   async getAi() { return (await this.ctx.storage.get('ai')) || { key: '', model: '', on: false }; }
   // ── جوین اجباری همگانی مادر: تنظیمات در یک DO مشترک؛ عضویت با توکن ربات مادر بررسی می‌شود ──
   async setWide(v) {

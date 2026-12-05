@@ -19,4 +19,10 @@ await call(USER, 'POST', '/api/mini/support', { q: 'سؤال دوم' });
 await assert.rejects(() => call(USER, 'POST', '/api/mini/support', { q: 'سؤال سوم' }), /سقف روزانه/);
 await call(OWNER, 'POST', '/api/mini/admin/ai', { support: false });
 await assert.rejects(() => call(44444445, 'POST', '/api/mini/support', { q: 'سلام' }), /خاموش/);
+// مدل اشتباه ⇒ خودکار مدل بعدی؛ تست کلید
+globalThis.fetch = async (u) => u.includes('/models/bogus-model:') ? { ok: false, status: 404, json: async () => ({ error: { status: 'NOT_FOUND' } }) } : u.includes('?pageSize') ? { ok: true, status: 200, json: async () => ({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/text-embedding-004', supportedGenerationMethods: ['embedContent'] }] }) } : { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'سلام' }] } }] }) };
+r = await call(OWNER, 'POST', '/api/mini/admin/ai', { model: 'bogus-model', test: true });
+assert.equal(r.test.ok, true); assert.deepEqual(r.test.models, ['gemini-2.5-flash']); assert.notEqual(r.test.used, 'bogus-model');
+assert.ok(!JSON.stringify(r).includes(KEY));
+r = await call(OWNER, 'POST', '/api/mini/admin/ai', { model: 'auto' }); assert.ok(r.model);
 console.log('Mini AI: owner gate, key never leaked, daily limit, toggle OK');
