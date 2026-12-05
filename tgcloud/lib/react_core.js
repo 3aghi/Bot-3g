@@ -8,7 +8,7 @@ import * as F from './factory.js';
 export const BASIC = ['👍', '❤️', '🔥', '🎉'];
 export const LINK = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/(\d+)(?:\?.*)?$/;
 export const CHAN = /^(?:(?:https?:\/\/)?(?:t\.me|telegram\.me)\/|@)([A-Za-z][A-Za-z0-9_]{3,31})\/?$/;
-export const timeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+export const timeout = (p, ms) => (typeof setTimeout !== 'function' ? p : Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))])); // Serverless تایمر ندارد
 const rawPrice = async (mode, cur) => { const v = String(await W.setting(`rx:${mode}:${cur}`, '0')).trim(); return v && v !== '0' ? v : ''; };
 export const per100 = async (mode, cur) => { const v = await rawPrice(mode, cur); return v ? (W.toUnits(cur, v) || 0) : 0; };
 

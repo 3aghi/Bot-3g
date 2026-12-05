@@ -47,3 +47,9 @@ await assert.rejects(call(OWNER, 'POST', '/api/mini/admin/ai', { llm_url: 'http:
 r = await call(OWNER, 'POST', '/api/mini/admin/ai', { test: 'all' });
 assert.ok(r.test.matrix.length >= 4); assert.ok(r.test.matrix.find(x => x.p === 'llm' && x.via === 'telegram').ok); assert.ok(!r.test.matrix.find(x => x.p === 'llm' && x.via === 'cloudflare').ok); assert.match(r.test.matrix.find(x => x.via === 'cloudflare').err, /AI_NET/);
 console.log('Mini AI: owner gate, key never leaked, daily limit, toggle OK');
+// Telegram Serverless: setTimeout/clearTimeout وجود ندارد؛ AI باید بدون تایمر کار کند
+{
+  const st = globalThis.setTimeout, ct = globalThis.clearTimeout; delete globalThis.setTimeout; delete globalThis.clearTimeout;
+  try { r = await call(USER, 'POST', '/api/mini/support', { q: 'بدون تایمر' }); assert.equal(r.a, 'از سرویس سوم'); } finally { globalThis.setTimeout = st; globalThis.clearTimeout = ct; }
+  console.log('AI without timers OK');
+}

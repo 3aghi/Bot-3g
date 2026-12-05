@@ -23,7 +23,7 @@ const b64Text = t => { try { const b = atob(t + '='.repeat((4 - (t.length % 4)) 
 async function getJson(url, params, headers) {
   const qs = params ? '?' + new URLSearchParams(params).toString() : '';
   let timer;
-  const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS); });
+  const timeout = typeof setTimeout === 'function' ? new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS); }) : new Promise(() => {});
   let r;
   try { r = await Promise.race([fetch(url + qs, headers ? { headers } : undefined), timeout]); } finally { if (typeof clearTimeout === "function") clearTimeout(timer); }
   let data;

@@ -286,3 +286,4 @@
 ## AI: تایم‌اوت بلندتر + تست کامل مسیرها (۱۴۰۵/۰۹)
 - تایم‌اوت‌ها ۶ث→۲۰ث (مستقیم) و ۱۲ث→۴۰ث (میزبان)؛ AbortSignal در Cloudflare. خطاها جزئیات دارند (`AI_NET:…`, `AI_HOSTDOWN:…`).
 - «تست کامل» در مینی‌اپ: هر سرویس (gemini/groq/llm) × مسیر (سرور تلگرام/Cloudflare) هم‌زمان؛ `AI.probe(cfg, only, via)`، `req.only` در هر دو ai.js. خطاها در اعلان‌ها.
+- ⚠️ **Telegram Serverless نه `setTimeout` دارد نه `clearTimeout`.** هر `setTimeout` بدون `typeof` در مسیر مادر ReferenceError می‌دهد (ریشهٔ «AI_HOSTDOWN/AI_NET» و استخر ری‌اکشن خالی). در `ai.js`, `react_core.js`, `ton_poll.js` محافظ گذاشته شد؛ روی Serverless تایم‌اوت اعمال نمی‌شود. تست: `test_mini_ai.mjs` (بدون تایمر).

@@ -14,7 +14,7 @@ export const validModel = m => /^[a-z0-9.\-]{3,60}$/.test(String(m || ''));
 
 /** req: { system, messages:[{role:'user'|'model', text}], max?, temperature? } → متن پاسخ */
 const netErr = e => (/AI_TIMEOUT/.test(String(e?.message)) ? 'AI_TIMEOUT' : 'AI_NET:' + String(e?.message || e).replace(/\s+/g, ' ').slice(0, 40));
-const tmo = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('AI_TIMEOUT')), ms); })]).finally(() => { if (typeof clearTimeout === 'function') clearTimeout(t); }); };
+const tmo = (p, ms) => { if (typeof setTimeout !== 'function') return p; /* Telegram Serverless تایمر ندارد */ let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('AI_TIMEOUT')), ms); })]).finally(() => { if (typeof clearTimeout === 'function') clearTimeout(t); }); };
 const msgs = req => (req.messages || []).filter(m => m && String(m.text || '').trim()).map(m => ({ role: m.role === 'model' ? 'model' : 'user', text: String(m.text).slice(0, 4000) }));
 const code = (r, j) => 'AI_HTTP_' + r.status + (j?.error?.status ? ':' + j.error.status : '');
 async function gemini(cfg, req) {
