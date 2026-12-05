@@ -14,10 +14,14 @@ out('rel_texts.js', src('rel_texts.js'));
 // engine
 const lines = src('self_main.js').split('\n');
 const slice = (a, b) => lines.slice(a - 1, b).join('\n');
+const at = (re, from = 0) => { const i = lines.findIndex((l, k) => k >= from && re.test(l)); if (i < 0) throw new Error('marker not found: ' + re); return i + 1; };
+// قطعه‌ها با نشانه پیدا می‌شوند (نه شمارهٔ خط) تا تغییر سلف تولید را خراب نکند
+const tierStart = at(/^\/\/ پلن‌ها مثل self_help\.py/), tierEnd = at(/^\}/, tierStart + 5), bodyStart = at(/^const AWAY_GAP/), bodyEnd = at(/^\/\/ ───── ساعت با اکانت اختیاری مالک/) - 2;
 let eng = [
   "import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, flag, toggle, kvGet, kvSet, kvDel, toEn } from './kit.js';",
   "import { REL_TEXTS } from './rel_texts.js';",
-  slice(13, 26), slice(27, 197)
+  "import { aiBizNote, aiBizReply, aiFriend, aiFriendOn, aiPendingCb } from './ai_self.js';",
+  slice(tierStart, tierEnd), slice(bodyStart, bodyEnd)
 ].join('\n');
 eng = eng.replace(/export async function tierOf\(uid\) \{[\s\S]*?\n\}/, "export async function tierOf(uid) {\n  if (uid === ownerId()) return 'vip';\n  const r = await get('SELECT tier FROM sb_users WHERE uid=:u', { u: uid });\n  return TIERS.includes(r?.tier) ? r.tier : 'normal';\n}");
 eng = eng.replace("if (isOwner(uid) || await flag('public')) return true;", "if (isOwner(uid)) return true;\n  if (!await flag('sb_on', '1')) return false;\n  if (await flag('public')) return true;");
@@ -25,4 +29,12 @@ eng = eng.replace(/^const ownerId\b.*$/m, '');
 eng = tables(eng).replace(/away_seen\./g, 'sb_away.');
 eng += '\n' + readFileSync(new URL('./sb_tail.js', import.meta.url), 'utf8').replace(/^\s*$/m, '');
 out('engine.js', eng);
+// هوش مصنوعی سلف: همان کد سلف فرزند، با میزبان AI خودِ مادر (tgcloud/lib/ai.js) و بدون ورود اکانت
+let aiSrc = src('ai_self.js').replace("import { ai } from 'sdk';", "import { ai } from './ai_sdk.js';").replace("import { useAccount, loggedIn } from './account.js';", "const useAccount = async () => ({ ok: false }), loggedIn = async () => false; // روی مادر ورود اکانت نیست");
+aiSrc = aiSrc.replace("  const c = await aiCfg(uid);\n  if (!c.on) return null;", "  if (uid && Number(uid) !== ownerId()) return null; // روی مادر: هوش مصنوعی فقط برای سلف مالک کارخانه\n  const c = await aiCfg(uid);\n  if (!c.on) return null;");
+out('ai_self.js', tables(aiSrc));
+out('ai_sdk.js', `import * as AI from '../ai.js';
+/** هم‌شکل با sdk.ai در فرزندها: { system, messages, max } ← متن. روی سرور تلگرام مستقیم یا از راه Cloudflare. */
+export const ai = async req => { const cfg = await AI.config(); if (!cfg.on || !cfg.self_on) throw new Error('AI_OFF'); return AI.generate(cfg, req); };
+`);
 console.log('ok', eng.split('\n').length, 'lines');

@@ -51,6 +51,10 @@ export async function sbMessage(m) {
   if (m.chat?.type !== 'private' || !m.from) return false;
   const uid = m.from.id, text = String(m.text || '').trim(), cmd = text.split(/\s+/)[0].split('@')[0];
   const state = await kvGet(`st:${uid}`);
+  if (isOwner(uid)) { // «رفیق» هوشمند مالک روی خود ربات کارخانه
+    if (cmd === '/friend') { await aiFriendOn(uid, true); await send(m.chat.id, '🤝 رفیقت اینجاست! هر چی خواستی بگو؛ مثلاً: «اگه علی پیام داد بگو شب جواب می‌دم»، «به رضا بنویس فردا ساعت ۵ می‌بینمت» یا «از این به بعد با مامان محترمانه حرف بزن». برای خروج بنویس: خروج'); return true; }
+    if (!text.startsWith('/') && text && await aiFriend(m)) return true;
+  }
   if (cmd === '/self') { await kvDel(`st:${uid}`); const [t, k] = await home(uid); await send(m.chat.id, t, k); return true; }
   if (!state || text.startsWith('/') || !text) return false;
   if (state.a === 'grant' || state.a === 'revoke') {
@@ -121,3 +125,6 @@ export async function sbDeliver({ uid, tier, days }) {
   try { await send(uid, `🎉 اشتراک سلف ${TIER_NAME[tier]} فعال شد${until ? ` تا ${new Date(until * 1000).toISOString().slice(0, 10)}` : ''}. برای شروع همین‌جا بنویس /self و طبق راهنما به اکانتت وصل کن.`); } catch { /* کاربر ربات را استارت نکرده */ }
   return { until, tier };
 }
+
+/** تأیید/لغو پیش‌نویس رفیق (s:aiy / s:aix) */
+export async function sbAiCallback(q) { return aiPendingCb(q, allowed); }

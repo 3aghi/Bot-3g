@@ -292,3 +292,8 @@
 - `ai_self.js compose`: مالک (uid=0/ownerId) از سقف ساعتی هر چت و سقف کلی `capOk` معاف است؛ کاربران دیگر سقف ۶ در ساعت را دارند. `ai_denied` وقتی میزبان AI_NOT_ALLOWED بدهد ثبت می‌شود.
 - حالت اکانت: `aiAcctNote` پیام‌های پیوی (ورودی/خروجی) را برای «رفیق» ثبت می‌کند (`aicon/aicx` با hash)؛ پیش‌نویس ارسال در نبود Business با `useAccount('say')`.
 - سرعت: اگر AI روشن و مجاز باشد `acctTick` مقدار `'turbo'` برمی‌گرداند ⇒ آلارم DO هر ۴ ثانیه (به‌جای ۱۵). تأخیر پاسخ ≈ ۴ث + زمان مدل.
+
+## هوش مصنوعی روی سلف خودِ ربات کارخانه (Business، سرور تلگرام) (۱۴۰۵/۰۹)
+- مولد `scripts/build_mother_self.mjs` حالا قطعه‌ها را با **نشانه** (نه شمارهٔ خط) برش می‌دهد و `tgcloud/lib/sb/ai_self.js` + `ai_sdk.js` را هم می‌سازد (کپی ai_self سلف؛ `ai` ← `tgcloud/lib/ai.js generate` با تنظیمات مینی‌اپ؛ بدون ورود اکانت). فقط برای مالک کارخانه (uid==ownerId).
+- مالک: بدون سقف. «رفیق»: در پیوی ربات کارخانه دستور `/friend`؛ تأیید پیش‌نویس با `s:aiy|aix` (route در `callback_query.js`).
+- ⚠️ بعد از هر تغییر در `bots/self/.../self_main.js` یا `ai_self.js`: `node scripts/build_mother_self.mjs`.

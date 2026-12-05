@@ -53,4 +53,21 @@ assert.equal(await cb('sb:t:enabled'), true); assert.equal(row(`SELECT enabled F
 assert.equal(await E.sbCallback({ id: 'q', data: 'xx:1', from: { id: USER }, message: { chat: { id: 1 }, message_id: 1 } }), false);
 // غیرمالک به پنل مالک نمی‌رسد
 await cb('sb:on'); assert.equal(row(`SELECT value FROM sb_settings WHERE key='sb_on'`).value, '1');
+
+// هوش مصنوعی سلف مادر: فقط برای اکانت مالک کارخانه؛ بدون ورود اکانت
+{
+  const { setFetch } = await import('./mock-sdk.mjs');
+  setFetch(async () => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'سلام! صاحب اکانت الان نیست.' }] } }] }) }));
+  for (const [k, v] of [['ai_key', 'AIzaSyFAKEKEYFORTESTONLY0123456789abcd'], ['ai_on', '1'], ['ai_self_on', '1']]) conn.exec(`INSERT INTO mk_settings(key,value) VALUES('${k}','${v}') ON CONFLICT(key) DO UPDATE SET value='${v}'`);
+  await E.onBusinessConnection({ id: 'c2', user: { id: OWNER, first_name: 'مالک' }, user_chat_id: OWNER, is_enabled: true, rights: { can_reply: true } });
+  const before = calls.length;
+  await E.onBusinessMessage({ business_connection_id: 'c2', message_id: 11, chat: { id: 777, type: 'private' }, from: { id: 777, first_name: 'دوست' }, text: 'سلام چطوری؟' });
+  const out = calls.slice(before).filter(c => c.m === 'sendMessage' && c.p.business_connection_id === 'c2');
+  assert.equal(out.length, 1); assert.match(out[0].p.text, /سلام! صاحب اکانت/); assert.equal(out[0].p.chat_id, 777);
+  const b2 = calls.length; // کاربر غیرمالک: هوش مصنوعی ندارد
+  await E.onBusinessMessage({ business_connection_id: 'c1', message_id: 12, chat: { id: FRIEND, type: 'private' }, from: { id: FRIEND, first_name: 'ب' }, text: 'سلام چطوری؟' });
+  assert.equal(calls.slice(b2).filter(c => c.m === 'sendMessage' && c.p.business_connection_id === 'c1').length, 0);
+  console.log('  ✓ AI سلف مادر (مالک: جواب؛ غیرمالک: بی‌صدا)');
+}
+
 console.log('Mother Business self (sb): connect, access, auto-reply, away, owner cmds, market delivery, panel OK');
