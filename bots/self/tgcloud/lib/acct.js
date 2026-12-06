@@ -1,7 +1,7 @@
 // موتور زندهٔ اکانت واردشده (معادل self_engine.py پایتون): دستورهای مالک در هر چت، پاسخ خودکار، منشی، خوشامد PV و گروه،
 // ری‌اکشن خودکار روی افراد، رابطه (عشق/دشمن/رفیق) و جوین اجباری PV. نظرسنجی هر ~۱۵ ثانیه (PV و گروه‌های ساده + ابرگروه‌های تحت نظر).
 // آنالیز، اسکن Premium/Gift و سندر در acct_ui.js هستند؛ اجرای تلگرامی آن‌ها به عملیات متناظر SDK اکانت متصل است.
-import { ownerId, all, get, run, now, esc, send, flag, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
+import { tg, ownerId, all, get, run, now, esc, send, flag, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
 import { useAccount, loggedIn } from './account.js';
 import { aiReply, aiAcctNote } from './ai_self.js';
 
@@ -40,7 +40,13 @@ async function ownerCmd(m, t, hashes, deps) {
   const del = () => useAccount('del', { k: t.k, id: t.id, h: t.h, ids: [m.id] });
   const target = async () => { if (!m.reply) return null; const r = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); return r.ok && r.r.from && !r.r.bot ? r.r : null; };
   if (POWER_ON.includes(text) || POWER_OFF.includes(text)) { await putS('acl_paused', POWER_OFF.includes(text) ? '1' : '0'); await del(); return void await note(POWER_OFF.includes(text) ? '⚪️ سلف خاموش شد (فقط دستورها کار می‌کنند).' : '🟢 سلف روشن شد.'); }
-  if (['پنل', '/panel', 'panel'].includes(text)) { await del(); if (deps?.openPanel) await deps.openPanel(); return; }
+  if (['پنل', '/panel', 'panel'].includes(text)) {
+    await del();
+    const me = await tg('getMe', {});
+    const r = me.ok && me.r.username ? await useAccount('inline', { k: t.k, id: t.id, h: t.h, bot: me.r.username, query: 'panel' }) : { ok: false, error: 'NO_BOT' };
+    if (!r.ok) { if (deps?.openPanel) await deps.openPanel(); await note(`⚠️ پنل در همین چت باز نشد (${String(r.error || '').slice(0, 40)}). در BotFather برای ربات «/setinline» را روشن کن؛ فعلاً پنل در پیوی ربات آمد.`); }
+    return;
+  }
   const mr = RE_REPLY.exec(text);
   if (mr) {
     await del();

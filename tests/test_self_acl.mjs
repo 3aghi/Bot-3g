@@ -23,7 +23,7 @@ const path = '/tmp/claude-0/-home-claude/fb5bfe75-0ec6-51ef-b105-348d945233fb/sc
 for (const x of ['', '-wal', '-shm']) if (existsSync(path + x)) rmSync(path + x);
 const conn = openDb(path, ddl);
 const get2 = async sql => conn.prepare(sql).get();
-setApi(async () => ({}));
+setApi(async m => (m === 'getMe' ? { id: 1, username: 'selfbot', is_bot: true } : {}));
 const S = await import('../bots/self/tgcloud/lib/self_main.js');
 const { OWNER } = await import('../bots/self/tgcloud/lib/kit.js');
 conn.exec(`INSERT INTO account(id,api_id,api_hash,phone,session,ready) VALUES(1,1,'h','+98912','"S"',1)`);
@@ -32,7 +32,9 @@ conn.exec(`INSERT INTO selfs(uid,ar_on,away_on,away_text) VALUES(${OWNER},1,1,'�
 conn.exec(`INSERT INTO replies(uid,keyword,answer,exact) VALUES(${OWNER},'قیمت','قیمت‌ها در کانال است',0)`);
 
 let buys = [], queue = [], sent = [], posts = [], fwds = [], says = [], reacts = [], dels = [], gq = [];
+let inl = [], failInline = false;
 setAccount(async (op, a) => {
+  if (op === 'inline') { inl.push(a); if (failInline) throw new Error('BOT_INLINE_DISABLED'); return {}; }
   if (op === 'diff') { const r = a.state ? { state: '{"pts":2}', msgs: queue, users: [{ id: 11, hash: '99', bot: false, name: 'علی' }, { id: 12, hash: '98', bot: true, name: 'ب' }, { id: 13, hash: '97', bot: false, name: 'ج' }] } : { state: '{"pts":1}', msgs: [], users: [] }; queue = []; return { ...r, session: undefined }; }
   if (op === 'send') { sent.push(a); return {}; }
   if (op === 'say') { says.push(a); if (a.k === 'u') sent.push({ uid: Number(a.id), hash: a.h, text: a.text }); return {}; }
@@ -73,7 +75,15 @@ conn.exec(`INSERT INTO wgroups(k,cid,h,title,welcome_on,welcome_text) VALUES('g'
 queue = [{ id: 10, chat: 0, uid: 5, out: true, from: 0, text: "پاسخ 'سلام' علیک", date: 1 }]; await S.tick();
 assert.equal((await get2('SELECT answer FROM replies')).answer, 'علیک'); assert.equal(dels.length, 1); // دستور پاک شد
 calls.length = 0; queue = [{ id: 11, chat: 0, uid: 5, out: true, from: 0, text: 'پنل', date: 1 }]; await S.tick();
-assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === OWNER && /پنل سلف/.test(c.p.text) && /Auto AD/.test(JSON.stringify(c.p.reply_markup))), 'دستور پنل ← پنل در پیوی ربات');
+assert.equal(inl.length, 1); assert.equal(inl[0].bot, 'selfbot'); assert.ok(!calls.some(c => c.m === 'sendMessage' && /Auto AD/.test(c.p.text || '')), 'inline باز شد؛ پیوی لازم نیست');
+failInline = true; calls.length = 0; queue = [{ id: 12, chat: 0, uid: 5, out: true, from: 0, text: 'پنل', date: 1 }]; await S.tick(); failInline = false;
+assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === OWNER && /پنل سلف/.test(c.p.text) && /Auto AD/.test(JSON.stringify(c.p.reply_markup))), 'inline خاموش ← پنل در پیوی');
+// inline_query مالک → یک نتیجه با پنل؛ دیگران خالی؛ callback inline با inline_message_id ویرایش می‌شود
+calls.length = 0; await S.onInlineQuery({ id: 'i1', from: { id: OWNER }, query: 'panel' });
+const ia = calls.find(c => c.m === 'answerInlineQuery'); assert.equal(ia.p.results.length, 1); assert.match(ia.p.results[0].input_message_content.message_text, /پنل سلف/); assert.ok(ia.p.results[0].reply_markup.inline_keyboard.length);
+calls.length = 0; await S.onInlineQuery({ id: 'i2', from: { id: 999 }, query: 'panel' }); assert.equal(calls.find(c => c.m === 'answerInlineQuery').p.results.length, 0);
+calls.length = 0; await S.onCallback({ id: 'q', from: { id: OWNER }, data: 's:chat', inline_message_id: 'IM1' });
+assert.ok(calls.some(c => c.m === 'editMessageText' && c.p.inline_message_id === 'IM1' && /Auto chat/.test(c.p.text)));
 gq = [{ id: 30, chat: 1, k: 'g', cid: '601', from: 77, out: false, text: 'سلام بچه‌ها', date: 5 }, { id: 31, chat: 1, k: 'g', cid: '601', from: 77, out: false, text: '', date: 5, join: [77] }];
 conn.exec(`INSERT INTO areact(target,emoji) VALUES(77,'🔥')`); await S.tick();
 assert.ok(reacts.some(r => r.msg === 30 && r.emoji === '🔥')); assert.ok(says.some(x => x.text === 'علیک' && x.reply === 30)); assert.ok(says.some(x => x.text === 'خوش اومدی رضا'));

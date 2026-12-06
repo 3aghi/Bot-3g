@@ -241,6 +241,7 @@ ok('حذف ربات');
   }
   await click(T, FRIEND, 's:add'); await text(T, FRIEND, 'قیمت'); await text(T, FRIEND, '۱۰ تومن');
   clear(); await biz(OWNER, OWNER, 'قیمت', 'conn-2'); assert.deepEqual(bizSent().map(c => [c.p.business_connection_id, c.p.text]), [['conn-2', '۱۰ تومن']], 'تنظیمات هر کاربر جدا');
+  clear(); await biz(OWNER, FRIEND, 'پنل'); noHandlerError(); assert.ok(bizSent().some(c => c.method === 'sendMessage' && c.p.chat_id === FRIEND && /پنل/.test(c.p.text) && c.p.reply_markup), 'دستور «پنل» در همان چت Business');
   // ساعت کنار نام + آلارم دقیقه‌ای
   const names = () => calls.filter(c => c.token === T && c.method === 'setBusinessAccountName').map(c => c.p);
   clear(); await click(T, OWNER, 's:clock'); noHandlerError();

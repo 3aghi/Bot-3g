@@ -317,3 +317,9 @@
 - `bots/self/tgcloud/lib/py_panel.js`: وقتی اکانت وارد است، `/start` و `s:home` همان چیدمان self_ui.py را نشان می‌دهد (Auto AD | تبچی، Auto Nft | خرید، Auto chat | چت، Story | وضعیت، ابزار ها | Tools، Halp | راهنما) + زیرصفحه‌های `s:chat|tabchi|tools|clk|prel|prx`. مدیریت مالک پشت دکمهٔ «👑 مدیریت مالک» (`s:own`).
 - دستور «پنل» / `/panel` از پیام خروجی اکانت (acct.js ownerCmd) پیام را پاک می‌کند و پنل را در پیوی ربات می‌فرستد (پایتون با inline در همان چت باز می‌کرد؛ inline هنوز نیست).
 - مانده: هر اکانت موتور مستقل (aid)، inline-mode، فروش مینی‌اپ با کد ساده، جوین اجباری پنل مالک، بکاپ، برچسب پلن، دکمه‌های مسدود/لاگ/بکاپ هر اکانت.
+
+## «پنل» در همان چت (inline + Business) (۲۰۲۶-۱۲-۰۶، Claude)
+- اکانتِ واردشده با شماره: دستور «پنل» ← op جدید `inline` در mt.js (getInlineBotResults + sendInlineBotResult) پنل را در همان چت باز می‌کند. نیازمند روشن بودن inline در BotFather (`/setinline`) و دریافت `inline_query` (هندلر جدید `handlers/inline_query.js`؛ بعد از دیپلوی باید وبهوک ربات‌ها دوباره ست شود = «به‌روزرسانی همه»). اگر inline خاموش بود، پنل در پیوی ربات می‌آید + هشدار.
+- اکانت Business: «پنل» (ownerCommand) پنل را با `business_connection_id` در همان چت می‌فرستد.
+- callbackهای پیام inline با `q.message.inline` (kit.edit با inline_message_id)، Business با business_connection_id ویرایش می‌شوند.
+- جدا بودن پنل‌ها: کاربر = پنل پیوی ربات (`bizHome`)، مالک سلف‌ساز = پنل مالک + پنل اکانت، مالک کارخانه = ربات مادر.

@@ -38,6 +38,7 @@ import * as selfSchema from '../../bots/self/tgcloud/schema.js';
 import selfMessage from '../../bots/self/tgcloud/handlers/message.js';
 import selfCallback from '../../bots/self/tgcloud/handlers/callback_query.js';
 import selfBizConn from '../../bots/self/tgcloud/handlers/business_connection.js';
+import selfInline from '../../bots/self/tgcloud/handlers/inline_query.js';
 import selfBizMsg from '../../bots/self/tgcloud/handlers/business_message.js';
 import { tick as selfTick, cleanup as selfCleanup, purge as selfPurge, deliver as selfDeliver } from '../../bots/self/tgcloud/lib/self_main.js';
 import { deliver as anonDeliver } from '../../bots/anon/tgcloud/lib/core.js';
@@ -76,7 +77,7 @@ export const KINDS = {
   contest: { schema: contestSchema, commands: [start], handlers: { message: contestMessage, callback_query: contestCallback, my_chat_member: contestMember } },
   stars: { schema: starsSchema, commands: [start], handlers: { message: starsMessage, callback_query: starsCallback, business_connection: starsBizConn, business_message: starsBizMsg } },
   // tick = کار دوره‌ای (هر دقیقه تا وقتی true برگرداند)؛ cleanup = پیش از خاموش/حذف
-  self: { schema: selfSchema, commands: [start], handlers: { message: selfMessage, callback_query: selfCallback, business_connection: selfBizConn, business_message: selfBizMsg }, tick: selfTick, cleanup: selfCleanup, purge: selfPurge, deliver: selfDeliver },
+  self: { schema: selfSchema, commands: [start], handlers: { message: selfMessage, callback_query: selfCallback, business_connection: selfBizConn, business_message: selfBizMsg, inline_query: selfInline }, tick: selfTick, cleanup: selfCleanup, purge: selfPurge, deliver: selfDeliver },
   game: { schema: gameSchema, commands: [start], handlers: { message: gameMessage, callback_query: gameCallbackQuery } },
   media: { schema: mediaSchema, commands: [start], handlers: { message: mediaMessage, callback_query: mediaCallbackQuery } },
   react: { schema: reactSchema, commands: [start], handlers: { message: reactMessage, callback_query: reactCallbackQuery, channel_post: reactChannelPost, my_chat_member: reactMyChatMember } },

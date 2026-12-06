@@ -249,6 +249,18 @@ const OPS = {
     if (a.reply) q.replyTo = { _: 'inputReplyToMessage', replyToMsgId: Number(a.reply) };
     await tg.call(q); return {};
   },
+  // باز کردن پنل در همان چت با حالت inline ربات (مثل پایتون): { k, id, h, bot, query }
+  async inline(tg, a) {
+    const peer = a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h);
+    const rb = await tg.call({ _: 'contacts.resolveUsername', username: String(a.bot).replace(/^@/, '') });
+    const bu = (rb.users || []).find(u => u.bot);
+    if (!bu) throw new Error('BOT_NOT_FOUND');
+    const res = await tg.call({ _: 'messages.getInlineBotResults', bot: { _: 'inputUser', userId: bu.id, accessHash: bu.accessHash }, peer, query: String(a.query || 'panel'), offset: '' });
+    const first = (res.results || [])[0];
+    if (!first) throw new Error('INLINE_EMPTY');
+    await tg.call({ _: 'messages.sendInlineBotResult', peer, randomId: rid(), queryId: res.queryId, id: first.id });
+    return {};
+  },
   // ری‌اکشن روی پیام در هر چت: { k, id, h, msg, emoji }
   async reactIn(tg, a) {
     const peer = a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h);

@@ -116,6 +116,12 @@ async function ownerCommand(s, msg) {
     if (!on) { await restore(s); await upd(s.uid, 'clock_on', 0); }
     await note(s, on ? '🟢 سلف روشن شد.' : '⚪️ سلف خاموش شد.'); return true;
   }
+  if (['پنل', '/panel', 'panel'].includes(text)) {
+    await del(); const [t, k] = await home(s.uid);
+    const r = await tg('sendMessage', { business_connection_id: s.conn, chat_id: msg.chat.id, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: k });
+    if (!r.ok) { await send(s.uid, t, k); await note(s, 'پنل در پیوی ربات فرستاده شد.'); }
+    return true;
+  }
   const mr = s.enabled ? RE_REPLY.exec(text) : null;
   if (mr) {
     const n = (await get('SELECT COUNT(*) AS n FROM replies WHERE uid=:u', { u: s.uid })).n;
@@ -478,7 +484,15 @@ export async function onMessage(m) {
   if (state.a === 'away' && await selfOf(uid)) { await upd(uid, 'away_text', text.slice(0, 1000)); await kvDel(`st:${uid}`); const [t, k] = await home(uid); return void await send(m.chat.id, t, k); }
 }
 
+/** حالت inline: مالک در هر چت «پنل» را می‌زند، پنل در همان چت باز می‌شود. فقط برای مالک. */
+export async function onInlineQuery(iq) {
+  if (iq.from.id !== ownerId()) return void await tg('answerInlineQuery', { inline_query_id: iq.id, results: [], cache_time: 0, is_personal: true });
+  const [text, reply_markup] = await home(iq.from.id);
+  await tg('answerInlineQuery', { inline_query_id: iq.id, cache_time: 0, is_personal: true,
+    results: [{ type: 'article', id: 'panel', title: '🤖 پنل سلف', description: 'باز کردن پنل در همین چت', input_message_content: { message_text: text, parse_mode: 'HTML', disable_web_page_preview: true }, reply_markup }] });
+}
 export async function onCallback(q) {
+  if (q.inline_message_id && !q.message) q.message = { chat: { id: q.from.id }, message_id: 0, inline: q.inline_message_id };
   if (q.data === 'ac:logout' && isOwner(q.from.id)) { await fxStop(); await run('UPDATE acfx SET name_on=0,bio_on=0 WHERE id=1'); }
   if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
   if (await accountCallback(q)) return;
