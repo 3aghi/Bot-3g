@@ -173,7 +173,7 @@ async function route(m, hashes, wgById, deps) {
 
 /** از tick: 'fast' = کار زنده فعال است. deps: { pickRel, cap() } */
 export async function acctTick(deps) {
-  if (!(await flag('acl_on')) || !await loggedIn()) return false;
+  if (!(await flag('acl_on', '1')) || !await loggedIn()) return false;
   const hashes = new Map();
   const learn = us => Promise.all((us || []).map(u => { hashes.set(u.id, { h: u.hash, bot: u.bot, name: u.name }); return kvSet(`aclh:${u.id}`, { h: u.hash, bot: u.bot, name: u.name }, 2592000); }));
   const r = await useAccount('diff', { state: await getS('acl_state', '') });

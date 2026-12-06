@@ -22,7 +22,7 @@ async function subBlock() {
 }
 export async function pyHome() {
   const [tr, acc] = [await D.tierOf(ownerId()), await accountRow()];
-  const on = (await flag('acl_on')) && (await getS('acl_paused', '0')) !== '1';
+  const eng = await flag('acl_on', '1'), paused = (await getS('acl_paused', '0')) === '1', on = eng && !paused;
   const txt = [`🤖 <b>پنل سلف</b>`, `👤 <code>…${esc(String(acc?.phone || '').slice(-4))}</code>`, await subBlock(),
     `🔌 وضعیت: ${on ? '🟢 روشن' : '🔴 خاموش'} · 🏷 پلن: <b>${NAME[tr]}</b>`, '',
     '🃏 <b>Auto AD</b>: تبلیغات، فوروارد کانال، سندر و آنالیز', '🎁 <b>Auto Nft</b>: خرید خودکار گیفت', '💬 <b>Auto chat</b>: پاسخ خودکار، عشق/دشمن/رفیق، ری‌اکشن',
@@ -32,7 +32,7 @@ export async function pyHome() {
     [B('💬Auto chat | چت💬', 's:chat'), B('💥Story | وضعیت💥', 's:clk')],
     [B('🧰 ابزار ها | Tools 🧰', 's:tools'), B('📚 Halp | راهنما 📚', 's:help')],
     [B('🤖 هوش مصنوعی', 's:ai'), B('💎 کیف پول Gram', 'g:w')],
-    [B(on ? '⏸ مکث سلف' : '▶️ ادامهٔ سلف', 's:acp'), B('👤 اکانت و خروج', 's:aci')],
+    [B(eng ? '🔌 موتور: روشن' : '🔌 موتور: خاموش', 's:acl'), B(paused ? '▶️ ادامهٔ سلف' : '⏸ مکث سلف', 's:acp')], [B('👤 اکانت و خروج', 's:aci')],
     [btn('👑 مدیریت مالک', 's:own', 'success')])];
 }
 export async function pyChat() {

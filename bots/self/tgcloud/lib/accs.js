@@ -1,10 +1,10 @@
 // افزودن اکانت با شماره (پلن ← مدت ← شماره ← کد) و فهرست چنداکانتهٔ مالک (تا ۱۲ اکانت، هرکدام aid).
 // «کد ورود» و «فهرست همهٔ اکانت‌ها» فقط برای سلف‌سازِ ساختهٔ مالک اصلی کارخانه فعال است (globalThis.__saghiFactory).
 import { account } from 'sdk';
-import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, tg, kvGet, kvSet, kvDel, toEn } from './kit.js';
+import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, tg, kvGet, kvSet, kvDel, toEn, putS } from './kit.js';
 import { price, bal, debit, COIN } from './gram.js';
 
-export const MAX_ACCS = 12;
+export const MAX_ACCS = Infinity; // مالک: بدون سقف
 const TIERS = ['normal', 'pro', 'promax', 'vip'];
 const NAME = { normal: '🥉 Normal', pro: '🥈 Pro', promax: '🥇 Pro Max', vip: '👑 VIP' };
 const DAY = 86400, TTL = 900;
@@ -59,7 +59,7 @@ async function useAcc(a, op, args = {}) {
 
 export async function listView() {
   const rows = await all('SELECT aid,uid,phone,ready,tier,until,by_owner FROM accs ORDER BY aid');
-  return [panel(`📱 اکانت‌ها (${rows.length}/${MAX_ACCS})`, [rows.length ? '🟢 فعال · 🔵 منقضی · 🔴 قطع‌شده — با انتخاب هر اکانت می‌توانی «کد ورود» بگیری.' : 'هنوز اکانتی نیست؛ «➕ افزودن اکانت» را بزن.']),
+  return [panel(`📱 اکانت‌ها (${rows.length})`, [rows.length ? '🟢 فعال · 🔵 منقضی · 🔴 قطع‌شده — با انتخاب هر اکانت می‌توانی «کد ورود» بگیری.' : 'هنوز اکانتی نیست؛ «➕ افزودن اکانت» را بزن.']),
     kb(...rows.map(a => [btn(`${icon(a)} ${a.aid} · ${mask(a.phone)} · ${NAME[a.tier] || NAME.normal} · ${left(a)}`, `s:acd:${a.aid}`)]),
       [btn('➕ افزودن اکانت', 's:oa', 'success'), btn('👥 کاربران', 's:olu:0')], [btn('🔙 پنل', 's:own')])];
 }
@@ -174,6 +174,7 @@ async function finish(uid, st) {
     const p = await get('SELECT ready FROM account WHERE id=1');
     if (!p?.ready) await run('UPDATE account SET session=:s,phone=:p,ready=1 WHERE id=1', { s: sess, p: st.phone });
   }
+  await putS('acl_on', '1'); await putS('acl_paused', '0'); await putS('acl_state', '');
   await kvDel(`ad:${uid}`);
   await send(uid, `✅ اکانت ${esc(st.phone)} وصل و سلف ${NAME[st.tier]} (${dayTxt(st.days)}) فعال شد${owner ? ' (رایگان، مالک)' : ` — ${cost} ${COIN} کسر شد`}.${row ? `\nشناسه: ${row.aid}` : ''}`, kb([btn('🏠 منو', owner ? 's:own' : 's:home')]));
 }

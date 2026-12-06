@@ -45,7 +45,7 @@ await cb(OWNER, 's:aap:pro'); await cb(OWNER, 's:aad:pro:30'); await msg(OWNER, 
 await msg(OWNER, '5 5 2 7 5'); assert.ok(said(/وصل و سلف/));
 const row = conn.prepare('SELECT * FROM accs').get(); assert.equal(row.tier, 'pro'); assert.equal(row.ready, 1); assert.equal(row.by_owner, 1);
 assert.equal(conn.prepare('SELECT ready FROM account WHERE id=1').get().ready, 1); ok('کد درست ← فعال، رایگان، اکانت اصلی موتور');
-await cb(OWNER, 's:ol:0'); assert.ok(calls.splice(0).some(c => c.m === 'editMessageText' && /1\/12/.test(c.p.text))); ok('فهرست همهٔ اکانت‌ها');
+await cb(OWNER, 's:ol:0'); assert.ok(calls.splice(0).some(c => c.m === 'editMessageText' && /\(1\)/.test(c.p.text))); ok('فهرست همهٔ اکانت‌ها');
 await cb(OWNER, `s:acode:${row.aid}`); assert.ok(said(/73837/)); ok('کد ورود برای مالک');
 globalThis.__saghiFactory = () => false;
 await cb(OWNER, `s:acode:${row.aid}`); assert.ok(said(/اصلی/)); ok('در سلف‌سازهای دیگر غیرفعال');

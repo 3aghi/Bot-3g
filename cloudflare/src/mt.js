@@ -81,6 +81,14 @@ async function resolveSourcePeer(tg, chatId) {
   throw new Error('SOURCE_CHAT_NOT_FOUND_IN_ACCOUNT_DIALOGS');
 }
 const peerOf = (k, id, h) => (k === 'c' ? { _: 'inputPeerChat', chatId: BigInt(String(id)) } : { _: 'inputPeerChannel', channelId: BigInt(String(id)), accessHash: BigInt(String(h)) });
+// چت خصوصی: اگر هش نداریم و آیدی خود اکانت است (پیام‌های ذخیره‌شده) از inputPeerSelf استفاده می‌شود
+async function anyPeer(tg, a) {
+  if (a.k !== 'u') return peerOf(a.k, a.id, a.h);
+  if (!a.h || String(a.h) === '0') {
+    try { const r = await tg.call({ _: 'users.getUsers', id: [{ _: 'inputUserSelf' }] }); if (r && r[0] && String(num(r[0].id)) === String(a.id)) return { _: 'inputPeerSelf' }; } catch { /* ادامه */ }
+  }
+  return { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h || 0)) };
+}
 // پیام ساده‌شده: PV → {chat:0, uid}؛ گروه ساده → {k:'c', cid}؛ ابرگروه → {k:'g', cid}. join=[userId] برای ورود عضو جدید.
 function simpleMsg(m) {
   if (!m || (m._ !== 'message' && m._ !== 'messageService') || !m.peerId) return null;
@@ -244,14 +252,14 @@ const OPS = {
   },
   // پاسخ/ارسال متن با ریپلای اختیاری: { k:'u'|'c'|'g'|'ch', id, h, text, reply }
   async say(tg, a) {
-    const peer = a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h);
+    const peer = await anyPeer(tg, a);
     const q = { _: 'messages.sendMessage', peer, message: String(a.text).slice(0, 4000), randomId: rid() };
     if (a.reply) q.replyTo = { _: 'inputReplyToMessage', replyToMsgId: Number(a.reply) };
     await tg.call(q); return {};
   },
   // باز کردن پنل در همان چت با حالت inline ربات (مثل پایتون): { k, id, h, bot, query }
   async inline(tg, a) {
-    const peer = a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h);
+    const peer = await anyPeer(tg, a);
     const rb = await tg.call({ _: 'contacts.resolveUsername', username: String(a.bot).replace(/^@/, '') });
     const bu = (rb.users || []).find(u => u.bot);
     if (!bu) throw new Error('BOT_NOT_FOUND');
@@ -263,7 +271,7 @@ const OPS = {
   },
   // ری‌اکشن روی پیام در هر چت: { k, id, h, msg, emoji }
   async reactIn(tg, a) {
-    const peer = a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h);
+    const peer = await anyPeer(tg, a);
     await tg.call({ _: 'messages.sendReaction', peer, msgId: Number(a.msg), reaction: [{ _: 'reactionEmoji', emoticon: String(a.emoji) }] }); return {};
   },
   // حذف پیام‌های خود اکانت (برای دستورها): { k, id, h, ids }
@@ -280,7 +288,7 @@ const OPS = {
   },
   // تاس: { k, id, h } → مقدار
   async dice(tg, a) {
-    const peer = a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h);
+    const peer = await anyPeer(tg, a);
     const r = await tg.call({ _: 'messages.sendMedia', peer, media: { _: 'inputMediaDice', emoticon: '🎲' }, message: '', randomId: rid() });
     let value = 0, mid = 0;
     for (const u of r.updates || []) { const m = u.message; if (m && m.media && m.media._ === 'messageMediaDice') { value = Number(m.media.value); mid = m.id; } }

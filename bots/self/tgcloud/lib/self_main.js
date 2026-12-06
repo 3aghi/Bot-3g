@@ -255,7 +255,7 @@ async function accountPanel() {
 }
 async function accountPanelLegacy() {
   const [f, acc, tr] = [await fx(), await accountRow(), await tierOf(ownerId())];
-  const aclOn = await flag('acl_on'), paused = (await getS('acl_paused', '0')) === '1', pool = (await getS('rx_pool', '1')) !== '0';
+  const aclOn = await flag('acl_on', '1'), paused = (await getS('acl_paused', '0')) === '1', pool = (await getS('rx_pool', '1')) !== '0';
   const n = async q => Number((await get(q)).n || 0);
   const [nr, nw, nt, ng] = [await n('SELECT COUNT(*) AS n FROM replies'), await n('SELECT COUNT(*) AS n FROM wgroups'), await n('SELECT COUNT(*) AS n FROM tjobs WHERE enabled=1'), await n('SELECT COUNT(*) AS n FROM gorders WHERE enabled=1')];
   const on = v => (v ? '🟢' : '⚪️'), capTxt = TIER_CAP[tr] >= 1e9 ? 'نامحدود' : TIER_CAP[tr];
@@ -527,7 +527,7 @@ export async function onCallback(q) {
   }
   if (act === 'acl' || act === 'aclw') {
     if (!isOwner(uid)) return void await answer(q, 'فقط سازندهٔ ربات.', true);
-    if (act === 'acl') { if (!await flag('acl_on')) await putS('acl_state', ''); await toggle('acl_on'); await answer(q); return show(accountPanel()); }
+    if (act === 'acl') { if (!await flag('acl_on', '1')) await putS('acl_state', ''); await toggle('acl_on', '1'); await answer(q); return show(accountPanel()); }
     await kvSet(`st:${uid}`, { a: 'aclw' }); await answer(q);
     return void await send(q.message.chat.id, 'متن خوشامد را بفرست؛ به هر کسی که اولین بار در پیوی اکانتت پیام می‌دهد یک‌بار فرستاده می‌شود. برای خاموش‌کردن بنویس: <code>خاموش</code>');
   }
