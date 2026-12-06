@@ -58,7 +58,7 @@ async function ownerCmd(m, t, hashes, deps) {
       const wi = await tg('getWebhookInfo', {}), allowed = wi.ok ? (wi.r.allowed_updates || []) : null;
       const diag = [`inline روشن: ${me.ok ? (me.r.supports_inline_queries ? 'بله' : 'خیر') : '؟'}`, `webhook inline_query: ${allowed === null ? '؟' : (!allowed.length || allowed.includes('inline_query')) ? 'بله' : 'خیر (در ربات مادر «به‌روزرسانی همه» بزن)'}`, `ربات: @${me.ok ? me.r.username : '؟'}`].join(' | ');
       if (deps?.openPanel) await deps.openPanel();
-      await note(`⚠️ پنل در همین چت باز نشد.\nخطا: ${esc(String(r.error || '').slice(0, 120))}\n${diag}\nفعلاً پنل در پیوی ربات آمد.`);
+      await note(`⚠️ پنل در همین چت باز نشد.\nخطا: ${esc(String(r.error || '').slice(0, 300))}\n${diag}\nفعلاً پنل در پیوی ربات آمد.`);
     }
     return;
   }

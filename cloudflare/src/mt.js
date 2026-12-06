@@ -259,15 +259,24 @@ const OPS = {
   },
   // باز کردن پنل در همان چت با حالت inline ربات (مثل پایتون): { k, id, h, bot, query }
   async inline(tg, a) {
-    const peer = await anyPeer(tg, a);
-    const rb = await tg.call({ _: 'contacts.resolveUsername', username: String(a.bot).replace(/^@/, '') });
-    const bu = (rb.users || []).find(u => u.bot);
-    if (!bu) throw new Error('BOT_NOT_FOUND');
-    const res = await tg.call({ _: 'messages.getInlineBotResults', bot: { _: 'inputUser', userId: BigInt(String(bu.id)), accessHash: BigInt(String(bu.accessHash ?? 0)) }, peer, query: String(a.query || 'panel'), offset: '' });
-    const first = (res.results || [])[0];
-    if (!first) throw new Error('INLINE_EMPTY');
-    await tg.call({ _: 'messages.sendInlineBotResult', peer, randomId: rid(), queryId: BigInt(String(res.queryId)), id: String(first.id) });
-    return {};
+    let step = 'peer';
+    try {
+      const peer = await anyPeer(tg, a);
+      step = 'resolve';
+      const rb = await tg.call({ _: 'contacts.resolveUsername', username: String(a.bot).replace(/^@/, '') });
+      const bu = (rb.users || []).find(u => u.bot);
+      if (!bu) throw new Error('BOT_NOT_FOUND');
+      step = 'results';
+      const res = await tg.call({ _: 'messages.getInlineBotResults', bot: { _: 'inputUser', userId: BigInt(String(bu.id)), accessHash: BigInt(String(bu.accessHash ?? 0)) }, peer, query: String(a.query || 'panel'), offset: '' });
+      const first = (res.results || [])[0];
+      if (!first) throw new Error('INLINE_EMPTY');
+      step = 'send';
+      await tg.call({ _: 'messages.sendInlineBotResult', peer, randomId: rid(), queryId: BigInt(String(res.queryId)), id: String(first.id) });
+      return {};
+    } catch (e) {
+      const fr = String(e?.stack || '').split('\n').slice(1, 3).map(x => x.trim().replace(/^at /, '').slice(0, 70)).join(' < ');
+      throw new Error(`${step}: ${String(e?.message || e).slice(0, 60)} @ ${fr}`);
+    }
   },
   // ری‌اکشن روی پیام در هر چت: { k, id, h, msg, emoji }
   async reactIn(tg, a) {
@@ -543,7 +552,7 @@ export async function accountOp(env, key, op, args = {}) {
         return { result, session };
       });
     } catch (e) {
-      throw new AccountError(String(e?.text || e?.code || e?.message || e).slice(0, 120));
+      throw new AccountError(String(e?.text || e?.code || e?.message || e).slice(0, 300));
     }
   }
   return { ...out.result, session: out.session ? await seal(key, out.session) : args.session || '' };
