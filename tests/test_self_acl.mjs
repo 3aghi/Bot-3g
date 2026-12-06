@@ -146,6 +146,11 @@ assert.deepEqual(buys.map(b => b.slug), ['Cat-1']); assert.equal(conn.prepare('S
 calls.length = 0;
 await S.onMessage({ message_id: 1, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
 const dash = calls.filter(c => c.m === 'sendMessage').at(-1);
+// /start مالک = پنل کنترل ربات (نه پنل اکانت)؛ پنل اکانت جدا از «🎛 پنل اکانت اصلی»
+assert.match(dash.p.text, /پنل مالک سلف‌ساز/); assert.ok(!/Auto AD/.test(dash.p.text));
+for (const d of ['s:ol:0', 's:oa', 's:ou', 's:op', 's:stats', 's:set', 's:otl', 's:acc']) assert.ok(JSON.stringify(dash.p.reply_markup).includes(d), d);
+calls.length = 0; await S.onCallback({ id: 'q', from: { id: OWNER }, data: 's:acc', message: { message_id: 5, chat: { id: OWNER } } });
+const accv = calls.filter(c => c.m === 'editMessageText').pop().p; dash.p = { text: accv.text, reply_markup: accv.reply_markup };
 assert.match(dash.p.text, /پنل سلف/); assert.match(dash.p.text, /Auto AD/); assert.match(dash.p.text, /پلن/);
 const datas = JSON.stringify(dash.p.reply_markup).match(/[sg]:[a-z:0-9_]+/g);
 for (const d of ['s:tabchi', 's:gf', 's:chat', 's:clk', 's:tools', 's:help', 's:ai', 'g:w', 's:acp', 's:aci', 's:own']) assert.ok(datas.includes(d), d);
@@ -153,14 +158,18 @@ for (const t of ['Auto AD | تبچی', 'Auto Nft | خرید', 'Auto chat | چت'
 conn.exec(`UPDATE account SET ready=0, session=''`); conn.exec(`UPDATE account SET api_id=123456, api_hash='${'a'.repeat(32)}'`);
 calls.length = 0;
 await S.onMessage({ message_id: 2, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
-const login = calls.filter(c => c.m === 'sendMessage').at(-1);
+const login0 = calls.filter(c => c.m === 'sendMessage').at(-1);
+assert.match(login0.p.text, /پنل مالک سلف‌ساز/);
+// بدون ورود، «پنل اکانت اصلی» صفحهٔ ورود را نشان می‌دهد
+calls.length = 0; await S.onCallback({ id: 'q', from: { id: OWNER }, data: 's:acc', message: { message_id: 5, chat: { id: OWNER } } });
+const login = { p: calls.filter(c => c.m === 'editMessageText').pop().p };
 assert.match(login.p.text, /ورود اکانت/); assert.doesNotMatch(login.p.text, /Chat Automation/); assert.ok(JSON.stringify(login.p.reply_markup).includes('ac:start'));
 // حتی اگر API ID/HASH هم هنوز ثبت نشده باشد، مالک باید داشبورد کامل مدیریت را ببیند.
 conn.exec(`UPDATE account SET ready=0, session='', api_id=0, api_hash=''`);
 calls.length = 0;
 await S.onMessage({ message_id: 3, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
 const bare = calls.filter(c => c.m === 'sendMessage').at(-1);
-assert.match(bare.p.text, /داشبورد کامل مالک/); assert.match(bare.p.text, /پنل مالک سلف‌ساز/);
+assert.match(bare.p.text, /پنل مالک سلف‌ساز/);
 assert.ok(JSON.stringify(bare.p.reply_markup).includes('s:ol:0'));
 conn.exec(`UPDATE account SET ready=1, session='"S"', api_id=123456, api_hash='${'a'.repeat(32)}'`);
 console.log('Self dashboard OK');
@@ -181,7 +190,7 @@ v = await oc('s:tabchi'); assert.match(v.text, /Auto AD/); assert.ok(JSON.string
 v = await oc('s:tools'); assert.match(v.text, /Tools/); assert.match(v.text, /پنل/);
 v = await oc('s:clk'); assert.match(v.text, /Story/); assert.ok(JSON.stringify(v.reply_markup).includes('s:pfx:name_on'));
 v = await oc('s:prel'); assert.match(v.text, /عشق/); v = await oc('s:prx'); assert.match(v.text, /ری‌اکشن خودکار/);
-v = await oc('s:home'); assert.match(v.text, /Auto AD/);
+v = await oc('s:acc'); assert.match(v.text, /Auto AD/);
 v = await oc('s:op:pro'); assert.match(v.text, /Pro/);
 console.log('Self owner panel OK');
 console.log('Self account listener OK');

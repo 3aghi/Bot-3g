@@ -72,7 +72,7 @@ export class Bot extends DurableObject {
 
   // ── ربات فرزند ──
   async config() { return (await this.ctx.storage.get('cfg')) || null; }
-  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: String(cfg.ownerId) === '7535343420', tier: cfg.tier, gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
+  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: cfg.sub ? !!cfg.fac : String(cfg.ownerId) === '7535343420', sub: cfg.sub || 0, me: cfg.me || 0, subApi: cfg.dir === 'self' && !cfg.sub ? this.subApi(cfg) : null, tier: cfg.tier, gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
   // ── پل ری‌اکشن: ممبرگیر سلطنتی ← اکانت‌های سلف (استخر در DO سراسری) ──
   async poolAdd(id) { const l = (await this.ctx.storage.get('pl')) || []; id = String(id); if (!l.includes(id)) { l.push(id); await this.ctx.storage.put('pl', l.slice(-200)); } return true; }
   async poolDel(id) { const l = (await this.ctx.storage.get('pl')) || []; await this.ctx.storage.put('pl', l.filter(x => x !== String(id))); return true; }
@@ -262,9 +262,71 @@ export class Bot extends DurableObject {
       }
       return 200;
     }
+    const sr = cfg.dir === 'self' && !cfg.sub ? this.subRoute(update) : 0;
+    if (sr) { // پنل/دستور یک اکانتِ شماره‌ای: به موتور مستقل همان اکانت می‌رود
+      try { await this.env.BOTS.get(this.env.BOTS.idFromName(`bot:${cfg.botId}:a${sr}`)).subUpdate(update); }
+      catch (e) { console.error('sub route', cfg.botId, sr, e?.message || e); }
+      return 200;
+    }
     await this.dispatch(KINDS[cfg.dir], await this.childStore(cfg), update);
     if (KINDS[cfg.dir].tick) await this.arm();
     await this.armExpiry(cfg);
+    return 200;
+  }
+  // ── موتور مستقل هر اکانتِ شماره‌ای (مثل پایتون: هر اکانت تنظیمات/گروه‌ها/پاسخ‌ها/پنل خودش را دارد) ──
+  sub(botId, aid) { return this.env.BOTS.get(this.env.BOTS.idFromName(`bot:${botId}:a${aid}`)); }
+  subApi(cfg) {
+    return {
+      start: (aid, p) => this.sub(cfg.botId, aid).subStart(cfg, aid, p),
+      stop: aid => this.sub(cfg.botId, aid).subStop(),
+      deliver: (aid, p) => this.sub(cfg.botId, aid).deliver(p)
+    };
+  }
+  /** callback_data یا query با پسوند «~aid» ← شمارهٔ اکانت؛ پسوند حذف می‌شود. برای پیوی، پیام‌های بعدیِ متنی هم به همان اکانت می‌رود (۱۵ دقیقه). */
+  subRoute(u) {
+    const cq = u?.callback_query, iq = u?.inline_query;
+    const m = cq && typeof cq.data === 'string' ? /~(\d{1,6})$/.exec(cq.data) : iq && typeof iq.query === 'string' ? /~(\d{1,6})$/.exec(iq.query) : null;
+    if (!m) return 0;
+    if (cq) {
+      cq.data = cq.data.slice(0, m.index);
+      if (cq.message?.chat?.type === 'private') {
+        try { this.ctx.storage.sql.exec('INSERT INTO kv(k,v,until) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v,until=excluded.until', 'ssub:' + cq.from.id, JSON.stringify(Number(m[1])), Math.floor(Date.now() / 1000) + 900); } catch { /* اختیاری */ }
+      }
+    } else iq.query = iq.query.slice(0, m.index);
+    return Number(m[1]);
+  }
+  async subStart(parent, aid, p) {
+    const holder = Number(p.holder); if (!Number.isSafeInteger(holder) || holder <= 0) throw new Error('bad holder');
+    const cfg = { ...parent, dir: 'self', sub: Number(aid), me: Number(p.me) || 0, fac: String(parent.ownerId) === '7535343420', ownerId: holder, enabled: true, expiresAt: 0 };
+    await this.ctx.storage.put('cfg', cfg);
+    this.run(KINDS.self, {}, () => {});
+    const sql = this.ctx.storage.sql, set = (k, v, keep) => sql.exec(keep ? 'INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)' : 'INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
+    const old = [...sql.exec('SELECT phone,ready FROM account WHERE id=1')][0];
+    if (!old || !old.ready || old.phone !== String(p.phone)) {
+      sql.exec("INSERT INTO account(id,api_id,api_hash,phone,session,ready) VALUES(1,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET api_id=?,api_hash=?,phone=?,session=?,ready=1", Number(p.apiId), String(p.apiHash), String(p.phone), String(p.session), Number(p.apiId), String(p.apiHash), String(p.phone), String(p.session));
+      set('acl_state', ''); set('acct_me', '');
+    }
+    sql.exec("INSERT INTO users(uid,allowed,until,ts,tier) VALUES(?,1,?,?,?) ON CONFLICT(uid) DO UPDATE SET allowed=1,until=excluded.until,ts=excluded.ts,tier=excluded.tier", holder, Number(p.until) || 0, Math.floor(Date.now() / 1000), String(p.tier || 'normal'));
+    set('acl_on', '1', true); set('acl_paused', '0', true); set('ai_denied', p.ai ? '0' : '1');
+    await this.arm();
+    return true;
+  }
+  async subStop() {
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    return true;
+  }
+  /** ورودی از ربات اصلی (پنل/دستور همین اکانت). فقط خودِ اکانت یا نگهدارنده؛ هویت به نگهدارنده نگاشت می‌شود تا قفل‌های مالک کار کنند. */
+  async subUpdate(u) {
+    const cfg = await this.config(); if (!cfg || !cfg.sub || !cfg.enabled) return 404;
+    const f = (u.callback_query || u.inline_query || u.message)?.from;
+    if (!f || (Number(f.id) !== Number(cfg.me) && Number(f.id) !== Number(cfg.ownerId))) {
+      if (u.callback_query) { try { await callApi(apiBase(this.env), (await this.childStore(cfg)).token, 'answerCallbackQuery', { callback_query_id: u.callback_query.id, text: 'این پنل مال شما نیست.', show_alert: true }); } catch { /* */ } }
+      return 403;
+    }
+    f.id = cfg.ownerId;
+    await this.dispatch(KINDS.self, await this.childStore(cfg), u);
+    await this.arm();
     return 200;
   }
   // ── کار دوره‌ای ربات فرزند (آلارم Durable Object) ──

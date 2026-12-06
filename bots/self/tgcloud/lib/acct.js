@@ -19,6 +19,7 @@ export const SCOPES = [['all', 'همه‌جا'], ['g', 'فقط گروه‌ها']
 
 /** شناسهٔ تلگرامِ خودِ اکانتِ واردشده (ممکن است با مالک ربات فرق کند: اکانت دوم). کش با شماره. */
 export async function meId() {
+  const fixed = Number(globalThis.__saghiMe?.() || 0); if (fixed) return fixed;
   const acc = await accountRow(), c = String(await getS('acct_me', '')), [ph, id] = c.split('|');
   if (id && ph === String(acc?.phone || '')) return Number(id);
   const r = await useAccount('me', {});
@@ -51,7 +52,7 @@ async function ownerCmd(m, t, hashes, deps) {
   if (['پنل', '/panel', 'panel'].includes(text)) {
     await del();
     const me = await tg('getMe', {});
-    const r = me.ok && me.r.username ? await useAccount('inline', { k: t.k, id: t.id, h: t.h, bot: me.r.username, query: 'panel' }) : { ok: false, error: 'NO_BOT' };
+    const r = me.ok && me.r.username ? await useAccount('inline', { k: t.k, id: t.id, h: t.h, bot: me.r.username, query: globalThis.__saghiSub?.() ? `panel~${globalThis.__saghiSub()}` : 'panel' }) : { ok: false, error: 'NO_BOT' };
     if (!r.ok) { if (deps?.openPanel) await deps.openPanel(); await note(`⚠️ پنل در همین چت باز نشد (${String(r.error || '').slice(0, 40)}). در BotFather برای ربات «/setinline» را روشن کن؛ فعلاً پنل در پیوی ربات آمد.`); }
     return;
   }

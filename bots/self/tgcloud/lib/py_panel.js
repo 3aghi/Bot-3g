@@ -31,9 +31,9 @@ export async function pyHome() {
     [B(lk(tr, 'promax') + '🃏Auto AD | تبچی🃏', 's:tabchi'), B(lk(tr, 'vip') + '🎁Auto Nft | خرید🎁', 's:gf')],
     [B('💬Auto chat | چت💬', 's:chat'), B('💥Story | وضعیت💥', 's:clk')],
     [B('🧰 ابزار ها | Tools 🧰', 's:tools'), B('📚 Halp | راهنما 📚', 's:help')],
-    [B('🤖 هوش مصنوعی', 's:ai'), B('💎 کیف پول Gram', 'g:w')],
+    ...(globalThis.__saghiSub?.() ? [[B('🤖 هوش مصنوعی', 's:ai')]] : [[B('🤖 هوش مصنوعی', 's:ai'), B('💎 کیف پول Gram', 'g:w')]]),
     [B(eng ? '🔌 موتور: روشن' : '🔌 موتور: خاموش', 's:acl'), B(paused ? '▶️ ادامهٔ سلف' : '⏸ مکث سلف', 's:acp')], [B('👤 اکانت و خروج', 's:aci')],
-    [btn('👑 مدیریت مالک', 's:own', 'success')])];
+    ...(globalThis.__saghiSub?.() ? [] : [[btn('👑 مدیریت مالک', 's:own', 'success')]]))];
 }
 export async function pyChat() {
   const n = async q => Number((await get(q)).n || 0);

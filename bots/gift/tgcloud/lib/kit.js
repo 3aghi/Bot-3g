@@ -31,7 +31,15 @@ export const kb = (...rows) => ({ inline_keyboard: rows.filter(r => r && r.lengt
 export const panel = (title, lines = [], hint = null) => [`<b>${title}</b>`, LINE, ...lines.filter(x => x != null), ...(hint ? [LINE, hint] : [])].join('\n');
 
 // ── Telegram (خطا را قورت می‌دهد و { ok, r, err } برمی‌گرداند) ──
+// موتور مستقلِ یک اکانت: دکمه‌های پنل با «~aid» برچسب می‌خورند تا ربات اصلی کلیک را به همان اکانت برساند
+const tagKb = (m, aid) => (m && m.inline_keyboard ? { ...m, inline_keyboard: m.inline_keyboard.map(r => r.map(b => (b.callback_data && !/~\d+$/.test(b.callback_data) && b.callback_data.length + String(aid).length + 1 <= 64 ? { ...b, callback_data: `${b.callback_data}~${aid}` } : b))) } : m);
 export async function tg(method, params) {
+  const aid = globalThis.__saghiSub?.() || 0;
+  if (aid && params) {
+    params = { ...params };
+    if (params.reply_markup) params.reply_markup = tagKb(params.reply_markup, aid);
+    if (Array.isArray(params.results)) params.results = params.results.map(r => (r.reply_markup ? { ...r, reply_markup: tagKb(r.reply_markup, aid) } : r));
+  }
   try { return { ok: true, r: await api[method](params) }; }
   catch (e) { return { ok: false, r: null, err: String(e?.message || e) }; }
 }

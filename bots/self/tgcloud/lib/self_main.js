@@ -11,7 +11,7 @@ import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
-import { accsMessage } from './accs.js';
+import { accsMessage, ensureSubs } from './accs.js';
 import { pyHome, pyCallback, initPy } from './py_panel.js';
 import { REL_TEXTS } from './rel_texts.js';
 import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge, accountRow, hasCreds } from './account.js';
@@ -349,6 +349,10 @@ async function bcStep() {
 
 // ───── ساعت (میزبان هر دقیقه صدا می‌زند) ─────
 export async function tick() {
+  if (globalThis.__saghiSub?.()) { // موتور یک اکانت: پایان اشتراک ⇒ خاموش
+    const u = await get('SELECT until FROM users WHERE uid=:u', { u: ownerId() });
+    if (u?.until && u.until < now()) { await putS('acl_on', '0'); return false; }
+  } else await ensureSubs();
   const acc = await fxTick();
   const acl = await aclTick(), tb = await tbTick(), gf = await gfTick();
   const subs = (await jobs()) | 0, bcAgain = await bcStep();
@@ -381,29 +385,19 @@ const guideText = async () => {
   ]), me.ok && me.r.can_connect_to_business === false];
 };
 // داشبورد ریشهٔ مالک: پنل عملیاتی سلف + پنل کامل مدیریت کاربران/اشتراک‌ها در همان /start.
+// /start مالک = پنل کنترل ربات (کاربران، پلن‌ها، اکانت‌ها). پنل خودِ هر اکانت جدا است (دستور «پنل» در تلگرامِ همان اکانت، یا دکمهٔ 🎛 در کارت اکانت).
 async function ownerDashboard() {
-  if (await loggedIn()) return accountPanel();
-  const [[ownerText, ownerMarkup], [selfText, selfMarkup]] = await Promise.all([ownerMenu(), accountPanel()]);
-  const rows = [
-    ...(ownerMarkup?.inline_keyboard || []),
-    ...(selfMarkup?.inline_keyboard || [])
-  ];
-  return [
-    panel('👑 داشبورد کامل مالک سلف‌ساز', [
-      'همهٔ امکانات ربات فرزند از همین‌جا در دسترس است.',
-      '',
-      ownerText,
-      '',
-      selfText
-    ]),
-    kb(...rows)
-  ];
+  const [t, k] = await ownerMenu();
+  const rows = [...(k?.inline_keyboard || [])];
+  rows.push([btn((await loggedIn()) ? '🎛 پنل اکانت اصلی' : '🔑 اتصال اکانت اصلی', 's:acc')]);
+  return [t, kb(...rows)];
 }
 async function home(uid) {
+  if (globalThis.__saghiSub?.()) { initPy({ tierOf, fx, fxToggle, fonts: FONTS }); return pyHome(); }
   if (isOwner(uid)) return ownerDashboard();
   return bizHome(uid);
 }
-async function supportRow() { const v = await getS('support', ''); const u = /^@/.test(v) ? 'https://t.me/' + v.slice(1) : /^https?:/.test(v) ? v : ''; return u ? [btn('📣 پشتیبانی', '', '', u)] : []; }
+async function supportRow() { const v = await getS('support', ''); const u = /^@/.test(v) ? 'https://t.me/' + v.slice(1) : /^https?:/.test(v) ? v : ''; return [btn('📱 اکانت‌های من', 's:mya'), ...(u ? [btn('📣 پشتیبانی', '', '', u)] : [])]; }
 async function bizHome(uid) {
   if (!await allowed(uid)) return [panel('🧩 سلف‌ساز', [`آیدی عددی تو: <code>${uid}</code>`, 'برای فعال شدن: با 💎 Gram پلن بخر (روزانه رایگان هم می‌گیری) یا آیدی را برای مالک ربات بفرست.']), kb([btn('💎 کیف پول Gram', 'g:w', 'success'), btn('🛒 خرید پلن', 'g:sh')], [btn('🔌 افزودن اکانت با شماره', 's:aa')], await supportRow())];
   const s = await selfOf(uid), owner = isOwner(uid) ? [btn('👑 مدیریت مالک', 's:own', 'success'), btn('🔑 اتصال اکانت', 's:acc')] : null;
@@ -440,6 +434,10 @@ export async function onMessage(m) {
   if (await gramMessage(m, state)) return;
   if (await ownerMessage(m, state)) return;
   if (await accsMessage(m)) return;
+  if (!text.startsWith('/') && !state && !globalThis.__saghiSub?.()) { // متنِ ادامهٔ یک پنلِ اکانت (مثلاً کلمهٔ پاسخ خودکار) به موتور همان اکانت می‌رود
+    const sid = Number(await kvGet(`ssub:${uid}`) || 0), api = globalThis.__saghiSubApi?.();
+    if (sid && api) { try { await api.deliver(sid, { msg: m }); return; } catch { /* به خانه */ } }
+  }
   if (text.startsWith('/') || !state) { await kvDel(`st:${uid}`); const [t, k] = await home(uid); return void await send(m.chat.id, t, k); }
   if (state?.a === 'bc' && isOwner(uid)) {
     await kvDel(`st:${uid}`);
@@ -487,7 +485,8 @@ export async function onMessage(m) {
 /** حالت inline: مالک در هر چت «پنل» را می‌زند، پنل در همان چت باز می‌شود. فقط برای مالک. */
 export async function onInlineQuery(iq) {
   if (iq.from.id !== ownerId()) return void await tg('answerInlineQuery', { inline_query_id: iq.id, results: [], cache_time: 0, is_personal: true });
-  const [text, reply_markup] = await home(iq.from.id);
+  initPy({ tierOf, fx, fxToggle, fonts: FONTS });
+  const [text, reply_markup] = await accountPanel();
   await tg('answerInlineQuery', { inline_query_id: iq.id, cache_time: 0, is_personal: true,
     results: [{ type: 'article', id: 'panel', title: '🤖 پنل سلف', description: 'باز کردن پنل در همین چت', input_message_content: { message_text: text, parse_mode: 'HTML', disable_web_page_preview: true }, reply_markup }] });
 }
@@ -503,7 +502,7 @@ export async function onCallback(q) {
   if (await ownerCallback(q)) return;
   if (await gfCallback(q, { tierOf })) return;
   if (await aiPendingCb(q, allowed)) return;
-  if (await aiCallback(q, uid => home(uid), allowed)) return;
+  if (await aiCallback(q, uid => (isOwner(uid) ? accountPanel() : home(uid)), allowed)) return;
   if (await acctCallback(q, { panel: accountPanel, tierOf })) return;
   if (await tbCallback(q, { tierOf })) return;
   const uid = q.from.id, [, act, arg] = String(q.data || '').split(':');
@@ -573,6 +572,9 @@ export async function onCallback(q) {
 
 /** تحویل اشتراک خریداری‌شده از بازار مادر: { uid, tier, days } → پلن را به همان کاربر می‌دهد (اگر پلن فعلی بالاتر باشد رد می‌شود). */
 export async function deliver(p) {
+  if (p.msg) { const f = p.msg.from; if (f) f.id = ownerId(); await onMessage(p.msg); return { ok: true }; }
+  if (p.panel) { initPy({ tierOf, fx, fxToggle, fonts: FONTS }); const [t, k] = await pyHome(); await send(Number(p.panel), t, k); return { ok: true }; }
+  if (p.acct) { const out = await useAccount(String(p.acct.op), p.acct.args || {}); return out.ok ? { ok: true, r: out.r } : { ok: false, error: out.error }; }
   if (p.pool) return { ready: await loggedIn(), share: (await getS('rx_pool', '1')) !== '0' };
   if (p.probe) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');

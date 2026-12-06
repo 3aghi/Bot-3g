@@ -43,6 +43,31 @@ export async function daysStep(uid, tier) {
     kb(bs.slice(0, 3), bs.slice(3), [btn('🔙 پلن‌ها', 's:oa')])];
 }
 
+/** موتور مستقل این اکانت را (دوباره) راه می‌اندازد؛ نشست زندهٔ موتور را بازنویسی نمی‌کند. */
+export async function startSub(a) {
+  const api = globalThis.__saghiSubApi?.(), c = await cred();
+  if (!api || !c || !a.ready || !a.session) return false;
+  try {
+    const me = await useAcc(a, 'me'); if (!me.ok) return false;
+    const fresh = await get('SELECT session FROM accs WHERE aid=:i', { i: a.aid });
+    await api.start(a.aid, { ...c, phone: a.phone, session: fresh?.session || a.session, tier: a.tier, until: a.until, me: Number(me.r.id), holder: a.uid, ai: !!a.by_owner });
+    await kvSet(`subon:${a.aid}`, 1, 21600); return true;
+  } catch (e) { console.error('startSub', a.aid, e?.message || e); return false; }
+}
+export async function ensureSubs() {
+  if (!globalThis.__saghiSubApi?.()) return;
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' LIMIT 40");
+  for (const a of rows) if (!(await kvGet(`subon:${a.aid}`))) await startSub(a);
+}
+/** عملیات روی اکانت: از موتور خودش (نشست زنده آنجاست)، وگرنه از نشست ذخیره‌شده. */
+async function viaSub(a, op, args = {}) {
+  const api = globalThis.__saghiSubApi?.();
+  if (api && await kvGet(`subon:${a.aid}`)) {
+    try { const r = await api.deliver(a.aid, { acct: { op, args } }); return r.ok ? { ok: true, r: r.r } : { ok: false, error: String(r.error || 'ERR') }; }
+    catch { /* موتور در دسترس نیست ← نشست ذخیره‌شده */ }
+  }
+  return useAcc(a, op, args);
+}
 // فراخوان عملیات روی یک اکانت ذخیره‌شده
 async function useAcc(a, op, args = {}) {
   const c = await cred(); if (!c) return { ok: false, error: 'NO_API' };
@@ -68,7 +93,7 @@ export async function cardView(aid, note = null) {
   if (!a) return [panel('❌ پیدا نشد', []), kb([btn('🔙', 's:ol:0')])];
   return [panel(`${icon(a)} اکانت ${a.aid}`, [...(note ? [note, ''] : []), `📞 شماره: <code>${esc(a.phone)}</code>`, `🏷 پلن: <b>${NAME[a.tier] || NAME.normal}</b> · ⏳ <b>${left(a)}</b>`,
     `👤 صاحب: <code>${a.uid}</code>${a.by_owner ? ' · اضافه‌شده توسط مالک (رایگان)' : ''}`, `🔌 وضعیت: <b>${a.ready ? 'متصل' : 'قطع (دوباره اضافه کن)'}</b>`]),
-    kb([btn('🔑 کد ورود', `s:acode:${aid}`, 'success')], [btn('➕ ۳۰ روز', `s:acx:${aid}:30`), btn('➕ ۹۰ روز', `s:acx:${aid}:90`)], [btn('🗑 حذف', `s:acdel:${aid}`, 'danger'), btn('🔙 فهرست', 's:ol:0')])];
+    kb([btn('🎛 پنل اکانت', `s:acpn:${aid}`, 'success'), btn('🔑 کد ورود', `s:acode:${aid}`)], [btn('➕ ۳۰ روز', `s:acx:${aid}:30`), btn('➕ ۹۰ روز', `s:acx:${aid}:90`)], [btn('🗑 حذف', `s:acdel:${aid}`, 'danger'), btn('🔙 فهرست', 's:ol:0')])];
 }
 
 async function restart(uid, why) {
@@ -80,8 +105,16 @@ async function restart(uid, why) {
 /** callbackهای s:aa* و s:ac* و s:oa؛ true اگر مربوط بود. */
 export async function accsCallback(q) {
   const [, act, a1, a2] = String(q.data || '').split(':');
-  if (!['oa', 'aa', 'aap', 'aad', 'ol', 'acd', 'acode', 'acx', 'acdel', 'acdely'].includes(act)) return false;
+  if (!['oa', 'aa', 'aap', 'aad', 'ol', 'acd', 'acode', 'acx', 'acdel', 'acdely', 'acpn', 'mya'].includes(act)) return false;
   const uid = q.from.id, owner = isOwner(uid), fac = isFactory() && owner;
+  if (act === 'mya' || act === 'acpn') { // صاحب اکانت (یا مالک سلف‌ساز اصلی) پنل اکانت را می‌گیرد
+    const row = act === 'acpn' ? await get('SELECT * FROM accs WHERE aid=:i', { i: Number(a1) }) : null;
+    if (act === 'acpn' && (!row || (row.uid !== uid && !fac))) { await answer(q, 'این اکانت مال تو نیست.', true); return true; }
+    await answer(q);
+    if (act === 'mya') { const mine = await all('SELECT aid,phone,tier,until,ready FROM accs WHERE uid=:u ORDER BY aid', { u: uid }); await edit(q, panel('📱 اکانت‌های من', [mine.length ? 'یکی را انتخاب کن تا پنل کنترلش بیاید.' : 'هنوز اکانتی نداری.']), kb(...mine.map(a => [btn(`${icon(a)} ${mask(a.phone)} · ${NAME[a.tier] || NAME.normal}`, `s:acpn:${a.aid}`)]), [btn('🔌 افزودن اکانت', 's:aa', 'success'), btn('🔙', 's:home')])); return true; }
+    try { await globalThis.__saghiSubApi?.()?.deliver(row.aid, { panel: uid }); } catch (e) { await send(uid, `❌ موتور اکانت آماده نیست؛ چند ثانیه بعد دوباره بزن. (${String(e?.message || e).slice(0, 60)})`); }
+    return true;
+  }
   if (act === 'ol' && !fac) return false; // برای سایر مالک‌ها فهرست قدیمی کاربران
   if (['ol', 'acd', 'acode', 'acx', 'acdel', 'acdely'].includes(act) && !fac) { await answer(q, 'فقط مالک سلف‌ساز اصلی.', true); return true; }
   if (act === 'oa' && !owner) return false;
@@ -103,17 +136,18 @@ export async function accsCallback(q) {
   else if (act === 'acode') {
     const a = await get('SELECT * FROM accs WHERE aid=:i AND ready=1', { i: Number(a1) });
     if (!a) { await send(uid, 'اکانت متصل نیست.'); return true; }
-    const out = await useAcc(a, 'lastcode');
+    const out = await viaSub(a, 'lastcode');
     if (!out.ok) { await send(uid, `❌ گرفتن کد نشد: <code>${esc(out.error.slice(0, 80))}</code>`); return true; }
     const r = out.r, ago = r.date ? Math.max(0, now() - r.date) : 0;
     await send(uid, r.code ? `🔑 کد ورود اکانت ${a.aid} (<code>${esc(a.phone)}</code>):\n<code>${esc(r.code)}</code>\n⏱ ${ago < 120 ? `${ago} ثانیه پیش` : `${Math.round(ago / 60)} دقیقه پیش`}${ago > 600 ? '\n⚠️ قدیمی است؛ اول در تلگرام درخواست ورود بزن، بعد دوباره دکمه را بزن.' : ''}` : '❌ هنوز کدی در چت تلگرام این اکانت نیست؛ اول در تلگرام روی شماره درخواست ورود بزن.', kb([btn('🔄 دوباره', `s:acode:${a.aid}`), btn('🔙 اکانت', `s:acd:${a.aid}`)]));
   }
-  else if (act === 'acx') { const d = Number(a2); if (d > 0 && d <= 365) { await run('UPDATE accs SET until=MAX(until,:n)+:d WHERE aid=:i AND until>0', { n: now(), d: d * DAY, i: Number(a1) }); await show(cardView(Number(a1), `✅ ${d} روز اضافه شد.`)); } }
+  else if (act === 'acx') { const d = Number(a2); if (d > 0 && d <= 365) { await run('UPDATE accs SET until=MAX(until,:n)+:d WHERE aid=:i AND until>0', { n: now(), d: d * DAY, i: Number(a1) }); await kvDel(`subon:${a1}`); const na = await get('SELECT * FROM accs WHERE aid=:i', { i: Number(a1) }); if (na) await startSub(na); await show(cardView(Number(a1), `✅ ${d} روز اضافه شد.`)); } }
   else if (act === 'acdel') await edit(q, `🗑 اکانت ${a1} حذف شود؟ نشست از تلگرام هم بسته می‌شود.`, kb([btn('✅ بله', `s:acdely:${a1}`, 'danger'), btn('❌ نه', `s:acd:${a1}`)]));
   else if (act === 'acdely') {
     const a = await get('SELECT * FROM accs WHERE aid=:i', { i: Number(a1) });
-    if (a?.ready) await useAcc(a, 'logout');
-    await run('DELETE FROM accs WHERE aid=:i', { i: Number(a1) }); await show(listView());
+    if (a?.ready) await viaSub(a, 'logout');
+    try { await globalThis.__saghiSubApi?.()?.stop(Number(a1)); } catch { /* */ }
+    await kvDel(`subon:${a1}`); await run('DELETE FROM accs WHERE aid=:i', { i: Number(a1) }); await show(listView());
   }
   return true;
 }
@@ -169,12 +203,8 @@ async function finish(uid, st) {
   const row = await get('INSERT INTO accs(uid,phone,session,ready,tier,until,by_owner,ts) VALUES(:u,:p,:s,1,:t,:un,:b,:n) RETURNING aid', { u: uid, p: st.phone, s: sess, t: st.tier, un: until, b: owner ? 1 : 0, n: now() });
   // فعال‌سازی سلف برای صاحب اکانت
   await run('INSERT INTO users(uid,allowed,until,ts,tier) VALUES(:u,1,:un,:t,:tr) ON CONFLICT(uid) DO UPDATE SET allowed=1,until=:un,ts=:t,tier=:tr', { u: uid, un: until, t: now(), tr: st.tier });
-  // نخستین اکانت مالک، اکانت اصلیِ موتور زنده (پاسخ هوشمند/تبچی/…) می‌شود
-  if (owner) {
-    const p = await get('SELECT ready FROM account WHERE id=1');
-    if (!p?.ready) await run('UPDATE account SET session=:s,phone=:p,ready=1 WHERE id=1', { s: sess, p: st.phone });
-  }
-  await putS('acl_on', '1'); await putS('acl_paused', '0'); await putS('acl_state', '');
+  // موتور مستقل همین اکانت (تنظیمات، گروه‌ها، پاسخ‌ها و پنل خودش)
+  if (row) { const na = await get('SELECT * FROM accs WHERE aid=:i', { i: row.aid }); if (na) await startSub(na); }
   await kvDel(`ad:${uid}`);
   await send(uid, `✅ اکانت ${esc(st.phone)} وصل و سلف ${NAME[st.tier]} (${dayTxt(st.days)}) فعال شد${owner ? ' (رایگان، مالک)' : ` — ${cost} ${COIN} کسر شد`}.${row ? `\nشناسه: ${row.aid}` : ''}`, kb([btn('🏠 منو', owner ? 's:own' : 's:home')]));
 }
