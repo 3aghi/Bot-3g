@@ -153,7 +153,8 @@ calls.length = 0; await S.onCallback({ id: 'q', from: { id: OWNER }, data: 's:ac
 const accv = calls.filter(c => c.m === 'editMessageText').pop().p; dash.p = { text: accv.text, reply_markup: accv.reply_markup };
 assert.match(dash.p.text, /پنل سلف/); assert.match(dash.p.text, /Auto AD/); assert.match(dash.p.text, /پلن/);
 const datas = JSON.stringify(dash.p.reply_markup).match(/[sg]:[a-z:0-9_]+/g);
-for (const d of ['s:tabchi', 's:gf', 's:chat', 's:clk', 's:tools', 's:help', 's:ai', 'g:w', 's:acp', 's:aci', 's:own']) assert.ok(datas.includes(d), d);
+for (const d of ['s:tabchi', 's:gf', 's:chat', 's:clk', 's:tools', 's:help']) assert.ok(datas.includes(d), d);
+for (const d of ['s:ai', 'g:w', 's:acp', 's:aci', 's:own', 's:acl']) assert.ok(!datas.includes(d), 'نباید در پنل اکانت باشد: ' + d);
 for (const t of ['Auto AD | تبچی', 'Auto Nft | خرید', 'Auto chat | چت', 'Story | وضعیت', 'ابزار ها | Tools', 'Halp | راهنما']) assert.ok(JSON.stringify(dash.p.reply_markup).includes(t), t);
 conn.exec(`UPDATE account SET ready=0, session=''`); conn.exec(`UPDATE account SET api_id=123456, api_hash='${'a'.repeat(32)}'`);
 calls.length = 0;
@@ -185,7 +186,7 @@ await oc('s:ocd:902:-7'); assert.equal(conn.prepare('SELECT until FROM users WHE
 await oc('s:ocp:902:vip'); assert.equal(conn.prepare('SELECT tier FROM users WHERE uid=902').get().tier, 'vip');
 await oc('s:ocxy:902'); assert.deepEqual({ ...conn.prepare('SELECT allowed,until,tier FROM users WHERE uid=902').get() }, { allowed: 0, until: 0, tier: 'normal' });
 // پنل به‌سبک پایتون: زیرصفحه‌ها
-v = await oc('s:chat'); assert.match(v.text, /Auto chat/); assert.ok(JSON.stringify(v.reply_markup).includes('s:prel'));
+v = await oc('s:chat'); assert.match(v.text, /Auto chat/); assert.ok(JSON.stringify(v.reply_markup).includes('s:prel')); assert.ok(JSON.stringify(v.reply_markup).includes('s:ai'), 'AI کنار پاسخ خودکار');
 v = await oc('s:tabchi'); assert.match(v.text, /Auto AD/); assert.ok(JSON.stringify(v.reply_markup).includes('s:an:0'));
 v = await oc('s:tools'); assert.match(v.text, /Tools/); assert.match(v.text, /پنل/);
 v = await oc('s:clk'); assert.match(v.text, /Story/); assert.ok(JSON.stringify(v.reply_markup).includes('s:pfx:name_on'));

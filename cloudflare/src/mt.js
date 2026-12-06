@@ -61,6 +61,9 @@ async function resolveChannel(tg, chat) {
   if (!ch || !ch.accessHash) throw new Error('CHAT_NOT_FOUND');
   return ch;
 }
+// ثانیه‌های FLOOD_WAIT از خطای mtcute (متن خطا «FLOOD_WAIT_%d» است و ثانیه‌ها در seconds/value)
+const floodSecs = e => { const n = Number(e?.seconds ?? e?.value ?? (/FLOOD_WAIT_?(\d+)/.exec(String(e?.text || e?.message || '')) || [])[1]); return Number.isFinite(n) && n > 0 ? n : (/FLOOD_WAIT/.test(String(e?.text || e?.message || '')) ? 30 : 0); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 const L = v => Long.fromString(String(v ?? 0));
 const rid = () => { const b = new Uint32Array(2); crypto.getRandomValues(b); return Long.fromBits(b[0] | 0, b[1] | 0); };
 async function resolveSourcePeer(tg, chatId) {
@@ -325,10 +328,19 @@ const OPS = {
     const cutoff = Math.floor(Date.now() / 1000) - days * 86400;
     const peer = peerOf(a.k, a.id, a.h);
     const counts = new Map(), users = new Map();
-    let seen = 0, offsetId = 0;
-    while (seen < max) {
+    let seen = 0, offsetId = 0, partial = false;
+    const t0 = Date.now();
+    while (seen < max && !partial) {
       const limit = Math.min(100, max - seen);
-      const r = await tg.call({ _: 'messages.getHistory', peer, offsetId, offsetDate: 0, addOffset: 0, limit, maxId: 0, minId: 0, hash: 0 });
+      let r;
+      try { r = await tg.call({ _: 'messages.getHistory', peer, offsetId, offsetDate: 0, addOffset: 0, limit, maxId: 0, minId: 0, hash: 0 }); }
+      catch (e) {
+        const w = floodSecs(e);
+        if (w && w <= 8 && Date.now() - t0 < 14000) { await sleep(w * 1000 + 300); continue; }
+        if (w && seen > 0) { partial = true; break; } // محدودیت تلگرام: با همان مقدار جمع‌شده نتیجه بده
+        throw e;
+      }
+      if (Date.now() - t0 > 19000) partial = true;
       const ms = (r.messages || []).filter(x => x._ === 'message' || x._ === 'messageService');
       if (!ms.length) break;
       for (const x of r.users || []) if (x._ === 'user') users.set(num(x.id), {
@@ -349,12 +361,13 @@ const OPS = {
         if (seen >= max) break;
       }
       if (olderThanWindow || ms.length < limit || seen >= max) break;
+      await sleep(350); // فاصله بین صفحه‌ها تا تلگرام محدود نکند
     }
     const top = [...counts.entries()]
       .map(([id, c]) => ({ id, n: c.n, last: c.last, ...(users.get(id) || { name: '', username: '', bot: false, premium: false, hash: '' }) }))
       .filter(x => !x.bot)
       .sort((x, y) => y.last - x.last || y.n - x.n);
-    return { total: seen, days, top };
+    return { total: seen, days, top, partial };
   },
   // تشخیص Premium از دادهٔ پروفایل و Gift عمومی از payments.getSavedStarGifts؛ خطا/حریم خصوصی = unknown.
   async scanUsers(tg, a) {
@@ -557,7 +570,8 @@ export async function accountOp(env, key, op, args = {}) {
         return { result, session };
       });
     } catch (e) {
-      throw new AccountError(String(e?.text || e?.code || e?.message || e).slice(0, 300));
+      const fw = floodSecs(e);
+      throw new AccountError(fw ? `FLOOD_WAIT_${fw}` : String(e?.text || e?.code || e?.message || e).slice(0, 300));
     }
   }
   return { ...out.result, session: out.session ? await seal(key, out.session) : args.session || '' };

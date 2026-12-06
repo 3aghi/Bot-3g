@@ -2,7 +2,7 @@
 // «کد ورود» و «فهرست همهٔ اکانت‌ها» فقط برای سلف‌سازِ ساختهٔ مالک اصلی کارخانه فعال است (globalThis.__saghiFactory).
 import { account } from 'sdk';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, tg, kvGet, kvSet, kvDel, toEn, putS } from './kit.js';
-import { price, bal, debit, COIN } from './gram.js';
+import { price, bal, debit, COIN, PRICE_DAYS } from './gram.js';
 
 export const MAX_ACCS = Infinity; // مالک: بدون سقف
 const TIERS = ['normal', 'pro', 'promax', 'vip'];
@@ -35,9 +35,9 @@ export function planStep(back = 's:own') {
 // ── مرحله ۲: مدت ──
 export async function daysStep(uid, tier) {
   const owner = isOwner(uid), opts = owner ? [7, 30, 90, 180, 365, 0] : [];
-  if (!owner) for (const d of [30, 90]) if (await price(tier, d)) opts.push(d);
+  if (!owner) for (const d of PRICE_DAYS) if (await price(tier, d, 'n')) opts.push(d);
   if (!opts.length) return [panel('❌ فروشی نیست', ['برای این پلن قیمتی ثبت نشده.']), kb([btn('🔙 پلن‌ها', 's:oa')])];
-  const row = async d => btn(owner ? dayTxt(d) : `${dayTxt(d)} · ${await price(tier, d)}💎`, `s:aad:${tier}:${d}`);
+  const row = async d => btn(owner ? dayTxt(d) : `${dayTxt(d)} · ${await price(tier, d, 'n')}💎`, `s:aad:${tier}:${d}`);
   const bs = []; for (const d of opts) bs.push(await row(d));
   return [panel(`⏳ مدت — ${NAME[tier]}`, [owner ? 'اکانتی که مالک اضافه کند رایگان است و محدودیت‌های مالک سلف‌ساز را دارد.' : `هزینه از موجودی ${COIN} کم می‌شود (پس از ورود موفق).`, 'مدت را انتخاب کن:']),
     kb(bs.slice(0, 3), bs.slice(3), [btn('🔙 پلن‌ها', 's:oa')])];
@@ -124,7 +124,7 @@ export async function accsCallback(q) {
   else if (act === 'aap' && TIERS.includes(a1)) await show(daysStep(uid, a1));
   else if (act === 'aad' && TIERS.includes(a1)) {
     const days = Math.trunc(Number(a2)); if (!Number.isFinite(days) || days < 0 || days > 3650) return true;
-    if (!owner) { const p = await price(a1, days); if (!p) return true; if (await bal(uid) < p) { await send(uid, `❌ موجودی کافی نیست؛ لازم: ${p} ${COIN}`); return true; } }
+    if (!owner) { const p = await price(a1, days, 'n'); if (!p) return true; if (await bal(uid) < p) { await send(uid, `❌ موجودی کافی نیست؛ لازم: ${p} ${COIN}`); return true; } }
     if (!(await cred())) { await send(uid, '❌ API این ربات هنوز از کارخانه نیامده؛ کمی بعد دوباره امتحان کن.'); return true; }
     const cnt = Number((await get('SELECT COUNT(*) AS n FROM accs WHERE ready=1')).n || 0);
     if (owner && cnt >= MAX_ACCS) { await send(uid, `❌ سقف ${MAX_ACCS} اکانت پر است؛ یکی را حذف کن.`); return true; }
@@ -194,15 +194,14 @@ export async function accsMessage(m) {
 }
 
 async function finish(uid, st) {
-  const owner = isOwner(uid), cost = owner ? 0 : await price(st.tier, st.days);
+  const owner = isOwner(uid), cost = owner ? 0 : await price(st.tier, st.days, 'n');
   if (!owner && (!cost || await debit(uid, cost, 'acct', `${st.tier}:${st.days}`) === null)) {
     try { await account('logout', { ...(await cred()), session: st.session }); } catch { /* نادیده */ }
     return restart(uid, `❌ موجودی ${COIN} کافی نبود؛ ورود لغو شد.`);
   }
   const until = st.days ? now() + st.days * DAY : 0, sess = st.session ? JSON.stringify(st.session) : '';
   const row = await get('INSERT INTO accs(uid,phone,session,ready,tier,until,by_owner,ts) VALUES(:u,:p,:s,1,:t,:un,:b,:n) RETURNING aid', { u: uid, p: st.phone, s: sess, t: st.tier, un: until, b: owner ? 1 : 0, n: now() });
-  // فعال‌سازی سلف برای صاحب اکانت
-  await run('INSERT INTO users(uid,allowed,until,ts,tier) VALUES(:u,1,:un,:t,:tr) ON CONFLICT(uid) DO UPDATE SET allowed=1,until=:un,ts=:t,tier=:tr', { u: uid, un: until, t: now(), tr: st.tier });
+  // اشتراک این اکانت فقط در accs است (جدا از «سلف بدون ورود» که در users می‌ماند)
   // موتور مستقل همین اکانت (تنظیمات، گروه‌ها، پاسخ‌ها و پنل خودش)
   if (row) { const na = await get('SELECT * FROM accs WHERE aid=:i', { i: row.aid }); if (na) await startSub(na); }
   await kvDel(`ad:${uid}`);

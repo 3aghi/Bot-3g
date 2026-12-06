@@ -21,7 +21,10 @@ assert.deepEqual((await cb(2, 'g:cfg')).filter(c => c.m === 'answerCallbackQuery
 await cb(1, 'g:c:gram_daily'); await say(1, '20'); await cb(1, 'g:c:gram_ref'); await say(1, '15'); await cb(1, 'g:c:gram_fee'); await say(1, '10');
 await cb(1, 'g:c:gram_per_ton'); await say(1, '1000');
 await cb(1, 'g:c:gram_wallet'); await say(1, 'bad'); assert.ok(sent(/معتبر نیست/)); await cb(1, 'g:c:gram_wallet'); const A = 'E'.repeat(48); await say(1, A);
-await cb(1, 'g:cp'); await say(1, 'pro 30 100'); await cb(1, 'g:cp'); await say(1, 'vip 30 300'); await cb(1, 'g:cp'); await say(1, 'normal 30 40'); await cb(1, 'g:cp'); await say(1, 'pro 7 5'); assert.ok(sent(/قالب/));
+const setP = async (m, t, d, p) => { await cb(1, 'g:cp'); await cb(1, `g:cpm:${m}`); await cb(1, `g:cpt:${m}:${t}`); await cb(1, `g:cpd:${m}:${t}:${d}`); await say(1, String(p)); };
+await setP('b', 'pro', 30, 100); await setP('b', 'vip', 30, 300); await setP('b', 'normal', 30, 40); await setP('n', 'pro', 7, 55);
+await cb(1, 'g:cp'); await cb(1, 'g:cpm:b'); await cb(1, 'g:cpt:b:pro'); await cb(1, 'g:cpd:b:pro:30'); await say(1, 'abc'); assert.ok(sent(/یک عدد/));
+assert.equal(await G.price('pro', 7, 'n'), 55); assert.equal(await G.price('pro', 7, 'b'), 0); assert.equal(await G.price('pro', 30, 'n'), 0);
 assert.equal(await G.tonOn(), true); assert.equal(await G.price('pro', 30), 100); ok('تنظیمات و قیمت‌ها');
 // روزانه
 await G.wallet(1, 'owner'); await G.wallet(2, 'a'); let r = await G.daily(2); assert.equal(r[0], true); assert.equal(await G.bal(2), 20);

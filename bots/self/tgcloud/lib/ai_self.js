@@ -142,7 +142,7 @@ export async function aiCallback(q, panelFn, allowedFn) {
   const uid = q.from.id;
   if (act === 'acc') { await answer(q); const [t, k] = await panelFn(uid); await edit(q, t, k); return true; }
   if (!['ai', 'ait', 'aisc', 'aib', 'ail', 'aip', 'aic'].includes(act)) return false;
-  if (allowedFn && !(await allowedFn(uid))) { await answer(q, 'ابتدا باید دسترسی سلف فعال باشد.', true); return true; }
+  if (allowedFn && !(await allowedFn(uid))) { await answer(q, '🔒 هوش مصنوعی از پلن VIP به بالاست (یا سلف باید فعال باشد).', true); return true; }
   const show = async () => { const [t, k] = await aiView(uid); await edit(q, t, k); };
   if (act === 'ai') { await answer(q); await show(); return true; }
   if (act === 'ait') {
@@ -228,7 +228,7 @@ export async function aiFriend(m) {
 export async function aiPendingCb(q, allowedFn) {
   const parts = String(q.data || '').split(':'); if (parts[0] !== 's' || !['aiy', 'aix', 'aif'].includes(parts[1])) return false;
   const uid = q.from.id;
-  if (allowedFn && !(await allowedFn(uid))) { await answer(q, 'ابتدا باید دسترسی سلف فعال باشد.', true); return true; }
+  if (allowedFn && !(await allowedFn(uid))) { await answer(q, '🔒 هوش مصنوعی از پلن VIP به بالاست (یا سلف باید فعال باشد).', true); return true; }
   if (parts[1] === 'aif') { await aiFriendOn(uid, true); await answer(q, 'چت رفیق روشن شد'); await send(q.message.chat.id, '🤝 رفیقت اینجاست! هر چی خواستی بگو: «اگه کسی پول خواست بگو ندارم»، «به علی بگو فردا می‌بینمش»، «با سارا گرم‌تر باش»… برای خروج بنویس: خروج'); return true; }
   const p = await kvGet(`aipend:${uid}`); await kvDel(`aipend:${uid}`);
   if (parts[1] === 'aix') { await answer(q, 'لغو شد'); return true; }

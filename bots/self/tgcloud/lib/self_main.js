@@ -13,6 +13,7 @@ import { gramCallback, gramMessage, referral as gramRef, walletView } from './gr
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
 import { accsMessage, ensureSubs } from './accs.js';
 import { pyHome, pyCallback, initPy } from './py_panel.js';
+import { userHome, userCallback, bizPlans, BIZ_MIN } from './user_ui.js';
 import { REL_TEXTS } from './rel_texts.js';
 import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge, accountRow, hasCreds } from './account.js';
 
@@ -37,7 +38,7 @@ const fontize = (t, i) => { const set = Array.from(FONTS[i]?.[0] || FONTS[0][0])
 
 const isOwner = uid => uid === ownerId();
 export async function allowed(uid) {
-  if (isOwner(uid) || await flag('public')) return true;
+  if (isOwner(uid)) return true;
   const r = await get('SELECT allowed,until FROM users WHERE uid=:u', { u: uid });
   return !!r?.allowed && (!r.until || r.until > now());
 }
@@ -395,11 +396,11 @@ async function ownerDashboard() {
 async function home(uid) {
   if (globalThis.__saghiSub?.()) { initPy({ tierOf, fx, fxToggle, fonts: FONTS }); return pyHome(); }
   if (isOwner(uid)) return ownerDashboard();
-  return bizHome(uid);
+  return userHome(uid);
 }
 async function supportRow() { const v = await getS('support', ''); const u = /^@/.test(v) ? 'https://t.me/' + v.slice(1) : /^https?:/.test(v) ? v : ''; return [btn('📱 اکانت‌های من', 's:mya'), ...(u ? [btn('📣 پشتیبانی', '', '', u)] : [])]; }
 async function bizHome(uid) {
-  if (!await allowed(uid)) return [panel('🧩 سلف‌ساز', [`آیدی عددی تو: <code>${uid}</code>`, 'برای فعال شدن: با 💎 Gram پلن بخر (روزانه رایگان هم می‌گیری) یا آیدی را برای مالک ربات بفرست.']), kb([btn('💎 کیف پول Gram', 'g:w', 'success'), btn('🛒 خرید پلن', 'g:sh')], [btn('🔌 افزودن اکانت با شماره', 's:aa')], await supportRow())];
+  if (!await allowed(uid)) return bizPlans();
   const s = await selfOf(uid), owner = isOwner(uid) ? [btn('👑 مدیریت مالک', 's:own', 'success'), btn('🔑 اتصال اکانت', 's:acc')] : null;
   if (!s?.conn) {
     const [t, off] = await guideText();
@@ -409,14 +410,14 @@ async function bizHome(uid) {
   const on = v => (v ? '🟢' : '⚪️');
   const style = STYLES.find(x => x[0] === s.style)?.[1] || 'خاموش';
   const warn = [!r.can_reply ? '⚠️ مجوز «پاسخ دادن» روشن نیست.' : null, s.clock_on && !r.can_edit_name ? '⚠️ مجوز «ویرایش نام» روشن نیست.' : null];
-  const tr = await tierOf(uid), capTxt = TIER_CAP[tr] >= 1e9 ? 'نامحدود' : TIER_CAP[tr];
+  const tr = await tierOf(uid), lk = m => (isOwner(uid) || hasTier(tr, BIZ_MIN[m]) ? '' : '🔒 '), capTxt = TIER_CAP[tr] >= 1e9 ? 'نامحدود' : TIER_CAP[tr];
   return [panel('🧩 پنل سلف', [`🏷 پلن: ${TIER_NAME[tr]} (پاسخ در ساعت: ${capTxt})`, `${on(s.enabled)} سلف`, `${on(s.ar_on)} پاسخ خودکار (${n} مورد)`, `${on(s.away_on)} منشی`, `${on(s.clock_on)} ساعت کنار نام`, `✍️ استایل متن: ${style}`, ...warn]),
     kb([btn(s.enabled ? 'خاموش کردن سلف' : 'روشن کردن سلف', 's:t:enabled', s.enabled ? 'danger' : 'success')],
       [btn('💬 پاسخ‌های خودکار', 's:ar'), btn(s.ar_on ? 'خاموشی پاسخ' : 'روشنی پاسخ', 's:t:ar_on')],
-      [btn(s.away_on ? 'منشی: خاموش کن' : 'منشی: روشن کن', 's:t:away_on'), btn('📝 متن منشی', 's:away')],
-      [btn(s.clock_on ? 'ساعت: خاموش کن' : '🕐 ساعت: روشن کن', 's:clock'), btn('✍️ استایل', 's:style')],
-      [btn('🤖 هوش مصنوعی', 's:ai'), btn('💎 کیف پول Gram', 'g:w')],
-      [btn('🛒 تمدید پلن', 'g:sh')],
+      [btn(lk('away') + (s.away_on ? 'منشی: خاموش کن' : 'منشی: روشن کن'), 's:t:away_on'), btn(lk('away') + '📝 متن منشی', 's:away')],
+      [btn(lk('clock') + (s.clock_on ? 'ساعت: خاموش کن' : '🕐 ساعت: روشن کن'), 's:clock'), btn(lk('style') + '✍️ استایل', 's:style')],
+      [btn(lk('ai') + '🤖 هوش مصنوعی', 's:ai'), btn('💎 کیف پول Gram', 'g:w')],
+      [btn('🛒 تمدید / ارتقای پلن', 's:ubiz'), ...(isOwner(uid) ? [] : [btn('🔙 پنل ربات', 's:home', 'danger')])],
       owner)];
 }
 async function arView(uid) {
@@ -499,10 +500,11 @@ export async function onCallback(q) {
   if (await pyCallback(q)) return;
   if (await helpCallback(q)) return;
   if (await gramCallback(q)) return;
+  if (await userCallback(q)) return;
   if (await ownerCallback(q)) return;
   if (await gfCallback(q, { tierOf })) return;
   if (await aiPendingCb(q, allowed)) return;
-  if (await aiCallback(q, uid => (isOwner(uid) ? accountPanel() : home(uid)), allowed)) return;
+  if (await aiCallback(q, uid => (isOwner(uid) ? accountPanel() : home(uid)), async uid => (await allowed(uid)) && (isOwner(uid) || !!globalThis.__saghiSub?.() || hasTier(await tierOf(uid), BIZ_MIN.ai)))) return;
   if (await acctCallback(q, { panel: accountPanel, tierOf })) return;
   if (await tbCallback(q, { tierOf })) return;
   const uid = q.from.id, [, act, arg] = String(q.data || '').split(':');
@@ -544,6 +546,8 @@ export async function onCallback(q) {
   if (act === 'home') { await answer(q); return show(home(uid)); }
   if (act === 'biz') { await answer(q); return show(bizHome(uid)); }
   if (!s) return void await answer(q, 'اول سلف را به اکانتت وصل کن.', true);
+  const need = act === 'away' || (act === 't' && arg === 'away_on') ? BIZ_MIN.away : act === 'clock' ? BIZ_MIN.clock : act === 'style' ? BIZ_MIN.style : null;
+  if (need && !isOwner(uid) && !hasTier(await tierOf(uid), need)) return void await answer(q, `🔒 این قابلیت از پلن ${TIER_NAME[need]} به بالاست.`, true);
   if (act === 't' && ['enabled', 'ar_on', 'away_on'].includes(arg)) {
     if (arg === 'away_on' && !s.away_on && !s.away_text) return void await answer(q, 'اول «متن منشی» را بنویس.', true);
     await upd(uid, arg, s[arg] ? 0 : 1);

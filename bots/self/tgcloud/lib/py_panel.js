@@ -30,17 +30,14 @@ export async function pyHome() {
   return [txt, kb(
     [B(lk(tr, 'promax') + '🃏Auto AD | تبچی🃏', 's:tabchi'), B(lk(tr, 'vip') + '🎁Auto Nft | خرید🎁', 's:gf')],
     [B('💬Auto chat | چت💬', 's:chat'), B('💥Story | وضعیت💥', 's:clk')],
-    [B('🧰 ابزار ها | Tools 🧰', 's:tools'), B('📚 Halp | راهنما 📚', 's:help')],
-    ...(globalThis.__saghiSub?.() ? [[B('🤖 هوش مصنوعی', 's:ai')]] : [[B('🤖 هوش مصنوعی', 's:ai'), B('💎 کیف پول Gram', 'g:w')]]),
-    [B(eng ? '🔌 موتور: روشن' : '🔌 موتور: خاموش', 's:acl'), B(paused ? '▶️ ادامهٔ سلف' : '⏸ مکث سلف', 's:acp')], [B('👤 اکانت و خروج', 's:aci')],
-    ...(globalThis.__saghiSub?.() ? [] : [[btn('👑 مدیریت مالک', 's:own', 'success')]]))];
+    [B('🧰 ابزار ها | Tools 🧰', 's:tools'), B('📚 Halp | راهنما 📚', 's:help')])];
 }
 export async function pyChat() {
   const n = async q => Number((await get(q)).n || 0);
   const [nr, nrel, nrx, tr] = [await n('SELECT COUNT(*) AS n FROM replies'), await n('SELECT COUNT(*) AS n FROM rels'), await n('SELECT COUNT(*) AS n FROM areact'), await D.tierOf(ownerId())];
   const txt = ['💬 <b>Auto chat | چت</b>', '━━━━━━━━━━━━━━━', `💬 <b>پاسخ خودکار</b> (${nr}): به کلمه‌ها در گروه/پیوی جواب می‌دهد.`, `❤️ <b>عشق / دشمن / رفیق</b> (${nrel}): برای هر نفر جملهٔ مخصوص.`,
     `🥰 <b>ری‌اکشن</b> (${nrx}): روی همهٔ پیام‌های یک نفر ری‌اکشن می‌زند.`, '', `⏱ سقف پاسخ خودکار: <b>${CAP[tr]}</b>`].join('\n');
-  return [txt, kb([B('💬 پاسخ خودکار', 's:ar')], [B('❤️ عشق/دشمن/رفیق', 's:prel'), B('🥰 ری‌اکشن', 's:prx')], back())];
+  return [txt, kb([B('💬 پاسخ خودکار', 's:ar'), B('🤖 هوش مصنوعی', 's:ai')], [B('❤️ عشق/دشمن/رفیق', 's:prel'), B('🥰 ری‌اکشن', 's:prx')], back())];
 }
 export async function pyTabchi() {
   const tr = await D.tierOf(ownerId());

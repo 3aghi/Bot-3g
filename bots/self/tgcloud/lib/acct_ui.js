@@ -4,6 +4,15 @@ import { meId } from './acct.js';
 import { useAccount } from './account.js';
 import { ownerId, btn, kb, panel, send, edit, answer, kvSet, kvGet, kvDel, getS, putS, esc } from './kit.js';
 import { dialogs } from './tabchi.js';
+
+/** خطای عملیات اکانت ← متن فارسی قابل‌فهم */
+export function humanErr(e) {
+  const t = String(e || ''), f = /FLOOD_WAIT_?(\d+)?/.exec(t);
+  if (f) { const n = Number(f[1] || 0); return `تلگرام موقتاً سرعت را محدود کرده${n ? ` (حدود ${n >= 90 ? Math.ceil(n / 60) + ' دقیقه' : n + ' ثانیه'})` : ''}؛ بعد از چند لحظه دوباره امتحان کن.`; }
+  const M = { TIMEOUT: 'تلگرام دیر جواب داد؛ دوباره امتحان کن.', CHANNEL_PRIVATE: 'به این گروه دسترسی نداری.', PEER_ID_INVALID: 'این چت پیدا نشد.', CHAT_ADMIN_REQUIRED: 'برای این کار باید ادمین باشی.', AUTH_KEY_UNREGISTERED: 'نشست اکانت باطل شده؛ دوباره وارد شو.', SESSION_REVOKED: 'نشست اکانت باطل شده؛ دوباره وارد شو.', USER_DEACTIVATED: 'اکانت غیرفعال شده.', PEER_FLOOD: 'تلگرام ارسال را موقتاً محدود کرده.' };
+  for (const k of Object.keys(M)) if (t.includes(k)) return M[k];
+  return t.slice(0, 120);
+}
 import { watched, toggleWatch, pvGateCfg, SCOPES } from './acct.js';
 
 const PAGE = 8, RESULT_PAGE = 20, RANK = ['normal', 'pro', 'promax', 'vip'];
@@ -52,7 +61,7 @@ async function analysisResult(page = 0) {
   const visible = top.slice(0, selected), pages = Math.max(1, Math.ceil(visible.length / RESULT_PAGE));
   const p = Math.max(0, Math.min(Number(page) || 0, pages - 1));
   const lines = [
-    `پیام‌های بررسی‌شده: ${total.toLocaleString('en-US')} · بازه: ${days} روز`,
+    `پیام‌های بررسی‌شده: ${total.toLocaleString('en-US')} · بازه: ${days} روز${result.partial ? ' (ناقص: تلگرام سرعت را محدود کرد؛ بعداً دوباره بزن)' : ''}`,
     `اعضای فعال شناسایی‌شده: ${top.length.toLocaleString('en-US')} · نمایش: ${Math.min(selected, top.length)} نفر`,
     'مرتب‌سازی: جدیدترین فعالیت در ابتدای فهرست',
     ''
@@ -83,7 +92,7 @@ export async function analysisRun(idx) {
   const c = (d || []).filter(x => x.k !== 'ch')[idx];
   if (!c) return [panel('📊 آنالیز', ['فهرست منقضی شد؛ دوباره باز کن.']), kb([btn('بازگشت', 's:an:0', '')])];
   const r = await useAccount('analyze', { k: c.k, id: c.id, h: c.h, max: ANALYSIS_LIMIT, days: 7 });
-  if (!r.ok) return [panel('📊 آنالیز', [`ناموفق: ${esc(String(r.error || '').slice(0, 120))}`]), kb([btn('بازگشت', 's:an:0', '')])];
+  if (!r.ok) return [panel('📊 آنالیز', [`ناموفق: ${esc(humanErr(r.error))}`]), kb([btn('بازگشت', 's:an:0', '')])];
   await kvSet(ANALYSIS_KEY, { title: c.t || c.id, result: r.r, selected: 30, groupIndex: idx }, 3600);
   return analysisResult(0);
 }
@@ -144,7 +153,7 @@ export async function acctCallback(q, deps) {
       const rows = saved.result.top.map(u => [Number(u.id), { premium: !!u.premium }]).filter(([id]) => Number.isSafeInteger(id));
       const users = await accountTargets(ids);
       const r = await useAccount('scanUsers', { rows, uids: ids, users });
-      if (!r.ok) { await send(q.message.chat.id, `تشخیص ناموفق: ${esc(String(r.error).slice(0,120))}`); return true; }
+      if (!r.ok) { await send(q.message.chat.id, `تشخیص ناموفق: ${esc(humanErr(r.error))}`); return true; }
       await kvSet(SCAN_KEY, r.r, 3600); const [t,k] = await scanResult(); await edit(q,t,k); return true;
     }
     if (act === 'anres') { await answer(q); const [t,k] = await analysisResult(0); await edit(q,t,k); return true; }
@@ -215,7 +224,7 @@ export async function acctMessage(m, state) {
     await kvDel(`st:${m.from.id}`);
     await send(m.chat.id, `🚀 ارسال ${state.mode === 'fwd' ? 'فوروارد' : 'کپی'} به ${state.ids.length} نفر شروع شد. فاصله ارسال مطابق محدودیت‌های اکانت رعایت می‌شود.`);
     const r = await useAccount('broadcast', { mode: state.mode, ref, uids: state.ids, users: state.users || [], scan: !!state.scan });
-    if (!r.ok) await send(m.chat.id, `ارسال ناموفق: ${esc(String(r.error).slice(0,120))}`);
+    if (!r.ok) await send(m.chat.id, `ارسال ناموفق: ${esc(humanErr(r.error))}`);
     return true;
   }
   if (!text) return false;

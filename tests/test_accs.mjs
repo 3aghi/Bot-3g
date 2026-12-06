@@ -58,9 +58,11 @@ globalThis.__saghiFactory = () => true;
 await kvSet(`subon:${row.aid}`, 1, 3600); await cb(OWNER, `s:acode:${row.aid}`); assert.ok(delivered.some(d => d.p.acct?.op === 'lastcode') && said(/11111/)); ok('کد ورود از موتور خود اکانت');
 // کاربر عادی: پول لازم؛ قیمت ندارد → فروشی نیست
 await cb(77, 's:aap:pro'); assert.ok(said(/فروشی نیست/));
-conn.exec(`INSERT INTO settings(key,value) VALUES('gram_price_pro_30','100')`);
+conn.exec(`INSERT INTO settings(key,value) VALUES('gram_price_pro_30','100')`); // قیمت مدل «بدون ورود» نباید مدل شماره را فروشی کند
+await cb(77, 's:aap:pro'); assert.ok(said(/فروشی نیست/)); ok('قیمت دو مدل جداست');
+conn.exec(`INSERT INTO settings(key,value) VALUES('gram_nprice_pro_30','100')`);
 await cb(77, 's:aap:pro'); await cb(77, 's:aad:pro:30'); assert.ok(said(/موجودی کافی نیست/));
 conn.exec(`INSERT INTO gwallet(uid,bal) VALUES(77,150)`);
 await cb(77, 's:aad:pro:30'); await msg(77, '+989123334455'); calls.splice(0); await msg(77, '55275');
-assert.equal(conn.prepare('SELECT bal FROM gwallet WHERE uid=77').get().bal, 50); assert.equal(conn.prepare('SELECT allowed FROM users WHERE uid=77').get().allowed, 1); ok('کاربر عادی: کسر Gram و فعال‌سازی');
+assert.equal(conn.prepare('SELECT bal FROM gwallet WHERE uid=77').get().bal, 50); assert.equal(Number(conn.prepare('SELECT COUNT(*) n FROM accs WHERE uid=77 AND ready=1').get().n), 1); assert.ok(!conn.prepare('SELECT allowed FROM users WHERE uid=77').get()?.allowed, 'مدل شماره، اشتراک بدون‌ورود نمی‌دهد'); ok('کاربر عادی: کسر Gram و فعال‌سازی');
 console.log(`\naccs: ${n} tests passed`);
