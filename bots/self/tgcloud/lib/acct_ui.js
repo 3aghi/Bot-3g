@@ -1,5 +1,6 @@
 // پنل موتور زندهٔ اکانت: گروه‌های تحت نظر، دامنهٔ پاسخ خودکار، جوین اجباری PV، مکث سلف و آنالیز گروه.
 // آنالیز مطابق legacy-v32/self_engine.py و self_ui.py: ۷ روز، تا ۱۰٬۰۰۰ پیام، ۳۰/۵۰/۱۰۰ عضو فعال، مرتب‌شده از جدیدترین.
+import { meId } from './acct.js';
 import { useAccount } from './account.js';
 import { ownerId, btn, kb, panel, send, edit, answer, kvSet, kvGet, kvDel, getS, putS, esc } from './kit.js';
 import { dialogs } from './tabchi.js';
@@ -90,7 +91,8 @@ async function analysisTargets() {
   const saved = await kvGet(ANALYSIS_KEY);
   if (!saved?.result?.top) return [];
   const top = saved.result.top;
-  return top.filter(u => String(u.id) !== String(ownerId())).slice(0, saved.selected || 30).map(u => Number(u.id)).filter(Number.isSafeInteger);
+  const me = String(await meId());
+  return top.filter(u => String(u.id) !== me).slice(0, saved.selected || 30).map(u => Number(u.id)).filter(Number.isSafeInteger);
 }
 async function accountTargets(ids) {
   const saved = await kvGet(ANALYSIS_KEY);

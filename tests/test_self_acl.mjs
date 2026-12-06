@@ -34,6 +34,7 @@ conn.exec(`INSERT INTO replies(uid,keyword,answer,exact) VALUES(${OWNER},'قیم
 let buys = [], queue = [], sent = [], posts = [], fwds = [], says = [], reacts = [], dels = [], gq = [];
 let inl = [], failInline = false;
 setAccount(async (op, a) => {
+  if (op === 'me') return { id: 555, first: 'ب', last: '', premium: false };
   if (op === 'inline') { inl.push(a); if (failInline) throw new Error('BOT_INLINE_DISABLED'); return {}; }
   if (op === 'diff') { const r = a.state ? { state: '{"pts":2}', msgs: queue, users: [{ id: 11, hash: '99', bot: false, name: 'علی' }, { id: 12, hash: '98', bot: true, name: 'ب' }, { id: 13, hash: '97', bot: false, name: 'ج' }] } : { state: '{"pts":1}', msgs: [], users: [] }; queue = []; return { ...r, session: undefined }; }
   if (op === 'send') { sent.push(a); return {}; }
@@ -74,6 +75,8 @@ conn.exec(`DELETE FROM settings WHERE key='acl_welcome'`);
 conn.exec(`INSERT INTO wgroups(k,cid,h,title,welcome_on,welcome_text) VALUES('g','601','9','گ',1,'خوش اومدی {نام_کاربر}')`);
 queue = [{ id: 10, chat: 0, uid: 5, out: true, from: 0, text: "پاسخ 'سلام' علیک", date: 1 }]; await S.tick();
 assert.equal((await get2('SELECT answer FROM replies')).answer, 'علیک'); assert.equal(dels.length, 1); // دستور پاک شد
+// اکانت دوم: هویتِ اکانت (555) با مالک ربات فرق دارد؛ پیام ورودی‌ای که از خودِ اکانت (۵۵۵) باشد پاسخ نمی‌گیرد، ولی مالک ربات (یک کاربر عادی برای این اکانت) پاسخ می‌گیرد
+sent.length = 0; queue = [{ id: 40, chat: 0, uid: 555, from: 555, out: false, text: 'قیمت', date: 9 }]; await S.tick(); assert.equal(sent.length, 0, 'پیام ذخیره‌شدهٔ خودِ اکانت');
 calls.length = 0; queue = [{ id: 11, chat: 0, uid: 5, out: true, from: 0, text: 'پنل', date: 1 }]; await S.tick();
 assert.equal(inl.length, 1); assert.equal(inl[0].bot, 'selfbot'); assert.ok(!calls.some(c => c.m === 'sendMessage' && /Auto AD/.test(c.p.text || '')), 'inline باز شد؛ پیوی لازم نیست');
 failInline = true; calls.length = 0; queue = [{ id: 12, chat: 0, uid: 5, out: true, from: 0, text: 'پنل', date: 1 }]; await S.tick(); failInline = false;

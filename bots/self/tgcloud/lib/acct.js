@@ -2,7 +2,7 @@
 // ری‌اکشن خودکار روی افراد، رابطه (عشق/دشمن/رفیق) و جوین اجباری PV. نظرسنجی هر ~۱۵ ثانیه (PV و گروه‌های ساده + ابرگروه‌های تحت نظر).
 // آنالیز، اسکن Premium/Gift و سندر در acct_ui.js هستند؛ اجرای تلگرامی آن‌ها به عملیات متناظر SDK اکانت متصل است.
 import { tg, ownerId, all, get, run, now, esc, send, flag, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
-import { useAccount, loggedIn } from './account.js';
+import { useAccount, loggedIn, accountRow } from './account.js';
 import { aiReply, aiAcctNote } from './ai_self.js';
 
 const FA = t => String(t).replace(/[۰-۹]/g, d => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
@@ -17,6 +17,14 @@ const GENDERS = { 'پسر': 'male', 'دختر': 'female', 'پت': 'pet' };
 const AWAY_GAP = 6 * 3600, MAX_REPLIES = 40, MAX_GROUPS = 10;
 export const SCOPES = [['all', 'همه‌جا'], ['g', 'فقط گروه‌ها'], ['pv', 'فقط پیوی‌ها']];
 
+/** شناسهٔ تلگرامِ خودِ اکانتِ واردشده (ممکن است با مالک ربات فرق کند: اکانت دوم). کش با شماره. */
+export async function meId() {
+  const acc = await accountRow(), c = String(await getS('acct_me', '')), [ph, id] = c.split('|');
+  if (id && ph === String(acc?.phone || '')) return Number(id);
+  const r = await useAccount('me', {});
+  if (!r.ok || !r.r?.id) return Number(id) || 0;
+  await putS('acct_me', `${acc?.phone || ''}|${r.r.id}`); return Number(r.r.id);
+}
 const note = text => send(ownerId(), text); // تأیید دستورها در پیوی ربات؛ چت‌ها شلوغ نمی‌شوند
 async function capOk(cap) {
   const h = Math.floor(now() / 3600), c = (await kvGet('acl_cnt')) || { h, n: 0 };
@@ -133,14 +141,14 @@ async function replyEngine(m, t, deps, scope) {
   const hits = rows.filter(r => body.includes(r.keyword));
   if (hits.length) { if (await capOk(cap)) await say(t, hits[Math.floor(Math.random() * hits.length)].answer, m.chat === 0 ? 0 : m.id); return true; }
   // هوش مصنوعی: فقط وقتی هیچ پاسخ کلیدی نخورده؛ در گروه فقط وقتی به پیام خود صاحب اکانت ریپلای شده
-  if (m.chat !== 0) { if (!m.reply) return false; const w = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); if (!w.ok || w.r.from !== ownerId()) return false; }
+  if (m.chat !== 0) { if (!m.reply) return false; const w = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); if (!w.ok || w.r.from !== await meId()) return false; }
   return aiReply(m, scope, text => say(t, text, m.chat === 0 ? 0 : m.id), () => capOk(cap), m.chat === 0 ? { k: 'u', id: t.id, h: t.h } : null);
 }
 async function others(m, t, wg, deps, hashes) {
   if (m.join && m.join.length) {
     if (wg && wg.welcome_on && wg.welcome_text) for (const uid of m.join.slice(0, 3)) {
       const u = await userInfo(uid, hashes); const name = u?.name || '';
-      if (uid !== ownerId() && !(u && u.bot)) { await say(t, wg.welcome_text.replace(/\{نام_کاربر\}/g, name || 'دوست عزیز'), 0); }
+      if (uid !== await meId() && !(u && u.bot)) { await say(t, wg.welcome_text.replace(/\{نام_کاربر\}/g, name || 'دوست عزیز'), 0); }
     }
     return;
   }
@@ -158,7 +166,7 @@ async function others(m, t, wg, deps, hashes) {
     }
     return;
   }
-  if (m.from && m.from !== ownerId()) { await reactions(m, t, wg, deps, known); await replyEngine(m, t, deps, 'g'); }
+  if (m.from && m.from !== await meId()) { await reactions(m, t, wg, deps, known); await replyEngine(m, t, deps, 'g'); }
 }
 
 async function route(m, hashes, wgById, deps) {
@@ -166,7 +174,7 @@ async function route(m, hashes, wgById, deps) {
   const t = peerOfMsg(m, wg, hashes);
   if (m.chat === 0) await aiAcctNote(m, t, hashes.get(m.uid)?.name || (await kvGet(`aclh:${m.uid}`))?.name);
   if (m.out) return ownerCmd(m, t, hashes, deps);
-  if (m.chat === 0 && m.uid === ownerId()) return;
+  if (m.chat === 0 && m.uid === await meId()) return;
   if ((await getS('acl_paused', '0')) === '1') return;
   return others(m, t, wg, deps, hashes);
 }
