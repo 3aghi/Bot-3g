@@ -80,14 +80,14 @@ async function resolveSourcePeer(tg, chatId) {
   }
   throw new Error('SOURCE_CHAT_NOT_FOUND_IN_ACCOUNT_DIALOGS');
 }
-const peerOf = (k, id, h) => (k === 'c' ? { _: 'inputPeerChat', chatId: BigInt(String(id)) } : { _: 'inputPeerChannel', channelId: BigInt(String(id)), accessHash: BigInt(String(h)) });
+const peerOf = (k, id, h) => (k === 'c' ? { _: 'inputPeerChat', chatId: Number(String(id)) } : { _: 'inputPeerChannel', channelId: Number(String(id)), accessHash: BigInt(String(h)) });
 // چت خصوصی: اگر هش نداریم و آیدی خود اکانت است (پیام‌های ذخیره‌شده) از inputPeerSelf استفاده می‌شود
 async function anyPeer(tg, a) {
   if (a.k !== 'u') return peerOf(a.k, a.id, a.h);
   if (!a.h || String(a.h) === '0') {
     try { const r = await tg.call({ _: 'users.getUsers', id: [{ _: 'inputUserSelf' }] }); if (r && r[0] && String(num(r[0].id)) === String(a.id)) return { _: 'inputPeerSelf' }; } catch { /* ادامه */ }
   }
-  return { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h || 0)) };
+  return { _: 'inputPeerUser', userId: Number(String(a.id)), accessHash: BigInt(String(a.h || 0)) };
 }
 // پیام ساده‌شده: PV → {chat:0, uid}؛ گروه ساده → {k:'c', cid}؛ ابرگروه → {k:'g', cid}. join=[userId] برای ورود عضو جدید.
 function simpleMsg(m) {
@@ -120,12 +120,12 @@ const OPS = {
   async lastcode(tg) {
     const get = peer => tg.call({ _: 'messages.getHistory', peer, offsetId: 0, offsetDate: 0, addOffset: 0, limit: 8, maxId: 0, minId: 0, hash: 0 });
     let r;
-    try { r = await get({ _: 'inputPeerUser', userId: 777000n, accessHash: 0n }); }
+    try { r = await get({ _: 'inputPeerUser', userId: 777000, accessHash: 0n }); }
     catch {
       const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 30, hash: 0 });
       const u = (d.users || []).find(x => num(x.id) === 777000);
       if (!u) return { code: '', text: '', date: 0 };
-      r = await get({ _: 'inputPeerUser', userId: 777000n, accessHash: u.accessHash });
+      r = await get({ _: 'inputPeerUser', userId: 777000, accessHash: u.accessHash });
     }
     for (const m of r.messages || []) {
       const t = String(m.message || ''), hit = /(?:code|کد)[^\d]{0,40}(\d{5,6})|(\d{5,6})[^\d]{0,40}(?:is your|login)/i.exec(t) || /\b(\d{5})\b/.exec(t);
@@ -183,7 +183,7 @@ const OPS = {
   async send(tg, a) {
     const b = new Uint8Array(8); crypto.getRandomValues(b);
     const randomId = BigInt.asIntN(64, BigInt('0x' + [...b].map(x => x.toString(16).padStart(2, '0')).join('')));
-    await tg.call({ _: 'messages.sendMessage', peer: { _: 'inputPeerUser', userId: BigInt(String(a.uid)), accessHash: BigInt(String(a.hash)) }, message: String(a.text).slice(0, 4000), randomId });
+    await tg.call({ _: 'messages.sendMessage', peer: { _: 'inputPeerUser', userId: Number(String(a.uid)), accessHash: BigInt(String(a.hash)) }, message: String(a.text).slice(0, 4000), randomId });
     return {};
   },
   // فهرست گروه/کانال‌های اکانت (برای انتخاب مقصد تبچی): k: g=ابرگروه c=گروه ساده ch=کانال
@@ -200,7 +200,7 @@ const OPS = {
     return { chats: out.slice(0, 80) };
   },
   // ارسال متن به یک گروه/کانال: { k, id, h, text }
-  async post(tg, a) { await tg.call({ _: 'messages.sendMessage', peer: a.k === 'u' ? { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h), message: String(a.text).slice(0, 4000), randomId: rid() }); return {}; },
+  async post(tg, a) { await tg.call({ _: 'messages.sendMessage', peer: a.k === 'u' ? { _: 'inputPeerUser', userId: Number(String(a.id)), accessHash: BigInt(String(a.h)) } : peerOf(a.k, a.id, a.h), message: String(a.text).slice(0, 4000), randomId: rid() }); return {}; },
   // پست‌های تازهٔ یک کانال بعد از minId (و اگر minId=0 فقط آخرین شناسه): { k, id, h, min } → { last, ids }
   async history(tg, a) {
     const r = await tg.call({ _: 'messages.getHistory', peer: peerOf(a.k, a.id, a.h), offsetId: 0, offsetDate: 0, addOffset: 0, limit: 15, maxId: 0, minId: 0, hash: 0 });
@@ -210,7 +210,7 @@ const OPS = {
   },
   // آخرین پیام‌های یک گفتگوی خصوصی (برای فهم سطح رابطه): { k:'u', id, h } → { msgs:[{o,t}] } قدیمی‌ترین اول؛ استیکر/گیف/عکس با توضیح کوتاه
   async convo(tg, a) {
-    const r = await tg.call({ _: 'messages.getHistory', peer: { _: 'inputPeerUser', userId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) }, offsetId: 0, offsetDate: 0, addOffset: 0, limit: 40, maxId: 0, minId: 0, hash: 0 });
+    const r = await tg.call({ _: 'messages.getHistory', peer: { _: 'inputPeerUser', userId: Number(String(a.id)), accessHash: BigInt(String(a.h)) }, offsetId: 0, offsetDate: 0, addOffset: 0, limit: 40, maxId: 0, minId: 0, hash: 0 });
     const kind = m => {
       const x = m.media; if (!x) return '';
       if (x._ === 'messageMediaPhoto') return '[عکس]';
@@ -237,7 +237,7 @@ const OPS = {
   async gpoll(tg, a) {
     const out = [];
     for (const c of (a.chans || []).slice(0, 8)) {
-      const ch = { _: 'inputChannel', channelId: BigInt(String(c.id)), accessHash: BigInt(String(c.h)) };
+      const ch = { _: 'inputChannel', channelId: Number(String(c.id)), accessHash: BigInt(String(c.h)) };
       try {
         if (!c.pts) { const f = await tg.call({ _: 'channels.getFullChannel', channel: ch }); out.push({ id: c.id, pts: f.fullChannel.pts, msgs: [], users: [] }); continue; }
         const d = await tg.call({ _: 'updates.getChannelDifference', channel: ch, filter: { _: 'channelMessagesFilterEmpty' }, pts: Number(c.pts), limit: 100 });
@@ -267,7 +267,7 @@ const OPS = {
       const bu = (rb.users || []).find(u => u.bot);
       if (!bu) throw new Error('BOT_NOT_FOUND');
       step = 'results';
-      const res = await tg.call({ _: 'messages.getInlineBotResults', bot: { _: 'inputUser', userId: BigInt(String(bu.id)), accessHash: BigInt(String(bu.accessHash ?? 0)) }, peer, query: String(a.query || 'panel'), offset: '' });
+      const res = await tg.call({ _: 'messages.getInlineBotResults', bot: { _: 'inputUser', userId: Number(String(bu.id)), accessHash: BigInt(String(bu.accessHash ?? 0)) }, peer, query: String(a.query || 'panel'), offset: '' });
       const first = (res.results || [])[0];
       if (!first) throw new Error('INLINE_EMPTY');
       step = 'send';
@@ -286,13 +286,13 @@ const OPS = {
   // حذف پیام‌های خود اکانت (برای دستورها): { k, id, h, ids }
   async del(tg, a) {
     if (a.k === 'u' || a.k === 'c') await tg.call({ _: 'messages.deleteMessages', revoke: true, id: a.ids.map(Number) });
-    else await tg.call({ _: 'channels.deleteMessages', channel: { _: 'inputChannel', channelId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) }, id: a.ids.map(Number) });
+    else await tg.call({ _: 'channels.deleteMessages', channel: { _: 'inputChannel', channelId: Number(String(a.id)), accessHash: BigInt(String(a.h)) }, id: a.ids.map(Number) });
     return {};
   },
   // آیا کاربر عضو کانال است؟ { chat(username), uid, hash }
   async member(tg, a) {
     const ch = await resolveChannel(tg, a.chat);
-    try { await tg.call({ _: 'channels.getParticipant', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash }, participant: { _: 'inputPeerUser', userId: BigInt(String(a.uid)), accessHash: BigInt(String(a.hash)) } }); return { member: true }; }
+    try { await tg.call({ _: 'channels.getParticipant', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash }, participant: { _: 'inputPeerUser', userId: Number(String(a.uid)), accessHash: BigInt(String(a.hash)) } }); return { member: true }; }
     catch (e) { if (/USER_NOT_PARTICIPANT/.test(String(e?.text || e?.message))) return { member: false }; throw e; }
   },
   // تاس: { k, id, h } → مقدار
@@ -306,7 +306,7 @@ const OPS = {
   // فرستندهٔ یک پیام (برای دستورهای ریپلای): { k, id, h, msg } → { from, name, bot }
   async who(tg, a) {
     const r = a.k === 'g'
-      ? await tg.call({ _: 'channels.getMessages', channel: { _: 'inputChannel', channelId: BigInt(String(a.id)), accessHash: BigInt(String(a.h)) }, id: [{ _: 'inputMessageID', id: Number(a.msg) }] })
+      ? await tg.call({ _: 'channels.getMessages', channel: { _: 'inputChannel', channelId: Number(String(a.id)), accessHash: BigInt(String(a.h)) }, id: [{ _: 'inputMessageID', id: Number(a.msg) }] })
       : await tg.call({ _: 'messages.getMessages', id: [{ _: 'inputMessageID', id: Number(a.msg) }] });
     const m = (r.messages || []).find(x => x._ === 'message'); if (!m || !m.fromId || m.fromId._ !== 'peerUser') return { from: 0 };
     const u = (r.users || []).find(x => num(x.id) === num(m.fromId.userId));
@@ -363,7 +363,7 @@ const OPS = {
       const uid = String(user.uid ?? user.id ?? '');
       if (!uid || !user.hash || user.hash === '0') { unknown.push(Number(uid) || 0); continue; }
       try {
-        const peer = { _: 'inputPeerUser', userId: BigInt(uid), accessHash: BigInt(String(user.hash)) };
+        const peer = { _: 'inputPeerUser', userId: Number(uid), accessHash: BigInt(String(user.hash)) };
         const r = await tg.call({ _: 'payments.getSavedStarGifts', peer, offset: '', limit: 1 });
         if (num(r.count) > 0 || (r.gifts || []).length > 0) gift.push(Number(uid));
       } catch {
@@ -409,7 +409,7 @@ const OPS = {
     let ok = 0, bad = 0;
     for (const user of users) {
       try {
-        const toPeer = { _: 'inputPeerUser', userId: BigInt(String(user.uid)), accessHash: BigInt(String(user.hash)) };
+        const toPeer = { _: 'inputPeerUser', userId: Number(String(user.uid)), accessHash: BigInt(String(user.hash)) };
         if (a.mode === 'fwd') {
           await tg.call({ _: 'messages.forwardMessages', fromPeer, toPeer, id: [srcId], randomId: [rid()] });
         } else {
