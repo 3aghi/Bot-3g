@@ -11,5 +11,5 @@ globalThis.__saghiRx = () => als.getStore()?.rx || null;
 globalThis.__saghiFactory = () => !!als.getStore()?.factory;
 // موتور مستقل هر اکانتِ شماره‌ای: DO جدا با شمارهٔ aid (0 = ربات اصلی)؛ me = آیدی تلگرام خودِ اکانت؛ subApi = مدیریت موتورها از ربات اصلی
 globalThis.__saghiSub = () => als.getStore()?.sub || 0;
-globalThis.__saghiMe = () => als.getStore()?.me || 0;
+globalThis.__saghiMe = () => als.getStore()?.acctMe || 0;
 globalThis.__saghiSubApi = () => als.getStore()?.subApi || null;
