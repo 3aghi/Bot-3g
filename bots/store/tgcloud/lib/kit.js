@@ -37,8 +37,10 @@ export async function tg(method, params) {
 }
 export const send = (chat_id, text, reply_markup, extra = {}) =>
   tg('sendMessage', { chat_id, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(reply_markup ? { reply_markup } : {}), ...extra });
+// پیام inline (پنلِ باز‌شده در چت) با inline_message_id و پیام Business با business_connection_id ویرایش می‌شود
 export const edit = (q, text, reply_markup) =>
-  tg('editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(reply_markup ? { reply_markup } : {}) });
+  tg('editMessageText', { ...(q.message?.inline ? { inline_message_id: q.message.inline } : { chat_id: q.message.chat.id, message_id: q.message.message_id }),
+    ...(q.message?.business_connection_id ? { business_connection_id: q.message.business_connection_id } : {}), text, parse_mode: 'HTML', disable_web_page_preview: true, ...(reply_markup ? { reply_markup } : {}) });
 export const answer = (q, text = '', alert = false) => tg('answerCallbackQuery', { callback_query_id: q.id, ...(text ? { text, show_alert: alert } : {}) });
 
 // ── تنظیمات و حافظهٔ موقت (kv با TTL) ──
