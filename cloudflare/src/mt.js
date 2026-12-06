@@ -263,10 +263,10 @@ const OPS = {
     const rb = await tg.call({ _: 'contacts.resolveUsername', username: String(a.bot).replace(/^@/, '') });
     const bu = (rb.users || []).find(u => u.bot);
     if (!bu) throw new Error('BOT_NOT_FOUND');
-    const res = await tg.call({ _: 'messages.getInlineBotResults', bot: { _: 'inputUser', userId: bu.id, accessHash: bu.accessHash }, peer, query: String(a.query || 'panel'), offset: '' });
+    const res = await tg.call({ _: 'messages.getInlineBotResults', bot: { _: 'inputUser', userId: BigInt(String(bu.id)), accessHash: BigInt(String(bu.accessHash ?? 0)) }, peer, query: String(a.query || 'panel'), offset: '' });
     const first = (res.results || [])[0];
     if (!first) throw new Error('INLINE_EMPTY');
-    await tg.call({ _: 'messages.sendInlineBotResult', peer, randomId: rid(), queryId: res.queryId, id: first.id });
+    await tg.call({ _: 'messages.sendInlineBotResult', peer, randomId: rid(), queryId: BigInt(String(res.queryId)), id: String(first.id) });
     return {};
   },
   // ری‌اکشن روی پیام در هر چت: { k, id, h, msg, emoji }
