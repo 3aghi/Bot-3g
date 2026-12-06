@@ -53,7 +53,13 @@ async function ownerCmd(m, t, hashes, deps) {
     await del();
     const me = await tg('getMe', {});
     const r = me.ok && me.r.username ? await useAccount('inline', { k: t.k, id: t.id, h: t.h, bot: me.r.username, query: globalThis.__saghiSub?.() ? `panel~${globalThis.__saghiSub()}` : 'panel' }) : { ok: false, error: 'NO_BOT' };
-    if (!r.ok) { if (deps?.openPanel) await deps.openPanel(); await note(`⚠️ پنل در همین چت باز نشد (${String(r.error || '').slice(0, 40)}). در BotFather برای ربات «/setinline» را روشن کن؛ فعلاً پنل در پیوی ربات آمد.`); }
+    if (!r.ok) {
+      // تشخیص دقیق: آیا inline روشن است؟ آیا webhook نوع inline_query را می‌گیرد؟
+      const wi = await tg('getWebhookInfo', {}), allowed = wi.ok ? (wi.r.allowed_updates || []) : null;
+      const diag = [`inline روشن: ${me.ok ? (me.r.supports_inline_queries ? 'بله' : 'خیر') : '؟'}`, `webhook inline_query: ${allowed === null ? '؟' : (!allowed.length || allowed.includes('inline_query')) ? 'بله' : 'خیر (در ربات مادر «به‌روزرسانی همه» بزن)'}`, `ربات: @${me.ok ? me.r.username : '؟'}`].join(' | ');
+      if (deps?.openPanel) await deps.openPanel();
+      await note(`⚠️ پنل در همین چت باز نشد.\nخطا: ${esc(String(r.error || '').slice(0, 120))}\n${diag}\nفعلاً پنل در پیوی ربات آمد.`);
+    }
     return;
   }
   const mr = RE_REPLY.exec(text);
