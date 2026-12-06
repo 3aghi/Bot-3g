@@ -264,14 +264,17 @@ const OPS = {
       const peer = await anyPeer(tg, a);
       step = 'resolve';
       const rb = await tg.call({ _: 'contacts.resolveUsername', username: String(a.bot).replace(/^@/, '') });
-      const bu = (rb.users || []).find(u => u.bot);
+      const want = String(a.bot).replace(/^@/, '').toLowerCase();
+      const us = (rb.users || []).filter(x => x._ === 'user' && x.accessHash !== undefined);
+      const bu = us.find(x => String(x.username || '').toLowerCase() === want) || us.find(x => x.bot);
       if (!bu) throw new Error('BOT_NOT_FOUND');
+      if (!bu.bot) throw new Error('NOT_A_BOT');
       step = 'results';
-      const res = await tg.call({ _: 'messages.getInlineBotResults', bot: { _: 'inputUser', userId: Number(String(bu.id)), accessHash: BigInt(String(bu.accessHash ?? 0)) }, peer, query: String(a.query || 'panel'), offset: '' });
+      const res = await tg.call({ _: 'messages.getInlineBotResults', bot: { _: 'inputUser', userId: bu.id, accessHash: bu.accessHash }, peer, query: String(a.query || 'panel'), offset: '' });
       const first = (res.results || [])[0];
       if (!first) throw new Error('INLINE_EMPTY');
       step = 'send';
-      await tg.call({ _: 'messages.sendInlineBotResult', peer, randomId: rid(), queryId: BigInt(String(res.queryId)), id: String(first.id) });
+      await tg.call({ _: 'messages.sendInlineBotResult', peer, randomId: rid(), queryId: res.queryId, id: first.id });
       return {};
     } catch (e) {
       const fr = String(e?.stack || '').split('\n').slice(1, 3).map(x => x.trim().replace(/^at /, '').slice(0, 70)).join(' < ');
