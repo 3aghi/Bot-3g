@@ -113,7 +113,7 @@ function simpleMsg(m) {
 const activeBroadcasts = new Set();
 const TIER_ORDER = ['normal', 'pro', 'promax', 'vip'];
 const requireTier = min => {
-  const tier = String(current().tier || 'normal').toLowerCase();
+  const c = current(), tier = String(c.acctTier || c.tier || 'normal').toLowerCase();
   if (TIER_ORDER.indexOf(tier) < TIER_ORDER.indexOf(min)) throw new Error('TIER_REQUIRED_' + min.toUpperCase());
 };
 const OPS = {
@@ -265,6 +265,8 @@ const OPS = {
   // باز کردن پنل در همان چت با حالت inline ربات (مثل پایتون): { k, id, h, bot, query }
   async inline(tg, a) {
     let step = 'peer';
+    // حذف پیام «پنل» هم‌زمان با ساخت پنل، در همان اتصال (سرعت)
+    const delP = a.delIds?.length ? OPS.del(tg, { k: a.k, id: a.id, h: a.h, ids: a.delIds }).catch(() => {}) : null;
     try {
       const peer = await anyPeer(tg, a);
       step = 'resolve';
@@ -280,8 +282,10 @@ const OPS = {
       if (!first) throw new Error('INLINE_EMPTY');
       step = 'send';
       await tg.call({ _: 'messages.sendInlineBotResult', peer, randomId: rid(), queryId: res.queryId, id: first.id });
+      if (delP) await delP;
       return {};
     } catch (e) {
+      if (delP) await delP;
       const fr = String(e?.stack || '').split('\n').slice(1, 3).map(x => x.trim().replace(/^at /, '').slice(0, 70)).join(' < ');
       throw new Error(`${step}: ${String(e?.message || e).slice(0, 60)} @ ${fr}`);
     }
@@ -419,12 +423,13 @@ const OPS = {
     if (!users.length) throw new Error('NO_RECIPIENTS');
     const selfPeer = { _: 'inputPeerSelf' };
     let fromPeer = selfPeer;
-    if (a.mode === 'fwd') {
+    if (a.src) fromPeer = await anyPeer(tg, a.src); // پیام همان چتی که پنل در آن باز شده
+    else if (a.mode === 'fwd') {
       fromPeer = await resolveSourcePeer(tg, a.ref?.chat_id);
     }
     const srcId = Number(a.ref?.message_id);
     if (!Number.isSafeInteger(srcId) || srcId < 1) throw new Error('BAD_SOURCE_MESSAGE');
-    let ok = 0, bad = 0;
+    let ok = 0, bad = 0, flood = 0;
     for (const user of users) {
       try {
         const toPeer = { _: 'inputPeerUser', userId: Number(String(user.uid)), accessHash: L(String(user.hash)) };
@@ -434,15 +439,15 @@ const OPS = {
           await tg.call({ _: 'messages.copyMessages', fromPeer, toPeer, id: [srcId], randomId: [rid()] });
         }
         ok++;
-      } catch { bad++; }
-      await new Promise(resolve => setTimeout(resolve, 1000 + Math.floor(Math.random() * 4001)));
+      } catch (e) { bad++; const w = floodSecs(e); if (w) { flood = w; break; } }
+      if (user !== users[users.length - 1]) await new Promise(resolve => setTimeout(resolve, 1000 + Math.floor(Math.random() * 4001)));
     }
-    try {
+    if (a.report !== false) try {
       await tg.call({ _: 'messages.sendMessage', peer: selfPeer,
         message: `${a.mode === 'fwd' ? '🔁 فوروارد' : '📨 ارسال'} همگانی تمام شد.\\n✅ موفق: ${ok} | ❌ ناموفق: ${bad}`,
         randomId: rid() });
     } catch { /* گزارش نباید نتیجهٔ ارسال را تغییر دهد */ }
-    return { ok, bad, total: users.length };
+    return { ok, bad, total: users.length, flood };
   },
   // گفتگوهای خصوصی موجود (طرف‌حساب‌های واقعی، نه اعضای گروه): { k:'u', id, h, t }
   async pvs(tg) {

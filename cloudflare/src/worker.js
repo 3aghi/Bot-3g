@@ -72,7 +72,7 @@ export class Bot extends DurableObject {
 
   // ── ربات فرزند ──
   async config() { return (await this.ctx.storage.get('cfg')) || null; }
-  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: cfg.sub ? !!cfg.fac : String(cfg.ownerId) === '7535343420', sub: cfg.sub || 0, acctMe: cfg.me || 0, subApi: cfg.dir === 'self' && !cfg.sub ? this.subApi(cfg) : null, tier: cfg.tier, gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
+  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: cfg.sub ? !!cfg.fac : String(cfg.ownerId) === '7535343420', sub: cfg.sub || 0, acctMe: cfg.me || 0, subApi: cfg.dir === 'self' && !cfg.sub ? this.subApi(cfg) : null, tier: cfg.tier, acctTier: cfg.sub ? (cfg.subTier || 'normal') : (String(cfg.ownerId) === '7535343420' ? 'vip' : cfg.tier), gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
   // ── پل ری‌اکشن: ممبرگیر سلطنتی ← اکانت‌های سلف (استخر در DO سراسری) ──
   async poolAdd(id) { const l = (await this.ctx.storage.get('pl')) || []; id = String(id); if (!l.includes(id)) { l.push(id); await this.ctx.storage.put('pl', l.slice(-200)); } return true; }
   async poolDel(id) { const l = (await this.ctx.storage.get('pl')) || []; await this.ctx.storage.put('pl', l.filter(x => x !== String(id))); return true; }
@@ -297,7 +297,7 @@ export class Bot extends DurableObject {
   }
   async subStart(parent, aid, p) {
     const holder = Number(p.holder); if (!Number.isSafeInteger(holder) || holder <= 0) throw new Error('bad holder');
-    const cfg = { ...parent, dir: 'self', sub: Number(aid), me: Number(p.me) || 0, fac: String(parent.ownerId) === '7535343420', ownerId: holder, enabled: true, expiresAt: 0 };
+    const cfg = { ...parent, dir: 'self', sub: Number(aid), subTier: String(p.tier || 'normal'), me: Number(p.me) || 0, fac: String(parent.ownerId) === '7535343420', ownerId: holder, enabled: true, expiresAt: 0 };
     await this.ctx.storage.put('cfg', cfg);
     this.run(KINDS.self, {}, () => {});
     const sql = this.ctx.storage.sql, set = (k, v, keep) => sql.exec(keep ? 'INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)' : 'INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
@@ -340,7 +340,7 @@ export class Bot extends DurableObject {
     let again = true; // خطای موقت زنجیرهٔ آلارم را قطع نکند
     try { again = await this.run(kind, await this.childStore(cfg), () => kind.tick()); }
     catch (e) { console.error('tick failed', cfg.botId, e?.message || e); }
-    if (again === 'fast' || again === 'turbo') { const at = Date.now() + (again === 'turbo' ? 4000 : 15000), cur = await this.ctx.storage.getAlarm(); if (!cur || cur > at) await this.ctx.storage.setAlarm(at); }
+    if (again === 'fast' || again === 'turbo') { const at = Date.now() + (again === 'turbo' ? 2000 : 15000), cur = await this.ctx.storage.getAlarm(); if (!cur || cur > at) await this.ctx.storage.setAlarm(at); }
     else if (again) await this.arm(); else await this.armExpiry(cfg);
   }
   // ── هشدار پایان اشتراک (۳ روز و ۱ روز مانده) به مالک، با خود ربات فرزند ──

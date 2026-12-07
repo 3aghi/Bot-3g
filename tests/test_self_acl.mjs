@@ -155,6 +155,9 @@ assert.match(dash.p.text, /پنل سلف/); assert.match(dash.p.text, /Auto AD/)
 const datas = JSON.stringify(dash.p.reply_markup).match(/[sg]:[a-z:0-9_]+/g);
 for (const d of ['s:tabchi', 's:gf', 's:chat', 's:clk', 's:tools', 's:help']) assert.ok(datas.includes(d), d);
 for (const d of ['s:ai', 'g:w', 's:acp', 's:aci', 's:own', 's:acl']) assert.ok(!datas.includes(d), 'نباید در پنل اکانت باشد: ' + d);
+assert.match(dash.p.text, /Self panel/); assert.match(dash.p.text, /On off/); assert.match(dash.p.text, /Time/);
+calls.length = 0; await S.onCallback({ id: 'q', from: { id: OWNER }, data: 's:tabchi', message: { message_id: 5, chat: { id: OWNER } } });
+const tabv = calls.filter(c => c.m === 'editMessageText').pop().p; assert.ok(JSON.stringify(tabv.reply_markup).includes('s:ads') && JSON.stringify(tabv.reply_markup).includes('s:fwds'), 'تبلیغات و فوروارد دو دکمهٔ جدا');
 for (const t of ['Auto AD | تبچی', 'Auto Nft | خرید', 'Auto chat | چت', 'Story | وضعیت', 'ابزار ها | Tools', 'Halp | راهنما']) assert.ok(JSON.stringify(dash.p.reply_markup).includes(t), t);
 conn.exec(`UPDATE account SET ready=0, session=''`); conn.exec(`UPDATE account SET api_id=123456, api_hash='${'a'.repeat(32)}'`);
 calls.length = 0;

@@ -16,17 +16,17 @@ const lk = (tr, min) => (hasTier(tr, min) ? '' : '🔒 ');
 
 async function subBlock() {
   const u = await get('SELECT until FROM users WHERE uid=:u', { u: ownerId() });
-  if (!u?.until) return '⏳ اشتراک: <b>بدون سقف</b>';
+  if (!u?.until) return '⏳ <b>Time</b>: اشتراک: <b>بدون سقف</b>';
   const d = Math.ceil((u.until - now()) / 86400);
-  return d > 0 ? `⏳ اشتراک: <b>${d} روز مانده</b> (تا ${new Date(u.until * 1000).toISOString().slice(0, 10)})` : '⏳ اشتراک: <b>منقضی شده</b>';
+  return d > 0 ? `⏳ <b>Time</b>: اشتراک: <b>${d} روز مانده</b> (تا ${new Date(u.until * 1000).toISOString().slice(0, 10)})` : '⏳ <b>Time</b>: اشتراک: <b>منقضی شده</b>';
 }
 export async function pyHome() {
   const [tr, acc] = [await D.tierOf(ownerId()), await accountRow()];
   const eng = await flag('acl_on', '1'), paused = (await getS('acl_paused', '0')) === '1', on = eng && !paused;
-  const txt = [`🤖 <b>پنل سلف</b>`, `👤 <code>…${esc(String(acc?.phone || '').slice(-4))}</code>`, await subBlock(),
-    `🔌 وضعیت: ${on ? '🟢 روشن' : '🔴 خاموش'} · 🏷 پلن: <b>${NAME[tr]}</b>`, '',
+  const txt = [`🤖 <b>Self panel</b>: پنل سلف`, `👤 <b>Pv</b>: <code>…${esc(String(acc?.phone || '').slice(-4))}</code>`, await subBlock(),
+    `🔌 <b>On off</b>: وضعیت: ${on ? '🟢 روشن' : '🔴 خاموش'} · 🏷 پلن: <b>${NAME[tr]}</b>`, '',
     '🃏 <b>Auto AD</b>: تبلیغات، فوروارد کانال، سندر و آنالیز', '🎁 <b>Auto Nft</b>: خرید خودکار گیفت', '💬 <b>Auto chat</b>: پاسخ خودکار، عشق/دشمن/رفیق، ری‌اکشن',
-    '💥 <b>Story</b>: ساعت یا وضعیت آنلاین کنار نام', '🧰 <b>Tools</b>: خوشامد گروه، جوین اجباری پیوی', '📚 <b>Halp</b>: راهنما و آمار', '🔒 = نیازمند پلن بالاتر'].join('\n');
+    '💥 <b>Story</b>: ساعت یا وضعیت آنلاین کنار نام', '🧰 <b>Tools</b>: خوشامد گروه، جوین اجباری پیوی', '📚 <b>Halp</b>: راهنما و آمار', '🔒 <b>Need</b> = نیازمند پلن بالاتر'].join('\n');
   return [txt, kb(
     [B(lk(tr, 'promax') + '🃏Auto AD | تبچی🃏', 's:tabchi'), B(lk(tr, 'vip') + '🎁Auto Nft | خرید🎁', 's:gf')],
     [B('💬Auto chat | چت💬', 's:chat'), B('💥Story | وضعیت💥', 's:clk')],
@@ -35,29 +35,29 @@ export async function pyHome() {
 export async function pyChat() {
   const n = async q => Number((await get(q)).n || 0);
   const [nr, nrel, nrx, tr] = [await n('SELECT COUNT(*) AS n FROM replies'), await n('SELECT COUNT(*) AS n FROM rels'), await n('SELECT COUNT(*) AS n FROM areact'), await D.tierOf(ownerId())];
-  const txt = ['💬 <b>Auto chat | چت</b>', '━━━━━━━━━━━━━━━', `💬 <b>پاسخ خودکار</b> (${nr}): به کلمه‌ها در گروه/پیوی جواب می‌دهد.`, `❤️ <b>عشق / دشمن / رفیق</b> (${nrel}): برای هر نفر جملهٔ مخصوص.`,
-    `🥰 <b>ری‌اکشن</b> (${nrx}): روی همهٔ پیام‌های یک نفر ری‌اکشن می‌زند.`, '', `⏱ سقف پاسخ خودکار: <b>${CAP[tr]}</b>`].join('\n');
+  const txt = ['💬 <b>Auto chat | چت</b>', '━━━━━━━━━━━━━━━', `💬 <b>Reply</b> (${nr}): پاسخ خودکار؛ به کلمه‌ها در گروه/پیوی جواب می‌دهد.`, `❤️ <b>Love · Enemy · Friend</b> (${nrel}): عشق/دشمن/رفیق: برای هر نفر جملهٔ مخصوص.`,
+    `🥰 <b>React</b> (${nrx}): ری‌اکشن؛ روی همهٔ پیام‌های یک نفر ری‌اکشن می‌زند.`, '', `⏱ <b>Limit</b>: سقف پاسخ خودکار <b>${CAP[tr]}</b> در ساعت`].join('\n');
   return [txt, kb([B('💬 پاسخ خودکار', 's:ar'), B('🤖 هوش مصنوعی', 's:ai')], [B('❤️ عشق/دشمن/رفیق', 's:prel'), B('🥰 ری‌اکشن', 's:prx')], back())];
 }
 export async function pyTabchi() {
   const tr = await D.tierOf(ownerId());
-  const txt = ['🃏 <b>Auto AD | تبچی</b>', '━━━━━━━━━━━━━━━', '📢 <b>تبلیغات</b>: بنر + مقصد + زمان‌بندی.', '🔁 <b>فوروارد کانال</b>: پست‌های جدید کانال را خودکار فوروارد می‌کند.',
-    '🔍 <b>سندر و آنالیز</b>: فعال‌های یک گروه، ارسال/فوروارد همگانی و تشخیص Premium/Gift.', '', '🔒 = نیازمند پلن بالاتر'].join('\n');
-  return [txt, kb([B(lk(tr, 'promax') + '📢 تبلیغات', 's:tb'), B(lk(tr, 'promax') + '🔁 فوروارد کانال', 's:tb')], [B(lk(tr, 'pro') + '🔍 سندر و آنالیز', 's:an:0')], back())];
+  const txt = ['🃏 <b>Auto AD | تبچی</b>', '━━━━━━━━━━━━━━━', '📢 <b>Ads</b>: تبلیغات؛ بنر + مقصد + زمان‌بندی.', '🔁 <b>Forward</b>: فوروارد کانال؛ پست‌های جدید کانال را خودکار فوروارد می‌کند.',
+    '🔍 <b>Sender</b>: سندر و آنالیز؛ فعال‌های یک گروه، ارسال/فوروارد همگانی و تشخیص Premium/Gift.', '', '🔒 <b>Need</b> = نیازمند پلن بالاتر'].join('\n');
+  return [txt, kb([B(lk(tr, 'promax') + '📢 تبلیغات', 's:ads'), B(lk(tr, 'promax') + '🔁 فوروارد کانال', 's:fwds')], [B(lk(tr, 'pro') + '🔍 سندر و آنالیز', 's:an:0')], back())];
 }
 export async function pyTools() {
   const tr = await D.tierOf(ownerId());
   const nw = Number((await get('SELECT COUNT(*) AS n FROM wgroups WHERE welcome_on=1')).n || 0);
-  const txt = ['🧰 <b>ابزار ها | Tools</b>', '━━━━━━━━━━━━━━━', `👋 <b>خوشامد گروه</b> (${nw} گروه): با ورود هر عضو جدید او را تگ می‌کند.`,
-    '🔒 <b>جوین اجباری پیوی</b>: فقط اعضای کانالت می‌توانند در پیوی پیام بدهند.', '', '⌨️ <b>دستورها</b> (در هر چتی):', '• <code>سلف اف</code> / <code>سلف آن</code> — خاموش/روشن‌کردن سلف',
+  const txt = ['🧰 <b>ابزار ها | Tools</b>', '━━━━━━━━━━━━━━━', `👋 <b>Welcome</b> (${nw}): خوشامد گروه؛ با ورود هر عضو جدید او را تگ می‌کند.`,
+    '🔒 <b>Join</b>: جوین اجباری پیوی؛ فقط اعضای کانالت می‌توانند در پیوی پیام بدهند.', '', '⌨️ <b>Commands</b>: دستورها (در هر چتی):', '• <code>سلف اف</code> / <code>سلف آن</code> — خاموش/روشن‌کردن سلف',
     '• <code>تاس 4</code> — تاسی که عدد دلخواه (۱ تا ۶) بیاید', '• <code>پنل</code> — باز کردن همین پنل'].join('\n');
   return [txt, kb([B('👋 خوشامد گروه', 's:wg:0'), B(lk(tr, 'pro') + '🔒 جوین اجباری پیوی', 's:pvg')], [B('✏️ خوشامد پیوی', 's:aclw')], back())];
 }
 export async function pyStory() {
   const f = await D.fx(), font = Number(await getS('fx_font', '0'));
   const on = v => (v ? '✅ روشن' : '⛔ خاموش');
-  const txt = ['💥 <b>Story | وضعیت</b>', `ساعت کنار نام: ${on(f.name_on)}`, `ساعت در بیو: ${on(f.bio_on)}`, `فونت: <b>${D.fonts[font][1]}</b>`, '',
-    `نمونه: <b>${esc(f.first_name || 'نام')} | ${new Date(Date.now() + 12600000).toISOString().slice(11, 16)}</b>`, 'ساعت فقط در مرز هر دقیقه به‌روز می‌شود.'].join('\n');
+  const txt = ['💥 <b>Story | وضعیت</b>', `🕐 <b>Name clock</b>: ساعت کنار نام ${on(f.name_on)}`, `📝 <b>Bio clock</b>: ساعت در بیو ${on(f.bio_on)}`, `🔤 <b>Font</b>: فونت <b>${D.fonts[font][1]}</b>`, '',
+    `👁 <b>Demo</b>: نمونه <b>${esc(f.first_name || 'نام')} | ${new Date(Date.now() + 12600000).toISOString().slice(11, 16)}</b>`, 'ساعت فقط در مرز هر دقیقه به‌روز می‌شود.'].join('\n');
   return [txt, kb([B((f.name_on ? '⏸ ' : '▶️ ') + 'ساعت کنار نام', 's:pfx:name_on'), B((f.bio_on ? '⏸ ' : '▶️ ') + 'ساعت در بیو', 's:pfx:bio_on')], [B('🔤 فونت: ' + D.fonts[font][1], 's:pfxf')], back())];
 }
 async function nameOf(id) { const x = await kvGet(`aclh:${id}`); return x?.name || String(id); }

@@ -24,16 +24,17 @@ async function targetsOf(id, forRun = false) {
   return list;
 }
 
-export async function tbMenu() {
-  const jobs = await jobsOf();
-  const rows = jobs.map(j => [btn(`${j.enabled ? '✅' : '⛔'} ${KIND[j.kind].slice(0, 2)} ${short(j.name || 'بدون نام', 24)}`, `s:tbj:${j.id}`, '')]);
-  if (jobs.length < MAX_JOBS) rows.push([btn('➕ تبلیغ جدید', 's:tbn:ad', 'success'), btn('➕ فوروارد جدید', 's:tbn:fwd', 'success')]);
-  rows.push([btn('بازگشت', 's:acc', '')]);
-  return [panel('🃏 تبچی', [
-    'تبلیغ زمان‌بندی‌شده و فوروارد خودکار پست کانال به گروه/کانال‌هایی که خودت انتخاب می‌کنی.',
-    `حداقل فاصلهٔ تبلیغ ${MIN_INTERVAL} دقیقه؛ بین ارسال‌ها تأخیر گذاشته می‌شود. ارسال بیش‌ازحد ممکن است اکانتت را محدود کند.`,
-    jobs.length ? '' : 'هنوز موردی نساخته‌ای.'
-  ].filter(x => x !== '')), kb(...rows)];
+/** فهرست کارها: kind = 'ad' (تبلیغات) یا 'fwd' (فوروارد کانال) — مثل پایتون دو صفحهٔ جدا. */
+export async function tbMenu(kind = 'ad') {
+  kind = kind === 'fwd' ? 'fwd' : 'ad';
+  const all_ = await jobsOf(), jobs = all_.filter(j => j.kind === kind);
+  const title = kind === 'ad' ? '📢 <b>Ads | تبلیغات (تبچی)</b>' : '🔁 <b>Forward | فوروارد خودکار پست کانال</b>';
+  const hint = kind === 'ad' ? 'بنر بساز، مقصد و زمان را تعیین کن؛ سلف طبق زمان‌بندی ارسال می‌کند.' : 'کانال مبدا را با لینک/آیدی بده؛ هر پست جدید کانال به مقصدها فوروارد می‌شود.';
+  const rows = [[btn((kind === 'ad' ? '• ' : '') + '📢 تبلیغات', 's:ads', ''), btn((kind === 'fwd' ? '• ' : '') + '🔁 فوروارد کانال', 's:fwds', '')]];
+  for (const j of jobs) rows.push([btn(`${j.enabled ? '✅' : '⛔'} ${short(j.name || 'بدون نام', 24)}`, `s:tbj:${j.id}`, '')]);
+  if (all_.length < MAX_JOBS) rows.push([btn(kind === 'ad' ? '➕ تبلیغ جدید' : '➕ فوروارد جدید', `s:tbn:${kind}`, 'success')]);
+  rows.push([btn('🔙 بازگشت', 's:tabchi', '')]);
+  return [`${title}\n${hint}\n\n` + (jobs.length ? jobs.map(j => `${j.enabled ? '✅' : '⛔'} ${esc(j.name || 'بدون نام')}`).join('\n') : 'هنوز موردی ساخته نشده.'), kb(...rows)];
 }
 export async function tbJob(id) {
   const j = await jobOf(id); if (!j) return tbMenu();
@@ -45,7 +46,7 @@ export async function tbJob(id) {
   const r2 = [];
   if (j.kind === 'ad') r2.push(btn('✏️ متن بنر', `s:tbe:${j.id}:b`, ''), btn('⏱ فاصله', `s:tbe:${j.id}:i`, ''));
   r2.push(btn('🗑 حذف', `s:tbd:${j.id}`, 'danger'));
-  return [panel(`${KIND[j.kind]} ${esc(j.name || '')}`, lines), kb(r1, r2, [btn('بازگشت', 's:tb', '')])];
+  return [panel(`${KIND[j.kind]} ${esc(j.name || '')}`, lines), kb(r1, r2, [btn('🔙 بازگشت', j.kind === 'fwd' ? 's:fwds' : 's:ads', '')])];
 }
 export async function dialogs(force) {
   let d = !force && await kvGet('tb_dlg');
@@ -133,12 +134,12 @@ export async function tbRunNow(id) { const j = await jobOf(id); if (!j || j.kind
 /** callback: s:tb* ؛ true اگر مربوط بود. فقط مالک. */
 export async function tbCallback(q, deps = {}) {
   const [, act, a1, a2] = String(q.data || '').split(':');
-  if (!act || !act.startsWith('tb')) return false;
+  if (!act || !(act.startsWith('tb') || act === 'ads' || act === 'fwds')) return false;
   if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
   if (!await loggedIn()) { await answer(q, 'اول اکانت را وصل کن.', true); return true; }
   if (deps.tierOf && !['promax', 'vip'].includes(await deps.tierOf(q.from.id))) { await answer(q, 'تبچی از پلن Pro Max به بالاست.', true); return true; }
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
-  if (act === 'tb') { await answer(q); await show(tbMenu()); return true; }
+  if (act === 'tb' || act === 'ads' || act === 'fwds') { await answer(q); await show(tbMenu(act === 'fwds' ? 'fwd' : 'ad')); return true; }
   if (act === 'tbn') {
     if ((await jobsOf()).length >= MAX_JOBS) { await answer(q, `حداکثر ${MAX_JOBS} کار.`, true); return true; }
     await kvSet(`st:${q.from.id}`, { a: a1 === 'ad' ? 'tbad' : 'tbfwd' }); await answer(q);
@@ -162,7 +163,7 @@ export async function tbCallback(q, deps = {}) {
     let nx = keys[(keys.indexOf(cur) + 1) % keys.length]; if (j?.kind === 'fwd' && (nx === 'pv')) nx = 'both'; if (j?.kind === 'fwd' && nx === 'both') nx = 'sel';
     await kvSet(`tbm:${id}`, nx); await answer(q, MODES[nx] + (nx === 'pv' || nx === 'both' ? ` — فقط طرف‌حساب‌های موجود، حداکثر ${PV_DAY} پیوی در روز` : '')); await show(tbJob(id)); return true;
   }
-  if (act === 'tbd') { await run('DELETE FROM ttargets WHERE job_id=:i', { i: id }); await run('DELETE FROM tjobs WHERE id=:i', { i: id }); await answer(q, 'حذف شد.'); await show(tbMenu()); return true; }
+  if (act === 'tbd') { await run('DELETE FROM ttargets WHERE job_id=:i', { i: id }); await run('DELETE FROM tjobs WHERE id=:i', { i: id }); await answer(q, 'حذف شد.'); await show(tbMenu(j?.kind)); return true; }
   if (act === 'tbe') { await kvSet(`st:${q.from.id}`, { a: a2 === 'b' ? 'tbebody' : 'tbeint', id }); await answer(q); await send(q.message.chat.id, a2 === 'b' ? 'متن جدید بنر را بفرست.' : `فاصله به دقیقه (حداقل ${MIN_INTERVAL}).`); return true; }
   await answer(q); return true;
 }

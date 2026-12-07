@@ -83,7 +83,7 @@ async function analysisResult(page = 0) {
   const rows = [countRow];
   if (nav.length) rows.push(nav);
   rows.push([btn('🔄 آنالیز دوباره', `s:anx:${groupIndex}`, '')]);
-  rows.push([btn('📨 ارسال همگانی', 's:bcast:send', ''), btn('🔁 فوروارد همگانی', 's:bcast:fwd', '')]);
+  rows.push([btn('📨 سندر ارسال', 's:bcast:send', ''), btn('🔁 سندر فوروارد', 's:bcast:fwd', '')]);
   rows.push([btn(scan ? '💎 نتیجه تشخیص Premium/Gift' : '💎 تشخیص Premium و Gift', 's:scanrun', '')], [btn('انتخاب گروه دیگر', 's:an:0', '')]);
   return [panel(`📊 ${esc(title || 'گروه')}`, lines), kb(...rows)];
 }
@@ -120,10 +120,10 @@ async function scanResult() {
   if (s.unknown) lines.push(`❔ ${s.unknown} نفر قابل تشخیص نبودند (حریم خصوصی یا محدودیت تلگرام).`);
   lines.push('', 'مخاطب را انتخاب کن و سپس پیام یا محتوای موردنظر را بفرست.');
   return [panel('💎 تشخیص Premium و Gift', lines),
-    kb([btn(`💎 ارسال به Premium (${pr.length})`, 's:sbc:pr:send'), btn(`🎁 ارسال به Giftدار (${gf.length})`, 's:sbc:gf:send')],
-       [btn(`🎯 ارسال به هر دو (${both.length})`, 's:sbc:all:send')],
-       [btn('🔁 فوروارد به Premium', 's:sbc:pr:fwd'), btn('🔁 فوروارد به Giftدار', 's:sbc:gf:fwd')],
-       [btn('🔁 فوروارد به هر دو', 's:sbc:all:fwd')], [btn('بازگشت', 's:anres')])];
+    kb([btn(`💎 سندر ارسال به Premium (${pr.length})`, 's:sbc:pr:send'), btn(`🎁 سندر ارسال به Giftدار (${gf.length})`, 's:sbc:gf:send')],
+       [btn(`🎯 سندر ارسال به هر دو (${both.length})`, 's:sbc:all:send')],
+       [btn('🔁 سندر فوروارد به Premium', 's:sbc:pr:fwd'), btn('🔁 سندر فوروارد به Giftدار', 's:sbc:gf:fwd')],
+       [btn('🔁 سندر فوروارد به هر دو', 's:sbc:all:fwd')], [btn('بازگشت', 's:anres')])];
 }
 async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => 'normal') {
   if (!ids.length) { await answer(q, 'کاربری برای ارسال وجود ندارد.', true); return true; }
@@ -133,6 +133,11 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
   }
   const users = (await accountTargets(ids)).filter(u => u.hash && u.hash !== '0');
   if (!users.length) { await answer(q, 'برای این کاربران access hash قابل استفاده نیست؛ دوباره گروه را آنالیز کن.', true); return true; }
+  if (!q.message) { // پنل داخل چت اکانت باز شده: پیام را همان‌جا بفرست (مثل پایتون)
+    await kvSet('bcw', { mode, users, scan, ts: Date.now() }, 600); await answer(q);
+    await edit(q, panel(mode === 'fwd' ? '🔁 سندر فوروارد' : '📨 سندر ارسال', [`${users.length} نفر انتخاب شد.`, mode === 'fwd' ? 'همین‌جا (در همین چت) پیامی را که می‌خواهی فوروارد شود بفرست یا روی آن ریپلای کن و «همین» بنویس.' : 'همین‌جا (در همین چت) پیام یا بنر را بفرست؛ برای کپی پیام قبلی روی آن ریپلای کن و «همین» بنویس.', '«لغو» = انصراف (۱۰ دقیقه فرصت داری).']), kb([btn('❌ لغو', 's:bcx', 'danger')]));
+    return true;
+  }
   await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, users, scan, ts: Date.now() });
   await answer(q);
   await send(q.message.chat.id, mode === 'fwd'
@@ -142,7 +147,7 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
 }
 export async function acctCallback(q, deps) {
   const [, act, arg] = String(q.data || '').split(':');
-  if (['an', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'sbc'].includes(act)) {
+  if (['an', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'bcx', 'sbc'].includes(act)) {
     if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
     if (['an','anx','anp','ann','anres'].includes(act) && !hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'آنالیز گروه از پلن Pro به بالاست.', true); return true; }
         if (act === 'scanrun') {
@@ -157,6 +162,7 @@ export async function acctCallback(q, deps) {
       await kvSet(SCAN_KEY, r.r, 3600); const [t,k] = await scanResult(); await edit(q,t,k); return true;
     }
     if (act === 'anres') { await answer(q); const [t,k] = await analysisResult(0); await edit(q,t,k); return true; }
+    if (act === 'bcx') { await kvDel('bcw'); await answer(q, 'لغو شد.'); const [t, k] = await analysisResult(0); await edit(q, t, k); return true; }
     if (act === 'bcast') { const ids = await analysisTargets(); return startBroadcast(q, arg === 'fwd' ? 'fwd' : 'send', ids, false, deps.tierOf); }
     if (act === 'sbc') {
       if (!hasTier(await deps.tierOf(q.from.id), 'vip')) { await answer(q, 'ارسال هدفمند به Premium/Giftدار فقط در پلن VIP است.', true); return true; }

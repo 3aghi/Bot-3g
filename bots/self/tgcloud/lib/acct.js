@@ -50,10 +50,12 @@ async function ownerCmd(m, t, hashes, deps) {
   const target = async () => { if (!m.reply) return null; const r = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); return r.ok && r.r.from && !r.r.bot ? r.r : null; };
   if (POWER_ON.includes(text) || POWER_OFF.includes(text)) { await putS('acl_paused', POWER_OFF.includes(text) ? '1' : '0'); await del(); return void await note(POWER_OFF.includes(text) ? '⚪️ سلف خاموش شد (فقط دستورها کار می‌کنند).' : '🟢 سلف روشن شد.'); }
   if (['پنل', '/panel', 'panel'].includes(text)) {
-    await del();
-    const me = await tg('getMe', {});
-    const r = me.ok && me.r.username ? await useAccount('inline', { k: t.k, id: t.id, h: t.h, bot: me.r.username, query: globalThis.__saghiSub?.() ? `panel~${globalThis.__saghiSub()}` : 'panel' }) : { ok: false, error: 'NO_BOT' };
+    await kvSet('pchat', { k: t.k, id: t.id, h: t.h }, 3600);
+    let un = await kvGet('botun'); let me = null;
+    if (!un) { me = await tg('getMe', {}); un = me.ok ? me.r.username : ''; if (un) await kvSet('botun', un, 86400); }
+    const r = un ? await useAccount('inline', { k: t.k, id: t.id, h: t.h, bot: un, delIds: [m.id], query: globalThis.__saghiSub?.() ? `panel~${globalThis.__saghiSub()}` : 'panel' }) : { ok: false, error: 'NO_BOT' };
     if (!r.ok) {
+      me = await tg('getMe', {});
       // تشخیص دقیق: آیا inline روشن است؟ آیا webhook نوع inline_query را می‌گیرد؟
       const wi = await tg('getWebhookInfo', {}), allowed = wi.ok ? (wi.r.allowed_updates || []) : null;
       const diag = [`inline روشن: ${me.ok ? (me.r.supports_inline_queries ? 'بله' : 'خیر') : '؟'}`, `webhook inline_query: ${allowed === null ? '؟' : (!allowed.length || allowed.includes('inline_query')) ? 'بله' : 'خیر (در ربات مادر «به‌روزرسانی همه» بزن)'}`, `ربات: @${me.ok ? me.r.username : '؟'}`].join(' | ');
@@ -180,10 +182,37 @@ async function route(m, hashes, wgById, deps) {
   const wg = m.chat === 1 ? (wgById.get(m.cid) || (await get('SELECT * FROM wgroups WHERE cid=:c', { c: m.cid }))) : null;
   const t = peerOfMsg(m, wg, hashes);
   if (m.chat === 0) await aiAcctNote(m, t, hashes.get(m.uid)?.name || (await kvGet(`aclh:${m.uid}`))?.name);
-  if (m.out) return ownerCmd(m, t, hashes, deps);
+  if (m.out) { if (await captureBcast(m, t)) return; return ownerCmd(m, t, hashes, deps); }
   if (m.chat === 0 && m.uid === await meId()) return;
   if ((await getS('acl_paused', '0')) === '1') return;
   return others(m, t, wg, deps, hashes);
+}
+
+// ───── سندر داخل همان چت (مثل پایتون): بعد از «سندر ارسال/فوروارد» اولین پیام/بنری که اکانت در همان چت می‌فرستد ارسال می‌شود ─────
+async function captureBcast(m, t) {
+  const w = await kvGet('bcw'); if (!w) return false;
+  const pc = await kvGet('pchat'); if (pc && (pc.k !== t.k || String(pc.id) !== String(t.id))) return false;
+  const text = String(m.text || '').trim();
+  if (['پنل', '/panel', 'panel'].includes(text)) return false;
+  await kvDel('bcw');
+  const del = () => useAccount('del', { k: t.k, id: t.id, h: t.h, ids: [m.id] });
+  if (text === 'لغو') { await del(); await note('❎ سندر لغو شد.'); return true; }
+  const srcId = text === 'همین' && m.reply ? m.reply : m.id;
+  const users = (w.users || []).slice(0, 100);
+  await kvSet('bcjob', { mode: w.mode, src: { k: t.k, id: t.id, h: t.h }, srcId, users, total: users.length, ok: 0, bad: 0, scan: !!w.scan, until: 0 }, 86400);
+  await note(`🚀 ${w.mode === 'fwd' ? 'سندر فوروارد' : 'سندر ارسال'} به ${users.length} نفر شروع شد؛ با فاصلهٔ ایمن می‌فرستم و آخرش گزارش می‌دهم.`);
+  return true;
+}
+/** هر tick چند نفر از صف سندر؛ پایش پنل/دستورها بین دسته‌ها ادامه دارد */
+async function bcStep() {
+  const job = await kvGet('bcjob'); if (!job || job.until > now()) return;
+  const batch = job.users.slice(0, 3), rest = job.users.slice(batch.length);
+  const r = await useAccount('broadcast', { mode: job.mode, src: job.src, ref: { message_id: job.srcId }, users: batch, scan: job.scan, report: false });
+  if (!r.ok) { const f = /FLOOD_WAIT_?(\d+)/.exec(String(r.error)); if (f) { job.until = now() + Number(f[1]) + 5; await kvSet('bcjob', job, 86400); return; } await kvDel('bcjob'); return void await note(`❌ سندر متوقف شد: ${esc(String(r.error).slice(0, 120))}`); }
+  job.ok += r.r.ok; job.bad += r.r.bad;
+  if (r.r.flood) { job.users = batch.slice(r.r.ok + r.r.bad).concat(rest); job.until = now() + r.r.flood + 5; } else job.users = rest;
+  if (!job.users.length) { await kvDel('bcjob'); return void await note(`${job.mode === 'fwd' ? '🔁 سندر فوروارد' : '📨 سندر ارسال'} تمام شد.\n✅ موفق: ${job.ok} | ❌ ناموفق: ${job.bad}`); }
+  await kvSet('bcjob', job, 86400);
 }
 
 /** از tick: 'fast' = کار زنده فعال است. deps: { pickRel, cap() } */
@@ -207,8 +236,9 @@ export async function acctTick(deps) {
       if (c.err && w) console.error('gpoll', w.title, c.err);
     }
   }
-  // هوش مصنوعی روشن و مجاز (مالک کارخانه) ⇒ پایش سریع‌تر (۴ ثانیه) برای پاسخ تقریباً آنی
-  return (await getS('ai_on', '1')) === '1' && (await getS('ai_denied', '0')) !== '1' ? 'turbo' : 'fast';
+  try { await bcStep(); } catch (e) { console.error('bcStep', e?.message || e); }
+  // پایش سریع (۲ ثانیه) برای پاسخ تقریباً آنی
+  return 'turbo'; // «پنل» و دستورها باید همان لحظه جواب بگیرند (پایش هر ~۲ ثانیه)
 }
 
 // ───── مدیریت گروه‌های تحت نظر (از پنل) ─────
