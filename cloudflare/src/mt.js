@@ -182,6 +182,19 @@ const OPS = {
       const ns = d.state || d.intermediateState; st = { pts: ns.pts, qts: ns.qts, date: ns.date };
       if (d._ === 'updates.difference') break;
     }
+    // دستور در گروه‌ها/ابرگروه‌ها هم باید دیده شود (getDifference فقط پیام‌های خصوصی را می‌دهد):
+    // آخرین پیام چند گفتگوی اخیر را هم می‌خوانیم؛ فقط پیام‌های خروجی تازه (۲ دقیقه)
+    try {
+      const dl = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 12, hash: 0 });
+      const hs = new Map((dl.chats || []).filter(c => c._ === 'channel' && c.accessHash !== undefined).map(c => [String(c.id), String(c.accessHash)]));
+      const nowS = Math.floor(Date.now() / 1000);
+      for (const m of dl.messages || []) {
+        if (!m.out || !(nowS - m.date <= 120)) continue;
+        const x = simpleMsg(m); if (!x || x.chat !== 0 && x.k !== 'g' && x.k !== 'c') continue;
+        if (x.k === 'g') x.h = hs.get(x.cid) || '0';
+        x.scan = true; msgs.push(x);
+      }
+    } catch { /* اسکن گفتگوها اختیاری است */ }
     return { state: JSON.stringify(st), msgs, users: [...users.values()] };
   },
   // ارسال پیام خصوصی با اکانت: { uid, hash, text }

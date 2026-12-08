@@ -49,8 +49,9 @@ export async function tbJob(id) {
   return [panel(`${KIND[j.kind]} ${esc(j.name || '')}`, lines), kb(r1, r2, [btn('🔙 بازگشت', j.kind === 'fwd' ? 's:fwds' : 's:ads', '')])];
 }
 export async function dialogs(force) {
-  let d = !force && await kvGet('tb_dlg');
-  if (!d) { const r = await useAccount('dialogs'); if (!r.ok) return null; d = r.r.chats || []; await kvSet('tb_dlg', d, 600); }
+  // فهرست ۳۰ دقیقه کش می‌شود؛ ورق زدن صفحه‌ها هرگز دوباره از تلگرام نمی‌خواند (قبلاً هنگ می‌کرد)
+  let d = await kvGet('tb_dlg'); const ts = Number(await kvGet('tb_dlg_ts') || 0);
+  if (!d || (force && now() - ts > 120)) { const r = await useAccount('dialogs'); if (r.ok) { d = r.r.chats || []; await kvSet('tb_dlg', d, 1800); await kvSet('tb_dlg_ts', now(), 1800); } else if (!d) return null; }
   return d;
 }
 export async function tbTargets(id, page = 0) {

@@ -79,6 +79,8 @@ assert.equal((await get2('SELECT answer FROM replies')).answer, 'علیک'); ass
 sent.length = 0; queue = [{ id: 40, chat: 0, uid: 555, from: 555, out: false, text: 'قیمت', date: 9 }]; await S.tick(); assert.equal(sent.length, 0, 'پیام ذخیره‌شدهٔ خودِ اکانت');
 calls.length = 0; queue = [{ id: 11, chat: 0, uid: 5, out: true, from: 0, text: 'پنل', date: 1 }]; await S.tick();
 assert.equal(inl.length, 1); assert.equal(inl[0].bot, 'selfbot'); assert.ok(!calls.some(c => c.m === 'sendMessage' && /Auto AD/.test(c.p.text || '')), 'inline باز شد؛ پیوی لازم نیست');
+queue = [{ id: 11, chat: 0, uid: 5, out: true, from: 0, text: 'پنل', date: 1 }]; await S.tick(); assert.equal(inl.length, 1, 'یک پیام از دو مسیر، یک بار اجرا');
+queue = [{ id: 21, chat: 1, k: 'g', cid: '777', h: '5', out: true, from: 0, text: 'پنل', scan: true, date: 1 }]; await S.tick(); assert.equal(inl.length, 2); assert.equal(inl[1].k, 'g'); assert.equal(inl[1].h, '5'); assert.deepEqual(inl[1].delIds, [21]);
 failInline = true; calls.length = 0; queue = [{ id: 12, chat: 0, uid: 5, out: true, from: 0, text: 'پنل', date: 1 }]; await S.tick(); failInline = false;
 assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === OWNER && /پنل سلف/.test(c.p.text) && /Auto AD/.test(JSON.stringify(c.p.reply_markup))), 'inline خاموش ← پنل در پیوی');
 // inline_query مالک → یک نتیجه با پنل؛ دیگران خالی؛ callback inline با inline_message_id ویرایش می‌شود

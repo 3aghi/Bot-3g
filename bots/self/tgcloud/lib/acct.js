@@ -38,7 +38,7 @@ export async function watched() { return all('SELECT * FROM wgroups ORDER BY id'
 export async function pvGateCfg() { return { on: (await getS('pv_on', '0')) === '1', chan: await getS('pv_chan', ''), text: await getS('pv_text', '') }; }
 
 // ───── آدرس‌دهی چت‌ها ─────
-const peerOfMsg = (m, wg, hashes) => m.chat === 0 ? { k: 'u', id: String(m.uid), h: hashes.get(m.uid)?.h || '0' } : { k: m.k, id: m.cid, h: wg?.h || '0' };
+const peerOfMsg = (m, wg, hashes) => m.chat === 0 ? { k: 'u', id: String(m.uid), h: hashes.get(m.uid)?.h || '0' } : { k: m.k, id: m.cid, h: wg?.h || m.h || '0' };
 async function userInfo(uid, hashes) { return hashes.get(uid) || (await kvGet(`aclh:${uid}`)) || null; }
 
 async function say(t, text, reply) { return useAccount('say', { k: t.k, id: t.id, h: t.h, text, ...(reply ? { reply } : {}) }); }
@@ -50,9 +50,11 @@ async function ownerCmd(m, t, hashes, deps) {
   const target = async () => { if (!m.reply) return null; const r = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); return r.ok && r.r.from && !r.r.bot ? r.r : null; };
   if (POWER_ON.includes(text) || POWER_OFF.includes(text)) { await putS('acl_paused', POWER_OFF.includes(text) ? '1' : '0'); await del(); return void await note(POWER_OFF.includes(text) ? '⚪️ سلف خاموش شد (فقط دستورها کار می‌کنند).' : '🟢 سلف روشن شد.'); }
   if (['پنل', '/panel', 'panel'].includes(text)) {
+    let un = await kvGet('botun'), bid = await kvGet('botid'); let me = null;
+    if (!un || !bid) { me = await tg('getMe', {}); un = me.ok ? me.r.username : ''; bid = me.ok ? me.r.id : ''; if (un) { await kvSet('botun', un, 86400); await kvSet('botid', bid, 86400); } }
+    // «پنل» داخل چتِ خود ربات: همان پنل کنترل ربات کافی است؛ پنل اکانت هم‌زمان نیاید
+    if (t.k === 'u' && bid && String(t.id) === String(bid)) return;
     await kvSet('pchat', { k: t.k, id: t.id, h: t.h }, 3600);
-    let un = await kvGet('botun'); let me = null;
-    if (!un) { me = await tg('getMe', {}); un = me.ok ? me.r.username : ''; if (un) await kvSet('botun', un, 86400); }
     const r = un ? await useAccount('inline', { k: t.k, id: t.id, h: t.h, bot: un, delIds: [m.id], query: globalThis.__saghiSub?.() ? `panel~${globalThis.__saghiSub()}` : 'panel' }) : { ok: false, error: 'NO_BOT' };
     if (!r.ok) {
       me = await tg('getMe', {});
@@ -182,7 +184,12 @@ async function route(m, hashes, wgById, deps) {
   const wg = m.chat === 1 ? (wgById.get(m.cid) || (await get('SELECT * FROM wgroups WHERE cid=:c', { c: m.cid }))) : null;
   const t = peerOfMsg(m, wg, hashes);
   if (m.chat === 0) await aiAcctNote(m, t, hashes.get(m.uid)?.name || (await kvGet(`aclh:${m.uid}`))?.name);
-  if (m.out) { if (await captureBcast(m, t)) return; return ownerCmd(m, t, hashes, deps); }
+  if (m.out) {
+    // یک پیام ممکن است هم از getDifference و هم از اسکن گفتگوها برسد: فقط یک بار
+    const key = `${t.k}:${t.id}:${m.id}`, seen = (await kvGet('cmdseen')) || [];
+    if (seen.includes(key)) return; seen.push(key); await kvSet('cmdseen', seen.slice(-60), 3600);
+    if (await captureBcast(m, t)) return; return ownerCmd(m, t, hashes, deps);
+  }
   if (m.chat === 0 && m.uid === await meId()) return;
   if ((await getS('acl_paused', '0')) === '1') return;
   return others(m, t, wg, deps, hashes);
