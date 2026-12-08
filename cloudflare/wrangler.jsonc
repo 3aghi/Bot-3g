@@ -8,6 +8,9 @@
   // کد ربات‌ها `sdk` تلگرام Serverless را import می‌کند؛ این‌جا به پیاده‌سازی خودمان وصل می‌شود.
   "alias": { "sdk": "./src/sdk.js", "sdk/db": "./src/sdk-db.js" },
   "assets": { "directory": "../static", "binding": "ASSETS", "run_worker_first": true },
+  "version_metadata": { "binding": "VERSION" },
+  // نگهبان: هر ۵ دقیقه همهٔ ربات‌های سلف را بیدار می‌کند (بعد از هر آپدیت خودکار دوباره روشن می‌شوند)
+  "triggers": { "crons": ["*/5 * * * *"] },
   "durable_objects": { "bindings": [{ "name": "BOTS", "class_name": "Bot" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Bot"] }]
 }

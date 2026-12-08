@@ -279,6 +279,8 @@ export class Bot extends DurableObject {
     return {
       start: (aid, p) => this.sub(cfg.botId, aid).subStart(cfg, aid, p),
       stop: aid => this.sub(cfg.botId, aid).subStop(),
+      health: aid => this.sub(cfg.botId, aid).subHealth(),
+      ver: String(this.env.VERSION?.id || ''),
       deliver: (aid, p) => this.sub(cfg.botId, aid).deliver(p)
     };
   }
@@ -297,7 +299,7 @@ export class Bot extends DurableObject {
   }
   async subStart(parent, aid, p) {
     const holder = Number(p.holder); if (!Number.isSafeInteger(holder) || holder <= 0) throw new Error('bad holder');
-    const cfg = { ...parent, dir: 'self', sub: Number(aid), subTier: String(p.tier || 'normal'), me: Number(p.me) || 0, fac: String(parent.ownerId) === '7535343420', ownerId: holder, enabled: true, expiresAt: 0 };
+    const cfg = { ...parent, dir: 'self', sub: Number(aid), subTier: String(p.tier || 'normal'), ver: String(this.env.VERSION?.id || ''), me: Number(p.me) || 0, fac: String(parent.ownerId) === '7535343420', ownerId: holder, enabled: true, expiresAt: 0 };
     await this.ctx.storage.put('cfg', cfg);
     this.run(KINDS.self, {}, () => {});
     const sql = this.ctx.storage.sql, set = (k, v, keep) => sql.exec(keep ? 'INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)' : 'INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
@@ -341,7 +343,18 @@ export class Bot extends DurableObject {
     try { again = await this.run(kind, await this.childStore(cfg), () => kind.tick()); }
     catch (e) { console.error('tick failed', cfg.botId, e?.message || e); }
     if (again === 'fast' || again === 'turbo') { const at = Date.now() + (again === 'turbo' ? 4000 : 15000), cur = await this.ctx.storage.getAlarm(); if (!cur || cur > at) await this.ctx.storage.setAlarm(at); }
-    else if (again) await this.arm(); else await this.armExpiry(cfg);
+    else if (again || cfg.dir === 'self') await this.arm(); else await this.armExpiry(cfg); // سلف: زنجیره هرگز نمی‌میرد
+  }
+  /** نگهبان: زنجیرهٔ آلارم را زنده نگه می‌دارد؛ موتور اکانت‌ها را (اگر قدیمی/خاموش‌اند) از سر می‌گیرد. */
+  async keeper() {
+    const cfg = await this.config(); if (!cfg || !cfg.enabled) return false;
+    await this.arm(); return true;
+  }
+  async subHealth() {
+    const cfg = await this.config();
+    if (!cfg || !cfg.sub || !cfg.enabled) return { on: false };
+    await this.arm();
+    return { on: true, ver: cfg.ver || '' };
   }
   // ── هشدار پایان اشتراک (۳ روز و ۱ روز مانده) به مالک، با خود ربات فرزند ──
   expiryStage(cfg) {
@@ -501,6 +514,14 @@ async function setup(env, origin) {
 }
 
 export default {
+  async scheduled(_ev, env, ctx) {
+    ctx.waitUntil((async () => {
+      try {
+        const ids = await env.BOTS.get(env.BOTS.idFromName('global')).poolList();
+        await Promise.all(ids.map(id => env.BOTS.get(env.BOTS.idFromName('bot:' + id)).keeper().catch(e => console.error('keeper', id, e?.message || e))));
+      } catch (e) { console.error('scheduled', e?.message || e); }
+    })());
+  },
   async fetch(request, env) {
     const url = new URL(request.url), path = url.pathname, origin = env.PUBLIC_URL || url.origin;
     if (!env.BOT_TOKEN) return json({ ok: false, error: 'BOT_TOKEN secret is not set' }, 500);

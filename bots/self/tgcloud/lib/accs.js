@@ -57,7 +57,14 @@ export async function startSub(a) {
 export async function ensureSubs() {
   if (!globalThis.__saghiSubApi?.()) return;
   const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' LIMIT 40");
-  for (const a of rows) if (!(await kvGet(`subon:${a.aid}`))) await startSub(a);
+  if (await kvGet('ensure_ts')) return; // حداکثر هر ۲ دقیقه
+  await kvSet('ensure_ts', 1, 120);
+  const api = globalThis.__saghiSubApi?.();
+  for (const a of rows) {
+    let h = null; try { h = await api.health(a.aid); } catch { h = null; }
+    if (h && h.on && (!api.ver || h.ver === api.ver)) { await kvSet(`subon:${a.aid}`, 1, 21600); continue; }
+    await kvDel(`subon:${a.aid}`); await startSub(a); // خاموش یا از نسخهٔ قدیمی ← خودکار از سر
+  }
 }
 /** عملیات روی اکانت: از موتور خودش (نشست زنده آنجاست)، وگرنه از نشست ذخیره‌شده. */
 async function viaSub(a, op, args = {}) {
