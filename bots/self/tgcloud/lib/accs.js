@@ -206,8 +206,13 @@ async function finish(uid, st) {
     try { await account('logout', { ...(await cred()), session: st.session }); } catch { /* نادیده */ }
     return restart(uid, `❌ موجودی ${COIN} کافی نبود؛ ورود لغو شد.`);
   }
+  // هویت اکانت = آیدی عددی تلگرام (نه شماره/یوزرنیم): اکانت تکراری با هر شماره‌ای رد می‌شود
+  let tgid = 0;
+  try { const me = await account('me', { ...(await cred()), session: st.session }); tgid = Number(me?.id || me?.r?.id || 0); } catch { /* بدون آیدی هم ادامه */ }
+  if (tgid) for (const o of await all('SELECT aid FROM accs WHERE ready=1')) if (Number(await kvGet(`accid:${o.aid}`) || 0) === tgid) { try { await account('logout', { ...(await cred()), session: st.session }); } catch { /* */ } return restart(uid, '❌ این اکانت (با همین آیدی عددی) قبلاً اضافه شده است.'); }
   const until = st.days ? now() + st.days * DAY : 0, sess = st.session ? JSON.stringify(st.session) : '';
   const row = await get('INSERT INTO accs(uid,phone,session,ready,tier,until,by_owner,ts) VALUES(:u,:p,:s,1,:t,:un,:b,:n) RETURNING aid', { u: uid, p: st.phone, s: sess, t: st.tier, un: until, b: owner ? 1 : 0, n: now() });
+  if (tgid) await kvSet(`accid:${row.aid}`, tgid, 31536000 * 5);
   // اشتراک این اکانت فقط در accs است (جدا از «سلف بدون ورود» که در users می‌ماند)
   // موتور مستقل همین اکانت (تنظیمات، گروه‌ها، پاسخ‌ها و پنل خودش)
   if (row) { const na = await get('SELECT * FROM accs WHERE aid=:i', { i: row.aid }); if (na) await startSub(na); }

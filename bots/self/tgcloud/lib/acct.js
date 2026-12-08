@@ -20,11 +20,11 @@ export const SCOPES = [['all', 'همه‌جا'], ['g', 'فقط گروه‌ها']
 /** شناسهٔ تلگرامِ خودِ اکانتِ واردشده (ممکن است با مالک ربات فرق کند: اکانت دوم). کش با شماره. */
 export async function meId() {
   const fixed = Number(globalThis.__saghiMe?.() || 0); if (fixed) return fixed;
-  const acc = await accountRow(), c = String(await getS('acct_me', '')), [ph, id] = c.split('|');
-  if (id && ph === String(acc?.phone || '')) return Number(id);
+  const c = String(await getS('acct_me', '')), id = c.split('|').pop(); // هویت = آیدی عددی؛ فقط با ورود/خروج پاک می‌شود
+  if (id && Number(id) > 0) return Number(id);
   const r = await useAccount('me', {});
   if (!r.ok || !r.r?.id) return Number(id) || 0;
-  await putS('acct_me', `${acc?.phone || ''}|${r.r.id}`); return Number(r.r.id);
+  await putS('acct_me', String(r.r.id)); return Number(r.r.id);
 }
 const note = text => send(ownerId(), text); // تأیید دستورها در پیوی ربات؛ چت‌ها شلوغ نمی‌شوند
 async function capOk(cap) {
