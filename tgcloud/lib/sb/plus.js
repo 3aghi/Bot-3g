@@ -4,6 +4,8 @@
 // محدودیت صادقانه: سرور تلگرام تایمر ندارد → ساعت زنده در نام اکانت ممکن نیست؛ واکنش (ریکشن) هم از Business API ممکن نیست.
 import { all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, kvDel, toEn } from './kit.js';
 import { allowed, tierOf } from './engine.js';
+import { hasPrefix, asOn, asToggle, assistBusiness, managedReply, assistPm, memAdd } from './assist.js';
+import { aiFriendActive, aiFriendOn } from './ai_self.js';
 import { fill, tehran, clockStr, dateStr, faNum, DAY_NAMES } from './vars.js';
 
 const LIM = {
@@ -53,12 +55,19 @@ async function track(s, p, msg) {
   return row[0] || { n: 1, mute: 0 };
 }
 
+const kindTxt = m => String(m.text || m.caption || '').trim() || (m.sticker ? `[استیکر ${m.sticker.emoji || ''}]` : m.animation ? '[گیف]' : m.photo ? '[عکس]' : m.voice ? '[ویس]' : m.video ? '[ویدیو]' : m.video_note ? '[ویدیوپیام]' : m.document ? '[فایل]' : '');
 export async function plusBusinessMessage(msg) {
-  if (!msg?.business_connection_id || !msg.from || msg.sender_business_bot) return false;
+  if (!msg?.business_connection_id || !msg.from) return false;
   const s = await bySelf(msg.business_connection_id);
   if (!s || !await allowed(s.uid)) return false;
+  if (msg.sender_business_bot) { try { await memAdd(s.uid, msg.chat.id, 1, kindTxt(msg)); } catch {} return false; } // پاسخ‌های خود ربات هم در حافظه (به‌عنوان «من»)
   const rights = rightsOf(s);
-  if (msg.from.id === s.uid) return s.enabled && rights.can_reply ? ownerCmd(s, msg) : false;
+  try { await memAdd(s.uid, msg.chat.id, msg.from.id === s.uid, kindTxt(msg)); } catch {}
+  if (msg.from.id === s.uid) {
+    if (!s.enabled) return false;
+    if (await asOn(s.uid) && await assistBusiness(s, msg)) return true;
+    return rights.can_reply ? ownerCmd(s, msg) : false;
+  }
   if (msg.from.is_bot || !s.enabled) return false;
   const p = await getP(s.uid), peer = await track(s, p, msg);
   const body = String(msg.text || msg.caption || '').toLowerCase();
@@ -66,6 +75,7 @@ export async function plusBusinessMessage(msg) {
   if (hits.length) await send(s.uid, `🔔 <b>هشدار کلمه</b>\n👤 ${esc(nameOf(msg))}\n🔎 ${esc(hits.join('، '))}\n💬 ${esc(String(msg.text || msg.caption).slice(0, 400))}`);
   if (peer.mute) return true; // بی‌صدا: هیچ پاسخ خودکاری برای این مخاطب
   if (!rights.can_reply || msg.chat.type !== 'private') return false;
+  if (await asOn(s.uid) && await managedReply(s, msg)) return true; // مالک مدیریت این گفتگو را به دستیار سپرده
   if (peer.n === 1 && p.welcome_on && p.welcome && await cap(s)) { await reply(s, msg, p.welcome); return false; }
   if (p.sched_on && p.sched_text && inWindow(hourNow(), p.sched_from, p.sched_to)) {
     const k = `sx:${s.uid}:${msg.chat.id}`;
@@ -172,6 +182,7 @@ async function home(uid) {
     `${on(p.anti)} ضدحذف/ضدویرایش (پیام حذف‌شده یا ویرایش‌شدهٔ مخاطب را در همین پیوی نشان می‌دهم)`,
     `${on(p.welcome_on)} خوش‌آمد به اولین پیام هر مخاطب`,
     `${on(p.sched_on)} منشی زمان‌دار (${faNum(p.sched_from)}:۰۰ تا ${faNum(p.sched_to)}:۰۰ تهران)`,
+    `${on(await asOn(uid))} دستیار: با نوشتن «دستیار …» (اول پیام) در هر چت یا پیوی ربات دستور بده`,
     `🧩 متن‌های آماده: ${faNum(sn)} · 🔔 هشدار کلمه: ${faNum(a.length)} · 🔕 بی‌صدا: ${faNum(mu)}`,
   ], [
     'دستورها داخل هر چت اکانتت (پیامت به نتیجه تبدیل می‌شود):',
@@ -179,6 +190,7 @@ async function home(uid) {
     '«ذخیره متن سلام سلام {name}!» ← بعد فقط بنویس ;سلام',
     '«هشدار قیمت» · «حذف هشدار قیمت» · «لیست متن‌ها»',
     'روی پیام کسی ریپلای کن و بنویس «بی‌صدا» یا «صدا».',
+    'دستیار: «دستیار به نظرت برای کانال فلان چی بذارم» · «دستیار جواب علی رو بده» · «دستیار من میرم بخوابم مدیریت رضا با تو» (در پیوی ربات هم کار می‌کند). گروه‌ها از راه Business قابل‌دسترس نیستند.',
     'متغیرها در همهٔ پاسخ‌ها: {name} {first} {time} {date} {day}',
     'ℹ️ ساعت زنده در نام اکانت روی این سرور ممکن نیست (تایمر ندارد).',
   ].join('\n'));
@@ -186,6 +198,7 @@ async function home(uid) {
     [btn(`${p.anti ? '🟢' : '⚪️'} ضدحذف`, 'sx:t:anti', p.anti ? 'success' : 'primary'), btn(`${p.welcome_on ? '🟢' : '⚪️'} خوش‌آمد`, 'sx:t:welcome_on', p.welcome_on ? 'success' : 'primary')],
     [btn('📝 متن خوش‌آمد', 'sx:wtext', null), btn(`${p.sched_on ? '🟢' : '⚪️'} منشی زمان‌دار`, 'sx:t:sched_on', p.sched_on ? 'success' : 'primary')],
     [btn('📝 متن منشی', 'sx:stext', null), btn('🕒 ساعت‌ها', 'sx:hours', null)],
+    [btn(`${await asOn(uid) ? '🟢' : '⚪️'} دستیار (دستور با کلمهٔ «دستیار»)`, 'sx:as', 'primary')],
     [btn('📊 آمار', 'sx:stats', null), btn('🧹 پاک‌کردن لاگ', 'sx:clr', 'danger')],
     [btn('⬅️ پنل سلف', 'sb:home', null)])];
 }
@@ -198,6 +211,7 @@ export async function plusCallback(q) {
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
   const p = await getP(uid);
   if (act === 'home') { await answer(q); await show(home(uid)); return true; }
+  if (act === 'as') { const v = await asToggle(uid); await answer(q, v ? 'دستیار روشن شد' : 'دستیار خاموش شد'); await show(home(uid)); return true; }
   if (act === 'stats') { await answer(q); await show(statsView(uid)); return true; }
   if (act === 't' && ['anti', 'welcome_on', 'sched_on'].includes(arg)) {
     if (arg === 'welcome_on' && !p.welcome_on && !p.welcome) { await answer(q, 'اول «متن خوش‌آمد» را بنویس.', true); return true; }
@@ -214,7 +228,14 @@ export async function plusCallback(q) {
 export async function plusMessage(m) {
   if (m.chat?.type !== 'private' || !m.from || !m.text || m.text.startsWith('/')) return false;
   const uid = m.from.id, st = await kvGet(`st:${uid}`);
-  if (!st || !String(st.a).startsWith('sx_') || !await allowed(uid)) return false;
+  if (!st) {
+    const fr = await aiFriendActive(uid);
+    if (!fr && !hasPrefix(m.text)) return false;
+    if (!await allowed(uid)) return false;
+    if (fr && /^(خروج|برگرد|بس است|تمام)$/.test(m.text.trim())) { await aiFriendOn(uid, false); await send(m.chat.id, '👋 از چت رفیق بیرون آمدی.'); return true; }
+    return assistPm(m, fr);
+  }
+  if (!String(st.a).startsWith('sx_') || !await allowed(uid)) return false;
   const text = m.text.trim();
   if (st.a === 'sx_h') {
     const [f, t] = toEn(text).split(/[\s,\-:–]+/).map(Number);

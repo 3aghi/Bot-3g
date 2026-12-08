@@ -2,6 +2,7 @@
 // هوش مصنوعی سلف: پاسخ به مخاطب‌ها با لحن صاحب اکانت. کلید فقط روی میزبان است (sdk.ai)؛ این کد کلید را نمی‌بیند.
 // فقط «خلاصهٔ لحن» ذخیره می‌شود (نه پیام‌های خام). پیش‌فرض خاموش و با برچسب «پاسخ هوشمند».
 import { ai } from './ai_sdk.js';
+import { memConvo } from './assist.js';
 import { ownerId, get, tg, btn, kb, panel, send, edit, answer, kvGet, kvSet, kvDel, getS, putS, esc, now } from './kit.js';
 const useAccount = async () => ({ ok: false }), loggedIn = async () => false; // روی مادر ورود اکانت نیست
 
@@ -112,10 +113,7 @@ export async function aiReply(m, scope, say, capOk, peer) {
 export async function aiBizReply(s, msg, reply, capOk) {
   const body = String(msg.text || msg.caption || '').trim().slice(0, 600) || kindOf(msg);
   if (body.length < 2) return false;
-  const out = await compose(s.uid, body, `b${msg.chat.id}`, capOk, async () => {
-    const arr = ((await kvGet(`aicx:${s.uid}:${msg.chat.id}`)) || []).slice(-40);
-    return arr.map(x => (x.o ? 'من: ' : 'او: ') + x.t).join('\n').slice(-4000);
-  }, msg.chat.id);
+  const out = await compose(s.uid, body, `b${msg.chat.id}`, capOk, () => memConvo(s.uid, msg.chat.id), msg.chat.id); // حافظهٔ بلند (sb_mem؛ مالک کارخانه بی‌نهایت)
   if (!out) return false;
   await reply(out); return true;
 }
@@ -133,6 +131,7 @@ export async function aiView(uid) {
     isOwn ? [btn('🎯 دامنه', 's:aisc', ''), btn(c.label ? '🏷 برچسب: روشن' : '🏷 برچسب: خاموش', 's:aib', '')] : [btn(c.label ? '🏷 برچسب: روشن' : '🏷 برچسب: خاموش', 's:aib', '')],
     [btn('🧠 یادگیری دوبارهٔ لحن', 's:ail', ''), btn('✍️ دستور دستی', 's:aip', '')],
     [btn('🤝 رفیق: چت و دستور دادن', 's:aif', 'success')],
+    [btn('🧭 دستیار (دستور با کلمهٔ «دستیار»)', 'sx:as', '')],
     [btn('🗑 پاک کردن لحن', 's:aic', ''), btn('◀️ پنل', 's:acc', '')])];
 }
 
