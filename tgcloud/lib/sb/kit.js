@@ -44,7 +44,7 @@ export const answer = (q, text = '', alert = false) => tg('answerCallbackQuery',
 
 // ── تنظیمات و حافظهٔ موقت (kv با TTL) ──
 export async function getS(k, def = '') { const r = await get('SELECT value FROM sb_settings WHERE key=:k', { k }); return r ? r.value : def; }
-export async function putS(k, v) { await run('INSERT INTO sb_settings(key,value) VALUES(:k,:v) ON CONFLICT(key) DO UPDATE SET value=:v', { k, v: String(v) }); }
+export async function putS(k, v) { const cur = await get('SELECT value FROM sb_settings WHERE key=:k', { k }); if (cur && cur.value === String(v)) return; await run('INSERT INTO sb_settings(key,value) VALUES(:k,:v) ON CONFLICT(key) DO UPDATE SET value=:v', { k, v: String(v) }); }
 export async function flag(k, def = '0') { return (await getS(k, def)) === '1'; }
 export async function toggle(k, def = '0') { const v = (await flag(k, def)) ? '0' : '1'; await putS(k, v); return v === '1'; }
 export async function kvGet(k) {

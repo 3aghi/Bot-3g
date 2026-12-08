@@ -56,7 +56,7 @@ setAccount(async (op, a) => {
   return {};
 });
 // اولین نظرسنجی فقط وضعیت را می‌گیرد
-assert.equal(await S.tick(), 'turbo'); assert.equal(sent.length, 0);
+assert.equal(await S.tick(), 'idle'); assert.equal(sent.length, 0);
 queue = [{ id: 1, chat: 0, uid: 11, from: 11, out: false, text: 'قیمت چنده؟', date: 1 }, { id: 2, chat: 0, uid: 12, from: 12, out: false, text: 'سلام', date: 1 }, { id: 3, chat: 0, uid: 11, out: true, text: 'خودم', date: 1 }];
 assert.equal(await S.tick(), 'turbo');
 assert.deepEqual(sent.map(x => x.text), ['سلام! به‌زودی جواب می‌دم', 'قیمت‌ها در کانال است']); // بات و پیام خروجی نادیده

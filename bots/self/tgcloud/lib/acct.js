@@ -229,20 +229,21 @@ async function bcStep() {
 }
 
 /** از tick: 'fast' = کار زنده فعال است. deps: { pickRel, cap() } */
+const HOT = { scan: 0, hb: 0, act: 0 };
 export async function acctTick(deps) {
   if (!(await flag('acl_on', '1')) || !await loggedIn()) return false;
   const hashes = new Map();
-  const learn = us => Promise.all((us || []).map(u => { hashes.set(u.id, { h: u.hash, bot: u.bot, name: u.name }); return kvSet(`aclh:${u.id}`, { h: u.hash, bot: u.bot, name: u.name }, 2592000); }));
+  const learn = us => Promise.all((us || []).map(u => { const v = { h: u.hash, bot: u.bot, name: u.name }; hashes.set(u.id, v); return kvGet(`aclh:${u.id}`).then(o => (o && o.h === v.h && o.name === v.name && o.bot === v.bot) ? 0 : kvSet(`aclh:${u.id}`, v, 2592000)); }));
   const wt = Number(await kvGet('acl_wait') || 0); if (wt > now()) return 'fast'; // محدودیت موقت تلگرام: صبر
-  const nowMs = Date.now(), lastScan = Number(await getS('acl_scan_ts', '0')) || 0, doScan = nowMs - lastScan >= 20000;
-  if (doScan) await putS('acl_scan_ts', String(nowMs));
+  const nowMs = Date.now(), doScan = nowMs - HOT.scan >= 20000; // در حافظه (نوشتن ندارد)
+  if (doScan) HOT.scan = nowMs;
   const r = await useAccount('diff', { state: await getS('acl_state', ''), scan: doScan ? 1 : 0 });
   if (!r.ok) { // خطای پایش را بی‌صدا قورت نده: به مالک (حداکثر نیم‌ساعتی یک بار) بگو
     const f = /FLOOD_WAIT_?(\d+)/.exec(String(r.error)); if (f) await kvSet('acl_wait', now() + Number(f[1]) + 2, 3600);
     if (!await kvGet('acl_errnote')) { await kvSet('acl_errnote', 1, 1800); await note(`⚠️ پایش اکانت (پنل و دستورها) خطا داد: ${esc(String(r.error).slice(0, 160))}\nاگر ادامه داشت، اکانت را از «📱 اکانت‌های من» دوباره وارد کن.`); }
     return f ? 'fast' : true;
   }
-  await putS('acl_state', r.r.state || ''); await kvSet('acl_hb', now(), 86400); await learn(r.r.users);
+  await putS('acl_state', r.r.state || ''); if (nowMs - HOT.hb > 60000) { HOT.hb = nowMs; await kvSet('acl_hb', now(), 86400); } await learn(r.r.users);
   const wgs = await watched(), wgById = new Map(wgs.map(w => [w.cid, w]));
   for (const m of r.r.msgs || []) { try { await route(m, hashes, wgById, deps); } catch (e) { console.error('acct route', e?.message || e); } }
   const sg = wgs.filter(w => w.k === 'g').slice(0, 8);
@@ -258,7 +259,9 @@ export async function acctTick(deps) {
   }
   try { await bcStep(); } catch (e) { console.error('bcStep', e?.message || e); }
   // پایش سریع (۴ ثانیه) برای پاسخ تقریباً آنی
-  return 'turbo'; // «پنل» و دستورها باید همان لحظه جواب بگیرند (پایش هر ~۴ ثانیه)
+  if ((r.r.msgs || []).length) HOT.act = nowMs;
+  // هزینهٔ نوشتن Cloudflare: فقط ۳ دقیقه بعد از فعالیت سریع (۴ثانیه)، وگرنه هر ۳۰ ثانیه
+  return nowMs - HOT.act < 180000 ? 'turbo' : 'idle';
 }
 
 // ───── مدیریت گروه‌های تحت نظر (از پنل) ─────

@@ -372,6 +372,7 @@ export async function tick() {
   }
   if (acl === 'turbo') return 'turbo';
   if (acl === 'fast' || tb === 'fast' || gf === 'fast') return 'fast';
+  if (acl === 'idle') return 'idle';
   return acc || bcAgain || !!subs || !!(await get("SELECT uid FROM selfs WHERE clock_on=1 AND conn<>'' LIMIT 1"));
 }
 async function restore(s) { if (s.conn && s.clock_last) await setName(s, ''); await upd(s.uid, 'clock_last', ''); }
