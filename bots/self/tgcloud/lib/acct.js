@@ -66,6 +66,11 @@ async function ownerCmd(m, t, hashes, deps) {
     }
     return;
   }
+  if (/^حذف\s*لینک(?:\s*|‌)?(?:ها|ا)?$/.test(text) && m.chat === 0 && m.uid === await meId()) {
+    await del(); await note('⏳ در حال پاک‌کردن پیام‌های لینک‌دار پیام‌های ذخیره‌شده…');
+    const r = await useAccount('delLinks', {});
+    return void await note(r.ok ? `🧹 ${r.r.deleted} پیام لینک‌دار از ${r.r.scanned} پیام بررسی‌شده پاک شد.${r.r.flood ? ` (تلگرام ${r.r.flood} ثانیه محدودیت داد؛ بعداً دوباره بزن)` : ''}` : `⚠️ پاک‌کردن ناموفق: ${esc(String(r.error).slice(0, 120))}`);
+  }
   const mr = RE_REPLY.exec(text);
   if (mr) {
     await del();
@@ -120,7 +125,8 @@ async function ownerCmd(m, t, hashes, deps) {
     }
     if (rest.startsWith('تنظیم')) { await run('UPDATE wgroups SET welcome_text=:t,welcome_on=1 WHERE id=:i', { t: rest.slice(5).trim().slice(0, 1000), i: wg.id }); return void await note('✅ خوشامد این گروه تنظیم و روشن شد.'); }
     if (rest === 'روشن' || rest === 'خاموش') { await run('UPDATE wgroups SET welcome_on=:v WHERE id=:i', { v: rest === 'روشن' ? 1 : 0, i: wg.id }); return void await note(rest === 'روشن' ? '✅ خوشامد روشن شد.' : '⚪️ خوشامد خاموش شد.'); }
-    if (rest === 'نمایش') return void await note(`متن خوشامد: ${esc(wg.welcome_text || '—')}\nوضعیت: ${wg.welcome_on ? 'روشن' : 'خاموش'}`);
+    if (rest === 'تست') return void await say(t, (wg.welcome_text || 'اول متن را تنظیم کن: «خوشامد تنظیم …»').replace(/\{نام_کاربر\}/g, 'دوست عزیز'), 0);
+    if (rest === 'نمایش' || rest === 'وضعیت') return void await note(`متن خوشامد: ${esc(wg.welcome_text || '—')}\nوضعیت: ${wg.welcome_on ? 'روشن' : 'خاموش'}`);
   }
 }
 

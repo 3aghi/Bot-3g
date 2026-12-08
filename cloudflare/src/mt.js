@@ -312,6 +312,20 @@ const OPS = {
     else await tg.call({ _: 'channels.deleteMessages', channel: { _: 'inputChannel', channelId: Number(String(a.id)), accessHash: L(String(a.h)) }, id: a.ids.map(Number) });
     return {};
   },
+  // پاک‌کردن پیام‌های لینک‌دار «پیام‌های ذخیره‌شده» (مثل پایتون delete_saved_links): تا ۱۵۰۰ پیام می‌خواند، دسته‌ای ۱۰۰تایی حذف می‌کند
+  async delLinks(tg) {
+    const RE = /(?:https?:\/\/|tg:\/\/|t\.me\/|telegram\.me\/|www\.)\S+/i;
+    let offsetId = 0, scanned = 0, deleted = 0, flood = 0;
+    for (let page = 0; page < 15; page++) {
+      const r = await tg.call({ _: 'messages.getHistory', peer: { _: 'inputPeerSelf' }, offsetId, offsetDate: 0, addOffset: 0, limit: 100, maxId: 0, minId: 0, hash: 0 });
+      const ms = (r.messages || []).filter(m => m._ === 'message'); if (!ms.length) break;
+      scanned += ms.length; offsetId = ms[ms.length - 1].id;
+      const hit = ms.filter(m => RE.test(m.message || '') || (m.entities || []).some(e => e._ === 'messageEntityUrl' || e._ === 'messageEntityTextUrl') || (m.media && m.media._ === 'messageMediaWebPage') || (m.replyMarkup?.rows || []).some(r => (r.buttons || []).some(b => b.url))).map(m => m.id);
+      if (hit.length) { try { await tg.call({ _: 'messages.deleteMessages', revoke: true, id: hit }); deleted += hit.length; } catch (e) { const f = /FLOOD_WAIT_?(\d+)/.exec(String(e?.text || e?.message)); if (f) { flood = Number(f[1]); break; } throw e; } }
+      await sleep(400);
+    }
+    return { scanned, deleted, flood };
+  },
   // آیا کاربر عضو کانال است؟ { chat(username), uid, hash }
   async member(tg, a) {
     const ch = await resolveChannel(tg, a.chat);
