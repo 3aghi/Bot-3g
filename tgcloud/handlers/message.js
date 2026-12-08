@@ -16,6 +16,7 @@ import { runProbe } from '../lib/probe.js';
 import { sendRich } from '../lib/emoji.js';
 import { noteSeen } from '../lib/linkdoni.js';
 import { sbMessage } from '../lib/sb/engine.js';
+import { plusMessage } from '../lib/sb/plus.js';
 import { appUrl, MINI_APP_TITLE } from '../lib/app.js';
 import { backupAll, backupStatus, restoreBot, lastBackupAt } from '../lib/child_backup.js';
 
@@ -32,6 +33,7 @@ export default async function(message) {
   if(message.chat?.type && message.chat.type!=='private') { try { await noteSeen(message.chat, from.id); } catch {} return; }
   const fo=message.forward_origin; if(fo?.type==='channel' && fo.chat) { try { await noteSeen(fo.chat, from.id); } catch {} }
   try { if(await sbMessage(message)) return; } catch(e) { console.error('sb message', e?.message||e); }
+  try { if(await plusMessage(message)) return; } catch(e) { console.error('sb plus message', e?.message||e); }
   if(message.successful_payment) { await handleSuccessfulPayment(message); return; }
   const telegramId=String(from.id), now=nowSeconds();
   const [known]=await db.select().from(factoryUsers).where(eq(factoryUsers.telegramId,telegramId)).limit(1).all();

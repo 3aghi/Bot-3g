@@ -370,3 +370,9 @@
 - خطای «Exceeded allowed rows written» = سقف روزانهٔ پلن رایگان (۱۰۰هزار ردیف/روز؛ بازنشانی ساعت ۰۰:۰۰ UTC = ۰۳:۳۰ تهران). علت: پایش ۴ثانیه‌ای + نوشتن هر تیک.
 - راه‌حل: `putS` فقط در صورت تغییر می‌نویسد؛ `acl_hb` حداکثر دقیقه‌ای؛ زمان اسکن در حافظه؛ هش کاربران فقط در تغییر؛ تیک 'idle' (۳۰ثانیه) و 'turbo' (۴ثانیه) فقط ۳ دقیقه بعد از فعالیت.
 - هشدار: `node scripts/build_mother_self.mjs` را اجرا نکن (پوشهٔ tgcloud/lib/sb را بازنویسی و تغییرات دستی را خراب می‌کند).
+## سلف کارخانه (sb): ابزارهای بیشتر (۲۰۲۶-۱۲-۰۹)
+- فایل‌های دست‌نویس (مولد نباید بازتولیدشان کند): `tgcloud/lib/sb/plus.js`، `vars.js`. هندلرها: `business_message` (اول plus بعد engine)، `edited_business_message`، `deleted_business_messages`، callback پیشوند `sx:`، `plusMessage` در message.js.
+- قابلیت‌ها: ضدحذف/ضدویرایش، خوش‌آمد اولین پیام، منشی زمان‌دار، متن‌های آماده (`;نام`)، بی‌صدا، هشدار کلمه، آمار، دستورهای سریع (ساعت/تاریخ/سکه/عدد/انتخاب)، متغیرهای {name} {first} {time} {date} {day}.
+- جدول‌های جدید: sb_plus, sb_peers, sb_snips, sb_log, sb_stat. آزمون: tests/test_sb_plus.mjs.
+- هشدار: `scripts/build_mother_self.mjs` با bots/self هم‌خوان نیست؛ engine.js را بازتولید نکن (دکمهٔ sx:home و fill در reply دستی اضافه شده‌اند).
+- محدودیت: بدون تایمر → ساعت زنده در نام ممکن نیست؛ ریکشن از Business API ممکن نیست.

@@ -29,7 +29,7 @@ async function home(uid) {
   kb([btn(s.enabled ? 'خاموش کردن سلف' : 'روشن کردن سلف', 'sb:t:enabled', s.enabled ? 'danger' : 'success')],
     [btn('💬 پاسخ‌های خودکار', 'sb:ar'), btn(s.ar_on ? 'خاموشی پاسخ' : 'روشنی پاسخ', 'sb:t:ar_on')],
     [btn(s.away_on ? 'منشی: خاموش کن' : 'منشی: روشن کن', 'sb:t:away_on'), btn('📝 متن منشی', 'sb:away')],
-    [btn('✍️ استایل', 'sb:style')], owner)];
+    [btn('✍️ استایل', 'sb:style'), btn('🧰 ابزارهای بیشتر', 'sx:home')], owner)];
 }
 async function arView(uid) {
   const rows = await all('SELECT id,keyword,answer,exact FROM sb_replies WHERE uid=:u ORDER BY id', { u: uid });
