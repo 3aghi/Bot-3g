@@ -353,10 +353,14 @@ export async function tick() {
   if (globalThis.__saghiSub?.()) { // موتور یک اکانت: پایان اشتراک ⇒ خاموش
     const u = await get('SELECT until FROM users WHERE uid=:u', { u: ownerId() });
     if (u?.until && u.until < now()) { await putS('acl_on', '0'); return false; }
-  } else await ensureSubs();
+  }
   // هر بخش جدا؛ خطای یکی نباید پایش «پنل/دستورها» را قطع کند
   const safe = async (name, f) => { try { return await f(); } catch (e) { console.error('tick', name, e?.message || e); return false; } };
+  // بعد از هر آپدیت (نسخهٔ تازه): وضعیت پایش پاک می‌شود تا اکانت بدون هیچ کاری از نو شروع کند
+  const ver = String(globalThis.__saghiSubApi?.()?.ver || '');
+  if (ver && (await getS('eng_ver', '')) !== ver) { await putS('eng_ver', ver); await putS('acl_state', ''); await kvDel('acl_wait'); await kvDel('acl_errnote'); }
   const acc = await safe('fx', fxTick), acl = await safe('acl', aclTick), tb = await safe('tb', tbTick), gf = await safe('gf', gfTick);
+  if (!globalThis.__saghiSub?.()) await safe('subs', ensureSubs); // موتور اکانت‌های دیگر؛ هرگز پایش اکانت اصلی را معطل/قطع نکند
   const subs = (await jobs()) | 0, bcAgain = await bcStep();
   const rows = await all("SELECT * FROM selfs WHERE clock_on=1 AND conn<>'' ORDER BY clock_last LIMIT :n", { n: CLOCK_BATCH });
   const t = clockText();

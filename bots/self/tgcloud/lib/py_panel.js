@@ -20,11 +20,13 @@ async function subBlock() {
   const d = Math.ceil((u.until - now()) / 86400);
   return d > 0 ? `⏳ <b>Time</b>: اشتراک: <b>${d} روز مانده</b> (تا ${new Date(u.until * 1000).toISOString().slice(0, 10)})` : '⏳ <b>Time</b>: اشتراک: <b>منقضی شده</b>';
 }
+async function hbLine() { const h = Number(await kvGet('acl_hb') || 0), d = h ? now() - h : -1; return d < 0 ? '📡 <b>Monitor</b>: هنوز اجرا نشده' : `📡 <b>Monitor</b>: ${d < 90 ? '🟢' : '🔴'} آخرین پایش ${d} ثانیه پیش`; }
 export async function pyHome() {
   const [tr, acc] = [await D.tierOf(ownerId()), await accountRow()];
   const eng = await flag('acl_on', '1'), paused = (await getS('acl_paused', '0')) === '1', on = eng && !paused;
   const txt = [`🤖 <b>Self panel</b>: پنل سلف`, `👤 <b>Pv</b>: <code>…${esc(String(acc?.phone || '').slice(-4))}</code>`, await subBlock(),
-    `🔌 <b>On off</b>: وضعیت: ${on ? '🟢 روشن' : '🔴 خاموش'} · 🏷 پلن: <b>${NAME[tr]}</b>`, '',
+    `🔌 <b>On off</b>: وضعیت: ${on ? '🟢 روشن' : '🔴 خاموش'} · 🏷 پلن: <b>${NAME[tr]}</b>`,
+    await hbLine(), '',
     '🃏 <b>Auto AD</b>: تبلیغات، فوروارد کانال، سندر و آنالیز', '🎁 <b>Auto Nft</b>: خرید خودکار گیفت', '💬 <b>Auto chat</b>: پاسخ خودکار، عشق/دشمن/رفیق، ری‌اکشن',
     '💥 <b>Story</b>: ساعت یا وضعیت آنلاین کنار نام', '🧰 <b>Tools</b>: خوشامد گروه، جوین اجباری پیوی', '📚 <b>Halp</b>: راهنما و آمار', '🔒 <b>Need</b> = نیازمند پلن بالاتر'].join('\n');
   return [txt, kb(

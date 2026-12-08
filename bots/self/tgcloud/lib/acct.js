@@ -236,7 +236,7 @@ export async function acctTick(deps) {
     if (!await kvGet('acl_errnote')) { await kvSet('acl_errnote', 1, 1800); await note(`⚠️ پایش اکانت (پنل و دستورها) خطا داد: ${esc(String(r.error).slice(0, 160))}\nاگر ادامه داشت، اکانت را از «📱 اکانت‌های من» دوباره وارد کن.`); }
     return f ? 'fast' : true;
   }
-  await putS('acl_state', r.r.state || ''); await learn(r.r.users);
+  await putS('acl_state', r.r.state || ''); await kvSet('acl_hb', now(), 86400); await learn(r.r.users);
   const wgs = await watched(), wgById = new Map(wgs.map(w => [w.cid, w]));
   for (const m of r.r.msgs || []) { try { await route(m, hashes, wgById, deps); } catch (e) { console.error('acct route', e?.message || e); } }
   const sg = wgs.filter(w => w.k === 'g').slice(0, 8);
