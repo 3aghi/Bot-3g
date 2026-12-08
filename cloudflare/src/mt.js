@@ -266,7 +266,7 @@ const OPS = {
   async inline(tg, a) {
     let step = 'peer';
     // حذف پیام «پنل» هم‌زمان با ساخت پنل، در همان اتصال (سرعت)
-    const delP = a.delIds?.length ? OPS.del(tg, { k: a.k, id: a.id, h: a.h, ids: a.delIds }).catch(() => {}) : null;
+    if (a.delIds?.length) { try { await OPS.del(tg, { k: a.k, id: a.id, h: a.h, ids: a.delIds }); } catch { /* حذف اختیاری */ } }
     try {
       const peer = await anyPeer(tg, a);
       step = 'resolve';
@@ -282,10 +282,8 @@ const OPS = {
       if (!first) throw new Error('INLINE_EMPTY');
       step = 'send';
       await tg.call({ _: 'messages.sendInlineBotResult', peer, randomId: rid(), queryId: res.queryId, id: first.id });
-      if (delP) await delP;
       return {};
     } catch (e) {
-      if (delP) await delP;
       const fr = String(e?.stack || '').split('\n').slice(1, 3).map(x => x.trim().replace(/^at /, '').slice(0, 70)).join(' < ');
       throw new Error(`${step}: ${String(e?.message || e).slice(0, 60)} @ ${fr}`);
     }

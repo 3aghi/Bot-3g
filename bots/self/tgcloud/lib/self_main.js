@@ -118,7 +118,7 @@ async function ownerCommand(s, msg) {
     await note(s, on ? '🟢 سلف روشن شد.' : '⚪️ سلف خاموش شد.'); return true;
   }
   if (['پنل', '/panel', 'panel'].includes(text)) {
-    await del(); const [t, k] = await home(s.uid);
+    await del(); const [t, k] = await bizHome(s.uid);
     const r = await tg('sendMessage', { business_connection_id: s.conn, chat_id: msg.chat.id, text: t, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: k });
     if (!r.ok) { await send(s.uid, t, k); await note(s, 'پنل در پیوی ربات فرستاده شد.'); }
     return true;
