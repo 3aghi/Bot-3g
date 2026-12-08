@@ -354,8 +354,9 @@ export async function tick() {
     const u = await get('SELECT until FROM users WHERE uid=:u', { u: ownerId() });
     if (u?.until && u.until < now()) { await putS('acl_on', '0'); return false; }
   } else await ensureSubs();
-  const acc = await fxTick();
-  const acl = await aclTick(), tb = await tbTick(), gf = await gfTick();
+  // هر بخش جدا؛ خطای یکی نباید پایش «پنل/دستورها» را قطع کند
+  const safe = async (name, f) => { try { return await f(); } catch (e) { console.error('tick', name, e?.message || e); return false; } };
+  const acc = await safe('fx', fxTick), acl = await safe('acl', aclTick), tb = await safe('tb', tbTick), gf = await safe('gf', gfTick);
   const subs = (await jobs()) | 0, bcAgain = await bcStep();
   const rows = await all("SELECT * FROM selfs WHERE clock_on=1 AND conn<>'' ORDER BY clock_last LIMIT :n", { n: CLOCK_BATCH });
   const t = clockText();

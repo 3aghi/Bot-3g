@@ -220,8 +220,13 @@ export async function acctTick(deps) {
   if (!(await flag('acl_on', '1')) || !await loggedIn()) return false;
   const hashes = new Map();
   const learn = us => Promise.all((us || []).map(u => { hashes.set(u.id, { h: u.hash, bot: u.bot, name: u.name }); return kvSet(`aclh:${u.id}`, { h: u.hash, bot: u.bot, name: u.name }, 2592000); }));
+  const wt = Number(await kvGet('acl_wait') || 0); if (wt > now()) return 'fast'; // محدودیت موقت تلگرام: صبر
   const r = await useAccount('diff', { state: await getS('acl_state', '') });
-  if (!r.ok) return true;
+  if (!r.ok) { // خطای پایش را بی‌صدا قورت نده: به مالک (حداکثر نیم‌ساعتی یک بار) بگو
+    const f = /FLOOD_WAIT_?(\d+)/.exec(String(r.error)); if (f) await kvSet('acl_wait', now() + Number(f[1]) + 2, 3600);
+    if (!await kvGet('acl_errnote')) { await kvSet('acl_errnote', 1, 1800); await note(`⚠️ پایش اکانت (پنل و دستورها) خطا داد: ${esc(String(r.error).slice(0, 160))}\nاگر ادامه داشت، اکانت را از «📱 اکانت‌های من» دوباره وارد کن.`); }
+    return f ? 'fast' : true;
+  }
   await putS('acl_state', r.r.state || ''); await learn(r.r.users);
   const wgs = await watched(), wgById = new Map(wgs.map(w => [w.cid, w]));
   for (const m of r.r.msgs || []) { try { await route(m, hashes, wgById, deps); } catch (e) { console.error('acct route', e?.message || e); } }
