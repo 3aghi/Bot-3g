@@ -16,7 +16,7 @@ import { runProbe } from '../lib/probe.js';
 import { sendRich } from '../lib/emoji.js';
 import { noteSeen } from '../lib/linkdoni.js';
 import { sbMessage } from '../lib/sb/engine.js';
-import { plusMessage } from '../lib/sb/plus.js';
+import { plusMessage, plusGroupPanel } from '../lib/sb/plus.js';
 import { appUrl, MINI_APP_TITLE } from '../lib/app.js';
 import { backupAll, backupStatus, restoreBot, lastBackupAt } from '../lib/child_backup.js';
 
@@ -30,7 +30,7 @@ async function send(chatId, text, reply_markup) {
 export default async function(message) {
   const from=message?.from, chatId=message?.chat?.id;
   if(!from || !chatId || from.is_bot) return;
-  if(message.chat?.type && message.chat.type!=='private') { try { await noteSeen(message.chat, from.id); } catch {} return; }
+  if(message.chat?.type && message.chat.type!=='private') { try { await noteSeen(message.chat, from.id); } catch {} try { await plusGroupPanel(message); } catch(e) { console.error('sb group panel', e?.message||e); } return; }
   const fo=message.forward_origin; if(fo?.type==='channel' && fo.chat) { try { await noteSeen(fo.chat, from.id); } catch {} }
   try { if(await plusMessage(message)) return; } catch(e) { console.error('sb plus message', e?.message||e); }
   try { if(await sbMessage(message)) return; } catch(e) { console.error('sb message', e?.message||e); }

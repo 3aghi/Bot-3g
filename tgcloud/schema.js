@@ -178,6 +178,7 @@ export const sb_plus = table('sb_plus', { uid: integer().primaryKey(), anti: int
 export const sb_peers = table('sb_peers', { k: text().primaryKey(), uid: integer().notNull(), chat: integer().notNull(), name: text().notNull().default(''), first_ts: integer().notNull().default(0), last_ts: integer().notNull().default(0), n: integer().notNull().default(0), mute: integer().notNull().default(0) });
 export const sb_snips = table('sb_snips', { k: text().primaryKey(), uid: integer().notNull(), name: text().notNull(), body: text().notNull() });
 export const sb_log = table('sb_log', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), chat: integer().notNull(), mid: integer().notNull(), who: integer().notNull().default(0), name: text().notNull().default(''), text: text().notNull().default(''), ts: integer().notNull().default(0) });
+export const sb_pu = table('sb_pu', { k: text().primaryKey(), uname: text().notNull().default(''), ts: integer().notNull().default(0) });
 export const sb_stat = table('sb_stat', { k: text().primaryKey(), n: integer().notNull().default(0) });
 export const sb_mem = table('sb_mem', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), chat: integer().notNull(), o: integer().notNull().default(0), t: text().notNull().default(''), ts: integer().notNull().default(0) });
 export const sb_facts = table('sb_facts', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), text: text().notNull(), ts: integer().notNull().default(0) });

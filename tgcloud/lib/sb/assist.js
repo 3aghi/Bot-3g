@@ -48,13 +48,40 @@ async function addFact(uid, text) {
   await run('INSERT INTO sb_facts(uid,text,ts) VALUES(:u,:t,:n)', { u: uid, t, n: now() }); return true;
 }
 
+// ───── نام‌ها و فونت‌ها: 𝗠𝗮𝗷𝗲𝗱 / ᴍᴀᴊᴇᴅ / Ⓜⓐⓙⓔⓓ / ماجد همه یکی حساب می‌شوند ─────
+const SMALLCAPS = { 'ᴀ': 'a', 'ʙ': 'b', 'ᴄ': 'c', 'ᴅ': 'd', 'ᴇ': 'e', 'ꜰ': 'f', 'ɢ': 'g', 'ʜ': 'h', 'ɪ': 'i', 'ᴊ': 'j', 'ᴋ': 'k', 'ʟ': 'l', 'ᴍ': 'm', 'ɴ': 'n', 'ᴏ': 'o', 'ᴘ': 'p', 'ǫ': 'q', 'ʀ': 'r', 'ᴛ': 't', 'ᴜ': 'u', 'ᴠ': 'v', 'ᴡ': 'w', 'ʏ': 'y', 'ᴢ': 'z' };
+export function norm(str) {
+  let t = String(str || '').normalize('NFKD').replace(/[ᴀ-ᴢʙʜɪʟɴʀʏǫꜰɢ]/g, c => SMALLCAPS[c] || c);
+  t = t.replace(/\p{M}/gu, '').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/ۀ|ة/g, 'ه').toLowerCase();
+  return t.replace(/[^\p{L}\p{N}]/gu, '');
+}
+const FA2 = { ب: 'b', پ: 'p', ت: 't', ط: 't', ث: 's', ص: 's', س: 's', ج: 'j', چ: 'c', ح: 'h', ه: 'h', خ: 'x', د: 'd', ذ: 'z', ز: 'z', ض: 'z', ظ: 'z', ر: 'r', ژ: 'j', ش: 's', غ: 'g', ق: 'g', گ: 'g', ف: 'f', ک: 'k', ل: 'l', م: 'm', ن: 'n' };
+/** اسکلت آوایی: «ماجد»، «Majed» و «Majid» همه «mjd». */
+export function skeleton(str) {
+  let t = norm(str).replace(/kh/g, 'x').replace(/sh/g, 's').replace(/ch/g, 'c').replace(/zh/g, 'j').replace(/gh|q/g, 'g').replace(/ph/g, 'f');
+  let o = ''; for (const c of t) { const m = FA2[c] || (/[a-z]/.test(c) && !'aeiouyw'.includes(c) ? (c === 'c' ? 'k' : c) : ''); if (m && o.at(-1) !== m) o += m; }
+  return o;
+}
+const sameName = (a, b) => { const x = norm(a), y = norm(b); if (!x || !y) return false; if (x === y) return true; const p = skeleton(a), q = skeleton(b); return p.length >= 2 && p === q; };
+const looseName = (a, b) => { const x = norm(a), y = norm(b); return x.length >= 2 && y.length >= 2 && (x.includes(y) || y.includes(x)); };
+
 // ───── مخاطب‌ها و کانال‌ها ─────
-const peers = uid => all('SELECT chat,name FROM sb_peers WHERE uid=:u AND name<>\'\' ORDER BY last_ts DESC LIMIT 40', { u: uid });
-async function findPeer(uid, name, cur) {
-  const t = String(name || '').trim().toLowerCase();
-  if (!t || /^(current|اینجا|همین|همین‌جا|این)$/.test(t)) return cur ? { chat: cur, name: '' } : null;
+const peers = uid => all('SELECT p.chat AS chat,p.name AS name,COALESCE(u.uname,\'\') AS uname FROM sb_peers p LEFT JOIN sb_pu u ON u.k=p.k WHERE p.uid=:u AND (p.name<>\'\' OR u.uname IS NOT NULL) ORDER BY p.last_ts DESC LIMIT 60', { u: uid });
+/** پیدا کردن مخاطب با اسم (هر فونت/زبان)، @یوزرنیم، لینک t.me یا آیدی عددی؛ { kind:'group' } یعنی گروه/کانال (از راه Business ممکن نیست). */
+export async function findPeer(uid, name, cur) {
+  const t = String(name || '').trim();
+  if (!t || /^(current|اینجا|همین|همین‌جا|این)$/i.test(t)) return cur ? { chat: cur, name: '' } : null;
   const ps = await peers(uid);
-  return ps.find(p => p.name.toLowerCase() === t) || ps.find(p => p.name.toLowerCase().includes(t) || t.includes(p.name.toLowerCase())) || null;
+  const ref = /(?:t\.me\/|@)([A-Za-z][A-Za-z0-9_]{3,31})/.exec(t);
+  if (ref) {
+    const un = ref[1].toLowerCase(), hit = ps.find(p => p.uname.toLowerCase() === un);
+    if (hit) return hit;
+    const g = await tg('getChat', { chat_id: '@' + ref[1] });
+    if (g.ok && g.r?.id) { const c = g.r; return c.type === 'private' ? { chat: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(' ') || '@' + ref[1] } : { kind: 'group', name: c.title || '@' + ref[1] }; }
+    return null;
+  }
+  if (/^\d{5,15}$/.test(t)) return ps.find(p => String(p.chat) === t) || { chat: Number(t), name: '' };
+  return ps.find(p => sameName(p.name, t)) || ps.find(p => looseName(p.name, t)) || null;
 }
 export async function notePost(post) { // از handlers/channel_post.js (فقط کانال‌هایی که ربات ادمینشان است)
   const text = String(post?.text || post?.caption || '').trim().slice(0, 1500);
@@ -96,20 +123,20 @@ ${c.style ? 'لحن او:\n' + c.style + '\n' : ''}دستورهای دائمی:\
 مخاطب‌ها: ${c.contacts || '(هنوز پیامی نیامده)'}
 کانال‌های شناخته‌شده: ${c.chans || '(ندارد)'}
 ${c.convo ? 'گفتگوی ' + (c.convoName || 'همین چت') + ' (قدیمی‌ترین اول؛ «من» صاحب اکانت است):\n' + c.convo + '\n' : ''}فقط یک JSON معتبر بده، بدون متن اضافه، با این کلیدها (هر کدام لازم نبود null):
-{"say":"پاسخ کوتاه به صاحب اکانت","rule":"دستور دائمی جدید یا null","forget":شمارهٔ دستور دائمی برای حذف یا null,"note":"واقعیتی که باید همیشه یادت بماند یا null","directive":{"to":"نام مخاطب","text":"رفتار ویژه"} یا null,"manage":{"to":"نام مخاطب یا current","hours":عدد ساعت (۰=پایان),"text":"چطور اداره کنی"} یا null,"send":{"to":"نام مخاطب یا current","text":"متنی که از جانب او می‌فرستی"} یا null,"channel":{"ref":"لینک/یوزرنیم/نام کانال"} یا null}
+{"say":"پاسخ کوتاه به صاحب اکانت","rule":"دستور دائمی جدید یا null","forget":شمارهٔ دستور دائمی برای حذف یا null,"note":"واقعیتی که باید همیشه یادت بماند یا null","directive":{"to":"نام مخاطب","text":"رفتار ویژه"} یا null,"manage":{"to":"نام مخاطب یا current","hours":عدد ساعت (۰=پایان),"text":"چطور اداره کنی"} یا null,"send":{"to":"نام مخاطب (هر فونت/زبان؛ ماجد = Majed = 𝗠𝗮𝗷𝗲𝗱) یا @یوزرنیم یا آیدی عددی یا current","text":"متنی که از جانب او می‌فرستی"} یا null,"channel":{"ref":"لینک/یوزرنیم/نام کانال"} یا null}
 قواعد: برای «جواب فلانی را بده / به فلانی بگو» → send با متن آمادهٔ کامل. «من می‌روم بخوابم/مدیریت فلان با تو» → manage. اگر دربارهٔ کانال نظر یا ایده می‌خواهد → channel؛ اگر کانالش مشخص نیست ref را خالی بگذار و در say بپرس کدام کانال و لینکش را بخواه. هرگز بدون مخاطب مشخص send نساز و هرگز پیام انبوه/گروهی نساز. فریب، تهدید، اخاذی و آزار را نپذیر. دربارهٔ پول/وام/رمز/اطلاعات حساس از جانب او قول نده. اگر فقط گپ می‌زند فقط say.`;
 
 async function ctxFor(uid, where, curChat, text) {
   const rules = await jget(uid, 'ai_rules', []), dirsRaw = await jget(uid, 'ai_dirs', {});
   const ps = await peers(uid);
-  const named = ps.find(p => text.toLowerCase().includes(p.name.toLowerCase().split(' ')[0]) && p.name.length > 1);
+  const words = text.split(/[\s،,:؛]+/).filter(w => w.length >= 2), named = ps.find(p => words.some(w => sameName(p.name.split(' ')[0], w) || (p.uname && w.replace(/^@/, '').toLowerCase() === p.uname.toLowerCase())));
   const focus = curChat || named?.chat;
   const chans = await all('SELECT title,uname FROM sb_chans WHERE uid=:u ORDER BY ts DESC LIMIT 10', { u: uid });
   return {
     where, rules: rules.map((r, i) => `${i + 1}) ${r}`).join('\n'), style: await gS(uid, 'ai_style', ''),
     facts: (await factsOf(uid)).slice(-100).map(f => '- ' + f.text).join('\n'),
     dirs: Object.keys(dirsRaw).map(i => `«${ps.find(p => String(p.chat) === i)?.name || i}»: ${dirsRaw[i]}`).join('\n'),
-    contacts: ps.slice(0, 25).map(p => p.name).join('، '), chans: chans.map(c => c.title + (c.uname ? ' @' + c.uname : '')).join('، '),
+    contacts: ps.slice(0, 30).map(p => { const n = norm(p.name); return `«${p.name}»` + (n && n !== p.name.toLowerCase() ? ` (≈${n})` : '') + (p.uname ? ` @${p.uname}` : ''); }).join('، '), chans: chans.map(c => c.title + (c.uname ? ' @' + c.uname : '')).join('، '),
     convo: focus ? await memConvo(uid, focus) : '', convoName: curChat ? 'همین چت' : named?.name, _rules: rules, _dirs: dirsRaw, _ps: ps,
   };
 }
@@ -133,22 +160,23 @@ export async function runAssistant(uid, rawText, where, curChat) {
   if (j.note && typeof j.note === 'string') out.push((await addFact(uid, j.note)) ? `🧠 یادم موند: ${esc(j.note.slice(0, 300))}` : '⚠️ حافظهٔ یادداشت‌ها پر است.');
   if (j.directive?.to && j.directive?.text) {
     const p = await findPeer(uid, j.directive.to, curChat);
-    if (!p) out.push(`⚠️ «${esc(j.directive.to)}» را بین مخاطب‌ها پیدا نکردم.`);
+    if (!p || p.kind) out.push(`⚠️ «${esc(j.directive.to)}» را بین پیوی‌ها پیدا نکردم.`);
     else { dirs[p.chat] = String(j.directive.text).slice(0, 300); await pS(uid, 'ai_dirs', JSON.stringify(dirs)); out.push(`🎯 با «${esc(p.name || 'این چت')}» از این به بعد: ${esc(dirs[p.chat])}`); }
   }
   if (j.manage?.to) {
     const p = await findPeer(uid, j.manage.to, curChat), hrs = Math.min(72, Math.max(0, Number(j.manage.hours) || 0));
-    if (!p) out.push(`⚠️ «${esc(j.manage.to)}» را بین مخاطب‌ها پیدا نکردم.`);
+    if (!p || p.kind) out.push(`⚠️ «${esc(j.manage.to)}» را بین پیوی‌ها پیدا نکردم.`);
     else if (!hrs) { await kvSet(`asmg:${uid}:${p.chat}`, { stop: 1 }, 1); out.push(`✅ مدیریت «${esc(p.name || 'این چت')}» تمام شد.`); }
     else { await kvSet(`asmg:${uid}:${p.chat}`, { text: String(j.manage.text || '').slice(0, 300) }, hrs * 3600); out.push(`🛡 ${hrs} ساعت مدیریت «${esc(p.name || 'این چت')}» با من (پاسخ‌ها با برچسب «🤖 پاسخ هوشمند»).`); }
   }
   let kbd = null;
   if (j.send?.to && j.send?.text) {
     const p = await findPeer(uid, j.send.to, curChat), body = String(j.send.text).slice(0, 1000);
-    if (!p) out.push(`⚠️ «${esc(j.send.to)}» را بین مخاطب‌ها پیدا نکردم؛ باید قبلاً به تو پیام داده باشد.`);
+    if (p?.kind) out.push(`⚠️ «${esc(p.name)}» گروه یا کانال است؛ از راه Business فقط پیوی‌های خصوصی اکانتت قابل ارسال است.`);
+    else if (!p) out.push(`⚠️ «${esc(j.send.to)}» را پیدا نکردم؛ اسم دقیق‌تر، @یوزرنیم یا آیدی عددی بده.`);
     else if (where === 'biz') { // دستور صریح داخل چت → مستقیم
       const conn = await selfConn(uid), r = conn ? await tg('sendMessage', { business_connection_id: conn, chat_id: Number(p.chat), text: (await labelOn(uid)) ? `${body}\n\n🤖 پاسخ هوشمند` : body }) : { ok: false };
-      out.push(r.ok ? `✉️ برای «${esc(p.name || 'این چت')}» فرستادم: ${esc(body)}` : '⚠️ ارسال نشد (اتصال Business یا مجوز پاسخ‌دادن).');
+      out.push(r.ok ? `✉️ برای «${esc(p.name || 'این چت')}» فرستادم: ${esc(body)}` : `⚠️ ارسال نشد: ${esc(String(r.err || 'اتصال Business یا مجوز پاسخ‌دادن').slice(0, 120))} (تلگرام فقط به چت‌هایی که اکانتت قبلاً با آن‌ها دارد اجازه می‌دهد.)`);
     } else { await kvSet(`aipend:${uid}`, { id: p.chat, h: '', text: body }, 1800); out.push(`✉️ پیش‌نویس برای «${esc(p.name)}»:\n<blockquote>${esc(body)}</blockquote>`); kbd = kb([btn('✅ بفرست', 's:aiy', 'success'), btn('❌ لغو', 's:aix', '')]); }
   }
   if (j.channel) out.push(await channelAdvice(uid, text, j.channel.ref || ''));

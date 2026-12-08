@@ -2,8 +2,8 @@
 // روی همان مدل Business بدون ورود به اکانت: ضدحذف/ضدویرایش، خوش‌آمد اولین پیام، منشی زمان‌دار،
 // متن‌های آماده، بی‌صدا کردن مخاطب، هشدار کلمه، آمار، و دستورهای سریع داخل چت (ساعت/تاریخ/سکه/عدد/انتخاب).
 // محدودیت صادقانه: سرور تلگرام تایمر ندارد → ساعت زنده در نام اکانت ممکن نیست؛ واکنش (ریکشن) هم از Business API ممکن نیست.
-import { all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, kvDel, toEn } from './kit.js';
-import { allowed, tierOf } from './engine.js';
+import { all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, kvDel, toEn, getS, putS } from './kit.js';
+import { allowed, tierOf, sbMessage } from './engine.js';
 import { hasPrefix, asOn, asToggle, assistBusiness, managedReply, assistPm, memAdd } from './assist.js';
 import { aiFriendActive, aiFriendOn } from './ai_self.js';
 import { fill, tehran, clockStr, dateStr, faNum, DAY_NAMES } from './vars.js';
@@ -43,6 +43,8 @@ async function track(s, p, msg) {
   const chat = msg.chat.id, t = now();
   const k = `${s.uid}:${chat}`;
   const row = await all('INSERT INTO sb_peers(k,uid,chat,name,first_ts,last_ts,n) VALUES(:k,:u,:c,:nm,:t,:t,1) ON CONFLICT(k) DO UPDATE SET last_ts=:t,n=n+1,name=:nm RETURNING n,mute', { k, u: s.uid, c: chat, nm: nameOf(msg).slice(0, 80), t });
+  const un = msg.chat.username || msg.from.username;
+  if (un && (!row[0] || row[0].n <= 3 || row[0].n % 25 === 0)) await run('INSERT INTO sb_pu(k,uname,ts) VALUES(:k,:u,:t) ON CONFLICT(k) DO UPDATE SET uname=:u,ts=:t', { k, u: un, t });
   await run('INSERT INTO sb_stat(k,n) VALUES(:k,1) ON CONFLICT(k) DO UPDATE SET n=n+1', { k: `${s.uid}:${dayKey()}` });
   if (p.anti) {
     const text = String(msg.text || msg.caption || '').slice(0, 1500) || (msg.photo ? '[عکس]' : msg.voice ? '[ویس]' : msg.video ? '[ویدیو]' : msg.sticker ? '[استیکر]' : msg.document ? '[فایل]' : '[پیام]');
@@ -56,6 +58,42 @@ async function track(s, p, msg) {
 }
 
 const kindTxt = m => String(m.text || m.caption || '').trim() || (m.sticker ? `[استیکر ${m.sticker.emoji || ''}]` : m.animation ? '[گیف]' : m.photo ? '[عکس]' : m.voice ? '[ویس]' : m.video ? '[ویدیو]' : m.video_note ? '[ویدیوپیام]' : m.document ? '[فایل]' : '');
+// ───── وضعیت کنار اسم: «| 🟢 14:32» (آنلاین = مالک در ۵ دقیقهٔ اخیر فعالیت داشته) ─────
+// بدون تایمر روی سرور تلگرام؛ فقط هنگام رسیدن پیام‌ها تازه می‌شود (حداکثر هر ۹۰ ثانیه).
+const ONLINE_SEC = 300, STATUS_GAP = 90;
+const statOn = uid => getS(`st_on.${uid}`, '0').then(v => v === '1');
+const statText = online => `| ${online ? '🟢' : '🔴'} ${clockStr(tehran())}`;
+async function setStatusName(s, text) {
+  const first = s.first_name || '‌', last = text ? `${s.last_name ? s.last_name + ' ' : ''}${text}` : s.last_name;
+  return tg('setBusinessAccountName', { business_connection_id: s.conn, first_name: first.slice(0, 64), last_name: String(last || '').slice(-64) });
+}
+async function touchStatus(s, ownerActive) {
+  if (!await statOn(s.uid)) return;
+  if (ownerActive) await putS(`st_act.${s.uid}`, String(now()));
+  const act = Number(await getS(`st_act.${s.uid}`, '0')) || 0, last = Number(await getS(`st_upd.${s.uid}`, '0')) || 0;
+  const online = now() - act <= ONLINE_SEC, text = statText(online);
+  if (text === s.clock_last || (now() - last < STATUS_GAP && !(ownerActive && !(s.clock_last || '').includes('🟢')))) return;
+  const r = await setStatusName(s, text);
+  if (r.ok) { await putS(`st_upd.${s.uid}`, String(now())); await run('UPDATE sb_selfs SET clock_last=:t WHERE uid=:u', { t: text, u: s.uid }); }
+  else if (/rights|not enough|can_edit|forbidden/i.test(r.err || '')) { await putS(`st_on.${s.uid}`, '0'); await send(s.uid, '⚠️ مجوز «تغییر نام» در اتصال Business روشن نیست؛ وضعیت کنار اسم خاموش شد.'); }
+}
+async function statusToggle(s) {
+  if (await statOn(s.uid)) { await putS(`st_on.${s.uid}`, '0'); if (s.conn && s.clock_last) await setStatusName(s, ''); await run("UPDATE sb_selfs SET clock_on=0,clock_last='' WHERE uid=:u", { u: s.uid }); return false; }
+  await putS(`st_on.${s.uid}`, '1'); await putS(`st_act.${s.uid}`, String(now())); await run('UPDATE sb_selfs SET clock_on=1 WHERE uid=:u', { u: s.uid }); // clock_on نام پایه را از بازنویسی محافظت می‌کند
+  const fresh = await bySelf(s.conn); await touchStatus(fresh, false); return true;
+}
+const openPanel = uid => sbMessage({ chat: { id: uid, type: 'private' }, from: { id: uid }, text: '/self' });
+/** «پنل» داخل گروهی که ربات در آن هست (فقط اگر Privacy Mode خاموش باشد یا به‌صورت /self@ربات)؛ پنل در پیوی ربات باز می‌شود نه در گروه. */
+export async function plusGroupPanel(m) {
+  const t = String(m?.text || '').trim();
+  if (!m?.from || !/^(پنل|\/self(@\w+)?|\/panel(@\w+)?)$/.test(t)) return false;
+  const s = await get('SELECT uid FROM sb_selfs WHERE uid=:u', { u: m.from.id });
+  if (!s || !await allowed(m.from.id)) return false;
+  await openPanel(m.from.id);
+  await tg('sendMessage', { chat_id: m.chat.id, text: '📩 پنل سلف در پیوی ربات برایت باز شد (اگر نیامد، اول ربات را استارت کن).', reply_parameters: { message_id: m.message_id } });
+  return true;
+}
+
 export async function plusBusinessMessage(msg) {
   if (!msg?.business_connection_id || !msg.from) return false;
   const s = await bySelf(msg.business_connection_id);
@@ -64,12 +102,16 @@ export async function plusBusinessMessage(msg) {
   const rights = rightsOf(s);
   try { await memAdd(s.uid, msg.chat.id, msg.from.id === s.uid, kindTxt(msg)); } catch {}
   if (msg.from.id === s.uid) {
+    const tx = String(msg.text || '').trim();
+    if (tx === 'پنل' || tx === 'panel') { await tg('deleteBusinessMessages', { business_connection_id: s.conn, message_ids: [msg.message_id] }); await openPanel(s.uid); return true; } // «پنل» در هر چت اکانت → پنل در پیوی ربات
+    try { await touchStatus(s, true); } catch {}
     if (!s.enabled) return false;
     if (await asOn(s.uid) && await assistBusiness(s, msg)) return true;
     return rights.can_reply ? ownerCmd(s, msg) : false;
   }
   if (msg.from.is_bot || !s.enabled) return false;
   const p = await getP(s.uid), peer = await track(s, p, msg);
+  try { await touchStatus(s, false); } catch {}
   const body = String(msg.text || msg.caption || '').toLowerCase();
   const hits = body ? alertsOf(p).filter(w => body.includes(w.toLowerCase())) : [];
   if (hits.length) await send(s.uid, `🔔 <b>هشدار کلمه</b>\n👤 ${esc(nameOf(msg))}\n🔎 ${esc(hits.join('، '))}\n💬 ${esc(String(msg.text || msg.caption).slice(0, 400))}`);
@@ -192,13 +234,15 @@ async function home(uid) {
     'روی پیام کسی ریپلای کن و بنویس «بی‌صدا» یا «صدا».',
     'دستیار: «دستیار به نظرت برای کانال فلان چی بذارم» · «دستیار جواب علی رو بده» · «دستیار من میرم بخوابم مدیریت رضا با تو» (در پیوی ربات هم کار می‌کند). گروه‌ها از راه Business قابل‌دسترس نیستند.',
     'متغیرها در همهٔ پاسخ‌ها: {name} {first} {time} {date} {day}',
-    'ℹ️ ساعت زنده در نام اکانت روی این سرور ممکن نیست (تایمر ندارد).',
+    'وضعیت کنار اسم: «| 🟢 14:32» (🟢 = تا ۵ دقیقهٔ پیش فعال بودی). چون سرور تلگرام تایمر ندارد، فقط وقتی پیامی بیاید/بفرستی تازه می‌شود؛ بین پیام‌ها ممکن است کهنه باشد.',
+    '«پنل» را در هر چت اکانت یا پیوی ربات بنویس تا پنل تنظیمات باز شود (در گروه فقط اگر ربات آنجا باشد و Privacy Mode خاموش باشد، یا با /self@ربات).',
   ].join('\n'));
   return [text, kb(
     [btn(`${p.anti ? '🟢' : '⚪️'} ضدحذف`, 'sx:t:anti', p.anti ? 'success' : 'primary'), btn(`${p.welcome_on ? '🟢' : '⚪️'} خوش‌آمد`, 'sx:t:welcome_on', p.welcome_on ? 'success' : 'primary')],
     [btn('📝 متن خوش‌آمد', 'sx:wtext', null), btn(`${p.sched_on ? '🟢' : '⚪️'} منشی زمان‌دار`, 'sx:t:sched_on', p.sched_on ? 'success' : 'primary')],
     [btn('📝 متن منشی', 'sx:stext', null), btn('🕒 ساعت‌ها', 'sx:hours', null)],
     [btn(`${await asOn(uid) ? '🟢' : '⚪️'} دستیار (دستور با کلمهٔ «دستیار»)`, 'sx:as', 'primary')],
+    [btn(`${await statOn(uid) ? '🟢' : '⚪️'} وضعیت و ساعت کنار اسم`, 'sx:st', 'primary')],
     [btn('📊 آمار', 'sx:stats', null), btn('🧹 پاک‌کردن لاگ', 'sx:clr', 'danger')],
     [btn('⬅️ پنل سلف', 'sb:home', null)])];
 }
@@ -211,6 +255,7 @@ export async function plusCallback(q) {
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
   const p = await getP(uid);
   if (act === 'home') { await answer(q); await show(home(uid)); return true; }
+  if (act === 'st') { const ss = await bySelf((await get('SELECT conn FROM sb_selfs WHERE uid=:u', { u: uid })).conn); const v = ss ? await statusToggle(ss) : false; await answer(q, v ? 'روشن شد (فقط هنگام پیام‌ها تازه می‌شود)' : 'خاموش شد و نام برگشت', true); await show(home(uid)); return true; }
   if (act === 'as') { const v = await asToggle(uid); await answer(q, v ? 'دستیار روشن شد' : 'دستیار خاموش شد'); await show(home(uid)); return true; }
   if (act === 'stats') { await answer(q); await show(statsView(uid)); return true; }
   if (act === 't' && ['anti', 'welcome_on', 'sched_on'].includes(arg)) {

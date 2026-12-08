@@ -73,3 +73,43 @@ assert.equal(await P.plusMessage(pmMsg('خروج')), true); assert.equal(await P
 assert.ok(conn.prepare('SELECT COUNT(*) n FROM sb_mem WHERE uid=500').get().n >= 5);
 assert.match(await A.memConvo(USER, FRIEND), /او: سلام، پیشنهاد قیمت/);
 console.log('test_sb_assist OK');
+
+// ───── نام‌ها و فونت‌ها، یوزرنیم، پنل، وضعیت کنار اسم ─────
+{
+  assert.equal(A.norm('𝗠𝗮𝗷𝗲𝗱'), 'majed'); assert.equal(A.norm('ᴍᴀᴊᴇᴅ'), 'majed'); assert.equal(A.norm('Ⓜⓐⓙⓔⓓ'), 'majed');
+  assert.equal(A.skeleton('ماجد'), A.skeleton('Majed')); assert.equal(A.skeleton('ماجد'), A.skeleton('𝗠𝗮𝗷𝗶𝗱')); assert.equal(A.skeleton('محمد'), A.skeleton('Mohammad'));
+  conn.exec(`INSERT INTO sb_peers(k,uid,chat,name,first_ts,last_ts,n) VALUES('500:9000000',500,9000000,'𝗠𝗮𝗷𝗲𝗱',1,${Math.floor(Date.now() / 1000)},3)`);
+  assert.equal((await A.findPeer(USER, 'ماجد', 0)).chat, 9000000);
+  assert.equal((await A.findPeer(USER, 'majed', 0)).chat, 9000000);
+  assert.equal((await A.findPeer(USER, '9000000', 0)).chat, 9000000);
+  // یوزرنیم: از دیتابیس (ثبت‌شده هنگام پیام) و از getChat (ناشناخته)
+  await P.plusBusinessMessage({ business_connection_id: 'c1', message_id: 40, chat: { id: 90000000001, type: 'private', first_name: 'دفح', username: 'dofh' }, from: { id: 90000000001, first_name: 'دفح', username: 'dofh' }, text: 'سلام' });
+  assert.equal((await A.findPeer(USER, '@dofh', 0)).chat, 90000000001);
+  assert.equal((await A.findPeer(USER, 'https://t.me/mychan', 0)).kind, 'group');
+  // دستور در پیوی ربات: «به ماجد پیام بده» با نام فارسی ← مخاطب با فونت لاتین
+  replies = [JSON.stringify({ say: 'ok', send: { to: 'ماجد', text: 'سلام ماجد' } })];
+  await P.plusMessage(pmMsg('دستیار به ماجد پیام بده'));
+  assert.equal((await (await import('../tgcloud/lib/sb/kit.js')).kvGet(`aipend:${USER}`)).id, 9000000);
+  // ارسال مستقیم به @یوزرنیم داخل چت
+  replies = [JSON.stringify({ say: 'ok', send: { to: '@dofh', text: 'سلام' } })];
+  await out('دستیار به @dofh پیام بده'); assert.equal(biz().at(-1).chat_id, 90000000001);
+  // گروه/کانال: صادقانه رد می‌شود
+  replies = [JSON.stringify({ say: 'ok', send: { to: '@mychan', text: 'x' } })];
+  await out('دستیار به @mychan بنویس'); assert.match(pm().at(-1), /گروه یا کانال/);
+
+  // «پنل» داخل چت اکانت → حذف پیام و باز شدن پنل در پیوی
+  const nb = calls.length; assert.equal(await out('پنل'), true);
+  assert.ok(calls.slice(nb).some(c => c.m === 'deleteBusinessMessages')); assert.match(pm().at(-1), /پنل سلف/);
+  // «پنل» در گروه
+  assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: USER }, message_id: 2, text: 'پنل' }), true);
+  assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: 12345 }, message_id: 2, text: 'پنل' }), false);
+
+  // وضعیت کنار اسم
+  const names = () => calls.filter(c => c.m === 'setBusinessAccountName').map(c => c.p.last_name);
+  await cb('sx:st'); assert.match(names().at(-1), /\| 🟢 \d\d:\d\d$/);
+  const nn = names().length; await out('سلام'); assert.equal(names().length, nn); // کمتر از ۹۰ ثانیه: بازنویسی نمی‌شود
+  conn.exec(`UPDATE sb_settings SET value='0' WHERE key='st_act.500'`); conn.exec(`UPDATE sb_settings SET value='0' WHERE key='st_upd.500'`);
+  await inc('هستی؟', 50); assert.match(names().at(-1), /\| 🔴 \d\d:\d\d$/);
+  await cb('sx:st'); assert.ok(!/\|/.test(names().at(-1))); assert.equal(conn.prepare('SELECT clock_on c FROM sb_selfs WHERE uid=500').get().c, 0);
+}
+console.log('names/panel/status OK');
