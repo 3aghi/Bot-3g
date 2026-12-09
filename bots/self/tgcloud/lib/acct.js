@@ -186,6 +186,22 @@ async function others(m, t, wg, deps, hashes) {
   if (m.from && m.from !== await meId()) { await reactions(m, t, wg, deps, known); await replyEngine(m, t, deps, 'g'); }
 }
 
+/** بنر تبچی: وقتی مالک دکمهٔ «بنر» را زده (kv tb_pend)، پیام بعدیِ خودش (هر نوع) یا «همین» روی یک پیام، به‌عنوان بنر ذخیره می‌شود. */
+export async function captureBanner(m, t) {
+  const pend = await kvGet('tb_pend'); if (!pend || pend.until < now()) return false;
+  const text = String(m.text || '').trim();
+  if (/^(لغو|cancel)$/i.test(text)) { await kvDel('tb_pend'); await useAccount('del', { k: t.k, id: t.id, h: t.h, ids: [m.id] }); await note('✋ ثبت بنر لغو شد.'); return true; }
+  const srcId = text === 'همین' && m.reply ? m.reply : m.id, isSaved = m.chat === 0 && m.uid === await meId();
+  const r = await useAccount('bannerCopy', { k: t.k, id: t.id, h: t.h, msg: srcId, self: isSaved });
+  if (!r.ok) { await note(`⚠️ این پیام قابل ذخیره نیست: ${esc(String(r.error || '').slice(0, 120))}\nپیام دیگری بفرست یا «لغو».`); return true; }
+  const ids = srcId !== m.id ? [m.id] : isSaved ? [] : [m.id];
+  if (ids.length) await useAccount('del', { k: t.k, id: t.id, h: t.h, ids });
+  const prev = ((r.r.kind ? r.r.kind + ' ' : '') + r.r.text).trim() || 'پیام';
+  await run('UPDATE tjobs SET src_msg=:s,prev=:p,body=:p,name=CASE WHEN name=\'\' OR name=\'بنر جدید\' THEN :n ELSE name END WHERE id=:i', { s: r.r.id, p: prev, n: prev.slice(0, 24), i: pend.job });
+  await kvDel('tb_pend'); await note(`✅ بنر ذخیره شد: ${esc(prev.slice(0, 60))}\nبرای دیدن کار، در پیوی ربات «پنل» را باز کن و Auto AD ← تبلیغات را بزن.`);
+  return true;
+}
+
 async function route(m, hashes, wgById, deps) {
   const wg = m.chat === 1 ? (wgById.get(m.cid) || (await get('SELECT * FROM wgroups WHERE cid=:c', { c: m.cid }))) : null;
   const t = peerOfMsg(m, wg, hashes);
@@ -194,7 +210,7 @@ async function route(m, hashes, wgById, deps) {
     // یک پیام ممکن است هم از getDifference و هم از اسکن گفتگوها برسد: فقط یک بار
     const key = `${t.k}:${t.id}:${m.id}`, seen = (await kvGet('cmdseen')) || [];
     if (seen.includes(key)) return; seen.push(key); await kvSet('cmdseen', seen.slice(-60), 3600);
-    if (await captureBcast(m, t)) return; return ownerCmd(m, t, hashes, deps);
+    if (await captureBanner(m, t)) return; if (await captureBcast(m, t)) return; return ownerCmd(m, t, hashes, deps);
   }
   if (m.chat === 0 && m.uid === await meId()) return;
   if ((await getS('acl_paused', '0')) === '1') return;

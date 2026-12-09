@@ -10,7 +10,7 @@ const ddl = [
   `CREATE TABLE away_seen(k TEXT PRIMARY KEY, ts INTEGER NOT NULL)`,
   `CREATE TABLE account(id INTEGER PRIMARY KEY, api_id INTEGER NOT NULL DEFAULT 0, api_hash TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', session TEXT NOT NULL DEFAULT '', ready INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE acfx(id INTEGER PRIMARY KEY, name_on INTEGER NOT NULL DEFAULT 0, bio_on INTEGER NOT NULL DEFAULT 0, first_name TEXT NOT NULL DEFAULT '', last_name TEXT NOT NULL DEFAULT '', about TEXT NOT NULL DEFAULT '', last TEXT NOT NULL DEFAULT '')`,
-  `CREATE TABLE tjobs(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', src TEXT NOT NULL DEFAULT '', interval_min INTEGER NOT NULL DEFAULT 60, enabled INTEGER NOT NULL DEFAULT 0, last_run INTEGER NOT NULL DEFAULT 0, last_msg INTEGER NOT NULL DEFAULT 0, cursor INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE tjobs(id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', src TEXT NOT NULL DEFAULT '', interval_min INTEGER NOT NULL DEFAULT 60, enabled INTEGER NOT NULL DEFAULT 0, last_run INTEGER NOT NULL DEFAULT 0, last_msg INTEGER NOT NULL DEFAULT 0, cursor INTEGER NOT NULL DEFAULT 0, src_msg INTEGER NOT NULL DEFAULT 0, prev TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE ttargets(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL, k TEXT NOT NULL, cid TEXT NOT NULL, h TEXT NOT NULL DEFAULT '0', title TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE wgroups(id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL, cid TEXT NOT NULL, h TEXT NOT NULL DEFAULT '0', title TEXT NOT NULL DEFAULT '', pts INTEGER NOT NULL DEFAULT 0, welcome_on INTEGER NOT NULL DEFAULT 0, welcome_text TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE areact(target INTEGER PRIMARY KEY, emoji TEXT NOT NULL)`,
@@ -32,7 +32,7 @@ conn.exec(`INSERT INTO settings VALUES('acl_on','1'),('acl_welcome','سلام! �
 conn.exec(`INSERT INTO selfs(uid,ar_on,away_on,away_text) VALUES(${OWNER},1,1,'الان نیستم')`);
 conn.exec(`INSERT INTO replies(uid,keyword,answer,exact) VALUES(${OWNER},'قیمت','قیمت‌ها در کانال است',0)`);
 
-let buys = [], queue = [], sent = [], posts = [], fwds = [], says = [], reacts = [], dels = [], gq = [];
+const bannerOps = []; let buys = [], queue = [], sent = [], posts = [], fwds = [], says = [], reacts = [], dels = [], gq = [];
 let inl = [], failInline = false;
 setAccount(async (op, a) => {
   if (op === 'me') return { id: 555, first: 'ب', last: '', premium: false };
@@ -51,6 +51,7 @@ setAccount(async (op, a) => {
   if (op === 'history') return { last: 20, ids: a.min ? [21, 22] : [] };
   if (op === 'pvs') return { chats: [{ k: 'u', id: '801', h: '1', t: 'پ۱' }, { k: 'u', id: '802', h: '2', t: 'پ۲' }] };
   if (op === 'analyze') return { total: 100, days: 3, top: [{ id: 1, n: 40, last: Math.floor(Date.now() / 1000), name: 'علی', username: 'ali' }] };
+  if (op === 'bannerCopy') { bannerOps.push(a); return { id: 777, kind: '🖼 عکس', text: 'نمونه' }; }
   if (op === 'giftCatalog') return { items: [{ id: '1', t: 'گربه', min: 100 }, { id: '2', t: 'سگ', min: 200 }] };
   if (op === 'giftHunt') { buys.push(a); return { bought: [{ slug: 'Cat-1', title: 'گربه', num: 7, price: 150, order: a.orders[0].id }], failed: [], scanned: 2, cursor: 2, cheapest: { stars: 150, title: 'گربه' }, balance: 900 }; }
   if (op === 'fwd') { fwds.push(a); return {}; }
@@ -106,9 +107,9 @@ const T = await import('../bots/self/tgcloud/lib/tabchi.js');
 const { kvSet } = await import('../bots/self/tgcloud/lib/kit.js');
 const msg = (text) => ({ from: { id: OWNER }, chat: { id: OWNER }, text, message_id: 1 });
 const cb = data => ({ id: 'q', data, from: { id: OWNER }, message: { chat: { id: OWNER }, message_id: 5 } });
-await kvSet(`st:${OWNER}`, { a: 'tbad' });
-assert.ok(await T.tbMessage(msg('تبلیغ ما'), { a: 'tbad' }));
-let jobs = await T.jobsOf(); assert.equal(jobs.length, 1); assert.equal(jobs[0].enabled, 0);
+await T.tbCallback(cb('s:tbn:ad'));
+let jobs = await T.jobsOf(); assert.ok(await T.tbMessage(msg('تبلیغ ما'), { a: 'tbebody', id: jobs[0].id }));
+jobs = await T.jobsOf(); assert.equal(jobs.length, 1); assert.equal(jobs[0].enabled, 0);
 await T.tbCallback(cb(`s:tbg:${jobs[0].id}`)); assert.equal((await T.jobsOf())[0].enabled, 0); // بدون مقصد روشن نمی‌شود
 await T.tbCallback(cb(`s:tbt:${jobs[0].id}:0`));
 await T.tbCallback(cb(`s:tbx:${jobs[0].id}:0`)); await T.tbCallback(cb(`s:tbx:${jobs[0].id}:1`));
@@ -118,10 +119,10 @@ assert.equal(await S.tick(), 'fast');
 assert.deepEqual(posts.map(p => p.id), ['501', '502']); assert.equal(posts[0].text, 'تبلیغ ما');
 posts.length = 0; assert.equal(await S.tick(), 'fast'); assert.equal(posts.length, 0); // هنوز موعد نشده
 // فاصلهٔ کمتر از حداقل رد می‌شود
-assert.ok(await T.tbMessage(msg('5'), { a: 'tbeint', id: jobs[0].id })); assert.equal((await T.jobsOf())[0].interval_min, 60);
+assert.ok(await T.tbMessage(msg('0'), { a: 'tbeint', id: jobs[0].id })); assert.equal((await T.jobsOf())[0].interval_min, 60);
 // فوروارد: اولین بار فقط نقطهٔ شروع؛ بار بعد پست‌های تازه فوروارد می‌شوند
-assert.ok(await T.tbMessage(msg('@srcchan'), { a: 'tbfwd' }));
-const fj = (await T.jobsOf()).find(j => j.kind === 'fwd');
+await T.tbCallback(cb('s:tbn:fwd'));
+const fj = (await T.jobsOf()).find(j => j.kind === 'fwd'); assert.ok(await T.tbMessage(msg('@srcchan'), { a: 'tbsrc', id: fj.id }));
 conn.exec(`INSERT INTO ttargets(job_id,k,cid,h,title) VALUES(${fj.id},'g','501','7','گروه الف')`);
 conn.exec(`UPDATE tjobs SET enabled=1 WHERE id=${fj.id}`);
 await S.tick(); assert.equal(fwds.length, 0); assert.equal((await T.jobsOf()).find(j => j.kind === 'fwd').last_msg, 20);
@@ -132,9 +133,15 @@ conn.exec(`DELETE FROM tjobs`); conn.exec(`DELETE FROM ttargets`);
 await kvSet('tb_dlg', [{ k: 'g', id: '501', h: '7', t: 'گروه الف' }, { k: 'ch', id: '502', h: '8', t: 'کانال ب' }], 600);
 conn.exec(`INSERT INTO tjobs(kind,name,body,enabled,interval_min) VALUES('ad','x','بنر همه',1,60)`);
 const aj = conn.prepare('SELECT id FROM tjobs').get();
-await T.tbCallback(cb(`s:tbm:${aj.id}`)); await T.tbCallback(cb(`s:tbm:${aj.id}`)); await T.tbCallback(cb(`s:tbm:${aj.id}`)); // sel→groups→pv→both
+await T.tbCallback(cb(`s:tbm:${aj.id}:both`)); // انتخاب مستقیم «گروه‌ها + پیوی‌ها»
 posts.length = 0; await S.tick();
 assert.deepEqual(posts.map(p => p.k + p.id), ['g501', 'u801', 'u802']); // کانال نه
+// بنر هر نوع پیام: در خود اکانت گرفته و در Saved ذخیره می‌شود
+const AC = await import('../bots/self/tgcloud/lib/acct.js');
+conn.exec(`INSERT INTO tjobs(kind,name) VALUES('ad','تبلیغ جدید')`); const bj = conn.prepare("SELECT id FROM tjobs WHERE name='تبلیغ جدید'").get();
+await kvSet('tb_pend', { job: bj.id, until: Math.floor(Date.now() / 1000) + 100 });
+assert.ok(await AC.captureBanner({ id: 60, chat: 0, uid: 11, out: true, text: '', reply: 0 }, { k: 'u', id: '11', h: '1' }));
+const bjr = conn.prepare('SELECT src_msg,prev FROM tjobs WHERE id=?').get(bj.id); assert.equal(bjr.src_msg, 777); assert.ok(bjr.prev.includes('عکس')); assert.equal(bannerOps[0].self, false);
 // آنالیز گروه
 const UI = await import('../bots/self/tgcloud/lib/acct_ui.js');
 const [at] = await UI.analysisRun(0); assert.ok(at.includes('علی') && at.includes('40'));

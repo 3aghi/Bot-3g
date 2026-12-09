@@ -85,7 +85,7 @@ async function resolveSourcePeer(tg, chatId) {
   }
   throw new Error('SOURCE_CHAT_NOT_FOUND_IN_ACCOUNT_DIALOGS');
 }
-const peerOf = (k, id, h) => (k === 'c' ? { _: 'inputPeerChat', chatId: Number(String(id)) } : { _: 'inputPeerChannel', channelId: Number(String(id)), accessHash: L(String(h)) });
+const peerOf = (k, id, h) => (k === 'me' ? { _: 'inputPeerSelf' } : k === 'u' ? { _: 'inputPeerUser', userId: Number(String(id)), accessHash: L(String(h)) } : k === 'c' ? { _: 'inputPeerChat', chatId: Number(String(id)) } : { _: 'inputPeerChannel', channelId: Number(String(id)), accessHash: L(String(h)) });
 // چت خصوصی: اگر هش نداریم و آیدی خود اکانت است (پیام‌های ذخیره‌شده) از inputPeerSelf استفاده می‌شود
 async function anyPeer(tg, a) {
   if (a.k !== 'u') return peerOf(a.k, a.id, a.h);
@@ -247,10 +247,32 @@ const OPS = {
   },
   // فوروارد پست‌ها: { from:{k,id,h}, to:{k,id,h}, ids:[...] }
   async fwd(tg, a) {
-    await tg.call({ _: 'messages.forwardMessages', fromPeer: peerOf(a.from.k, a.from.id, a.from.h), toPeer: peerOf(a.to.k, a.to.id, a.to.h), id: a.ids.map(Number), randomId: a.ids.map(() => rid()) });
+    await tg.call({ _: 'messages.forwardMessages', fromPeer: peerOf(a.from.k, a.from.id, a.from.h), toPeer: peerOf(a.to.k, a.to.id, a.to.h), id: a.ids.map(Number), randomId: a.ids.map(() => rid()), dropAuthor: !!a.drop });
     return {};
   },
-  async resolve(tg, a) { const ch = await resolveChannel(tg, a.chat); return { k: ch.broadcast ? 'ch' : 'g', id: String(ch.id), h: String(ch.accessHash), t: ch.title || '' }; },
+  async resolve(tg, a) {
+    const r = await tg.call({ _: 'contacts.resolveUsername', username: String(a.chat).replace(/^@/, '') });
+    const ch = (r.chats || [])[0];
+    if (ch && ch.accessHash) return { k: ch.broadcast ? 'ch' : 'g', id: String(ch.id), h: String(ch.accessHash), t: ch.title || '' };
+    const u = (r.users || []).find(x => x._ === 'user' && x.accessHash !== undefined);
+    if (u) return { k: 'u', id: String(u.id), h: String(u.accessHash), t: [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || '' };
+    throw new Error('CHAT_NOT_FOUND');
+  },
+  // ذخیرهٔ بنر در «پیام‌های ذخیره‌شده» (مثل پایتون _capture_banner): هر نوع پیام را عینی کپی می‌کند. a.self = پیام همین‌جا ذخیره‌شده است.
+  async bannerCopy(tg, a) {
+    requireTier('promax');
+    let ref = Number(a.msg);
+    if (!a.self) {
+      await tg.call({ _: 'messages.forwardMessages', fromPeer: a.k === 'u' ? { _: 'inputPeerUser', userId: Number(String(a.id)), accessHash: L(String(a.h)) } : peerOf(a.k, a.id, a.h), toPeer: { _: 'inputPeerSelf' }, id: [ref], randomId: [rid()], dropAuthor: true });
+      await sleep(500);
+      const h = await tg.call({ _: 'messages.getHistory', peer: { _: 'inputPeerSelf' }, offsetId: 0, offsetDate: 0, addOffset: 0, limit: 1, maxId: 0, minId: 0, hash: 0 });
+      const top = (h.messages || []).find(x => x._ === 'message'); if (!top) throw new Error('BANNER_NOT_SAVED'); ref = top.id;
+    }
+    const g = await tg.call({ _: 'messages.getMessages', id: [{ _: 'inputMessageID', id: ref }] });
+    const mm = (g.messages || []).find(x => x._ === 'message');
+    const kinds = { messageMediaPhoto: '🖼 عکس', messageMediaDocument: '📎 فایل', messageMediaPoll: '📊 نظرسنجی', messageMediaGeo: '📍 مکان', messageMediaContact: '👤 مخاطب' };
+    return { id: ref, kind: mm?.media ? (kinds[mm.media._] || '📎 رسانه') : '', text: String(mm?.message || '').replace(/\s+/g, ' ').slice(0, 50) };
+  },
   // نظرسنجی گروه‌های تحت نظر (ابرگروه): { chans:[{id,h,pts}] } → [{id,pts,msgs,users}]. pts خالی = فقط وضعیت اولیه.
   async gpoll(tg, a) {
     const out = [];

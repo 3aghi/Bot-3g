@@ -21,7 +21,7 @@ export const acfx = table('acfx', { id: integer().primaryKey(), name_on: integer
 export const rels = table('rels', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), target: integer().notNull(), rel: text().notNull(), gender: text().notNull().default('male'), name: text().notNull().default('') });
 
 // تبچی: تبلیغ زمان‌بندی‌شده (ad) و فوروارد خودکار پست کانال (fwd) به گروه‌هایی که مالک انتخاب کرده
-export const tjobs = table('tjobs', { id: integer().primaryKey({ autoIncrement: true }), kind: text().notNull(), name: text().notNull().default(''), body: text().notNull().default(''), src: text().notNull().default(''), interval_min: integer().notNull().default(60), enabled: integer().notNull().default(0), last_run: integer().notNull().default(0), last_msg: integer().notNull().default(0), cursor: integer().notNull().default(0) });
+export const tjobs = table('tjobs', { id: integer().primaryKey({ autoIncrement: true }), kind: text().notNull(), name: text().notNull().default(''), body: text().notNull().default(''), src: text().notNull().default(''), interval_min: integer().notNull().default(60), enabled: integer().notNull().default(0), last_run: integer().notNull().default(0), last_msg: integer().notNull().default(0), cursor: integer().notNull().default(0), src_msg: integer().notNull().default(0), prev: text().notNull().default('') });
 export const ttargets = table('ttargets', { id: integer().primaryKey({ autoIncrement: true }), job_id: integer().notNull(), k: text().notNull(), cid: text().notNull(), h: text().notNull().default('0'), title: text().notNull().default('') });
 
 // موتور زندهٔ اکانت: گروه‌های تحت نظر (خوشامد/پاسخ/ری‌اکشن)، ری‌اکشن خودکار روی افراد، معافین جوین اجباری PV
