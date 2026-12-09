@@ -261,7 +261,7 @@ export async function acctTick(deps) {
   // پایش سریع (۴ ثانیه) برای پاسخ تقریباً آنی
   if ((r.r.msgs || []).length) HOT.act = nowMs;
   // هزینهٔ نوشتن Cloudflare: فقط ۳ دقیقه بعد از فعالیت سریع (۴ثانیه)، وگرنه هر ۳۰ ثانیه
-  return nowMs - HOT.act < 180000 ? 'turbo' : 'idle';
+  return nowMs - HOT.act < 120000 ? 'turbo' : 'idle';
 }
 
 // ───── مدیریت گروه‌های تحت نظر (از پنل) ─────
