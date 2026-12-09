@@ -9,7 +9,7 @@ export const selfs = table('selfs', {
   enabled: integer().notNull().default(1), ar_on: integer().notNull().default(1), away_on: integer().notNull().default(0), away_text: text().notNull().default(''),
   clock_on: integer().notNull().default(0), clock_last: text().notNull().default(''), style: text().notNull().default(''), hour: integer().notNull().default(0), sent: integer().notNull().default(0)
 });
-export const replies = table('replies', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), keyword: text().notNull(), answer: text().notNull(), exact: integer().notNull().default(0) });
+export const replies = table('replies', { id: integer().primaryKey({ autoIncrement: true }), uid: integer().notNull(), keyword: text().notNull(), answer: text().notNull(), exact: integer().notNull().default(0), mode: text().notNull().default(''), loc: text().notNull().default('all'), loc_chat: text().notNull().default('') });
 // فقط زمان آخرین پیام منشی به هر مخاطب؛ متن هیچ پیامی ذخیره نمی‌شود.
 export const away_seen = table('away_seen', { k: text().primaryKey(), ts: integer().notNull() });
 // اکانت اختیاری مالک (نشست رمزنگاری‌شده) و قابلیت‌های آن

@@ -5,7 +5,7 @@ import { planTier, ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, e
 
 import { gfTick, gfCallback, gfMessage } from './gifts.js';
 import { helpCallback, helpMenu } from './help.js';
-import { acctTick, SCOPES } from './acct.js';
+import { acctTick, SCOPES, MODE_T, LOC_T, ruleMode, ruleKb } from './acct.js';
 import { aiCallback, aiMessage, aiBizNote, aiBizReply, aiPendingCb } from './ai_self.js';
 import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { pyMessage } from './py_panel.js';
@@ -435,10 +435,11 @@ async function bizHome(uid) {
       [btn('🛒 تمدید / ارتقای پلن', 's:ubiz'), ...(isOwner(uid) ? [] : [btn('🔙 پنل ربات', 's:home', 'danger')])],
       owner)];
 }
-async function arView(uid) {
-  const rows = await all('SELECT id,keyword,answer,exact FROM replies WHERE uid=:u ORDER BY id', { u: uid });
-  return [panel('💬 پاسخ‌های خودکار', rows.map((r, i) => `${i + 1}) <b>${esc(r.keyword)}</b> ← ${esc(r.answer.slice(0, 40))} ${r.exact ? '(فقط خود کلمه)' : '(هر پیام حاوی کلمه)'}`), `سقف: ${HOUR_CAP} پاسخ در ساعت`),
-    kb([btn('➕ افزودن', 's:add', 'success')], ...rows.slice(0, 20).map((r, i) => [btn(`${i + 1}) ${r.exact ? 'حالت: دقیق' : 'حالت: حاوی'}`, `s:ex:${r.id}`), btn(`🗑 حذف ${i + 1}`, `s:del:${r.id}`, 'danger')]), [btn('بازگشت', 's:home')])];
+async function arView(uid, page = 0) {
+  const all_ = await all('SELECT id,keyword,answer,exact,mode,loc FROM replies WHERE uid=:u ORDER BY id', { u: uid }), PP = 8, rows = all_.slice(page * PP, page * PP + PP);
+  const nav = []; if (page > 0) nav.push(btn('⬅️', `s:ar:${page - 1}`)); if ((page + 1) * PP < all_.length) nav.push(btn('➡️', `s:ar:${page + 1}`));
+  return [panel('💬 پاسخ‌های خودکار', rows.map((r, i) => `${page * PP + i + 1}) <b>${esc(r.keyword)}</b> ← ${esc(r.answer.slice(0, 40))} [${MODE_T[ruleMode(r)]}|${LOC_T[r.loc] || LOC_T.all}]`), `افزودن: <code>پاسخ 'سلام' سلام خوبی</code> | حذف: <code>حذف پاسخ 'سلام'</code> (در هر چتی بنویس)\nسقف: ${HOUR_CAP} پاسخ در ساعت`),
+    kb([btn('➕ افزودن', 's:add', 'success')], ...rows.map((r, i) => [btn(`✏️ ${page * PP + i + 1}) ${MODE_T[ruleMode(r)]}`, `s:rule:${r.id}`), btn(`🗑 حذف ${page * PP + i + 1}`, `s:del:${r.id}`, 'danger')]), ...(nav.length ? [nav] : []), [btn('بازگشت', 's:home')])];
 }
 
 export async function onMessage(m) {
@@ -523,7 +524,7 @@ export async function onCallback(q) {
   if (await aiCallback(q, uid => (isOwner(uid) ? accountPanel() : home(uid)), async uid => (await allowed(uid)) && (isOwner(uid) || !!globalThis.__saghiSub?.() || hasTier(await tierOf(uid), BIZ_MIN.ai)))) return;
   if (await acctCallback(q, { panel: accountPanel, tierOf })) return;
   if (await tbCallback(q, { tierOf })) return;
-  const uid = q.from.id, [, act, arg] = String(q.data || '').split(':');
+  const uid = q.from.id, [, act, ...argv] = String(q.data || '').split(':'), arg = argv.join(':');
   const show = async view => { const [t, k] = await view; await edit(q, t, k); };
   if (['own', 'pub', 'grant', 'revoke', 'xf', 'rep', 'csv', 'extall', 'bc'].includes(act)) {
     if (!isOwner(uid)) return void await answer(q, 'فقط مالک.', true);
@@ -583,10 +584,11 @@ export async function onCallback(q) {
     await answer(q); return show(home(uid));
   }
   if (act === 'away') { await kvSet(`st:${uid}`, { a: 'away' }); await answer(q); return void await send(q.message.chat.id, `متن منشی را بفرست.${s.away_text ? `\n\nمتن فعلی: ${esc(s.away_text)}` : ''}`); }
-  if (act === 'ar') { await answer(q); return show(arView(uid)); }
+  if (act === 'ar') { await answer(q); return show(arView(uid, Number(arg) || 0)); }
+  if (act === 'rule') { await answer(q); return show([`✏️ تنظیم پاسخ — حالت و مکان را بزن:`, ruleKb(Number(arg))]); }
+  if (act === 'rmo' || act === 'rlo') { const [id, v] = String(arg).split(':'); if (act === 'rmo' && MODE_T[v]) await run('UPDATE replies SET mode=:v WHERE id=:i AND uid=:u', { v, i: Number(id), u: uid }); if (act === 'rlo' && LOC_T[v]) await run('UPDATE replies SET loc=:v WHERE id=:i AND uid=:u', { v, i: Number(id), u: uid }); await answer(q, 'ذخیره شد'); return; }
   if (act === 'add') { await kvSet(`st:${uid}`, { a: 'kw' }); await answer(q); return void await send(q.message.chat.id, 'کلمه یا جمله‌ای که باید به آن جواب داده شود را بفرست.'); }
   if (act === 'del') { await run('DELETE FROM replies WHERE id=:i AND uid=:u', { i: Number(arg), u: uid }); await answer(q); return show(arView(uid)); }
-  if (act === 'ex') { await run('UPDATE replies SET exact=1-exact WHERE id=:i AND uid=:u', { i: Number(arg), u: uid }); await answer(q); return show(arView(uid)); }
   await answer(q);
 }
 

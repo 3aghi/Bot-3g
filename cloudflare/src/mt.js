@@ -354,6 +354,11 @@ const OPS = {
     try { await tg.call({ _: 'channels.getParticipant', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash }, participant: { _: 'inputPeerUser', userId: Number(String(a.uid)), accessHash: L(String(a.hash)) } }); return { member: true }; }
     catch (e) { if (/USER_NOT_PARTICIPANT/.test(String(e?.text || e?.message))) return { member: false }; throw e; }
   },
+  async memberMe(tg, a) {
+    const ch = await resolveChannel(tg, a.chat);
+    try { await tg.call({ _: 'channels.getParticipant', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash }, participant: { _: 'inputPeerSelf' } }); return { member: true }; }
+    catch (e) { if (/USER_NOT_PARTICIPANT/.test(String(e?.text || e?.message))) return { member: false }; throw e; }
+  },
   // تاس: { k, id, h } → مقدار
   async dice(tg, a) {
     const peer = await anyPeer(tg, a);

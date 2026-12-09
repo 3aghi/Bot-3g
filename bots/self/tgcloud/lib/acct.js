@@ -1,7 +1,7 @@
 // موتور زندهٔ اکانت واردشده (معادل self_engine.py پایتون): دستورهای مالک در هر چت، پاسخ خودکار، منشی، خوشامد PV و گروه،
 // ری‌اکشن خودکار روی افراد، رابطه (عشق/دشمن/رفیق) و جوین اجباری PV. نظرسنجی هر ~۱۵ ثانیه (PV و گروه‌های ساده + ابرگروه‌های تحت نظر).
 // آنالیز، اسکن Premium/Gift و سندر در acct_ui.js هستند؛ اجرای تلگرامی آن‌ها به عملیات متناظر SDK اکانت متصل است.
-import { tg, ownerId, all, get, run, now, esc, send, flag, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
+import { tg, ownerId, all, get, run, now, esc, send, btn, kb, flag, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
 import { useAccount, loggedIn, accountRow } from './account.js';
 import { aiReply, aiAcctNote } from './ai_self.js';
 
@@ -15,6 +15,9 @@ const REL_SET = { 'تنظیم عشق': 'love', 'تنظیم دشمن': 'enemy', '
 const REL_FA = { love: 'عشق', enemy: 'دشمن', friend: 'رفیق' };
 const GENDERS = { 'پسر': 'male', 'دختر': 'female', 'پت': 'pet' };
 const AWAY_GAP = 6 * 3600, MAX_REPLIES = 40, MAX_GROUPS = 10;
+export const MODE_T = { contains: '🔍 جستجو', exact: '💬 معمولی', reply_only: '↩️ ریپلای' }, LOC_T = { all: '🌐 همه‌جا', groups: '👥 گروه‌ها', pvs: '👤 پیوی‌ها', chat: '📌 همین‌جا' };
+export const ruleMode = r => r.mode || (r.exact ? 'exact' : 'contains');
+export const ruleKb = id => kb([...Object.entries(MODE_T).map(([k, v]) => btn(v, `s:rmo:${id}:${k}`, ''))], [...Object.entries(LOC_T).map(([k, v]) => btn(v, `s:rlo:${id}:${k}`, ''))], [btn('✅ تمام', 's:ar', 'success')]);
 export const SCOPES = [['all', 'همه‌جا'], ['g', 'فقط گروه‌ها'], ['pv', 'فقط پیوی‌ها']];
 
 /** شناسهٔ تلگرامِ خودِ اکانتِ واردشده (ممکن است با مالک ربات فرق کند: اکانت دوم). کش با شماره. */
@@ -75,8 +78,9 @@ async function ownerCmd(m, t, hashes, deps) {
   if (mr) {
     await del();
     if ((await get('SELECT COUNT(*) AS n FROM replies WHERE uid=:u', { u: ownerId() })).n >= MAX_REPLIES) return void await note(`حداکثر ${MAX_REPLIES} پاسخ.`);
-    await run('INSERT INTO replies(uid,keyword,answer) VALUES(:u,:k,:a)', { u: ownerId(), k: mr[1].trim().toLowerCase().slice(0, 100), a: mr[2].trim().slice(0, 1000) });
-    return void await note(`✅ پاسخ «${esc(mr[1].trim())}» ثبت شد.`);
+    await run('INSERT INTO replies(uid,keyword,answer,mode,loc,loc_chat) VALUES(:u,:k,:a,\'contains\',\'all\',:c)', { u: ownerId(), k: mr[1].trim().toLowerCase().slice(0, 100), a: mr[2].trim().slice(0, 1000), c: String(t.id) });
+    const row = await get('SELECT id FROM replies WHERE uid=:u ORDER BY id DESC LIMIT 1', { u: ownerId() });
+    return void await send(ownerId(), `✅ پاسخ «${esc(mr[1].trim())}» ثبت شد. حالت و مکان را انتخاب کن (پیش‌فرض: 🔍 جستجو + 🌐 همه‌جا):`, ruleKb(row.id));
   }
   const md = RE_DELREPLY.exec(text);
   if (md) {
@@ -154,8 +158,21 @@ async function replyEngine(m, t, deps, scope) {
   const who = m.chat === 0 ? m.uid : m.from;
   const rel = await all('SELECT rel,gender FROM rels WHERE uid=:u AND target=:t', { u: ownerId(), t: who });
   if (rel.length) { const r = rel[Math.floor(Math.random() * rel.length)]; if (await capOk(cap)) await say(t, deps.pickRel(r.rel, r.gender, ''), m.chat === 0 ? 0 : m.id); return true; }
-  const rows = await all('SELECT keyword,answer FROM replies WHERE uid=:u', { u: ownerId() });
-  const hits = rows.filter(r => body.includes(r.keyword));
+  const rows = await all('SELECT keyword,answer,exact,mode,loc,loc_chat FROM replies WHERE uid=:u', { u: ownerId() });
+  let mine = null;
+  const hits = [];
+  for (const r of rows) {
+    if (r.loc === 'groups' && m.chat === 0) continue;
+    if (r.loc === 'pvs' && m.chat !== 0) continue;
+    if (r.loc === 'chat' && String(t.id) !== r.loc_chat) continue;
+    const md = ruleMode(r);
+    if (md === 'contains') { if (body.includes(r.keyword)) hits.push(r); }
+    else if (md === 'exact') { if (body === r.keyword && !m.reply) hits.push(r); }
+    else if (body === r.keyword && m.reply) {
+      if (mine === null) { const w = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); mine = !!(w.ok && w.r.from === await meId()); }
+      if (mine) hits.push(r);
+    }
+  }
   if (hits.length) { if (await capOk(cap)) await say(t, hits[Math.floor(Math.random() * hits.length)].answer, m.chat === 0 ? 0 : m.id); return true; }
   // هوش مصنوعی: فقط وقتی هیچ پاسخ کلیدی نخورده؛ در گروه فقط وقتی به پیام خود صاحب اکانت ریپلای شده
   if (m.chat !== 0) { if (!m.reply) return false; const w = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); if (!w.ok || w.r.from !== await meId()) return false; }
