@@ -8,6 +8,7 @@ import { helpCallback, helpMenu } from './help.js';
 import { acctTick, SCOPES } from './acct.js';
 import { aiCallback, aiMessage, aiBizNote, aiBizReply, aiPendingCb } from './ai_self.js';
 import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
+import { pyMessage } from './py_panel.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
@@ -33,7 +34,7 @@ const CLOCK_BATCH = 40;           // سقف درخواست در هر دقیقه 
 const STYLES = [['', 'خاموش'], ['bold', 'درشت'], ['italic', 'کج'], ['code', 'تک‌فاصله'], ['blockquote', 'نقل‌قول']];
 const SUFFIX = /\s*\|\s*[0-9۰-۹\u{1D7CE}-\u{1D7D7}]{2}:[0-9۰-۹\u{1D7CE}-\u{1D7D7}]{2}$/u;
 const HEAD_SUFFIX = /^\|\s*[0-9۰-۹\u{1D7CE}-\u{1D7D7}]{2}:[0-9۰-۹\u{1D7CE}-\u{1D7D7}]{2}$/u;
-const FONTS = [['0123456789', 'اعداد انگلیسی'], ['۰۱۲۳۴۵۶۷۸۹', 'اعداد فارسی'], [Array.from('𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗').join(''), 'اعداد درشت']];
+const FONTS = [['0123456789', 'اعداد انگلیسی'], ['۰۱۲۳۴۵۶۷۸۹', 'اعداد فارسی'], [Array.from('𝟎𝟏𝟐𝟑𝟒𝟓𝟔𝟕𝟖𝟗').join(''), 'Bold'], [Array.from('𝟶𝟷𝟸𝟹𝟺𝟻𝟼𝟽𝟾𝟿').join(''), 'Mono'], [Array.from('⓪①②③④⑤⑥⑦⑧⑨').join(''), 'Circle'], [Array.from('𝟘𝟙𝟚𝟛𝟜𝟝𝟞𝟟𝟠𝟡').join(''), 'Double'], [Array.from('０１２３４５６７８９').join(''), 'Square'], [Array.from('𝟬𝟭𝟮𝟯𝟰𝟱𝟲𝟳𝟴𝟵').join(''), 'Fancy'], [Array.from('₀₁₂₃₄₅₆₇₈₉').join(''), 'Small']];
 const fontize = (t, i) => { const set = Array.from(FONTS[i]?.[0] || FONTS[0][0]); return String(t).replace(/\d/g, d => set[Number(d)]); };
 
 const isOwner = uid => uid === ownerId();
@@ -214,7 +215,8 @@ const fx = async () => (await get('SELECT * FROM acfx WHERE id=1')) || (await ru
 const withTime = (base, time, max) => `${base ? base.slice(0, max - 8) + ' ' : ''}| ${time}`;
 async function fxApply(f, time) {
   const args = {};
-  if (f.name_on) { args.first = f.first_name || '-'; args.last = time ? withTime(f.last_name, time, 64) : f.last_name; }
+  const pre = await getS('fx_prefix', '');
+  if (f.name_on) { args.first = f.first_name || '-'; args.last = time ? withTime(pre || f.last_name, time, 64) : f.last_name; }
   if (f.bio_on) args.about = time ? withTime(f.about, time, 70) : f.about;
   return Object.keys(args).length ? useAccount('profile', args) : { ok: true };
 }
@@ -236,10 +238,17 @@ async function fxToggle(col) {
 async function fxTick() {
   const f = await fx();
   if (!(f.name_on || f.bio_on) || !await loggedIn()) return false;
-  const t = fontize(clockText(), Number(await getS('fx_font', '0')));
-  if (f.last !== t && (await fxApply(f, t)).ok) await run('UPDATE acfx SET last=:t WHERE id=1', { t });
-  return true;
+  const dot = (await getS('fx_mode', 'clock')) === 'dot' && f.name_on;
+  let t;
+  if (dot) { // حالت آنلاین/آفلاین: 🟢 / ⚫️ (حداقل ۲۰ ثانیه بین دو تغییر، مثل پایتون)
+    const me = await useAccount('me'); if (!me.ok) return 'fast';
+    t = me.r.online ? '🟢' : '⚫️';
+    if (f.last !== t && Date.now() - Number(HOTFX.ts || 0) < 20000) return 'fast';
+  } else t = fontize(clockText(), Number(await getS('fx_font', '0')));
+  if (f.last !== t && (await fxApply(f, t)).ok) { HOTFX.ts = Date.now(); await run('UPDATE acfx SET last=:t WHERE id=1', { t }); }
+  return dot ? 'fast' : true;
 }
+const HOTFX = { ts: 0 };
 async function fxStop() { const f = await fx(); if (f.last) { await fxApply(f, ''); await run("UPDATE acfx SET last='' WHERE id=1"); } }
 // ───── موتور زندهٔ اکانت (acct.js): نظرسنجی PV/گروه‌ها، دستورهای مالک، خوشامد، ری‌اکشن، جوین اجباری ─────
 async function aclTick() { ownerTier = await tierOf(ownerId()); return acctTick({ pickRel, cap: () => TIER_CAP[ownerTier] ?? TIER_CAP.normal, openPanel: async () => { const [t, k] = await accountPanel(); await send(ownerId(), t, k); } }); }
@@ -475,6 +484,7 @@ export async function onMessage(m) {
   }
   if (await tbMessage(m, state)) return;
   if (await aiMessage(m, state)) return;
+  if (await pyMessage(m, state)) return;
   if (await acctMessage(m, state)) return;
   if (await gfMessage(m, state)) return;
   if (state.a === 'aclw' && isOwner(uid)) { await putS('acl_welcome', text === 'خاموش' ? '' : text.slice(0, 1000)); await kvDel(`st:${uid}`); const [t, k] = await accountPanel(); return void await send(m.chat.id, t, k); }

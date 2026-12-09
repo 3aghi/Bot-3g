@@ -1,5 +1,6 @@
 // پنل سلفِ اکانتِ واردشده، با همان چیدمان و اسم دکمه‌های نسخهٔ پایتون (self_ui.py): Auto AD / Auto Nft / Auto chat / Story / Tools / Halp.
-import { ownerId, all, get, run, now, esc, btn, kb, panel, answer, edit, flag, getS, putS, kvGet } from './kit.js';
+import { ownerId, all, get, run, now, esc, btn, kb, panel, answer, edit, send, flag, getS, putS, kvGet, kvSet, kvDel } from './kit.js';
+import { useAccount } from './account.js';
 import { hasTier } from './acct_ui.js';
 import { accountRow } from './account.js';
 
@@ -56,11 +57,30 @@ export async function pyTools() {
   return [txt, kb([B('👋 خوشامد گروه', 's:wg:0'), B(lk(tr, 'pro') + '🔒 جوین اجباری پیوی', 's:pvg')], [B('✏️ خوشامد پیوی', 's:aclw')], back())];
 }
 export async function pyStory() {
-  const f = await D.fx(), font = Number(await getS('fx_font', '0'));
+  const f = await D.fx(), font = Number(await getS('fx_font', '0')), mode = await getS('fx_mode', 'clock'), pre = await getS('fx_prefix', ''), dot = mode === 'dot';
   const on = v => (v ? '✅ روشن' : '⛔ خاموش');
-  const txt = ['💥 <b>Story | وضعیت</b>', `🕐 <b>Name clock</b>: ساعت کنار نام ${on(f.name_on)}`, `📝 <b>Bio clock</b>: ساعت در بیو ${on(f.bio_on)}`, `🔤 <b>Font</b>: فونت <b>${D.fonts[font][1]}</b>`, '',
-    `👁 <b>Demo</b>: نمونه <b>${esc(f.first_name || 'نام')} | ${new Date(Date.now() + 12600000).toISOString().slice(11, 16)}</b>`, 'ساعت فقط در مرز هر دقیقه به‌روز می‌شود.'].join('\n');
-  return [txt, kb([B((f.name_on ? '⏸ ' : '▶️ ') + 'ساعت کنار نام', 's:pfx:name_on'), B((f.bio_on ? '⏸ ' : '▶️ ') + 'ساعت در بیو', 's:pfx:bio_on')], [B('🔤 فونت: ' + D.fonts[font][1], 's:pfxf')], back())];
+  const hhmm = new Date(Date.now() + 12600000).toISOString().slice(11, 16), base = pre || f.last_name || f.first_name || 'نام';
+  const sample = dot ? '🟢' : D.fontize ? D.fontize(hhmm, font) : hhmm;
+  const txt = ['💥 <b>Story | وضعیت</b>', `🕐 <b>Name clock</b>: ${dot ? 'آنلاین/آفلاین' : 'ساعت'} کنار نام ${on(f.name_on)}`, `📝 <b>Bio clock</b>: ساعت در بیو ${on(f.bio_on)}`,
+    `حالت: <b>${dot ? '🟢 آنلاین/آفلاین' : '🕒 ساعت'}</b>`, ...(dot ? [] : [`🔤 <b>Font</b>: فونت <b>${D.fonts[font][1]}</b>`]),
+    `\n👤 نام اصلی اکانت: <b>${esc(f.first_name) || '—'}</b>\n🏷 متن کنار نام: ${esc(pre) || 'همان نام اصلی'}`, `\n👁 <b>Demo</b>: <b>${esc(base)} | ${sample}</b>`,
+    dot ? 'وقتی در تلگرام آنلاینی 🟢 و وقتی آفلاینی ⚫️ کنار نام می‌آید (تا چند ده ثانیه تأخیر دارد؛ پایش سریع‌تر هزینهٔ بیشتری دارد).' : 'ساعت فقط در مرز هر دقیقه به‌روز می‌شود.'].join('\n');
+  return [txt, kb([B((f.name_on ? '⏸ ' : '▶️ ') + 'ساعت کنار نام', 's:pfx:name_on'), B((f.bio_on ? '⏸ ' : '▶️ ') + 'ساعت در بیو', 's:pfx:bio_on')],
+    [B((dot ? '' : '• ') + '🕒 ساعت', 's:pfxm:clock'), B((dot ? '• ' : '') + '🟢 آنلاین/آفلاین', 's:pfxm:dot')],
+    [B('🔤 فونت', 's:pfxs'), B('🏷 متن کنار نام', 's:pfxp')], [B('♻️ به‌روزرسانی نام اصلی', 's:pfxr')], back('home'))];
+}
+export async function pyFonts() {
+  const cur = Number(await getS('fx_font', '0')), rows = [];
+  for (let i = 0; i < D.fonts.length; i += 2) rows.push([i, i + 1].filter(x => x < D.fonts.length).map(x => B((x === cur ? '✅ ' : '') + (D.fontize ? D.fontize('12:30', x) : '12:30') + ' ' + D.fonts[x][1], `s:pfxf:${x}`)));
+  rows.push(back('clk')); return ['🔤 فونت ساعت', kb(...rows)];
+}
+/** متن «متن کنار نام» */
+export async function pyMessage(m, state) {
+  if (state?.a !== 'fxpre' || m.from.id !== ownerId()) return false;
+  const t = String(m.text || '').trim(); if (!t) return true;
+  await kvDel(`st:${m.from.id}`);
+  if (!/^(لغو|cancel)$/i.test(t)) { await putS('fx_prefix', t === 'پیش‌فرض' ? '' : t.slice(0, 40)); await run("UPDATE acfx SET last='' WHERE id=1"); }
+  const [tx, k] = await pyStory(); await send(m.chat.id, tx, k); return true;
 }
 async function nameOf(id) { const x = await kvGet(`aclh:${id}`); return x?.name || String(id); }
 export async function pyRel() {
@@ -83,14 +103,17 @@ const VIEWS = { chat: pyChat, tabchi: pyTabchi, tools: pyTools, clk: pyStory, pr
 /** callbackهای پنل پایتونی؛ فقط مالک. true اگر مصرف شد. */
 export async function pyCallback(q) {
   const [, act, a1, a2] = String(q.data || '').split(':');
-  if (!(act in VIEWS) && !['pfx', 'pfxf', 'rell', 'reldel', 'rxdel'].includes(act)) return false;
+  if (!(act in VIEWS) && !['pfx', 'pfxf', 'pfxm', 'pfxs', 'pfxp', 'pfxr', 'rell', 'reldel', 'rxdel'].includes(act)) return false;
   if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
   let err = '';
   if (act === 'pfx') { if (a1 === 'name_on' || a1 === 'bio_on') err = (await D.fxToggle(a1)) || ''; }
-  else if (act === 'pfxf') { await putS('fx_font', String((Number(await getS('fx_font', '0')) + 1) % D.fonts.length)); await run("UPDATE acfx SET last='' WHERE id=1"); }
+  else if (act === 'pfxf') { const i = Number(a1); if (i >= 0 && i < D.fonts.length) await putS('fx_font', String(i)); await run("UPDATE acfx SET last='' WHERE id=1"); }
+  else if (act === 'pfxm') { await putS('fx_mode', a1 === 'dot' ? 'dot' : 'clock'); await run("UPDATE acfx SET last='' WHERE id=1"); }
+  else if (act === 'pfxp') { await kvSet(`st:${q.from.id}`, { a: 'fxpre' }, 180); await answer(q); await send(q.message.chat.id, '🏷 متنی که کنار ساعت/نقطه بیاید را بفرست (مثلاً اسم کوتاه). «پیش‌فرض» = همان نام اصلی. «لغو» = انصراف'); return true; }
+  else if (act === 'pfxr') { const r = await useAccount('me'); if (r.ok) { await run('UPDATE acfx SET first_name=:f,last_name=:l WHERE id=1 AND name_on=0', { f: r.r.first, l: String(r.r.last).replace(/\s*\|\s*\S+$/, '') }); } else err = r.error; }
   else if (act === 'reldel') await run('DELETE FROM rels WHERE rel=:r AND target=:t', { r: a1, t: Number(a2) });
   else if (act === 'rxdel') await run('DELETE FROM areact WHERE target=:t', { t: Number(a1) });
   await answer(q, err ? `ناموفق: ${err}`.slice(0, 190) : '', !!err);
-  const [t, k] = act === 'rell' ? await pyRell(a1) : act === 'reldel' ? await pyRell(a1) : act === 'rxdel' ? await pyRx() : act === 'pfx' || act === 'pfxf' ? await pyStory() : await VIEWS[act]();
+  const [t, k] = act === 'pfxs' ? await pyFonts() : act === 'rell' ? await pyRell(a1) : act === 'reldel' ? await pyRell(a1) : act === 'rxdel' ? await pyRx() : ['pfx', 'pfxf', 'pfxm', 'pfxp', 'pfxr'].includes(act) ? await pyStory() : await VIEWS[act]();
   await edit(q, t, k); return true;
 }

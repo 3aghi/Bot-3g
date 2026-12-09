@@ -138,7 +138,7 @@ const OPS = {
     }
     return { code: '', text: '', date: 0 };
   },
-  async me(tg) { const [u] = await tg.call({ _: 'users.getUsers', id: [{ _: 'inputUserSelf' }] }); return { id: num(u.id), first: u.firstName || '', last: u.lastName || '', premium: !!u.premium }; },
+  async me(tg) { const [u] = await tg.call({ _: 'users.getUsers', id: [{ _: 'inputUserSelf' }] }); return { id: num(u.id), first: u.firstName || '', last: u.lastName || '', premium: !!u.premium, online: u.status?._ === 'userStatusOnline' }; },
   async about(tg) { const r = await tg.call({ _: 'users.getFullUser', id: { _: 'inputUserSelf' } }); return { about: r.fullUser.about || '' }; },
   async profile(tg, a) {
     const q = { _: 'account.updateProfile' };
