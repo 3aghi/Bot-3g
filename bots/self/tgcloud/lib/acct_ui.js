@@ -2,7 +2,7 @@
 // آنالیز مطابق legacy-v32/self_engine.py و self_ui.py: ۷ روز، تا ۱۰٬۰۰۰ پیام، ۳۰/۵۰/۱۰۰ عضو فعال، مرتب‌شده از جدیدترین.
 import { meId } from './acct.js';
 import { useAccount } from './account.js';
-import { ownerId, btn, kb, panel, send, edit, answer, kvSet, kvGet, kvDel, getS, putS, esc } from './kit.js';
+import { ownerId, btn, kb, panel, send, edit, answer, kvSet, kvGet, kvDel, getS, putS, esc, get, run } from './kit.js';
 import { dialogs, resolveInput } from './tabchi.js';
 
 /** خطای عملیات اکانت ← متن فارسی قابل‌فهم */
@@ -33,9 +33,9 @@ export async function watchView(page) {
   return [panel('🛰 گروه‌های تحت نظر', ['گروه‌هایی که سلف در آن‌ها زنده کار می‌کند: پاسخ خودکار، خوشامد، ری‌اکشن و دستورهای تو (حداکثر ۱۰).', 'دستور خوشامد را داخل خود گروه بنویس: <code>خوشامد تنظیم سلام {نام_کاربر}</code> · <code>خوشامد روشن</code> · <code>خوشامد خاموش</code>', `انتخاب‌شده: ${on.size}`]), kb(...rows)];
 }
 export async function pvView() {
-  const g = await pvGateCfg();
-  return [panel('🔒 جوین اجباری پیوی', [`وضعیت: ${g.on ? '🟢 روشن' : '⚪️ خاموش'}`, `کانال: ${g.chan ? esc(g.chan) : 'ثبت نشده'}`, 'هر کس در پیوی اکانتت پیام بدهد و عضو کانال نباشد، پیامش پاک می‌شود و لینک کانال را می‌گیرد. اکانت واردشده باید عضو کانال باشد؛ برای معافیت یک نفر در پیوی او بنویس: <code>معاف</code>.']),
-    kb([btn(g.on ? '⏸ خاموش کن' : '▶️ روشن کن', 's:pvgt', g.on ? '' : 'success')], [btn('✏️ کانال', 's:pvgc', ''), btn('✏️ متن پیام', 's:pvgx', '')], [btn('بازگشت', 's:acc', '')])];
+  const g = await pvGateCfg(), nx = Number((await get('SELECT COUNT(*) AS n FROM pvx'))?.n || 0);
+  return [panel('🔒 جوین اجباری پیوی', [`وضعیت: ${g.on ? '🟢 روشن' : '⚪️ خاموش'}`, `کانال: ${g.chan ? esc(g.chan) : 'ثبت نشده'}`, `✅ معافی‌ها: ${nx} نفر`, 'هر کس در پیوی اکانتت پیام بدهد و عضو کانال نباشد، پیامش پاک می‌شود و لینک کانال را می‌گیرد. اکانت واردشده باید عضو کانال باشد؛ برای معافیت یک نفر در پیوی او بنویس: <code>معاف</code>.']),
+    kb([btn(g.on ? '⏸ خاموش کن' : '▶️ روشن کن', 's:pvgt', g.on ? '' : 'success')], [btn('✏️ کانال', 's:pvgc', ''), btn('✏️ متن پیام', 's:pvgx', '')], ...(nx ? [[btn('🧹 پاک کردن معافی‌ها', 's:pvgk', '')]] : []), [btn('بازگشت', 's:tools', '')])];
 }
 export async function analysisView(page = 0) {
   const has = !!(await kvGet(ANALYSIS_KEY))?.result;
@@ -202,7 +202,7 @@ export async function acctCallback(q, deps) {
     await answer(q);
     const [t, k] = await analysisResult(Number(arg) || 0); await edit(q, t, k); return true;
   }
-  if (!['wg', 'wgx', 'arsc', 'pvg', 'pvgt', 'pvgc', 'pvgx', 'acp'].includes(act)) return false;
+  if (!['wg', 'wgx', 'arsc', 'pvg', 'pvgt', 'pvgc', 'pvgx', 'pvgk', 'acp'].includes(act)) return false;
   if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
   if (act === 'wg') { await answer(q); await show(watchView(Number(arg) || 0)); return true; }
@@ -215,8 +215,9 @@ export async function acctCallback(q, deps) {
     await putS('ar_scope', nx[0]); await answer(q, `پاسخ خودکار: ${nx[1]}`); await show(deps.panel()); return true;
   }
   if (act === 'acp') { await putS('acl_paused', (await getS('acl_paused', '0')) === '1' ? '0' : '1'); await answer(q); await show(deps.panel()); return true; }
-  if (['pvg', 'pvgt', 'pvgc', 'pvgx'].includes(act) && !hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'جوین اجباری پیوی از پلن Pro به بالاست.', true); return true; }
+  if (['pvg', 'pvgt', 'pvgc', 'pvgx', 'pvgk'].includes(act) && !hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'جوین اجباری پیوی از پلن Pro به بالاست.', true); return true; }
   if (act === 'pvg') { await answer(q); await show(pvView()); return true; }
+  if (act === 'pvgk') { await run('DELETE FROM pvx'); await answer(q, 'معافی‌ها پاک شد.'); await show(pvView()); return true; }
   if (act === 'pvgt') {
     const g = await pvGateCfg();
     if (!g.on && !g.chan) { await answer(q, 'اول کانال را ثبت کن.', true); return true; }
