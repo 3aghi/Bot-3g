@@ -22,6 +22,7 @@ async function gemini(cfg, req) {
   const ms = msgs(req); if (!ms.length || ms[0].role !== 'user') throw new Error('AI_BAD_INPUT');
   const body = { contents: ms.map(m => ({ role: m.role, parts: [{ text: m.text }] })), generationConfig: { maxOutputTokens: Math.min(1024, Number(req.max) || 400), temperature: req.temperature ?? 0.6 } };
   if (req.system) body.systemInstruction = { parts: [{ text: String(req.system).slice(0, 8000) }] };
+  if (req.search) body.tools = [{ google_search: {} }]; // جستجوی زندهٔ وب (فقط Gemini)
   let last = 'AI_EMPTY'; const tried = [];
   const express = /^AQ\./.test(cfg.key); // کلید «Express» گوگل‌کلود (Vertex) با AQ. شروع می‌شود
   for (const model of [...new Set([cfg.model || DEF_MODEL, 'gemini-3.5-flash', 'gemini-3-flash', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.0-flash'])]) { // مدل شلوغ/ناموجود ⇒ مدل بعدی
@@ -101,6 +102,7 @@ export async function probe(cfg, only, via) {
   catch (e) { return { ok: false, ms: Date.now() - t0, err: detail(e) }; }
 }
 export async function generate(cfg, req) {
+  if (globalThis.__sbAiStub) return globalThis.__sbAiStub(req); // فقط برای آزمون‌ها
   if (await viaHostFirst()) { try { const t = await viaHost({ req }); generate.via = 'host'; generate.used = 'host'; return t; } catch { /* مستقیم هم امتحان می‌شود */ } }
   try { const t = await direct(cfg, req); generate.used = direct.used; generate.via = 'direct'; return t; }
   catch (e) { if (!/AI_NET/.test(String(e?.message))) throw e; generate.via = 'host'; await markHost(); return viaHost({ req }); }

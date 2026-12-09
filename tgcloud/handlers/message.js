@@ -17,6 +17,7 @@ import { sendRich } from '../lib/emoji.js';
 import { noteSeen } from '../lib/linkdoni.js';
 import { sbMessage } from '../lib/sb/engine.js';
 import { plusMessage, plusGroupPanel } from '../lib/sb/plus.js';
+import { dueTick } from '../lib/sb/smart.js';
 import { appUrl, MINI_APP_TITLE } from '../lib/app.js';
 import { backupAll, backupStatus, restoreBot, lastBackupAt } from '../lib/child_backup.js';
 
@@ -29,6 +30,7 @@ async function send(chatId, text, reply_markup) {
 }
 export default async function(message) {
   const from=message?.from, chatId=message?.chat?.id;
+  try { await dueTick(); } catch(e) { console.error('sb tick', e?.message||e); }
   if(!from || !chatId || from.is_bot) return;
   if(message.chat?.type && message.chat.type!=='private') { try { await noteSeen(message.chat, from.id); } catch {} try { await plusGroupPanel(message); } catch(e) { console.error('sb group panel', e?.message||e); } return; }
   const fo=message.forward_origin; if(fo?.type==='channel' && fo.chat) { try { await noteSeen(fo.chat, from.id); } catch {} }

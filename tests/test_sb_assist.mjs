@@ -9,6 +9,7 @@ setApi(async (m, p) => (m === 'getBusinessConnection' ? { id: 'c1', user: { id: 
   : m === 'getChat' ? (p.chat_id === '@mychan' ? { id: -1001, type: 'channel', title: 'کانال من', username: 'mychan', description: 'آموزش پایتون' } : (() => { throw new Error('chat not found'); })())
   : { message_id: 1 }));
 let replies = []; globalThis.__sbAiStub = async req => { const r = replies.shift(); if (r === undefined) throw new Error('no stub'); return typeof r === 'function' ? r(req) : r; };
+conn.exec("INSERT OR REPLACE INTO mk_settings(key,value) VALUES('ai_on','1'),('ai_self_on','1'),('ai_key','k')");
 const E = await import('../tgcloud/lib/sb/engine.js');
 const P = await import('../tgcloud/lib/sb/plus.js');
 const A = await import('../tgcloud/lib/sb/assist.js');
@@ -99,7 +100,7 @@ console.log('test_sb_assist OK');
 
   // «پنل» داخل چت اکانت → حذف پیام و باز شدن پنل در پیوی
   const nb = calls.length; assert.equal(await out('پنل'), true);
-  assert.ok(calls.slice(nb).some(c => c.m === 'deleteBusinessMessages')); assert.match(pm().at(-1), /پنل سلف/);
+  assert.ok(calls.slice(nb).some(c => c.m === 'deleteBusinessMessages')); assert.match(biz().at(-1).text, /پنل سریع/); assert.ok(biz().at(-1).reply_markup.inline_keyboard.length >= 3);
   // «پنل» در گروه
   assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: USER }, message_id: 2, text: 'پنل' }), true);
   assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: 12345 }, message_id: 2, text: 'پنل' }), false);

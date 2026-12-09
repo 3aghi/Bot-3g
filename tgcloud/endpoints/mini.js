@@ -2,6 +2,7 @@ import { EndpointError } from 'sdk';
 import { dispatch } from '../lib/mini/router.js';
 import { MiniError } from '../lib/mini/guard.js';
 import { notice } from '../lib/notices.js';
+import { dueTick } from '../lib/sb/smart.js';
 
 // Telegram Serverless: شیئی با کلید عددی (مثل {1:..,7:..}) قابل ارسال نیست و با «v8::Object key is not a string» رد می‌شود.
 // همیشه آرایه یا کلید غیرعددی (مثل d7) برگردان. این بررسی خطا را با مسیر دقیق آن نشان می‌دهد.
@@ -15,6 +16,7 @@ function wireCheck(v, path = '$', depth = 0) {
 }
 // نقطهٔ ورود یگانهٔ مینی‌اپ: { m: 'GET'|'POST', p: '/api/mini/...', q: {...}, b: {...} }
 export default async function (input, ctx) {
+  try { await dueTick(); } catch { /* یادآور/پیگیری سلف؛ خطایش نباید مینی‌اپ را بشکند */ }
   const m = String(input?.m || 'GET').toUpperCase();
   const p = String(input?.p || '');
   if (!/^\/api\/mini\/[A-Za-z0-9_\/-]*$/.test(p)) throw new EndpointError('مسیر نامعتبر است.');

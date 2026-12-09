@@ -3,6 +3,8 @@
 // فقط «خلاصهٔ لحن» ذخیره می‌شود (نه پیام‌های خام). پیش‌فرض خاموش و با برچسب «پاسخ هوشمند».
 import { ai } from './ai_sdk.js';
 import { memConvo } from './assist.js';
+import { toneText } from './smart.js';
+import { cnoteText } from './store.js';
 import { ownerId, get, tg, btn, kb, panel, send, edit, answer, kvGet, kvSet, kvDel, getS, putS, esc, now } from './kit.js';
 const useAccount = async () => ({ ok: false }), loggedIn = async () => false; // روی مادر ورود اکانت نیست
 
@@ -85,7 +87,7 @@ async function compose(uid, body, chat, capOk, getConvo, chatId) {
   const msgs = convo ? [{ role: 'user', text: 'گفتگوی اخیر (قدیمی‌ترین اول؛ «من» صاحب اکانت است):\n' + convo + '\n\nآخرین پیام او که باید جوابش را بدهی:\n' + body }] : [...hist.slice(-6), { role: 'user', text: body }];
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
   let out;
-  try { out = await ai({ system: sys(c.persona, c.style, c.label, !!convo, (await rulesOf(uid)).map((r, i) => `${i + 1}) ${r}`).join('\n'), chatId ? (await dirsOf(uid))[chatId] || '' : ''), messages: msgs, max: 220 }); }
+  try { out = await ai({ system: sys([c.persona, await toneText(uid)].filter(Boolean).join(' '), c.style, c.label, !!convo, (await rulesOf(uid)).map((r, i) => `${i + 1}) ${r}`).join('\n'), chatId ? (await dirsOf(uid))[chatId] || '' : ''), messages: msgs, max: 220 }); }
   catch (e) { await pS(uid, 'ai_err', errTxt(e)); if (/AI_NOT_ALLOWED/.test(String(e?.message || e))) await pS(uid, 'ai_denied', '1'); return null; }
   out = out.slice(0, 900);
   await kvSet(`aih:${uid || 0}:${chat}`, [...msgs, { role: 'model', text: out }].slice(-8), 3600);
@@ -113,7 +115,7 @@ export async function aiReply(m, scope, say, capOk, peer) {
 export async function aiBizReply(s, msg, reply, capOk) {
   const body = String(msg.text || msg.caption || '').trim().slice(0, 600) || kindOf(msg);
   if (body.length < 2) return false;
-  const out = await compose(s.uid, body, `b${msg.chat.id}`, capOk, () => memConvo(s.uid, msg.chat.id), msg.chat.id); // حافظهٔ بلند (sb_mem؛ مالک کارخانه بی‌نهایت)
+  const out = await compose(s.uid, body, `b${msg.chat.id}`, capOk, async () => { const n = await cnoteText(s.uid, msg.chat.id); return (n ? n + '\n' : '') + await memConvo(s.uid, msg.chat.id); }, msg.chat.id); // حافظهٔ بلند (sb_mem؛ مالک کارخانه بی‌نهایت)
   if (!out) return false;
   await reply(out); return true;
 }

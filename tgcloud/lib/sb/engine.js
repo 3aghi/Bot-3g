@@ -2,6 +2,7 @@
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, flag, toggle, kvGet, kvSet, kvDel, toEn } from './kit.js';
 import { REL_TEXTS } from './rel_texts.js';
 import { fill } from './vars.js';
+import { smartAllow } from './smart.js';
 import { aiBizNote, aiBizReply, aiFriend, aiFriendOn, aiPendingCb } from './ai_self.js';
 // پلن‌ها مثل self_help.py نسخهٔ ۳۲؛ سقف پاسخ خودکار در ساعت: Normal ۳۰ · Pro ۵۰ · Pro Max ۲۰۰ · VIP نامحدود
 export const TIERS = ['normal', 'pro', 'promax', 'vip'];
@@ -183,7 +184,7 @@ export async function onBusinessMessage(msg) {
     const hits = rows.filter(r => (r.exact ? body === r.keyword : body.includes(r.keyword)));
     if (hits.length) { if (await underCap(s)) await reply(s, msg, hits[Math.floor(Math.random() * hits.length)].answer); return; }
   }
-  if (s.enabled && msg.chat.type === 'private' && await aiBizReply(s, msg, t => reply(s, msg, t), () => underCap(s))) return;
+  if (s.enabled && msg.chat.type === 'private' && await smartAllow(s, msg) && await aiBizReply(s, msg, t => reply(s, msg, t), () => underCap(s))) return;
   if (s.away_on && s.away_text) {
     const k = `${s.uid}:${msg.chat.id}`;
     const hit = await all('INSERT INTO sb_away(k,ts) VALUES(:k,:t) ON CONFLICT(k) DO UPDATE SET ts=:t WHERE sb_away.ts<:cut RETURNING k', { k, t: now(), cut: now() - AWAY_GAP });

@@ -41,6 +41,7 @@ $N tests/test_user_ui.mjs
 $N tests/test_sb.mjs
 $N tests/test_sb_plus.mjs
 $N tests/test_sb_assist.mjs
+$N tests/test_sb_smart.mjs
 $N tests/test_apicreds.mjs
 $N tests/test_owner_ops.mjs
 $N tests/test_mini_report.mjs

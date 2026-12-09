@@ -6,6 +6,9 @@ import { all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet,
 import { allowed, tierOf, sbMessage } from './engine.js';
 import { hasPrefix, asOn, asToggle, assistBusiness, managedReply, assistPm, memAdd } from './assist.js';
 import { aiFriendActive, aiFriendOn } from './ai_self.js';
+import { smartCallback, ownerSmart, ownerPassive, onIncoming, pmSmart, isSmartCmd } from './smart.js';
+import { inboxOut } from './store.js';
+import { ownerId } from './kit.js';
 import { fill, tehran, clockStr, dateStr, faNum, DAY_NAMES } from './vars.js';
 
 const LIM = {
@@ -98,20 +101,30 @@ export async function plusBusinessMessage(msg) {
   if (!msg?.business_connection_id || !msg.from) return false;
   const s = await bySelf(msg.business_connection_id);
   if (!s || !await allowed(s.uid)) return false;
-  if (msg.sender_business_bot) { try { await memAdd(s.uid, msg.chat.id, 1, kindTxt(msg)); } catch {} return false; } // پاسخ‌های خود ربات هم در حافظه (به‌عنوان «من»)
+  if (msg.sender_business_bot) { try { await memAdd(s.uid, msg.chat.id, 1, kindTxt(msg)); await inboxOut(s.uid, msg.chat.id); } catch {} return false; } // پاسخ‌های خود ربات هم در حافظه (به‌عنوان «من»)
   const rights = rightsOf(s);
   try { await memAdd(s.uid, msg.chat.id, msg.from.id === s.uid, kindTxt(msg)); } catch {}
   if (msg.from.id === s.uid) {
     const tx = String(msg.text || '').trim();
-    if (tx === 'پنل' || tx === 'panel') { await tg('deleteBusinessMessages', { business_connection_id: s.conn, message_ids: [msg.message_id] }); await openPanel(s.uid); return true; } // «پنل» در هر چت اکانت → پنل در پیوی ربات
+    if (tx === 'پنل' || tx === 'panel') { // «پنل» در هر چت اکانت → پنل سریع همان‌جا (با دکمهٔ بستن)؛ اگر نشد پنل کامل در پیوی ربات
+      await tg('deleteBusinessMessages', { business_connection_id: s.conn, message_ids: [msg.message_id] });
+      const [pt, pk] = await chatPanel(s);
+      const r = await tg('sendMessage', { business_connection_id: s.conn, chat_id: msg.chat.id, text: pt, parse_mode: 'HTML', reply_markup: pk });
+      if (!r.ok) await openPanel(s.uid);
+      return true;
+    }
     try { await touchStatus(s, true); } catch {}
     if (!s.enabled) return false;
     if (await asOn(s.uid) && await assistBusiness(s, msg)) return true;
-    return rights.can_reply ? ownerCmd(s, msg) : false;
+    try { if (await ownerSmart(s, msg)) return true; } catch (e) { console.error('sb smart cmd', e?.message || e); }
+    if (rights.can_reply && await ownerCmd(s, msg)) return true;
+    try { await ownerPassive(s, msg); } catch (e) { console.error('sb passive', e?.message || e); }
+    return false;
   }
   if (msg.from.is_bot || !s.enabled) return false;
   const p = await getP(s.uid), peer = await track(s, p, msg);
   try { await touchStatus(s, false); } catch {}
+  try { await onIncoming(s, msg); } catch (e) { console.error('sb incoming', e?.message || e); }
   const body = String(msg.text || msg.caption || '').toLowerCase();
   const hits = body ? alertsOf(p).filter(w => body.includes(w.toLowerCase())) : [];
   if (hits.length) await send(s.uid, `🔔 <b>هشدار کلمه</b>\n👤 ${esc(nameOf(msg))}\n🔎 ${esc(hits.join('، '))}\n💬 ${esc(String(msg.text || msg.caption).slice(0, 400))}`);
@@ -243,8 +256,33 @@ async function home(uid) {
     [btn('📝 متن منشی', 'sx:stext', null), btn('🕒 ساعت‌ها', 'sx:hours', null)],
     [btn(`${await asOn(uid) ? '🟢' : '⚪️'} دستیار (دستور با کلمهٔ «دستیار»)`, 'sx:as', 'primary')],
     [btn(`${await statOn(uid) ? '🟢' : '⚪️'} وضعیت و ساعت کنار اسم`, 'sx:st', 'primary')],
+    [btn('🧠 هوش و پیگیری (حالت پاسخ، دسته‌بندی، مترجم، یادآور، مغز دوم…)', 'sx:sm', 'success')],
     [btn('📊 آمار', 'sx:stats', null), btn('🧹 پاک‌کردن لاگ', 'sx:clr', 'danger')],
     [btn('⬅️ پنل سلف', 'sb:home', null)])];
+}
+// ───── پنل سریع داخل چت (کلید sx:c:*) ─────
+const aiKey = uid => (Number(uid) === ownerId() ? 'ai_on' : `ai_on.${uid}`);
+async function chatPanel(s) {
+  const f = await bySelf(s.conn), on1 = v => (v ? '🟢' : '⚪️'), aiOn = (await getS(aiKey(s.uid), '1')) === '1';
+  const text = panel('🧩 پنل سریع', [`${on1(f.enabled)} سلف · ${on1(f.ar_on)} پاسخ خودکار · ${on1(f.away_on)} منشی`, `${on1(aiOn)} هوش مصنوعی · ${on1(await asOn(s.uid))} دستیار · ${on1(await statOn(s.uid))} وضعیت کنار اسم`], 'این پیام برای مخاطب هم دیده می‌شود؛ بعد از کار «✖️ بستن» را بزن.');
+  return [text, kb([btn(`${on1(f.enabled)} سلف`, 'sx:c:enabled', f.enabled ? 'success' : 'primary'), btn(`${on1(f.ar_on)} پاسخ خودکار`, 'sx:c:ar_on', 'primary'), btn(`${on1(f.away_on)} منشی`, 'sx:c:away_on', 'primary')],
+    [btn(`${on1(aiOn)} هوش مصنوعی`, 'sx:c:ai', 'primary'), btn(`${on1(await asOn(s.uid))} دستیار`, 'sx:c:as', 'primary'), btn(`${on1(await statOn(s.uid))} وضعیت`, 'sx:c:st', 'primary')],
+    [btn('📩 پنل کامل در پیوی ربات', 'sx:c:full', 'success'), btn('✖️ بستن', 'sx:c:close', 'danger')])];
+}
+async function chatPanelCb(q, uid, arg) {
+  const bc = q.message.business_connection_id, s = await get('SELECT * FROM sb_selfs WHERE uid=:u', { u: uid });
+  if (arg === 'close') { await answer(q); await (bc ? tg('deleteBusinessMessages', { business_connection_id: bc, message_ids: [q.message.message_id] }) : tg('deleteMessage', { chat_id: q.message.chat.id, message_id: q.message.message_id })); return true; }
+  if (arg === 'full') { await answer(q, 'پنل کامل در پیوی ربات باز شد'); await openPanel(uid); return true; }
+  if (['enabled', 'ar_on', 'away_on'].includes(arg)) {
+    if (arg === 'away_on' && !s.away_on && !s.away_text) { await answer(q, 'اول «متن منشی» را در پنل کامل بنویس.', true); return true; }
+    await run(`UPDATE sb_selfs SET ${arg}=:v WHERE uid=:u`, { v: s[arg] ? 0 : 1, u: uid });
+  } else if (arg === 'ai') await putS(aiKey(uid), (await getS(aiKey(uid), '1')) === '1' ? '0' : '1');
+  else if (arg === 'as') await asToggle(uid);
+  else if (arg === 'st') await statusToggle(s);
+  await answer(q);
+  const [t, k] = await chatPanel(await get('SELECT * FROM sb_selfs WHERE uid=:u', { u: uid }));
+  await tg('editMessageText', { ...(bc ? { business_connection_id: bc } : {}), chat_id: q.message.chat.id, message_id: q.message.message_id, text: t, parse_mode: 'HTML', reply_markup: k });
+  return true;
 }
 export async function plusCallback(q) {
   if (!String(q.data || '').startsWith('sx:') || !q.message) return false;
@@ -253,6 +291,8 @@ export async function plusCallback(q) {
   const s = await get('SELECT uid FROM sb_selfs WHERE uid=:u', { u: uid });
   if (!s) { await answer(q, 'اول سلف را به اکانتت وصل کن.', true); return true; }
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
+  if (act === 'sm' || act === 'm') return smartCallback(q, act, arg);
+  if (act === 'c') return chatPanelCb(q, uid, arg);
   const p = await getP(uid);
   if (act === 'home') { await answer(q); await show(home(uid)); return true; }
   if (act === 'st') { const ss = await bySelf((await get('SELECT conn FROM sb_selfs WHERE uid=:u', { u: uid })).conn); const v = ss ? await statusToggle(ss) : false; await answer(q, v ? 'روشن شد (فقط هنگام پیام‌ها تازه می‌شود)' : 'خاموش شد و نام برگشت', true); await show(home(uid)); return true; }
@@ -275,9 +315,10 @@ export async function plusMessage(m) {
   const uid = m.from.id, st = await kvGet(`st:${uid}`);
   if (!st) {
     const fr = await aiFriendActive(uid);
-    if (!fr && !hasPrefix(m.text)) return false;
+    if (!fr && !hasPrefix(m.text) && !isSmartCmd(m.text)) return false;
     if (!await allowed(uid)) return false;
     if (fr && /^(خروج|برگرد|بس است|تمام)$/.test(m.text.trim())) { await aiFriendOn(uid, false); await send(m.chat.id, '👋 از چت رفیق بیرون آمدی.'); return true; }
+    if (!hasPrefix(m.text) && await pmSmart(m)) return true;
     return assistPm(m, fr);
   }
   if (!String(st.a).startsWith('sx_') || !await allowed(uid)) return false;

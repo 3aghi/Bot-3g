@@ -402,3 +402,9 @@
 
 ## سندر و آنالیز — هم‌ترازی با پایتون (۲۰۲۶-۱۲-۰۹)
 - صفحهٔ اصلی «🔍 سندر و آنالیز» (`s:an:0` = `analysisHome`): «🔍 آنالیز گروه» (`s:anask` ← state `ac_anref` ← لینک/@/آیدی/فوروارد با `resolveInput`)، «📋 آخرین نتیجه»، و فهرست گفتگوها (`s:anl:n`) به‌عنوان راه دوم. «🔄 آنالیز دوباره» از چت ذخیره‌شده (`s:anx:saved`).
+## سلف کارخانه: سلف هوشمند (۲۰۲۶-۱۲-۰۹)
+- فایل‌های دست‌نویس: `tgcloud/lib/sb/smart.js` (AI/پنل/دستورها/dueTick)، `store.js` (یادآور، مغز دوم، یادداشت مخاطب، صندوق)، `assist.js`، `plus.js`، `vars.js`. جدول‌ها: sb_rem, sb_brain, sb_cnotes, sb_inbox (+ قبلی‌ها). آزمون: tests/test_sb_smart.mjs.
+- «پنل» داخل چت اکانت: پنل سریع (sx:c:*) همان‌جا با `business_connection_id` می‌آید؛ اگر ارسال نشد پنل کامل در پیوی ربات. ⚠️ ویرایش/کلیک روی دکمه‌های پیام Business روی تلگرام واقعی هنوز آزمایش نشده؛ پنل کامل در پیوی ربات همیشه هست.
+- حالت‌های AI (`ai_mode.<uid>`: auto/suggest/selected)، لحن (`ai_tone`)، توقف با دخالت مالک (`aipause:` kv، `ai_pause` دقیقه). موتور فقط وقتی AI را صدا می‌زند که `smartAllow` true باشد (اسپم هم پاسخ نمی‌گیرد) — این تنها تغییر در engine.js است.
+- یادآور/پیگیری/گزارش هفتگی: بدون تایمر؛ `dueTick()` (حداکثر هر ۴۵ ثانیه) از handlerهای message/callback_query/business_message و endpoint مینی‌اپ فراخوانی می‌شود، پس با اولین فعالیت ربات پس از رسیدن زمان تحویل می‌شود.
+- جستجوی وب: `req.search` در tgcloud/lib/ai.js → ابزار google_search جمنای. `globalThis.__sbAiStub` فقط برای آزمون‌هاست.
