@@ -195,7 +195,7 @@ export async function tbCallback(q, deps = {}) {
   await answer(q); return true;
 }
 // لینک/@یوزرنیم/آیدی/پیام فورواردشده → { k, id, h, t } (آیدی‌ها از فهرست گفتگوهای اکانت پیدا می‌شوند؛ اسکن جدید نیست)
-async function resolveInput(m) {
+export async function resolveInput(m) {
   const fc = m.forward_from_chat || m.forward_origin?.chat || m.sender_chat;
   const text = String(m.text || '').trim();
   let uname = fc?.username || '', num = fc && !fc.username ? String(fc.id) : '';

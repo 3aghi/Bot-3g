@@ -3,7 +3,7 @@
 import { meId } from './acct.js';
 import { useAccount } from './account.js';
 import { ownerId, btn, kb, panel, send, edit, answer, kvSet, kvGet, kvDel, getS, putS, esc } from './kit.js';
-import { dialogs } from './tabchi.js';
+import { dialogs, resolveInput } from './tabchi.js';
 
 /** خطای عملیات اکانت ← متن فارسی قابل‌فهم */
 export function humanErr(e) {
@@ -37,16 +37,23 @@ export async function pvView() {
   return [panel('🔒 جوین اجباری پیوی', [`وضعیت: ${g.on ? '🟢 روشن' : '⚪️ خاموش'}`, `کانال: ${g.chan ? esc(g.chan) : 'ثبت نشده'}`, 'هر کس در پیوی اکانتت پیام بدهد و عضو کانال نباشد، پیامش پاک می‌شود و لینک کانال را می‌گیرد. اکانت واردشده باید عضو کانال باشد؛ برای معافیت یک نفر در پیوی او بنویس: <code>معاف</code>.']),
     kb([btn(g.on ? '⏸ خاموش کن' : '▶️ روشن کن', 's:pvgt', g.on ? '' : 'success')], [btn('✏️ کانال', 's:pvgc', ''), btn('✏️ متن پیام', 's:pvgx', '')], [btn('بازگشت', 's:acc', '')])];
 }
+export async function analysisHome() {
+  const has = !!(await kvGet(ANALYSIS_KEY))?.result;
+  const lk = (f, min) => '';
+  return [panel('🔍 سندر و آنالیز', ['۱) «🔍 آنالیز گروه» را بزن و <b>لینک</b>، @یوزرنیم، آیدی یا یک <b>پیام فورواردشده</b> از گروه را بفرست؛ فعال‌های ۷ روز گذشته (جدیدترین اول) می‌آید.',
+    '۲) 📨 سندر: ارسال/فوروارد همگانی به پیوی فعال‌ها (Pro Max)', '۳) 💎 تشخیص Premium و Gift‌دار و ارسال فقط به آن‌ها (VIP)', '', 'فقط گروهی که می‌دهی خوانده می‌شود؛ چیزی از قبل ذخیره نمی‌شود.']),
+    kb([btn('🔍 آنالیز گروه', 's:anask', 'success')], ...(has ? [[btn('📋 آخرین نتیجه', 's:anres', '')]] : []), [btn('📜 انتخاب از فهرست گفتگوها', 's:anl:0', '')], [btn('🔙 بازگشت', 's:tabchi', '')])];
+}
 export async function analysisView(page) {
   const d = await dialogs(page === 0);
   if (!d) return [panel('📊 آنالیز گروه', ['خواندن فهرست گروه‌ها ناموفق بود.']), kb([btn('بازگشت', 's:acc', '')])];
   const groups = d.filter(c => c.k !== 'ch');
   const rows = groups.slice(page * PAGE, page * PAGE + PAGE).map((c, i) => [btn(short(c.t || c.id, 34), `s:anx:${page * PAGE + i}`, '')]);
   const nav = [];
-  if (page > 0) nav.push(btn('◀️', `s:an:${page - 1}`, ''));
-  if ((page + 1) * PAGE < groups.length) nav.push(btn('▶️', `s:an:${page + 1}`, ''));
+  if (page > 0) nav.push(btn('◀️', `s:anl:${page - 1}`, ''));
+  if ((page + 1) * PAGE < groups.length) nav.push(btn('▶️', `s:anl:${page + 1}`, ''));
   if (nav.length) rows.push(nav);
-  rows.push([btn('بازگشت', 's:acc', '')]);
+  rows.push([btn('بازگشت', 's:an:0', '')]);
   return [panel('📊 آنالیز گروه', ['⚠️ هشدار: خواندن تاریخچهٔ گروه ممکن است باعث محدودیت موقت از طرف تلگرام شود؛ مسئولیت استفاده با مالک اکانت است.', '', 'یکی از گروه‌های اکانتت را انتخاب کن. فقط پیام‌های ۷ روز اخیر بررسی می‌شوند؛ حداکثر ۱۰٬۰۰۰ پیام، بدون ذخیرهٔ دائمی تاریخچه. نتیجه شامل ۳۰، ۵۰ یا ۱۰۰ عضو فعال است.']), kb(...rows)];
 }
 const when = ts => {
@@ -82,18 +89,24 @@ async function analysisResult(page = 0) {
   if (p + 1 < pages) nav.push(btn('بعدی ▶️', `s:anp:${p + 1}`, ''));
   const rows = [countRow];
   if (nav.length) rows.push(nav);
-  rows.push([btn('🔄 آنالیز دوباره', `s:anx:${groupIndex}`, '')]);
+  rows.push([btn('🔄 آنالیز دوباره', 's:anx:saved', '')]);
   rows.push([btn('📨 سندر ارسال', 's:bcast:send', ''), btn('🔁 سندر فوروارد', 's:bcast:fwd', '')]);
-  rows.push([btn(scan ? '💎 نتیجه تشخیص Premium/Gift' : '💎 تشخیص Premium و Gift', 's:scanrun', '')], [btn('انتخاب گروه دیگر', 's:an:0', '')]);
+  rows.push([btn(scan ? '💎 نتیجه تشخیص Premium/Gift' : '💎 تشخیص Premium و Gift', 's:scanrun', '')], [btn('🔍 گروه دیگر', 's:an:0', '')]);
   return [panel(`📊 ${esc(title || 'گروه')}`, lines), kb(...rows)];
+}
+export async function analysisRunChat(c) {
+  const r = await useAccount('analyze', { k: c.k, id: c.id, h: c.h, max: ANALYSIS_LIMIT, days: 7 });
+  if (!r.ok) return [panel('📊 آنالیز', [`ناموفق: ${esc(humanErr(r.error))}`]), kb([btn('بازگشت', 's:an:0', '')])];
+  await kvSet(ANALYSIS_KEY, { title: c.t || c.id, result: r.r, selected: 30, groupIndex: 'saved', chat: { k: c.k, id: c.id, h: c.h, t: c.t } }, 3600);
+  return analysisResult(0);
 }
 export async function analysisRun(idx) {
   const d = await dialogs(false);
-  const c = (d || []).filter(x => x.k !== 'ch')[idx];
+  const c = idx === 'saved' ? (await kvGet(ANALYSIS_KEY))?.chat : (d || []).filter(x => x.k !== 'ch')[idx];
   if (!c) return [panel('📊 آنالیز', ['فهرست منقضی شد؛ دوباره باز کن.']), kb([btn('بازگشت', 's:an:0', '')])];
   const r = await useAccount('analyze', { k: c.k, id: c.id, h: c.h, max: ANALYSIS_LIMIT, days: 7 });
   if (!r.ok) return [panel('📊 آنالیز', [`ناموفق: ${esc(humanErr(r.error))}`]), kb([btn('بازگشت', 's:an:0', '')])];
-  await kvSet(ANALYSIS_KEY, { title: c.t || c.id, result: r.r, selected: 30, groupIndex: idx }, 3600);
+  await kvSet(ANALYSIS_KEY, { title: c.t || c.id, result: r.r, selected: 30, groupIndex: idx, chat: { k: c.k, id: c.id, h: c.h, t: c.t } }, 3600);
   return analysisResult(0);
 }
 async function analysisTargets() {
@@ -147,9 +160,9 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
 }
 export async function acctCallback(q, deps) {
   const [, act, arg] = String(q.data || '').split(':');
-  if (['an', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'bcx', 'sbc'].includes(act)) {
+  if (['an', 'anl', 'anask', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'bcx', 'sbc'].includes(act)) {
     if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
-    if (['an','anx','anp','ann','anres'].includes(act) && !hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'آنالیز گروه از پلن Pro به بالاست.', true); return true; }
+    if (['an','anl','anask','anx','anp','ann','anres'].includes(act) && !hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'آنالیز گروه از پلن Pro به بالاست.', true); return true; }
         if (act === 'scanrun') {
       if (!hasTier(await deps.tierOf(q.from.id), 'vip')) { await answer(q, 'تشخیص Premium و Gift فقط در پلن VIP فعال است.', true); return true; }
       const saved = await kvGet(ANALYSIS_KEY), ids = await analysisTargets();
@@ -170,13 +183,15 @@ export async function acctCallback(q, deps) {
       const ids = arg === 'pr' ? s.premium : arg === 'gf' ? s.gift : [...new Set([...(s.premium||[]), ...(s.gift||[])])];
       return startBroadcast(q, String(q.data).endsWith(':fwd') ? 'fwd' : 'send', ids, true, deps.tierOf);
     }
-    if (act === 'an') {
-      await answer(q);
-      const [t, k] = await analysisView(Number(arg) || 0); await edit(q, t, k); return true;
+    if (act === 'an') { await answer(q); const [t, k] = await analysisHome(); await edit(q, t, k); return true; }
+    if (act === 'anl') { await answer(q); const [t, k] = await analysisView(Number(arg) || 0); await edit(q, t, k); return true; }
+    if (act === 'anask') {
+      await kvSet(`st:${q.from.id}`, { a: 'ac_anref' }, 180); await answer(q);
+      await send(q.message.chat.id, '🔍 <b>گروه برای آنالیز</b>\nلینک گروه (یا لینک یک پیام داخلش)، @یوزرنیم، آیدی عددی یا یک پیام فورواردشده از گروه را همین حالا بفرست (تا ۳ دقیقه).\nفقط همین گروه خوانده می‌شود. «لغو» = انصراف'); return true;
     }
     if (act === 'anx') {
       await answer(q, 'در حال بررسی تاریخچهٔ گروه…');
-      const [t, k] = await analysisRun(Number(arg)); await edit(q, t, k); return true;
+      const [t, k] = await analysisRun(arg === 'saved' ? 'saved' : Number(arg)); await edit(q, t, k); return true;
     }
     if (act === 'ann') {
       await answer(q);
@@ -213,8 +228,15 @@ export async function acctCallback(q, deps) {
   return true;
 }
 export async function acctMessage(m, state) {
-  if (!state?.a || !['pvchan', 'pvtext', 'ac_bcast'].includes(state.a) || m.from.id !== ownerId()) return false;
+  if (!state?.a || !['pvchan', 'pvtext', 'ac_bcast', 'ac_anref'].includes(state.a) || m.from.id !== ownerId()) return false;
   const text = String(m.text || '').trim();
+  if (state.a === 'ac_anref') {
+    if (/^(لغو|cancel)$/i.test(text)) { await kvDel(`st:${m.from.id}`); const [t, k] = await analysisHome(); await send(m.chat.id, t, k); return true; }
+    const c = await resolveInput(m); if (c.err) { await send(m.chat.id, '⚠️ ' + c.err); return true; }
+    if (c.k === 'u') { await send(m.chat.id, 'آنالیز فقط برای گروه است.'); return true; }
+    await kvDel(`st:${m.from.id}`); await send(m.chat.id, `⏳ در حال بررسی «${esc(c.t || c.id)}»… (ممکن است تا یک دقیقه طول بکشد)`);
+    const [t, k] = await analysisRunChat(c); await send(m.chat.id, t, k); return true;
+  }
   if (state.a === 'ac_bcast') {
     if (text === 'لغو') { await kvDel(`st:${m.from.id}`); await send(m.chat.id, 'ارسال لغو شد.'); return true; }
     let ref;

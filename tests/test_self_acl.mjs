@@ -145,6 +145,9 @@ const bjr = conn.prepare('SELECT src_msg,prev FROM tjobs WHERE id=?').get(bj.id)
 // آنالیز گروه
 const UI = await import('../bots/self/tgcloud/lib/acct_ui.js');
 const [at] = await UI.analysisRun(0); assert.ok(at.includes('علی') && at.includes('40'));
+const [ah, akb] = await UI.analysisHome(); assert.ok(ah.includes('آنالیز گروه') && JSON.stringify(akb).includes('s:anask'));
+const [at2] = await UI.analysisRun('saved'); assert.ok(at2.includes('علی'));
+sent.length = 0; assert.ok(await UI.acctMessage({ from: { id: OWNER }, chat: { id: OWNER }, text: '@somegroup' }, { a: 'ac_anref' }));
 // خرید خودکار گیفت: فقط زیر سقف
 conn.exec(`UPDATE tjobs SET enabled=0`);
 const G = await import('../bots/self/tgcloud/lib/gifts.js');
