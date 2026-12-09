@@ -30,7 +30,8 @@ export const areact = table('areact', { target: integer().primaryKey(), emoji: t
 export const pvx = table('pvx', { uid: integer().primaryKey() });
 
 // خرید خودکار گیفت ریسیل با Stars اکانت: سفارش با سقف قیمت، تعداد و مهلت
-export const gorders = table('gorders', { id: integer().primaryKey({ autoIncrement: true }), max_stars: integer().notNull(), qty: integer().notNull().default(1), bought: integer().notNull().default(0), spent: integer().notNull().default(0), until: integer().notNull().default(0), enabled: integer().notNull().default(1) });
+export const gorders = table('gorders', { id: integer().primaryKey({ autoIncrement: true }), max_stars: integer().notNull(), qty: integer().notNull().default(1), bought: integer().notNull().default(0), spent: integer().notNull().default(0), until: integer().notNull().default(0), enabled: integer().notNull().default(1), names: text().notNull().default('["*"]'), min_price: integer().notNull().default(125), status: text().notNull().default('active') });
+export const glog = table('glog', { id: integer().primaryKey({ autoIncrement: true }), ts: integer().notNull().default(0), status: text().notNull().default(''), title: text().notNull().default(''), num: integer().notNull().default(0), price: integer().notNull().default(0), detail: text().notNull().default('') });
 
 // ── Gram 💎: ارز درون‌ربات سلف‌ساز (جدا از مینی‌اپ مادر؛ معادل «برف» پایتون) ──
 export const gwallet = table('gwallet', { uid: integer().primaryKey(), bal: integer().notNull().default(0), last_daily: integer().notNull().default(0), ref_by: integer().notNull().default(0), invited: integer().notNull().default(0), memo: text().notNull().default(''), name: text().notNull().default('') });

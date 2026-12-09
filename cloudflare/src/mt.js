@@ -481,6 +481,59 @@ const OPS = {
     for (const u of r.users || []) if (u._ === 'user' && pv.has(num(u.id)) && !u.bot && !u.self && !u.deleted && !u.support && u.accessHash !== undefined) out.push({ k: 'u', id: String(u.id), h: String(u.accessHash), t: [u.firstName, u.lastName].filter(Boolean).join(' ') });
     return { chats: out.slice(0, 100) };
   },
+  // فهرست مجموعه‌های گیفتِ دارای آگهی ریسیل (برای انتخاب در سفارش)
+  async giftCatalog(tg) {
+    requireTier('vip');
+    const all = await tg.call({ _: 'payments.getStarGifts', hash: 0 });
+    const out = []; for (const g of all.gifts || []) if (num(g.availabilityResale) > 0 && g.title) out.push({ id: String(g.id), t: String(g.title), min: num(g.resellMinStars) });
+    return { items: out };
+  },
+  // شکار: تا a.secs ثانیه بازار ریسیل را می‌چرخد و هر گیفتِ هم‌بازه را همان لحظه می‌خرد.
+  // a.orders = [{ id, ids:[giftId]|null, min, max, left }]، a.budget = ⭐ باقی‌مانده (۰ = نامحدود)، a.gapMs = مکث بین دو اسکن
+  async giftHunt(tg, a) {
+    requireTier('vip');
+    const t0 = Date.now(), end = t0 + Math.max(3, Number(a.secs) || 20) * 1000, gap = Math.max(30, Number(a.gapMs) || 120);
+    const orders = (a.orders || []).map(o => ({ ...o, left: Number(o.left) || 0 })); let budget = Number(a.budget) || 0;
+    const out = { bought: [], failed: [], scanned: 0, flood: 0, err: '', cheapest: null, nobalance: false, balance: null, types: 0 };
+    const all = await tg.call({ _: 'payments.getStarGifts', hash: 0 });
+    const want = new Set(orders.some(o => !o.ids) ? [] : orders.flatMap(o => o.ids));
+    const lowMax = Math.max(...orders.map(o => o.max), 0);
+    const types = (all.gifts || []).filter(g => num(g.availabilityResale) > 0 && num(g.resellMinStars) <= lowMax && (!want.size || want.has(String(g.id))));
+    out.types = types.length; if (!types.length) return out;
+    const tried = new Set(); let i = Number(a.cursor) || 0;
+    while (Date.now() < end && orders.some(o => o.left > 0)) {
+      const g = types[i++ % types.length];
+      try {
+        const r = await tg.call({ _: 'payments.getResaleStarGifts', sortByPrice: true, giftId: g.id, offset: '', limit: 10 });
+        out.scanned++;
+        for (const u of r.gifts || []) {
+          const stars = num((u.resellAmount || []).find(x => x._ === 'starsAmount')?.amount); if (!u.slug || stars <= 0) continue;
+          if (!out.cheapest || stars < out.cheapest.stars) out.cheapest = { stars, title: u.title || '' };
+          const o = orders.find(x => x.left > 0 && stars >= x.min && stars <= x.max && (!x.ids || x.ids.includes(String(g.id))));
+          if (!o || tried.has(u.slug) || (budget && stars > budget)) continue;
+          tried.add(u.slug);
+          try {
+            const invoice = { _: 'inputInvoiceStarGiftResale', slug: String(u.slug), toId: { _: 'inputPeerSelf' } };
+            const form = await tg.call({ _: 'payments.getPaymentForm', invoice });
+            const price = (form.invoice?.prices || []).reduce((t, p) => t + num(p.amount), 0);
+            if (!price || price > o.max || price < o.min) { out.failed.push({ slug: u.slug, title: u.title || '', num: u.num || 0, price, order: o.id, why: 'PRICE_CHANGED' }); continue; }
+            await tg.call({ _: 'payments.sendStarsForm', formId: form.formId, invoice });
+            o.left--; if (budget) budget = Math.max(0, budget - price);
+            out.bought.push({ slug: u.slug, title: u.title || '', num: u.num || 0, price, order: o.id });
+          } catch (e) {
+            const fw = floodSecs(e), msg = String(e?.text || e?.message || e);
+            if (fw) { out.flood = fw; return out; }
+            if (/BALANCE_TOO_LOW|STARS_|NOT_ENOUGH/.test(msg)) { out.nobalance = true; return out; }
+            out.failed.push({ slug: u.slug, title: u.title || '', num: u.num || 0, price: stars, order: o.id, why: msg.slice(0, 60) });
+          }
+        }
+      } catch (e) { const fw = floodSecs(e); if (fw) { out.flood = fw; break; } out.err = String(e?.text || e?.message || e).slice(0, 80); await sleep(500); }
+      await sleep(gap);
+    }
+    out.cursor = i;
+    try { const st = await tg.call({ _: 'payments.getStarsStatus', peer: { _: 'inputPeerSelf' } }); out.balance = num(st.balance?.amount); } catch { /* نادیده */ }
+    return out;
+  },
   // خرید گیفت ریسیل با Stars اکانت: { slug, max } — قیمت فرم دوباره با سقف مقایسه می‌شود
   async giftBuy(tg, a) {
     const invoice = { _: 'inputInvoiceStarGiftResale', slug: String(a.slug), toId: { _: 'inputPeerSelf' } };
@@ -594,7 +647,7 @@ export async function accountOp(env, key, op, args = {}) {
   if (env.MT_FAKE_URL) out = await fake(env.MT_FAKE_URL, op, { ...args, session: raw });
   else {
     try {
-      out = await withClient({ ...args, session: raw, timeoutMs: op === 'broadcast' ? 600000 : 25000 }, async tg => {
+      out = await withClient({ ...args, session: raw, timeoutMs: op === 'broadcast' ? 600000 : op === 'giftHunt' ? 55000 : 25000 }, async tg => {
         const result = await OPS[op](tg, args);
         let session; try { session = await tg.exportSession(); } catch { /* هنوز کلید ندارد */ }
         return { result, session };

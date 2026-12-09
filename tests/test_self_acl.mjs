@@ -14,7 +14,8 @@ const ddl = [
   `CREATE TABLE ttargets(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL, k TEXT NOT NULL, cid TEXT NOT NULL, h TEXT NOT NULL DEFAULT '0', title TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE wgroups(id INTEGER PRIMARY KEY AUTOINCREMENT, k TEXT NOT NULL, cid TEXT NOT NULL, h TEXT NOT NULL DEFAULT '0', title TEXT NOT NULL DEFAULT '', pts INTEGER NOT NULL DEFAULT 0, welcome_on INTEGER NOT NULL DEFAULT 0, welcome_text TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE areact(target INTEGER PRIMARY KEY, emoji TEXT NOT NULL)`,
-  `CREATE TABLE gorders(id INTEGER PRIMARY KEY AUTOINCREMENT, max_stars INTEGER NOT NULL, qty INTEGER NOT NULL DEFAULT 1, bought INTEGER NOT NULL DEFAULT 0, spent INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1)`,
+  `CREATE TABLE gorders(id INTEGER PRIMARY KEY AUTOINCREMENT, max_stars INTEGER NOT NULL, qty INTEGER NOT NULL DEFAULT 1, bought INTEGER NOT NULL DEFAULT 0, spent INTEGER NOT NULL DEFAULT 0, until INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1, names TEXT NOT NULL DEFAULT '["*"]', min_price INTEGER NOT NULL DEFAULT 125, status TEXT NOT NULL DEFAULT 'active')`,
+  `CREATE TABLE glog(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', num INTEGER NOT NULL DEFAULT 0, price INTEGER NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE pvx(uid INTEGER PRIMARY KEY)`,
   `CREATE TABLE rels(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, target INTEGER NOT NULL, rel TEXT NOT NULL, gender TEXT NOT NULL DEFAULT 'male', name TEXT NOT NULL DEFAULT '')`
 ];
@@ -50,8 +51,8 @@ setAccount(async (op, a) => {
   if (op === 'history') return { last: 20, ids: a.min ? [21, 22] : [] };
   if (op === 'pvs') return { chats: [{ k: 'u', id: '801', h: '1', t: 'پ۱' }, { k: 'u', id: '802', h: '2', t: 'پ۲' }] };
   if (op === 'analyze') return { total: 100, days: 3, top: [{ id: 1, n: 40, last: Math.floor(Date.now() / 1000), name: 'علی', username: 'ali' }] };
-  if (op === 'giftScan') return { cursor: 3, items: [{ slug: 'Cat-1', title: 'گربه', num: 7, stars: 90 }, { slug: 'Dog-2', title: 'سگ', num: 8, stars: 500 }] };
-  if (op === 'giftBuy') { buys.push(a); return { bought: true, price: 90 }; }
+  if (op === 'giftCatalog') return { items: [{ id: '1', t: 'گربه', min: 100 }, { id: '2', t: 'سگ', min: 200 }] };
+  if (op === 'giftHunt') { buys.push(a); return { bought: [{ slug: 'Cat-1', title: 'گربه', num: 7, price: 150, order: a.orders[0].id }], failed: [], scanned: 2, cursor: 2, cheapest: { stars: 150, title: 'گربه' }, balance: 900 }; }
   if (op === 'fwd') { fwds.push(a); return {}; }
   return {};
 });
@@ -140,10 +141,18 @@ const [at] = await UI.analysisRun(0); assert.ok(at.includes('علی') && at.incl
 // خرید خودکار گیفت: فقط زیر سقف
 conn.exec(`UPDATE tjobs SET enabled=0`);
 const G = await import('../bots/self/tgcloud/lib/gifts.js');
-await kvSet(`st:${OWNER}`, { a: 'gfmax' });
-assert.ok(await G.gfMessage(msg('100'), { a: 'gfmax' })); assert.ok(await G.gfMessage(msg('2'), { a: 'gfqty', max: 100 })); assert.ok(await G.gfMessage(msg('24'), { a: 'gfhrs', max: 100, qty: 2 }));
+const cbq = data => ({ id: 'x', from: { id: OWNER }, data, message: { message_id: 5, chat: { id: OWNER } } });
+assert.ok(await G.gfCallback(cbq('s:gfn'), { tierOf: async () => 'vip' }));
+assert.ok(await G.gfCallback(cbq('s:gft:0:0'), { tierOf: async () => 'vip' })); assert.ok(await G.gfCallback(cbq('s:gfok'), { tierOf: async () => 'vip' }));
+assert.ok(await G.gfMessage(msg('100'), { a: 'gfmin' })); assert.ok(await G.gfMessage(msg('200'), { a: 'gfmax' }));
+assert.ok(await G.gfCallback(cbq('s:gfdu:24'), { tierOf: async () => 'vip' }));
+const ord = conn.prepare('SELECT * FROM gorders').get(); assert.equal(ord.min_price, 125 > 100 ? 125 : 100); assert.equal(ord.max_stars, 200); assert.equal(JSON.parse(ord.names)[0], 'سگ');
 assert.equal(await G.gfTick(), 'fast');
-assert.deepEqual(buys.map(b => b.slug), ['Cat-1']); assert.equal(conn.prepare('SELECT bought FROM gorders').get().bought, 1);
+assert.equal(buys[0].orders[0].ids[0], '2'); assert.equal(conn.prepare('SELECT bought FROM gorders').get().bought, 1);
+assert.equal(conn.prepare("SELECT COUNT(*) n FROM glog WHERE status='bought'").get().n, 1);
+for (const d of ['s:gf', 's:gfs', 's:gfl', 's:gfsp', 's:gfp:80', `s:gfo:${ord.id}`, `s:gfg:${ord.id}`, `s:gfe:${ord.id}:3`]) assert.ok(await G.gfCallback(cbq(d), { tierOf: async () => 'vip' }), d);
+assert.ok(await G.gfCallback(cbq('s:gfq'), { tierOf: async () => 'vip' })); assert.ok(await G.gfMessage(msg('380'), { a: 'gfqmax' }));
+assert.equal(conn.prepare('SELECT COUNT(*) n FROM gorders WHERE qty>=100000').get().n, 1);
 // پنل شروع: اکانت واردشده → داشبورد کامل؛ بدون ورود ولی با API → صفحهٔ ورود (نه راهنمای Business)
 calls.length = 0;
 await S.onMessage({ message_id: 1, from: { id: OWNER, first_name: 'م' }, chat: { id: OWNER, type: 'private' }, text: '/start' });
