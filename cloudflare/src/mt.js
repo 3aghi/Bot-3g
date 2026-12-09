@@ -477,6 +477,18 @@ const OPS = {
     const srcId = Number(a.ref?.message_id);
     if (!Number.isSafeInteger(srcId) || srcId < 1) throw new Error('BAD_SOURCE_MESSAGE');
     let ok = 0, bad = 0, flood = 0;
+    if (a.turbo) { // «۱۰۰۰»: بدون هیچ مکثی، دسته‌های همزمان؛ فقط FLOOD_WAIT تلگرام می‌تواند متوقفش کند
+      const send1 = async user => {
+        const toPeer = { _: 'inputPeerUser', userId: Number(String(user.uid)), accessHash: L(String(user.hash)) };
+        await tg.call({ _: a.mode === 'fwd' ? 'messages.forwardMessages' : 'messages.copyMessages', fromPeer, toPeer, id: [srcId], randomId: [rid()] });
+      };
+      for (let i = 0; i < users.length && !flood; i += 100) {
+        const rs = await Promise.allSettled(users.slice(i, i + 100).map(send1));
+        for (const r of rs) { if (r.status === 'fulfilled') ok++; else { bad++; const w = floodSecs(r.reason); if (w) flood = w; } }
+      }
+      if (a.report !== false) try { await tg.call({ _: 'messages.sendMessage', peer: selfPeer, message: `⚡ ${a.mode === 'fwd' ? '🔁 فوروارد' : '📨 ارسال'} ۱۰۰۰ تمام شد.\n✅ موفق: ${ok} | ❌ ناموفق: ${bad}${flood ? `\n⏱ تلگرام ${flood} ثانیه محدودیت داد` : ''}`, randomId: rid() }); } catch { /* نادیده */ }
+      return { ok, bad, total: users.length, flood };
+    }
     for (const user of users) {
       try {
         const toPeer = { _: 'inputPeerUser', userId: Number(String(user.uid)), accessHash: L(String(user.hash)) };

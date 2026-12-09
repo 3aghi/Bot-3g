@@ -16,7 +16,7 @@ export function humanErr(e) {
 import { watched, toggleWatch, pvGateCfg, SCOPES } from './acct.js';
 
 const PAGE = 8, RESULT_PAGE = 20, RANK = ['normal', 'pro', 'promax', 'vip'];
-const ANALYSIS_LIMIT = 10000, ANALYSIS_COUNTS = [30, 50, 100], ANALYSIS_KEY = 'analysis:last', SCAN_KEY = 'analysis:scan';
+const ANALYSIS_LIMIT = 10000, ANALYSIS_COUNTS = [10, 30, 50, 100, 1000], ANALYSIS_KEY = 'analysis:last', SCAN_KEY = 'analysis:scan';
 const short = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
 export const hasTier = (cur, min) => RANK.indexOf(cur) >= RANK.indexOf(min);
 
@@ -37,25 +37,19 @@ export async function pvView() {
   return [panel('🔒 جوین اجباری پیوی', [`وضعیت: ${g.on ? '🟢 روشن' : '⚪️ خاموش'}`, `کانال: ${g.chan ? esc(g.chan) : 'ثبت نشده'}`, 'هر کس در پیوی اکانتت پیام بدهد و عضو کانال نباشد، پیامش پاک می‌شود و لینک کانال را می‌گیرد. اکانت واردشده باید عضو کانال باشد؛ برای معافیت یک نفر در پیوی او بنویس: <code>معاف</code>.']),
     kb([btn(g.on ? '⏸ خاموش کن' : '▶️ روشن کن', 's:pvgt', g.on ? '' : 'success')], [btn('✏️ کانال', 's:pvgc', ''), btn('✏️ متن پیام', 's:pvgx', '')], [btn('بازگشت', 's:acc', '')])];
 }
-export async function analysisHome() {
+export async function analysisView(page = 0) {
   const has = !!(await kvGet(ANALYSIS_KEY))?.result;
-  const lk = (f, min) => '';
-  return [panel('🔍 سندر و آنالیز', ['۱) «🔍 آنالیز گروه» را بزن و <b>لینک</b>، @یوزرنیم، آیدی یا یک <b>پیام فورواردشده</b> از گروه را بفرست؛ فعال‌های ۷ روز گذشته (جدیدترین اول) می‌آید.',
-    '۲) 📨 سندر: ارسال/فوروارد همگانی به پیوی فعال‌ها (Pro Max)', '۳) 💎 تشخیص Premium و Gift‌دار و ارسال فقط به آن‌ها (VIP)', '', 'فقط گروهی که می‌دهی خوانده می‌شود؛ چیزی از قبل ذخیره نمی‌شود.']),
-    kb([btn('🔍 آنالیز گروه', 's:anask', 'success')], ...(has ? [[btn('📋 آخرین نتیجه', 's:anres', '')]] : []), [btn('📜 انتخاب از فهرست گفتگوها', 's:anl:0', '')], [btn('🔙 بازگشت', 's:tabchi', '')])];
-}
-export async function analysisView(page) {
-  const d = await dialogs(page === 0);
-  if (!d) return [panel('📊 آنالیز گروه', ['خواندن فهرست گروه‌ها ناموفق بود.']), kb([btn('بازگشت', 's:acc', '')])];
-  const groups = d.filter(c => c.k !== 'ch');
-  const rows = groups.slice(page * PAGE, page * PAGE + PAGE).map((c, i) => [btn(short(c.t || c.id, 34), `s:anx:${page * PAGE + i}`, '')]);
+  const d = await dialogs(page === 0), groups = (d || []).filter(c => c.k !== 'ch');
+  const rows = [[btn('🔍 آنالیز با لینک/آیدی', 's:anask', 'success'), ...(has ? [btn('📋 آخرین نتیجه', 's:anres', '')] : [])]];
+  for (const [i, c] of groups.slice(page * PAGE, page * PAGE + PAGE).entries()) rows.push([btn(short(c.t || c.id, 34), `s:anx:${page * PAGE + i}`, '')]);
   const nav = [];
-  if (page > 0) nav.push(btn('◀️', `s:anl:${page - 1}`, ''));
-  if ((page + 1) * PAGE < groups.length) nav.push(btn('▶️', `s:anl:${page + 1}`, ''));
+  if (page > 0) nav.push(btn('◀️', `s:an:${page - 1}`, ''));
+  if ((page + 1) * PAGE < groups.length) nav.push(btn('▶️', `s:an:${page + 1}`, ''));
   if (nav.length) rows.push(nav);
-  rows.push([btn('بازگشت', 's:an:0', '')]);
-  return [panel('📊 آنالیز گروه', ['⚠️ هشدار: خواندن تاریخچهٔ گروه ممکن است باعث محدودیت موقت از طرف تلگرام شود؛ مسئولیت استفاده با مالک اکانت است.', '', 'یکی از گروه‌های اکانتت را انتخاب کن. فقط پیام‌های ۷ روز اخیر بررسی می‌شوند؛ حداکثر ۱۰٬۰۰۰ پیام، بدون ذخیرهٔ دائمی تاریخچه. نتیجه شامل ۳۰، ۵۰ یا ۱۰۰ عضو فعال است.']), kb(...rows)];
+  rows.push([btn('🔙 بازگشت', 's:tabchi', '')]);
+  return [panel('🔍 سندر و آنالیز', ['یکی از گروه‌های اکانتت را از فهرست بزن، یا «آنالیز با لینک/آیدی» را بزن و لینک، @یوزرنیم، آیدی یا یک پیام فورواردشده از گروه را بفرست.', '۱) فعال‌های ۷ روز گذشته (جدیدترین اول) • ۲) 📨 سندر ارسال/فوروارد همگانی (Pro Max) • ۳) 💎 تشخیص Premium و Gift‌دار (VIP)', '⚠️ خواندن تاریخچه ممکن است محدودیت موقت تلگرام بیاورد.', d ? `گروه‌های اکانت: ${groups.length}` : 'فهرست گروه‌ها خوانده نشد؛ با لینک/آیدی آنالیز کن.'].filter(Boolean)), kb(...rows)];
 }
+export const analysisHome = () => analysisView(0);
 const when = ts => {
   const h = Math.max(0, Math.round((Date.now() / 1000 - Number(ts || 0)) / 3600));
   return h < 1 ? 'الان' : h < 48 ? `${h} ساعت پیش` : `${Math.round(h / 24)} روز پیش`;
@@ -82,12 +76,13 @@ async function analysisResult(page = 0) {
   }
   if (!visible.length) lines.push('پیامی از اعضا پیدا نشد.');
   lines.push('', `صفحه ${p + 1} از ${pages}`);
-  const countRow = ANALYSIS_COUNTS.map(n => btn(`${selected === n ? '✔ ' : ''}${n} نفر`, `s:ann:${n}`, selected === n ? 'success' : ''));
+  const cb = (n, st) => btn(`${selected === n ? '✔ ' : ''}${n} نفر`, `s:ann:${n}`, st);
+  const countRows = [[cb(10, 'success'), cb(30, 'primary')], [cb(100, 'danger'), cb(50, 'danger')], [btn(`${selected === 1000 ? '✔ ' : ''}1000 (خطر از دست رفتن اکانت)`, 's:ann:1000', '')]];
   const scan = await kvGet(SCAN_KEY);
   const nav = [];
   if (p > 0) nav.push(btn('◀️ قبلی', `s:anp:${p - 1}`, ''));
   if (p + 1 < pages) nav.push(btn('بعدی ▶️', `s:anp:${p + 1}`, ''));
-  const rows = [countRow];
+  const rows = [...countRows];
   if (nav.length) rows.push(nav);
   rows.push([btn('🔄 آنالیز دوباره', 's:anx:saved', '')]);
   rows.push([btn('📨 سندر ارسال', 's:bcast:send', ''), btn('🔁 سندر فوروارد', 's:bcast:fwd', '')]);
@@ -144,14 +139,14 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
   if (!hasTier(await tierOf(q.from.id), min)) {
     await answer(q, scan ? 'تشخیص و ارسال هدفمند از پلن VIP است.' : 'سندر از پلن Pro Max به بالاست.', true); return true;
   }
-  const users = (await accountTargets(ids)).filter(u => u.hash && u.hash !== '0');
+  const turbo = Number((await kvGet(ANALYSIS_KEY))?.selected || 0) >= 1000, users = (await accountTargets(ids)).filter(u => u.hash && u.hash !== '0');
   if (!users.length) { await answer(q, 'برای این کاربران access hash قابل استفاده نیست؛ دوباره گروه را آنالیز کن.', true); return true; }
   if (!q.message) { // پنل داخل چت اکانت باز شده: پیام را همان‌جا بفرست (مثل پایتون)
-    await kvSet('bcw', { mode, users, scan, ts: Date.now() }, 600); await answer(q);
+    await kvSet('bcw', { mode, users, scan, turbo, ts: Date.now() }, 600); await answer(q);
     await edit(q, panel(mode === 'fwd' ? '🔁 سندر فوروارد' : '📨 سندر ارسال', [`${users.length} نفر انتخاب شد.`, mode === 'fwd' ? 'همین‌جا (در همین چت) پیامی را که می‌خواهی فوروارد شود بفرست یا روی آن ریپلای کن و «همین» بنویس.' : 'همین‌جا (در همین چت) پیام یا بنر را بفرست؛ برای کپی پیام قبلی روی آن ریپلای کن و «همین» بنویس.', '«لغو» = انصراف (۱۰ دقیقه فرصت داری).']), kb([btn('❌ لغو', 's:bcx', 'danger')]));
     return true;
   }
-  await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, users, scan, ts: Date.now() });
+  await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, users, scan, turbo, ts: Date.now() });
   await answer(q);
   await send(q.message.chat.id, mode === 'fwd'
     ? '🔁 پیام موردنظر را همین‌جا فوروارد کن یا روی پیام ریپلای کن و «همین» بفرست. «لغو» = انصراف.'
@@ -159,7 +154,7 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
   return true;
 }
 export async function acctCallback(q, deps) {
-  const [, act, arg] = String(q.data || '').split(':');
+  const [, act, arg, arg2] = String(q.data || '').split(':');
   if (['an', 'anl', 'anask', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'bcx', 'sbc'].includes(act)) {
     if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
     if (['an','anl','anask','anx','anp','ann','anres'].includes(act) && !hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'آنالیز گروه از پلن Pro به بالاست.', true); return true; }
@@ -183,8 +178,7 @@ export async function acctCallback(q, deps) {
       const ids = arg === 'pr' ? s.premium : arg === 'gf' ? s.gift : [...new Set([...(s.premium||[]), ...(s.gift||[])])];
       return startBroadcast(q, String(q.data).endsWith(':fwd') ? 'fwd' : 'send', ids, true, deps.tierOf);
     }
-    if (act === 'an') { await answer(q); const [t, k] = await analysisHome(); await edit(q, t, k); return true; }
-    if (act === 'anl') { await answer(q); const [t, k] = await analysisView(Number(arg) || 0); await edit(q, t, k); return true; }
+    if (act === 'an' || act === 'anl') { await answer(q); const [t, k] = await analysisView(Number(arg) || 0); await edit(q, t, k); return true; }
     if (act === 'anask') {
       await kvSet(`st:${q.from.id}`, { a: 'ac_anref' }, 180); await answer(q);
       await send(q.message.chat.id, '🔍 <b>گروه برای آنالیز</b>\nلینک گروه (یا لینک یک پیام داخلش)، @یوزرنیم، آیدی عددی یا یک پیام فورواردشده از گروه را همین حالا بفرست (تا ۳ دقیقه).\nفقط همین گروه خوانده می‌شود. «لغو» = انصراف'); return true;
@@ -194,8 +188,13 @@ export async function acctCallback(q, deps) {
       const [t, k] = await analysisRun(arg === 'saved' ? 'saved' : Number(arg)); await edit(q, t, k); return true;
     }
     if (act === 'ann') {
-      await answer(q);
       const n = ANALYSIS_COUNTS.includes(Number(arg)) ? Number(arg) : 30;
+      if (n === 1000 && arg2 !== 'y') {
+        await answer(q);
+        await edit(q, panel('⚠️ ارسال به ۱۰۰۰ نفر', ['این حالت <b>بدون هیچ مکث و محدودیتی</b> و تا جای ممکن همزمان به ۱۰۰۰ نفر می‌فرستد.', '🚨 <b>خطر: ممکن است تلگرام اکانتت را محدود، مسدود یا برای همیشه از بین ببرد.</b>', 'مسئولیت کامل با خودت است. مطمئنی؟']), kb([btn('✅ تأیید، ۱۰۰۰ نفر', 's:ann:1000:y', 'danger')], [btn('❌ انصراف', 's:anres', '')]));
+        return true;
+      }
+      await answer(q);
       const saved = await kvGet(ANALYSIS_KEY);
       if (saved) await kvSet(ANALYSIS_KEY, { ...saved, selected: n }, 3600);
       const [t, k] = await analysisResult(0); await edit(q, t, k); return true;
@@ -251,7 +250,7 @@ export async function acctMessage(m, state) {
     }
     await kvDel(`st:${m.from.id}`);
     await send(m.chat.id, `🚀 ارسال ${state.mode === 'fwd' ? 'فوروارد' : 'کپی'} به ${state.ids.length} نفر شروع شد. فاصله ارسال مطابق محدودیت‌های اکانت رعایت می‌شود.`);
-    const r = await useAccount('broadcast', { mode: state.mode, ref, uids: state.ids, users: state.users || [], scan: !!state.scan });
+    const r = await useAccount('broadcast', { mode: state.mode, ref, uids: state.ids, users: state.users || [], scan: !!state.scan, turbo: !!state.turbo });
     if (!r.ok) await send(m.chat.id, `ارسال ناموفق: ${esc(humanErr(r.error))}`);
     return true;
   }

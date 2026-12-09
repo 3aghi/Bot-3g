@@ -227,7 +227,13 @@ async function captureBcast(m, t) {
   const del = () => useAccount('del', { k: t.k, id: t.id, h: t.h, ids: [m.id] });
   if (text === 'لغو') { await del(); await note('❎ سندر لغو شد.'); return true; }
   const srcId = text === 'همین' && m.reply ? m.reply : m.id;
-  const users = (w.users || []).slice(0, 100);
+  const users = (w.users || []).slice(0, w.turbo ? 1000 : 100);
+  if (w.turbo) { // ۱۰۰۰: همین حالا، بدون مکث و صف
+    await note(`⚡ ارسال به ${users.length} نفر شروع شد (بدون مکث)…`);
+    const r = await useAccount('broadcast', { mode: w.mode, src: { k: t.k, id: t.id, h: t.h }, ref: { message_id: srcId }, users, scan: !!w.scan, turbo: true, report: false });
+    await note(r.ok ? `⚡ ${w.mode === 'fwd' ? 'فوروارد' : 'ارسال'} تمام شد.\n✅ موفق: ${r.r.ok} | ❌ ناموفق: ${r.r.bad}${r.r.flood ? `\n⏱ تلگرام ${r.r.flood} ثانیه محدودیت داد` : ''}` : `❌ ارسال متوقف شد: ${esc(String(r.error).slice(0, 120))}`);
+    return true;
+  }
   await kvSet('bcjob', { mode: w.mode, src: { k: t.k, id: t.id, h: t.h }, srcId, users, total: users.length, ok: 0, bad: 0, scan: !!w.scan, until: 0 }, 86400);
   await note(`🚀 ${w.mode === 'fwd' ? 'سندر فوروارد' : 'سندر ارسال'} به ${users.length} نفر شروع شد؛ با فاصلهٔ ایمن می‌فرستم و آخرش گزارش می‌دهم.`);
   return true;
