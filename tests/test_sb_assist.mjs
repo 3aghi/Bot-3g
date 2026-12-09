@@ -100,17 +100,10 @@ console.log('test_sb_assist OK');
 
   // «پنل» داخل چت اکانت → حذف پیام و باز شدن پنل در پیوی
   const nb = calls.length; assert.equal(await out('پنل'), true);
-  assert.ok(calls.slice(nb).some(c => c.m === 'deleteBusinessMessages')); assert.match(biz().at(-1).text, /پنل سریع/); assert.ok(biz().at(-1).reply_markup.inline_keyboard.length >= 3);
+  assert.ok(calls.slice(nb).some(c => c.m === 'deleteBusinessMessages')); assert.match(biz().at(-1).text, /پنل سلف/); assert.ok(biz().at(-1).reply_markup.inline_keyboard.flat().some(b => b.callback_data === 'sb:t:enabled'));
   // «پنل» در گروه
   assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: USER }, message_id: 2, text: 'پنل' }), true);
   assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: 12345 }, message_id: 2, text: 'پنل' }), false);
 
-  // وضعیت کنار اسم
-  const names = () => calls.filter(c => c.m === 'setBusinessAccountName').map(c => c.p.last_name);
-  await cb('sx:st'); assert.match(names().at(-1), /\| 🟢 \d\d:\d\d$/);
-  const nn = names().length; await out('سلام'); assert.equal(names().length, nn); // کمتر از ۹۰ ثانیه: بازنویسی نمی‌شود
-  conn.exec(`UPDATE sb_settings SET value='0' WHERE key='st_act.500'`); conn.exec(`UPDATE sb_settings SET value='0' WHERE key='st_upd.500'`);
-  await inc('هستی؟', 50); assert.match(names().at(-1), /\| 🔴 \d\d:\d\d$/);
-  await cb('sx:st'); assert.ok(!/\|/.test(names().at(-1))); assert.equal(conn.prepare('SELECT clock_on c FROM sb_selfs WHERE uid=500').get().c, 0);
 }
 console.log('names/panel/status OK');

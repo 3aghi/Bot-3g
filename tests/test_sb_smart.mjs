@@ -112,13 +112,50 @@ replies = ['• پیشنهاد کاری (۲)'];
 const rep = await SM.weeklyReport(USER); assert.match(rep, /گزارش ۷ روز اخیر[\s\S]*دریافتی/);
 setting('rep_on.500', '1'); setting('rep_at.500', '0'); const nr = pm().length; replies = ['• موضوع']; await tick(); assert.ok(pm().length > nr);
 
-// ── پنل سریع داخل چت (با business_connection_id) و پنل هوش ──
+// ── پنل کامل همه‌جا: چت Business، گروه، اینلاین؛ کلیک‌ها با مقصد ویرایش درست ──
+const K = await import('../tgcloud/lib/sb/kit.js'), CK = await import('../tgcloud/lib/sb/clock.js');
 const nb = biz().length; assert.equal(await out('پنل', 91), true);
-const panelMsg = biz().at(-1); assert.ok(biz().length > nb); assert.ok(panelMsg.reply_markup.inline_keyboard.flat().some(b => b.callback_data === 'sx:c:close'));
-const bq = { chat: { id: F }, message_id: 55, business_connection_id: 'c1' };
-await cb('sx:c:enabled', bq); const ed = calls.filter(c => c.m === 'editMessageText').at(-1).p; assert.equal(ed.business_connection_id, 'c1'); assert.equal(conn.prepare('SELECT enabled e FROM sb_selfs WHERE uid=500').get().e, 0);
-await cb('sx:c:enabled', bq); assert.equal(conn.prepare('SELECT enabled e FROM sb_selfs WHERE uid=500').get().e, 1);
-await cb('sx:c:close', bq); assert.ok(calls.filter(c => c.m === 'deleteBusinessMessages').at(-1).p.message_ids.includes(55));
+const panelMsg = biz().at(-1); assert.ok(biz().length > nb); assert.match(panelMsg.text, /پنل سلف/);
+const btns = panelMsg.reply_markup.inline_keyboard.flat().map(b => b.callback_data);
+for (const d of ['sb:t:enabled', 'sb:ar', 'sx:home', 'sx:sm', 'sx:k', 'sx:f', 'sx:ai', 'sx:c:close']) assert.ok(btns.includes(d), d);
+// کلیک روی پیام Business → ویرایش همان پیام با business_connection_id، پرسش‌ها به پیوی مالک
+const bq = K.normQ({ id: 'q', from: { id: USER }, data: 'sb:t:enabled', message: { chat: { id: F, type: 'private' }, message_id: 55, business_connection_id: 'c1' } });
+assert.equal(bq.message.chat.id, USER); assert.equal(bq._o.bc, 'c1');
+await E.sbCallback(bq); const ed = calls.filter(c => c.m === 'editMessageText').at(-1).p;
+assert.equal(ed.business_connection_id, 'c1'); assert.equal(ed.chat_id, F); assert.equal(ed.message_id, 55);
+assert.ok(ed.reply_markup.inline_keyboard.flat().some(b => b.callback_data === 'sx:c:close')); // ردیف «بستن» بعد از ویرایش هم می‌ماند
+assert.equal(conn.prepare('SELECT enabled e FROM sb_selfs WHERE uid=500').get().e, 0);
+await E.sbCallback(K.normQ({ id: 'q', from: { id: USER }, data: 'sb:t:enabled', message: { chat: { id: F, type: 'private' }, message_id: 55, business_connection_id: 'c1' } }));
+assert.equal(conn.prepare('SELECT enabled e FROM sb_selfs WHERE uid=500').get().e, 1);
+// گروه
+assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: USER }, message_id: 2, text: 'پنل' }), true);
+const gp = calls.filter(c => c.m === 'sendMessage' && c.p.chat_id === -5).at(-1).p; assert.match(gp.text, /پنل سلف/);
+assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: 12345 }, message_id: 2, text: 'پنل' }), false);
+const gq = K.normQ({ id: 'q', from: { id: USER }, data: 'sx:k', message: { chat: { id: -5, type: 'supergroup' }, message_id: 9 } });
+assert.equal(gq._o.chat, -5); await P.plusCallback(gq); assert.equal(calls.filter(c => c.m === 'editMessageText').at(-1).p.chat_id, -5);
+// اینلاین: نتیجه با کیبورد کامل؛ کلیک روی پیام اینلاین با inline_message_id ویرایش می‌شود
+const IQ = (await import('../tgcloud/handlers/inline_query.js')).default; await IQ({ id: 'iq1', from: { id: USER }, query: '' });
+const ans = calls.filter(c => c.m === 'answerInlineQuery').at(-1).p; assert.equal(ans.results[0].type, 'article'); assert.ok(ans.results[0].reply_markup.inline_keyboard.flat().some(b => b.callback_data === 'sx:k'));
+await IQ({ id: 'iq2', from: { id: 4242 }, query: '' }); assert.equal(calls.filter(c => c.m === 'answerInlineQuery').at(-1).p.results.length, 0);
+const iq = K.normQ({ id: 'q', from: { id: USER }, data: 'sx:k', inline_message_id: 'IM1' }); await P.plusCallback(iq);
+assert.equal(calls.filter(c => c.m === 'editMessageText').at(-1).p.inline_message_id, 'IM1');
+await P.plusCallback(K.normQ({ id: 'q', from: { id: USER }, data: 'sx:c:close', inline_message_id: 'IM1' })); assert.match(calls.filter(c => c.m === 'editMessageText').at(-1).p.text, /بسته شد/);
+await P.plusCallback(K.normQ({ id: 'q', from: { id: USER }, data: 'sx:c:close', message: { chat: { id: F, type: 'private' }, message_id: 56, business_connection_id: 'c1' } }));
+assert.ok(calls.filter(c => c.m === 'deleteBusinessMessages').at(-1).p.message_ids.includes(56));
+
+// ── ساعت و وضعیت آنلاین: دو قابلیت جدا ──
+const names = () => calls.filter(c => c.m === 'setBusinessAccountName').map(c => c.p.last_name);
+await cb('sx:k:clk'); assert.match(names().at(-1), /\| \d\d:\d\d$/); assert.ok(!/🟢|🔴/.test(names().at(-1)));
+setting('st_upd.500', '0'); await cb('sx:k:onl'); assert.match(names().at(-1), /\| \d\d:\d\d 🟢$/); // هر دو
+await cb('sx:k:clk'); assert.match(names().at(-1), /\| 🟢$/); assert.ok(!/\d\d:\d\d/.test(names().at(-1))); // فقط آنلاین
+await cb('sx:k:pre'); assert.match(names().at(-1), /\| ✅$/); // پیش‌تنظیم ایموجی دیگر
+assert.equal(await P.plusMessage((await (async () => { await K.kvSet('st:500', { a: 'sx_e' }); return pmMsg('😎 😴'); })())), true); assert.match(names().at(-1), /\| 😎$/);
+// آفلاین: ۵ دقیقه بی‌فعالیتی؛ ساعت با dueTick تازه می‌شود
+setting('st_act.500', '0'); setting('st_upd.500', '0'); await tick(); assert.match(names().at(-1), /\| 😴$/);
+await cb('sx:k:clk'); setting('st_act.500', '0'); setting('st_upd.500', '0'); conn.exec("UPDATE sb_selfs SET clock_last='| 00:00 😴' WHERE uid=500"); await tick(); assert.match(names().at(-1), /\| \d\d:\d\d 😴$/);
+await cb('sx:k:clk'); await cb('sx:k:onl'); assert.ok(!/\|/.test(names().at(-1))); assert.equal(conn.prepare('SELECT clock_on c FROM sb_selfs WHERE uid=500').get().c, 0);
+
+// ── پنل هوش و پیگیری و دکمهٔ رفیق ──
 await cb('sx:sm'); await cb('sx:m:mode'); assert.equal(conn.prepare("SELECT value v FROM sb_settings WHERE key='ai_mode.500'").get().v, 'suggest');
-await cb('sx:m:inbox'); await cb('sx:m:tone'); await cb('sx:m:tr');
+await cb('sx:m:aion'); await cb('sx:m:lbl'); await cb('sx:m:inbox'); await cb('sx:m:tone'); await cb('sx:m:tr'); await cb('sx:ai'); await cb('sx:f');
 console.log('test_sb_smart OK');

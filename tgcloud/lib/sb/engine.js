@@ -195,7 +195,7 @@ export async function onBusinessMessage(msg) {
 async function restore(s) { if (s.conn && s.clock_last) await setName(s, ''); await upd(s.uid, 'clock_last', ''); }
 
 // ───── پنل داخل ربات کارخانه (دستور /self) ─────
-const TEHRAN_NOTE = 'ℹ️ این سلف روی سرور تلگرام اجرا می‌شود؛ ساعت کنار نام، تبچی و کارهای زمان‌دار در آن نیست (برای آن‌ها سلف با ورود اکانت را بخر).';
+const TEHRAN_NOTE = 'ℹ️ این سلف روی سرور تلگرام اجرا می‌شود (بدون ورود اکانت)؛ ساعت/وضعیت کنار نام با فعالیت ربات تازه می‌شود و تبچی در آن نیست. سلف با ورود اکانت جداست و هر دو می‌توانند هم‌زمان روی یک اکانت باشند.';
 const guideText = async () => {
   const me = await tg('getMe', {});
   const u = me.ok ? me.r.username : '';
@@ -206,6 +206,7 @@ const guideText = async () => {
     'نیازی به شماره، کد ورود یا رمز نیست.', TEHRAN_NOTE
   ]), me.ok && me.r.can_connect_to_business === false];
 };
+export const sbHome = uid => home(uid);
 async function home(uid) {
   if (!await allowed(uid)) return [panel('🧩 سلف', [`آیدی عددی تو: <code>${uid}</code>`, 'اشتراک سلف نداری؛ از مینی‌اپ ← بازار بخر یا این آیدی را برای مالک بفرست.']), kb()];
   const s = await selfOf(uid), owner = isOwner(uid) ? [btn('👑 مدیریت مالک', 'sb:own', 'success')] : null;
@@ -217,12 +218,13 @@ async function home(uid) {
   const on = v => (v ? '🟢' : '⚪️');
   const style = STYLES.find(x => x[0] === s.style)?.[1] || 'خاموش';
   const tr = await tierOf(uid), capTxt = TIER_CAP[tr] >= 1e9 ? 'نامحدود' : TIER_CAP[tr];
-  return [panel('🧩 پنل سلف', [`🏷 پلن: ${TIER_NAME[tr]} (پاسخ در ساعت: ${capTxt})`, `${on(s.enabled)} سلف`, `${on(s.ar_on)} پاسخ خودکار (${n} مورد)`, `${on(s.away_on)} منشی`, `✍️ استایل: ${style}`, !r.can_reply ? '⚠️ مجوز «پاسخ دادن» روشن نیست.' : null, TEHRAN_NOTE],
+  return [panel('🧩 پنل سلف کارخانه (Business)', [`🏷 پلن: ${TIER_NAME[tr]} (پاسخ در ساعت: ${capTxt})`, `${on(s.enabled)} سلف`, `${on(s.ar_on)} پاسخ خودکار (${n} مورد)`, `${on(s.away_on)} منشی`, `✍️ استایل: ${style}`, !r.can_reply ? '⚠️ مجوز «پاسخ دادن» روشن نیست.' : null, TEHRAN_NOTE],
     'دستورها را داخل هر چت اکانتت بنویس: «پاسخ \'سلام\' علیک»، «تنظیم عشق»، «تاس ۶»، «سلف اف/آن».'),
   kb([btn(s.enabled ? 'خاموش کردن سلف' : 'روشن کردن سلف', 'sb:t:enabled', s.enabled ? 'danger' : 'success')],
     [btn('💬 پاسخ‌های خودکار', 'sb:ar'), btn(s.ar_on ? 'خاموشی پاسخ' : 'روشنی پاسخ', 'sb:t:ar_on')],
     [btn(s.away_on ? 'منشی: خاموش کن' : 'منشی: روشن کن', 'sb:t:away_on'), btn('📝 متن منشی', 'sb:away')],
-    [btn('✍️ استایل', 'sb:style'), btn('🧰 ابزارهای بیشتر', 'sx:home')], owner)];
+    [btn('✍️ استایل', 'sb:style'), btn('🧰 ابزارهای بیشتر', 'sx:home')],
+    [btn('🧠 هوش و پیگیری', 'sx:sm'), btn('🕒 ساعت و وضعیت آنلاین', 'sx:k')], [btn('🤝 چت با دستیار (رفیق)', 'sx:f'), btn('🤖 هوش مصنوعی', 'sx:ai')], owner)];
 }
 async function arView(uid) {
   const rows = await all('SELECT id,keyword,answer,exact FROM sb_replies WHERE uid=:u ORDER BY id', { u: uid });

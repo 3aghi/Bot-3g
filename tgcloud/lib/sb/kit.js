@@ -38,8 +38,21 @@ export async function tg(method, params) {
 }
 export const send = (chat_id, text, reply_markup, extra = {}) =>
   tg('sendMessage', { chat_id, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(reply_markup ? { reply_markup } : {}), ...extra });
-export const edit = (q, text, reply_markup) =>
-  tg('editMessageText', { chat_id: q.message.chat.id, message_id: q.message.message_id, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(reply_markup ? { reply_markup } : {}) });
+/** پنل‌هایی که بیرون از پیوی ربات باز می‌شوند (چت Business، گروه، اینلاین) یک ردیف «بستن» می‌گیرند. */
+export const withClose = rm => (rm?.inline_keyboard ? { ...rm, inline_keyboard: [...rm.inline_keyboard.filter(r => !r.some(b => b.callback_data === 'sx:c:close')), [{ text: '✖️ بستن پنل', callback_data: 'sx:c:close' }]] } : rm);
+/**
+ * کلیک روی دکمه‌ای که پیامش داخل چت Business، گروه یا پیام اینلاین است ← q شبیه کلیک در پیوی ربات می‌شود
+ * (message.chat = پیوی مالک تا پیام‌های «بفرست…» به پیوی ربات بروند) و مقصد ویرایش در q._o می‌ماند.
+ */
+export function normQ(q) {
+  const m = q?.message;
+  if (!q?.from || (!q.inline_message_id && !(m && (m.business_connection_id || m.chat?.type !== 'private')))) return q;
+  return { ...q, _o: { inline: q.inline_message_id || '', bc: m?.business_connection_id || '', chat: m?.chat?.id, mid: m?.message_id }, message: { chat: { id: q.from.id, type: 'private' }, message_id: m?.message_id || 0 } };
+}
+export const edit = (q, text, reply_markup) => {
+  const o = q._o, rm = o ? withClose(reply_markup) : reply_markup;
+  return tg('editMessageText', { ...(o?.inline ? { inline_message_id: o.inline } : { chat_id: o ? o.chat : q.message.chat.id, message_id: o ? o.mid : q.message.message_id }), ...(o?.bc ? { business_connection_id: o.bc } : {}), text, parse_mode: 'HTML', disable_web_page_preview: true, ...(rm ? { reply_markup: rm } : {}) });
+};
 export const answer = (q, text = '', alert = false) => tg('answerCallbackQuery', { callback_query_id: q.id, ...(text ? { text, show_alert: alert } : {}) });
 
 // ── تنظیمات و حافظهٔ موقت (kv با TTL) ──

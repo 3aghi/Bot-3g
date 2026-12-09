@@ -9,6 +9,7 @@ import { onFactoryCallback } from '../lib/factory_chat.js';
 import { wideCallback } from '../lib/wide_chat.js';
 import { clearState } from '../lib/factory.js';
 import { sbCallback, sbAiCallback } from '../lib/sb/engine.js';
+import { normQ } from '../lib/sb/kit.js';
 import { plusCallback } from '../lib/sb/plus.js';
 import { dueTick } from '../lib/sb/smart.js';
 import * as WAL from '../lib/wallet/core.js';
@@ -21,6 +22,7 @@ async function edit(query,text,reply_markup) {
 }
 export default async function(query) {
   if(!query?.id) return;
+  if(/^(s:ai|sx:|sb:)/.test(String(query.data??''))) query=normQ(query); // پنل سلف از هر جایی (Business/گروه/اینلاین)
   const uid=String(query.from?.id??''), data=String(query.data??'');
   try { await dueTick(); } catch(e) { console.error('sb tick', e?.message||e); }
   if(data.startsWith('s:ai')) { try { if(await sbAiCallback(query)) return; } catch(e) { console.error('sb ai cb', e?.message||e); } }
