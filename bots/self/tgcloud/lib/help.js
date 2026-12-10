@@ -1,41 +1,49 @@
-// راهنمای سلف و ۴ پلن (هماهنگ با آنچه واقعاً ساخته شده)
-import { btn, kb, panel, answer, edit, send } from './kit.js';
+// راهنمای سلف و ۴ پلن؛ متن و ساختار از self_help.py / r_help نسخهٔ پایتون (help_data.js تولیدشده از همان فایل)
+import { btn, kb, panel, answer, edit, get, ownerId, now } from './kit.js';
+import D from './help_data.js';
 export const TIERS = ['normal', 'pro', 'promax', 'vip'];
 const NAME = { normal: '🥉 Normal', pro: '🥈 Pro', promax: '🥇 Pro Max', vip: '👑 VIP' };
-const F = [
-  ['normal', '💥 <b>ساعت کنار نام / بیو</b>\nساعت زندهٔ تهران کنار نام یا بیو؛ فونت اعداد (انگلیسی/فارسی/درشت) از پنل انتخاب می‌شود. پروفایلت همیشه «زنده» دیده می‌شود.'],
-  ['normal', '💬 <b>پاسخ خودکار</b>\nدر هر چتی بنویس <code>پاسخ \'قیمت\' لیست قیمت‌ها…</code>؛ به هر پیام حاوی «قیمت» جواب داده می‌شود. حذف: <code>حذف پاسخ \'قیمت\'</code>. دامنه: همه‌جا / فقط گروه‌ها / فقط پیوی‌ها از پنل. چند پاسخ برای یک کلمه = تصادفی.'],
-  ['normal', '🌙 <b>منشی</b>\nوقتی نیستی، به هر نفر حداکثر هر ۶ ساعت یک‌بار پیام «الان نیستم» می‌رود.'],
-  ['normal', '❤️ <b>عشق / دشمن / رفیق</b>\nروی پیام یک نفر ریپلای کن و بنویس <code>تنظیم عشق</code> (یا دشمن/رفیق، با <code>پسر</code>/<code>دختر</code>/<code>پت</code>)؛ سلف به پیام‌هایش جملهٔ مخصوص آن رابطه را جواب می‌دهد. حذف: <code>حذف عشق</code>.'],
-  ['normal', '🥰 <b>ری‌اکشن خودکار</b>\nروی پیام یک نفر ریپلای + <code>ری اکشن 🥰</code> ← روی همهٔ پیام‌هایش (در گروه‌های تحت نظر) ری‌اکشن می‌زند. حذف: <code>حذف ری اکشن</code>.'],
-  ['normal', '👋 <b>خوشامد</b>\nخوشامد پیوی: به هر کس اولین‌بار پیام داد یک‌بار. خوشامد گروه: داخل گروه بنویس <code>خوشامد تنظیم سلام {نام_کاربر}</code> · <code>خوشامد روشن/خاموش/نمایش</code>.'],
-  ['normal', '⌨️ <b>دستورهای سریع</b>\n<code>سلف اف</code> / <code>سلف آن</code> مکث و ادامه؛ <code>تاس 4</code> تاس تا رسیدن عدد دلخواه. سقف پاسخ خودکار در ساعت: Normal ۳۰ · Pro ۵۰ · Pro Max ۲۰۰ · VIP نامحدود.'],
-  ['pro', '🔒 <b>جوین اجباری پیوی</b>\nهر کس در پیوی پیام بدهد و عضو کانالت نباشد، پیامش پاک می‌شود و لینک کانال را می‌گیرد؛ با نوشتن <code>معاف</code> در پیوی او معاف می‌شود. هر پیوی تازه = یک عضو برای کانال.'],
-  ['promax', '📢 <b>تبچی: تبلیغ زمان‌بندی‌شده</b>\nبنر متنی، مقصد: انتخابی، همهٔ گروه‌ها، یا همهٔ پیوی‌های موجود (طرف‌حساب‌های واقعی؛ حداکثر ۱۵۰ پیوی در روز)، و فاصله (حداقل ۱۵ دقیقه). تا ۱۰ تبلیغ؛ ارسال فوری هم دارد. بین ارسال‌ها مکث هست تا اکانت محدود نشود.'],
-  ['promax', '🔁 <b>فوروارد کانال</b>\nکانال مبدا را بده؛ هر پست تازه خودکار به مقصدهای انتخابی فوروارد می‌شود. اکانت باید عضو کانال مبدا باشد.'],
-  ['vip', '📊 <b>آنالیز گروه</b>\nیکی از گروه‌های اکانتت را انتخاب کن؛ پرفعال‌ترین اعضا (تعداد پیام و آخرین فعالیت) از روی ۱۵۰۰ پیام آخر. فقط خواندنی است.'],
-  ['vip', '🎁 <b>خرید خودکار گیفت</b>\nسفارش بده: سقف قیمت ⭐، تعداد و مهلت. گیفت‌های ریسیل زیر سقف با Stars خود اکانت خریداری می‌شود و خبرش به پیوی ربات می‌آید. هر خرید با قیمت واقعی چک می‌شود و بالاتر از سقف نمی‌خرد.'],
-  ['vip', '👑 <b>VIP</b>\nهمهٔ امکانات بالا + سقف پاسخ نامحدود.'],
-];
+const TITLE = { normal: 'Normal', pro: 'Pro', promax: 'Pro Max', vip: '⭐ VIP' };
 const rank = t => TIERS.indexOf(t);
+const REMINDER = '📌 <b>یادآوری</b>: ابزارهای تبلیغاتی را با احترام به قوانین تلگرام و مخاطب استفاده کنید؛ پیام‌های مزاحم باعث ریپورت و محدودیت اکانت می‌شود.';
 export function pages(tier, limit = 3400) {
-  const head = { normal: '🥉 <b>Normal</b> — شروع و برند شخصی', pro: '🥈 <b>Pro</b> — همهٔ Normal + جوین اجباری پیوی', promax: '🥇 <b>Pro Max</b> — همهٔ Pro + تبچی و فوروارد کانال', vip: '👑 <b>VIP</b> — همهٔ امکانات + سقف نامحدود' }[tier];
-  const blocks = [head, ...F.filter(([mn]) => rank(mn) <= rank(tier)).map(x => x[1])];
+  const blocks = [D.TIER_HEAD[tier], ...D.ORDER.filter(k => rank(D.F[k][0]) <= rank(tier)).map(k => D.F[k][1]), REMINDER];
   const out = []; let cur = '';
   for (const b of blocks) { if (cur && cur.length + b.length + 2 > limit) { out.push(cur); cur = b; } else cur = cur ? cur + '\n\n' + b : b; }
   return cur ? [...out, cur] : out;
 }
-export function helpMenu() {
-  return [panel('📖 راهنمای سلف', ['سلف یک دستیار خودکار روی خود حساب تلگرام توست: جواب می‌دهد، خوشامد می‌گوید، تبلیغ زمان‌بندی می‌کند. هر پلن همهٔ امکانات پلن‌های پایین‌تر را هم دارد. یک پلن را انتخاب کن:']),
-    kb(TIERS.map(t => [btn(NAME[t], `s:help:${t}:0`, '')]), [btn('بازگشت', 's:home', '')])];
+async function subLine() {
+  const u = await get('SELECT until FROM users WHERE uid=:u', { u: ownerId() });
+  if (!u?.until) return '⏳ اشتراک: <b>بدون سقف</b>';
+  const d = Math.ceil((u.until - now()) / 86400);
+  return d > 0 ? `⏳ اشتراک: <b>${d} روز مانده</b> (تا ${new Date(u.until * 1000).toISOString().slice(0, 10)})` : '⏳ اشتراک: <b>منقضی شده</b>';
 }
-export async function helpCallback(q) {
-  const [, act, tier, pg] = String(q.data || '').split(':');
+export async function helpMenu(cur = 'normal') {
+  const rows = [[btn(NAME.normal, 's:help:p:normal:0', ''), btn(NAME.pro, 's:help:p:pro:0', '')], [btn(NAME.promax, 's:help:p:promax:0', ''), btn(NAME.vip, 's:help:p:vip:0', '')]];
+  let row = [];
+  for (const [k, t] of D.KEYS) { row.push(btn((rank(cur) >= rank(D.F[k][0]) ? '' : '🔒 ') + t, `s:help:f:${k}`, '')); if (row.length === 2) { rows.push(row); row = []; } }
+  if (row.length) rows.push(row);
+  rows.push([btn('🔙 بازگشت', 's:home', '')]);
+  const txt = `${D.INTRO}\n\n🏷 پلن شما: <b>${TITLE[cur]}</b>\n${await subLine()}\n\nℹ️ در هر چتی بنویس <code>پنل</code> تا پنل باز شود؛ در ورودی متن، «لغو» را بفرست تا انصراف بدهی.`;
+  return [txt, kb(...rows)];
+}
+export async function helpCallback(q, deps = {}) {
+  const [, act, a1, a2, a3] = String(q.data || '').split(':');
   if (act !== 'help') return false;
   await answer(q);
-  if (!TIERS.includes(tier)) { const [t, k] = helpMenu(); await edit(q, t, k); return true; }
-  const ps = pages(tier), i = Math.min(Number(pg) || 0, ps.length - 1);
-  const nav = []; if (i > 0) nav.push(btn('◀️', `s:help:${tier}:${i - 1}`, '')); if (i < ps.length - 1) nav.push(btn('▶️', `s:help:${tier}:${i + 1}`, ''));
-  await edit(q, ps[i], kb(...(nav.length ? [nav] : []), [btn('پلن‌ها', 's:help', '')]));
+  const cur = deps.tierOf ? await deps.tierOf(q.from.id) : 'normal';
+  const tier = a1 === 'p' ? a2 : TIERS.includes(a1) ? a1 : '', pg = a1 === 'p' ? a3 : a2; // قالب قدیمی s:help:<tier>:<n> هم کار می‌کند
+  if (TIERS.includes(tier)) {
+    const ps = pages(tier), i = Math.max(0, Math.min(Number(pg) || 0, ps.length - 1)), nav = [];
+    if (i > 0) nav.push(btn('◀️', `s:help:p:${tier}:${i - 1}`, '')); if (i < ps.length - 1) nav.push(btn('▶️', `s:help:p:${tier}:${i + 1}`, ''));
+    await edit(q, `${ps[i]}\n\n🏷 پلن شما: <b>${TITLE[cur]}</b>${ps.length > 1 ? ` — صفحهٔ ${i + 1}/${ps.length}` : ''}`, kb(...(nav.length ? [nav] : []), [btn('🔙 بازگشت', 's:help', '')]));
+    return true;
+  }
+  if (a1 === 'f' && D.F[a2]) {
+    const need = D.F[a2][0], lock = rank(cur) >= rank(need) ? '' : `\n\n🔒 این قابلیت از پلن <b>${TITLE[need]}</b> به بالا باز است.`;
+    await edit(q, `${D.F[a2][1]}${lock}\n\n${await subLine()}`, kb([btn('🔙 بازگشت', 's:help', '')]));
+    return true;
+  }
+  const [t, k] = await helpMenu(cur); await edit(q, t, k);
   return true;
 }

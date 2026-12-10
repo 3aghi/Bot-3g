@@ -515,7 +515,7 @@ export async function onCallback(q) {
   if (await accountCallback(q)) return;
   initPy({ tierOf, fx, fxToggle, fonts: FONTS });
   if (await pyCallback(q)) return;
-  if (await helpCallback(q)) return;
+  if (await helpCallback(q, { tierOf })) return;
   if (await gramCallback(q)) return;
   if (await userCallback(q)) return;
   if (await ownerCallback(q)) return;
