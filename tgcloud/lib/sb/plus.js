@@ -7,6 +7,7 @@ import { allowed, tierOf, sbMessage, sbHome } from './engine.js';
 import { touchStatus, anyOn, clockCallback, setEmojis } from './clock.js';
 import { clockView } from './clock.js';
 import * as V from './panel.js';
+import { bcastCallback } from './bcast.js';
 import { hasPrefix, asOn, asToggle, assistBusiness, managedReply, assistPm, memAdd } from './assist.js';
 import { aiFriendActive, aiFriendOn } from './ai_self.js';
 import { smartAct, ownerSmart, ownerPassive, onIncoming, pmSmart, isSmartCmd } from './smart.js';
@@ -203,6 +204,7 @@ export async function plusCallback(q) {
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
   const VIEWS = { home: () => sbHome(uid), r: () => V.repliesView(uid, s), sec: () => V.secView(uid, s), wel: () => V.welView(uid), a: () => V.aiView(uid), d: () => V.assistView(uid), i: () => V.inboxMenu(uid), inbox: () => V.inboxView(uid), tr: () => V.trView(uid), b: () => V.brainView(uid), s: () => V.secuView(uid), x: () => V.moreView(uid), stats: () => V.statsView(uid), hlp: () => V.helpView(), k: () => clockView(uid) };
   const go = async name => { await answer(q); await show((VIEWS[name] || VIEWS.home)()); return true; };
+  if (act === 'bc') return bcastCallback(q, arg);
   if (act === 'c') { if (arg === 'close') await closePanel(q); return true; }
   if (act === 'k' && arg) return clockCallback(q, arg);
   if (act === 'm') { const sec = await smartAct(q, uid, arg); if (sec) await show((VIEWS[sec] || VIEWS.a)()); return true; }

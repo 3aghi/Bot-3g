@@ -103,4 +103,23 @@ console.log('test_sb_assist OK');
   assert.ok(calls.slice(nb).some(c => c.m === 'deleteBusinessMessages')); assert.match(biz().at(-1).text, /پنل سلف/); assert.ok(biz().at(-1).reply_markup.inline_keyboard.flat().some(b => b.callback_data === 'sx:t:enabled'));
 
 }
+
+// ── ارسال انبوه با دستور هوش مصنوعی: پیش‌نمایش + تأیید + فقط ۲۴ ساعت اخیر ──
+{
+  const t = Math.floor(Date.now() / 1000);
+  for (let i = 0; i < 4; i++) conn.exec(`INSERT OR REPLACE INTO sb_peers(k,uid,chat,name,first_ts,last_ts,n) VALUES('500:${9100 + i}',500,${9100 + i},'${['علی', 'مریم', 'رضا۲', 'سارا'][i]}',1,${t},1)`);
+  conn.exec(`INSERT OR REPLACE INTO sb_peers(k,uid,chat,name,first_ts,last_ts,n) VALUES('500:9199',500,9199,'قدیمی',1,${t - 3 * 86400},1)`);
+  replies = [JSON.stringify({ say: 'باشه', broadcast: { who: 'همه', limit: 3, text: 'سلام به همه', post: 'https://t.me/mychan/1' } })];
+  await out('دستیار این پست رو برای ۳ نفر بفرست', 120);
+  const draft = calls.filter(c => c.m === 'sendMessage' && c.p.chat_id === USER && /ارسال گروهی/.test(c.p.text)).at(-1).p;
+  assert.match(draft.text, /۳ نفر/); assert.match(draft.text, /t\.me\/mychan\/1/);
+  const nb2 = biz().length; await cb('sx:bc:n'); assert.equal(biz().length, nb2); // لغو: چیزی نرفت
+  replies = [JSON.stringify({ say: 'باشه', broadcast: { who: 'پسرها', text: 'سلام', post: null } }), JSON.stringify({ idx: [0, 2] })];
+  await out('دستیار به پسرها سلام بگو', 121);
+  assert.match(calls.filter(c => c.m === 'sendMessage' && c.p.chat_id === USER && /ارسال گروهی/.test(c.p.text)).at(-1).p.text, /حدس/);
+  await cb('sx:bc:y'); const sent = biz().slice(nb2); assert.equal(sent.length, 2); assert.ok(sent.every(m => m.text === 'سلام')); assert.ok(!sent.some(m => m.chat_id === 9199));
+  assert.match(pm().at(-1), /ارسال گروهی تمام شد/);
+  replies = [JSON.stringify({ say: 'باشه', broadcast: { who: 'همه', text: '', post: 'https://t.me/nochan_zz/55' } })];
+  await out('دستیار پست رو بفرست', 122); // پستی پیدا نشد (کانال ناشناس) → مثل لینک خالی عمل نکند
+}
 console.log('names/panel/status OK');

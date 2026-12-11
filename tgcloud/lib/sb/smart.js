@@ -5,6 +5,7 @@ import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answe
 import { askAi, memConvo } from './assist.js';
 import * as ST from './store.js';
 import { tickClocks } from './clock.js';
+import { bcastTick } from './bcast.js';
 import { faNum } from './vars.js';
 
 const { S, setS, flagOn, CATS } = ST;
@@ -221,6 +222,7 @@ export async function dueTick() {
   const t = now(); if (t - (Number(await getS('tick_at', '0')) || 0) < 45) return;
   await putS('tick_at', String(t));
   try { await tickClocks(); } catch { /* نادیده */ }
+  try { await bcastTick(); } catch { /* نادیده */ }
   for (const r of await all('UPDATE sb_rem SET done=1 WHERE id IN (SELECT id FROM sb_rem WHERE done=0 AND due<=:n ORDER BY due LIMIT 15) RETURNING uid,name,text,due', { n: t }))
     await send(r.uid, `⏰ <b>یادآوری</b>\n${esc(r.text)}`);
   const hot = await all('SELECT k,uid,name,snip,cat,last_in FROM sb_inbox WHERE un=1 AND alerted=0 AND last_in>0 AND last_in<:c AND cat<>\'spam\' ORDER BY last_in LIMIT 30', { c: t - 3600 });

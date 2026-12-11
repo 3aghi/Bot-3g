@@ -4,6 +4,7 @@
 import { ai } from './ai_sdk.js';
 import { ownerId, all, get, run, now, esc, btn, kb, tg, send, kvGet, kvSet, getS, putS } from './kit.js';
 import * as ST from './store.js';
+import { planBroadcast } from './bcast.js';
 
 export const askAi = req => ai(req);
 const isOwn = uid => Number(uid) === ownerId();
@@ -128,8 +129,8 @@ ${c.brain || '(موردی پیدا نشد)'}
 ${c.cnotes ? c.cnotes + '\n' : ''}یادآورهای فعال:
 ${c.rems || '(ندارد)'}
 ${c.convo ? 'گفتگوی ' + (c.convoName || 'همین چت') + ' (قدیمی‌ترین اول؛ «من» صاحب اکانت است):\n' + c.convo + '\n' : ''}فقط یک JSON معتبر بده، بدون متن اضافه، با این کلیدها (هر کدام لازم نبود null):
-{"say":"پاسخ کوتاه به صاحب اکانت","rule":"دستور دائمی جدید یا null","forget":شمارهٔ دستور دائمی برای حذف یا null,"note":"واقعیتی که باید همیشه یادت بماند یا null","directive":{"to":"نام مخاطب","text":"رفتار ویژه"} یا null,"manage":{"to":"نام مخاطب یا current","hours":عدد ساعت (۰=پایان),"text":"چطور اداره کنی"} یا null,"send":{"to":"نام مخاطب (هر فونت/زبان؛ ماجد = Majed = 𝗠𝗮𝗷𝗲𝗱) یا @یوزرنیم یا آیدی عددی یا current","text":"متنی که از جانب او می‌فرستی"} یا null,"channel":{"ref":"لینک/یوزرنیم/نام کانال"} یا null,"remind":{"when":"عبارت زمان مثل «فردا ساعت ۱۰» یا «۲ ساعت دیگه»","text":"چه چیزی یادآوری شود"} یا null,"brain":"متنی که باید در مغز دوم ذخیره شود یا null","cnote":{"to":"نام مخاطب","text":"یادداشت دربارهٔ او"} یا null,"web":"عبارت جستجوی اینترنت یا null"}
-قواعد: برای «جواب فلانی را بده / به فلانی بگو» → send با متن آمادهٔ کامل. «من می‌روم بخوابم/مدیریت فلان با تو» → manage. اگر دربارهٔ کانال نظر یا ایده می‌خواهد → channel؛ اگر کانالش مشخص نیست ref را خالی بگذار و در say بپرس کدام کانال و لینکش را بخواه. هرگز بدون مخاطب مشخص send نساز و هرگز پیام انبوه/گروهی نساز. فریب، تهدید، اخاذی و آزار را نپذیر. دربارهٔ پول/وام/رمز/اطلاعات حساس از جانب او قول نده. اگر فقط گپ می‌زند فقط say.`;
+{"say":"پاسخ کوتاه به صاحب اکانت","rule":"دستور دائمی جدید یا null","forget":شمارهٔ دستور دائمی برای حذف یا null,"note":"واقعیتی که باید همیشه یادت بماند یا null","directive":{"to":"نام مخاطب","text":"رفتار ویژه"} یا null,"manage":{"to":"نام مخاطب یا current","hours":عدد ساعت (۰=پایان),"text":"چطور اداره کنی"} یا null,"send":{"to":"نام مخاطب (هر فونت/زبان؛ ماجد = Majed = 𝗠𝗮𝗷𝗲𝗱) یا @یوزرنیم یا آیدی عددی یا current","text":"متنی که از جانب او می‌فرستی"} یا null,"channel":{"ref":"لینک/یوزرنیم/نام کانال"} یا null,"remind":{"when":"عبارت زمان مثل «فردا ساعت ۱۰» یا «۲ ساعت دیگه»","text":"چه چیزی یادآوری شود"} یا null,"brain":"متنی که باید در مغز دوم ذخیره شود یا null","cnote":{"to":"نام مخاطب","text":"یادداشت دربارهٔ او"} یا null,"web":"عبارت جستجوی اینترنت یا null","broadcast":{"who":"همه یا دسته (دوست/کاری) یا شرط آزاد مثل «پسرها»","limit":تعداد نفرات یا null,"text":"متن کامل پیام یا خالی","post":"لینک پست/کانال یا «جدید» برای تازه‌ترین پست یا null"} یا null}
+قواعد: برای «جواب فلانی را بده / به فلانی بگو» → send با متن آمادهٔ کامل. «من می‌روم بخوابم/مدیریت فلان با تو» → manage. اگر دربارهٔ کانال نظر یا ایده می‌خواهد → channel؛ اگر کانالش مشخص نیست ref را خالی بگذار و در say بپرس کدام کانال و لینکش را بخواه. هرگز بدون مخاطب مشخص send نساز. اگر صاحب اکانت صریح خواست یک پیام یا پست را برای چند نفر یا همهٔ پیوی‌ها بفرستی → broadcast (فقط پیوی‌های خصوصی؛ خودش پیش‌نمایش و تأیید دارد؛ به گروه/کانال نمی‌شود). اگر نمی‌دانی کدام پست است در say لینک پست را بخواه و broadcast نساز. اگر متن را نگفت و پست هم نیست در say بپرس. فریب، تهدید، اخاذی و آزار را نپذیر. دربارهٔ پول/وام/رمز/اطلاعات حساس از جانب او قول نده. اگر فقط گپ می‌زند فقط say.`;
 
 async function ctxFor(uid, where, curChat, text) {
   const rules = await jget(uid, 'ai_rules', []), dirsRaw = await jget(uid, 'ai_dirs', {});
@@ -186,6 +187,7 @@ export async function runAssistant(uid, rawText, where, curChat) {
       out.push(r.ok ? `✉️ برای «${esc(p.name || 'این چت')}» فرستادم: ${esc(body)}` : `⚠️ ارسال نشد: ${esc(String(r.err || 'اتصال Business یا مجوز پاسخ‌دادن').slice(0, 120))} (تلگرام فقط به چت‌هایی که اکانتت قبلاً با آن‌ها دارد اجازه می‌دهد.)`);
     } else { await kvSet(`aipend:${uid}`, { id: p.chat, h: '', text: body }, 1800); out.push(`✉️ پیش‌نویس برای «${esc(p.name)}»:\n<blockquote>${esc(body)}</blockquote>`); kbd = kb([btn('✅ بفرست', 's:aiy', 'success'), btn('❌ لغو', 's:aix', '')]); }
   }
+  if (j.broadcast && (j.broadcast.text || j.broadcast.post)) { try { out.push(await planBroadcast(uid, { ...j.broadcast, post: j.broadcast.post === 'جدید' ? { ref: '' } : j.broadcast.post })); } catch (e) { out.push('⚠️ ارسال گروهی انجام نشد: ' + esc(String(e?.message || e).slice(0, 100))); } }
   if (j.channel) out.push(await channelAdvice(uid, text, j.channel.ref || ''));
   if (j.remind?.text) {
     const due = ST.parseWhen(String(j.remind.when || ''));
