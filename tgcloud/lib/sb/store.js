@@ -5,6 +5,13 @@ const isOwn = uid => Number(uid) === ownerId();
 export const S = (uid, k, d = '') => getS(`${k}.${uid}`, d);
 export const setS = (uid, k, v) => putS(`${k}.${uid}`, String(v));
 export const flagOn = async (uid, k, d = '0') => (await S(uid, k, d)) === '1';
+// ───── تنظیمات «ابزارهای بیشتر» (جدول sb_plus) ─────
+export const getP = async uid => (await get('SELECT * FROM sb_plus WHERE uid=:u', { u: uid })) || { uid, anti: 0, welcome_on: 0, welcome: '', sched_on: 0, sched_from: 22, sched_to: 8, sched_text: '', alerts: '[]' };
+export async function setP(uid, col, v) { // col فقط از ثابت‌های همین فایل
+  await run('INSERT OR IGNORE INTO sb_plus(uid) VALUES(:u)', { u: uid });
+  await run(`UPDATE sb_plus SET ${col}=:v WHERE uid=:u`, { v, u: uid });
+}
+export const alertsOf = p => { try { const a = JSON.parse(p.alerts || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
 const FA = '۰۱۲۳۴۵۶۷۸۹';
 const en = s => String(s ?? '').replace(/[۰-۹]/g, d => FA.indexOf(d)).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 

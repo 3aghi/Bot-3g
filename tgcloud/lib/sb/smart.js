@@ -241,40 +241,10 @@ export async function dueTick() {
 // ───── پنل «هوش و پیگیری» (sx:sm / sx:m:*) ─────
 const cyc = (arr, cur) => arr[(Math.max(0, arr.indexOf(cur)) + 1) % arr.length];
 const on = v => (v ? '🟢' : '⚪️');
-export async function smartView(uid) {
-  const g = k => S(uid, k, ''), f = (k, d) => flagOn(uid, k, d);
-  const mode = (await S(uid, 'ai_mode', 'auto')), tone = await g('ai_tone'), pause = await S(uid, 'ai_pause', '30'), sel = (await selList(uid)).length;
-  const [inb, rem] = [await get('SELECT SUM(un) AS u, COUNT(*) AS n FROM sb_inbox WHERE uid=:u', { u: uid }), (await ST.remsOf(uid)).length];
-  const text = panel('🧠 هوش و پیگیری', [
-    `🤖 حالت پاسخ AI: ${MODES[mode]}${mode === 'selected' ? ` (${faNum(sel)} نفر)` : ''}`, `🎭 لحن: ${TONES[tone] || TONES['']}`, `⏸ توقف AI وقتی خودت جواب می‌دهی: ${Number(pause) ? faNum(pause) + ' دقیقه' : 'خاموش'}`,
-    `${on(await f('tr_on'))} مترجم پیام‌های خارجی · ${on(await f('urg_on', '1'))} هشدار فوری · ${on(await f('deal_on'))} تحلیل پیشنهاد`, `${on(await f('rem_auto'))} یادآور خودکار («فردا جواب می‌دم») · ${on(await f('fu_on'))} پیگیری بی‌پاسخ (${await S(uid, 'fu_hours', '6')} ساعت) · ${on(await f('rep_on'))} گزارش هفتگی`,
-    `📥 صندوق: ${faNum(inb?.n || 0)} گفتگو، ${faNum(inb?.u || 0)} بی‌پاسخ · ⏰ ${faNum(rem)} یادآور · 🧠 ${faNum(await ST.brainCount(uid))} یادداشت`,
-  ], [
-    'در چت: «پیشنهاد» · «تحلیل» · «ترجمه» (ریپلای) · «ترجمه به آلمانی» · «دسته دوست/کاری/عادی» · «منتخب»',
-    'یادآوری/مغز دوم: «یادآوری فردا ساعت ۱۰ ...» · «یادداشت ...» · «جستجو ...» · «جستجوی وب ...» · «گزارش»',
-    'ℹ️ بدون تایمر روی سرور تلگرام: یادآور و پیگیری با اولین فعالیت ربات پس از رسیدن زمان می‌رسد.',
-  ].join('\n'));
-  return [text, kb(
-    [btn('🤖 حالت پاسخ', 'sx:m:mode', 'primary'), btn('🎭 لحن', 'sx:m:tone', 'primary')],
-    [btn('⏸ توقف با دخالت', 'sx:m:pause', 'primary'), btn('👥 پاک‌کردن منتخب‌ها', 'sx:m:selclr', '')],
-    [btn(`${on(await f('tr_on'))} مترجم`, 'sx:m:tr', ''), btn(`${on(await f('urg_on', '1'))} هشدار فوری`, 'sx:m:urg', ''), btn(`${on(await f('deal_on'))} تحلیل پیشنهاد`, 'sx:m:deal', '')],
-    [btn(`${on(await f('rem_auto'))} یادآور خودکار`, 'sx:m:rem', ''), btn(`${on(await f('fu_on'))} پیگیری بی‌پاسخ`, 'sx:m:fu', ''), btn(`${on(await f('rep_on'))} گزارش هفتگی`, 'sx:m:rep', '')],
-    [btn('📥 صندوق', 'sx:m:inbox', ''), btn('⏰ یادآورها', 'sx:m:rems', ''), btn('🧠 مغز دوم', 'sx:m:brain', '')],
-    [btn(`${on(await aiOnFor(uid))} هوش مصنوعی روی سلف`, 'sx:m:aion', 'primary'), btn(`${await labelOn(uid) ? '🏷 برچسب: روشن' : '🏷 برچسب: خاموش'}`, 'sx:m:lbl', '')],
-    [btn('📈 گزارش همین الان', 'sx:m:report', 'success')], [btn('⬅️ ابزارهای بیشتر', 'sx:home', '')])];
-}
-async function inboxView(uid) {
-  const rows = await all('SELECT name,cat,un,snip FROM sb_inbox WHERE uid=:u AND last_in>0 ORDER BY last_in DESC LIMIT 40', { u: uid });
-  const by = {}; for (const r of rows) (by[r.cat] ||= []).push(r);
-  const L = ['📥 <b>صندوق هوشمند</b>'];
-  for (const c of ['urgent', 'need', 'biz', 'friend', 'other', 'spam']) if (by[c]) L.push('', `${CATS[c]} (${faNum(by[c].length)})`, ...by[c].slice(0, 5).map(r => `${r.un ? '🔴' : '✅'} ${esc(r.name || '؟')}: ${esc(r.snip.slice(0, 50))}`));
-  if (L.length === 1) L.push('هنوز پیامی نیامده.');
-  return [L.join('\n'), kb([btn('⬅️ برگشت', 'sx:sm', '')])];
-}
-export async function smartCallback(q, act, arg) {
-  const uid = q.from.id, show = async v => { const [t, k] = await v; await edit(q, t, k); };
-  if (act === 'sm') { await answer(q); await show(smartView(uid)); return true; }
-  if (act !== 'm') return false;
+export const selCount = async uid => (await selList(uid)).length;
+export { aiOnFor, labelOn };
+/** کنش‌های دکمه‌های sx:m:* (فقط تغییر تنظیم). خروجی: نام بخشی که باید دوباره نشان داده شود، یا null اگر خودش پاسخ داده. */
+export async function smartAct(q, uid, arg) {
   const flip = async (k, d = '0') => setS(uid, k, (await flagOn(uid, k, d)) ? '0' : '1');
   if (arg === 'mode') await setS(uid, 'ai_mode', cyc(Object.keys(MODES), await S(uid, 'ai_mode', 'auto')));
   else if (arg === 'tone') await setS(uid, 'ai_tone', cyc(Object.keys(TONES), await S(uid, 'ai_tone', '')));
@@ -284,9 +254,10 @@ export async function smartCallback(q, act, arg) {
   else if (arg === 'urg') await flip('urg_on', '1');
   else if (arg === 'aion') await putS(aiKey(uid), (await aiOnFor(uid)) ? '0' : '1');
   else if (arg === 'lbl') await putS(aiKey(uid, 'ai_label'), (await labelOn(uid)) ? '0' : '1');
-  else if (arg === 'inbox') { await answer(q); await show(inboxView(uid)); return true; }
-  else if (arg === 'rems') { await answer(q); await runSmartCmd(uid, 'یادآورها', 'pm'); return true; }
-  else if (arg === 'brain') { await answer(q); await runSmartCmd(uid, 'یادداشت‌ها', 'pm'); return true; }
-  else if (arg === 'report') { await answer(q, 'در حال ساخت گزارش…'); await send(uid, await weeklyReport(uid)); return true; }
-  await answer(q); await show(smartView(uid)); return true;
+  else if (arg === 'inbox') { await answer(q); return 'inbox'; }
+  else if (arg === 'rems') { await answer(q); await runSmartCmd(uid, 'یادآورها', 'pm'); return null; }
+  else if (arg === 'brain') { await answer(q); await runSmartCmd(uid, 'یادداشت‌ها', 'pm'); return null; }
+  else if (arg === 'report') { await answer(q, 'در حال ساخت گزارش…'); await send(uid, await weeklyReport(uid)); return null; }
+  await answer(q);
+  return { mode: 'a', tone: 'a', pause: 'a', selclr: 'a', aion: 'a', lbl: 'a', tr: 'tr', deal: 'i', urg: 'i', fu: 'i', rep: 'i', rem: 'b' }[arg] || 'a';
 }

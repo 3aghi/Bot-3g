@@ -6,10 +6,11 @@ import { all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet,
 import { allowed, tierOf, sbMessage, sbHome } from './engine.js';
 import { touchStatus, anyOn, clockCallback, setEmojis } from './clock.js';
 import { clockView } from './clock.js';
+import * as V from './panel.js';
 import { hasPrefix, asOn, asToggle, assistBusiness, managedReply, assistPm, memAdd } from './assist.js';
 import { aiFriendActive, aiFriendOn } from './ai_self.js';
-import { smartCallback, ownerSmart, ownerPassive, onIncoming, pmSmart, isSmartCmd } from './smart.js';
-import { inboxOut } from './store.js';
+import { smartAct, ownerSmart, ownerPassive, onIncoming, pmSmart, isSmartCmd } from './smart.js';
+import { inboxOut, getP, setP, alertsOf } from './store.js';
 import { ownerId } from './kit.js';
 import { fill, tehran, clockStr, dateStr, faNum, DAY_NAMES } from './vars.js';
 
@@ -23,12 +24,6 @@ const GAP = 6 * 3600;
 const lim = async (k, uid) => LIM[k][await tierOf(uid)] || LIM[k].normal;
 const bySelf = conn => get('SELECT * FROM sb_selfs WHERE conn=:c', { c: conn });
 const rightsOf = s => { try { return JSON.parse(s.rights || '{}'); } catch { return {}; } };
-const getP = async uid => (await get('SELECT * FROM sb_plus WHERE uid=:u', { u: uid })) || { uid, anti: 0, welcome_on: 0, welcome: '', sched_on: 0, sched_from: 22, sched_to: 8, sched_text: '', alerts: '[]' };
-async function setP(uid, col, v) { // col فقط از ثابت‌های همین فایل
-  await run('INSERT OR IGNORE INTO sb_plus(uid) VALUES(:u)', { u: uid });
-  await run(`UPDATE sb_plus SET ${col}=:v WHERE uid=:u`, { v, u: uid });
-}
-const alertsOf = p => { try { const a = JSON.parse(p.alerts || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
 const hourNow = () => tehran().getUTCHours();
 export const inWindow = (h, from, to) => (from === to ? true : from < to ? h >= from && h < to : h >= from || h < to);
 const dayKey = () => Math.floor((now() + 12600) / 86400);
@@ -64,16 +59,6 @@ async function track(s, p, msg) {
 
 const kindTxt = m => String(m.text || m.caption || '').trim() || (m.sticker ? `[استیکر ${m.sticker.emoji || ''}]` : m.animation ? '[گیف]' : m.photo ? '[عکس]' : m.voice ? '[ویس]' : m.video ? '[ویدیو]' : m.video_note ? '[ویدیوپیام]' : m.document ? '[فایل]' : '');
 const openPanel = uid => sbMessage({ chat: { id: uid, type: 'private' }, from: { id: uid }, text: '/self' });
-/** «پنل» داخل گروهی که ربات در آن هست (Privacy Mode خاموش، یا /self@ربات): پنل کامل همان‌جا؛ فقط صاحب سلف می‌تواند کلیک کند. */
-export async function plusGroupPanel(m) {
-  const t = String(m?.text || '').trim();
-  if (!m?.from || !/^(پنل|panel|\/self(@\w+)?|\/panel(@\w+)?)$/i.test(t)) return false;
-  if (!await get('SELECT uid FROM sb_selfs WHERE uid=:u', { u: m.from.id }) || !await allowed(m.from.id)) return false;
-  const [pt, pk] = await sbHome(m.from.id);
-  await tg('sendMessage', { chat_id: m.chat.id, text: pt, parse_mode: 'HTML', disable_web_page_preview: true, reply_markup: withClose(pk), reply_parameters: { message_id: m.message_id } });
-  return true;
-}
-
 export async function plusBusinessMessage(msg) {
   if (!msg?.business_connection_id || !msg.from) return false;
   const s = await bySelf(msg.business_connection_id);
@@ -197,46 +182,6 @@ async function ownerCmd(s, msg) {
 const dayName = d => DAY_NAMES[d.getUTCDay()];
 
 // ───── پنل «ابزارهای بیشتر» (callback: sx:*) ─────
-const on = v => (v ? '🟢' : '⚪️');
-async function statsView(uid) {
-  const k = dayKey();
-  const days = await all('SELECT k,n FROM sb_stat WHERE k>=:a AND k<=:b ORDER BY k DESC', { a: `${uid}:${k - 6}`, b: `${uid}:${k}` });
-  const sum = days.reduce((a, r) => a + r.n, 0), today = days.find(r => r.k === `${uid}:${k}`)?.n || 0;
-  const peers = (await get('SELECT COUNT(*) AS n FROM sb_peers WHERE uid=:u', { u: uid })).n;
-  const top = await all('SELECT name,n FROM sb_peers WHERE uid=:u AND n>0 ORDER BY n DESC LIMIT 5', { u: uid });
-  return [panel('📊 آمار', [`📥 پیام دریافتی امروز: ${faNum(today)}`, `📅 ۷ روز اخیر: ${faNum(sum)}`, `👥 مخاطب‌ها: ${faNum(peers)}`, ...(top.length ? ['', '🏆 فعال‌ترین‌ها:', ...top.map((r, i) => `${faNum(i + 1)}. ${esc(r.name || '—')} (${faNum(r.n)})`)] : [])]), kb([btn('⬅️ برگشت', 'sx:home', null)])];
-}
-async function home(uid) {
-  const p = await getP(uid), a = alertsOf(p);
-  const sn = (await get('SELECT COUNT(*) AS n FROM sb_snips WHERE uid=:u', { u: uid })).n;
-  const mu = (await get('SELECT COUNT(*) AS n FROM sb_peers WHERE uid=:u AND mute=1', { u: uid })).n;
-  const text = panel('🧰 ابزارهای بیشتر', [
-    `${on(p.anti)} ضدحذف/ضدویرایش (پیام حذف‌شده یا ویرایش‌شدهٔ مخاطب را در همین پیوی نشان می‌دهم)`,
-    `${on(p.welcome_on)} خوش‌آمد به اولین پیام هر مخاطب`,
-    `${on(p.sched_on)} منشی زمان‌دار (${faNum(p.sched_from)}:۰۰ تا ${faNum(p.sched_to)}:۰۰ تهران)`,
-    `${on(await asOn(uid))} دستیار: با نوشتن «دستیار …» (اول پیام) در هر چت یا پیوی ربات دستور بده`,
-    `🧩 متن‌های آماده: ${faNum(sn)} · 🔔 هشدار کلمه: ${faNum(a.length)} · 🔕 بی‌صدا: ${faNum(mu)}`,
-  ], [
-    'دستورها داخل هر چت اکانتت (پیامت به نتیجه تبدیل می‌شود):',
-    'ساعت · تاریخ · سکه · «عدد ۶» · «انتخاب الف | ب | ج»',
-    '«ذخیره متن سلام سلام {name}!» ← بعد فقط بنویس ;سلام',
-    '«هشدار قیمت» · «حذف هشدار قیمت» · «لیست متن‌ها»',
-    'روی پیام کسی ریپلای کن و بنویس «بی‌صدا» یا «صدا».',
-    'دستیار: «دستیار به نظرت برای کانال فلان چی بذارم» · «دستیار جواب علی رو بده» · «دستیار من میرم بخوابم مدیریت رضا با تو» (در پیوی ربات هم کار می‌کند). گروه‌ها از راه Business قابل‌دسترس نیستند.',
-    'متغیرها در همهٔ پاسخ‌ها: {name} {first} {time} {date} {day}',
-    'وضعیت کنار اسم: «| 🟢 14:32» (🟢 = تا ۵ دقیقهٔ پیش فعال بودی). چون سرور تلگرام تایمر ندارد، فقط وقتی پیامی بیاید/بفرستی تازه می‌شود؛ بین پیام‌ها ممکن است کهنه باشد.',
-    '«پنل» را در هر چت اکانت یا پیوی ربات بنویس تا پنل تنظیمات باز شود (در گروه فقط اگر ربات آنجا باشد و Privacy Mode خاموش باشد، یا با /self@ربات).',
-  ].join('\n'));
-  return [text, kb(
-    [btn(`${p.anti ? '🟢' : '⚪️'} ضدحذف`, 'sx:t:anti', p.anti ? 'success' : 'primary'), btn(`${p.welcome_on ? '🟢' : '⚪️'} خوش‌آمد`, 'sx:t:welcome_on', p.welcome_on ? 'success' : 'primary')],
-    [btn('📝 متن خوش‌آمد', 'sx:wtext', null), btn(`${p.sched_on ? '🟢' : '⚪️'} منشی زمان‌دار`, 'sx:t:sched_on', p.sched_on ? 'success' : 'primary')],
-    [btn('📝 متن منشی', 'sx:stext', null), btn('🕒 ساعت‌ها', 'sx:hours', null)],
-    [btn(`${await asOn(uid) ? '🟢' : '⚪️'} دستیار (دستور با کلمهٔ «دستیار»)`, 'sx:as', 'primary')],
-    [btn(`${await anyOn(uid) ? '🟢' : '⚪️'} ساعت و وضعیت آنلاین کنار اسم`, 'sx:k', 'primary')],
-    [btn('🧠 هوش و پیگیری (حالت پاسخ، دسته‌بندی، مترجم، یادآور، مغز دوم…)', 'sx:sm', 'success')],
-    [btn('📊 آمار', 'sx:stats', null), btn('🧹 پاک‌کردن لاگ', 'sx:clr', 'danger')],
-    [btn('⬅️ پنل سلف', 'sb:home', null)])];
-}
 // ───── بستن پنلی که بیرون از پیوی ربات باز شده (sx:c:close) ─────
 async function closePanel(q) {
   const o = q._o || {};
@@ -247,31 +192,44 @@ async function closePanel(q) {
   if (!r.ok) await tg('editMessageText', { chat_id: o.chat || q.message.chat.id, message_id: o.mid || q.message.message_id, text: '🧩 پنل بسته شد.' });
 }
 const aiKey = uid => (Number(uid) === ownerId() ? 'ai_on' : `ai_on.${uid}`);
+const selfRow = uid => get('SELECT * FROM sb_selfs WHERE uid=:u', { u: uid });
+const PRESETS = { all: [0, 0], night: [22, 8], work: [9, 17] };
 export async function plusCallback(q) {
   if (!String(q.data || '').startsWith('sx:') || !q.message) return false;
   const uid = q.from.id, [, act, arg] = String(q.data).split(':');
   if (!await allowed(uid)) { await answer(q, 'دسترسی نداری.', true); return true; }
-  const s = await get('SELECT uid FROM sb_selfs WHERE uid=:u', { u: uid });
+  const s = await selfRow(uid);
   if (!s) { await answer(q, 'اول سلف را به اکانتت وصل کن.', true); return true; }
   const show = async v => { const [t, k] = await v; await edit(q, t, k); };
-  if (act === 'sm' || act === 'm') return smartCallback(q, act, arg);
-  if (act === 'c') { if (arg === 'close') { await closePanel(q); return true; } }
-  if (act === 'k') { if (arg) return clockCallback(q, arg); await answer(q); const [t, k] = await clockView(uid); await edit(q, t, k); return true; }
-  if (act === 'ai') return smartCallback(q, 'sm');
+  const VIEWS = { home: () => sbHome(uid), r: () => V.repliesView(uid, s), sec: () => V.secView(uid, s), wel: () => V.welView(uid), a: () => V.aiView(uid), d: () => V.assistView(uid), i: () => V.inboxMenu(uid), inbox: () => V.inboxView(uid), tr: () => V.trView(uid), b: () => V.brainView(uid), s: () => V.secuView(uid), x: () => V.moreView(uid), stats: () => V.statsView(uid), hlp: () => V.helpView(), k: () => clockView(uid) };
+  const go = async name => { await answer(q); await show((VIEWS[name] || VIEWS.home)()); return true; };
+  if (act === 'c') { if (arg === 'close') await closePanel(q); return true; }
+  if (act === 'k' && arg) return clockCallback(q, arg);
+  if (act === 'm') { const sec = await smartAct(q, uid, arg); if (sec) await show((VIEWS[sec] || VIEWS.a)()); return true; }
+  if (act === 'sm' || act === 'ai') return go('a'); // نام‌های قدیمی
   if (act === 'f') { await aiFriendOn(uid, true); await answer(q, 'چت رفیق روشن شد'); await send(q.message.chat.id, '🤝 چت رفیق روشن شد؛ همین‌جا هر دستوری بدهی انجام می‌دهم (چت، پاسخ به مخاطب، یادآور، یادداشت…). برای خروج بنویس «خروج».'); return true; }
-  const p = await getP(uid);
-  if (act === 'home') { await answer(q); await show(home(uid)); return true; }
-  if (act === 'as') { const v = await asToggle(uid); await answer(q, v ? 'دستیار روشن شد' : 'دستیار خاموش شد'); await show(home(uid)); return true; }
-  if (act === 'stats') { await answer(q); await show(statsView(uid)); return true; }
-  if (act === 't' && ['anti', 'welcome_on', 'sched_on'].includes(arg)) {
-    if (arg === 'welcome_on' && !p.welcome_on && !p.welcome) { await answer(q, 'اول «متن خوش‌آمد» را بنویس.', true); return true; }
-    if (arg === 'sched_on' && !p.sched_on && !p.sched_text) { await answer(q, 'اول «متن منشی» را بنویس.', true); return true; }
-    await setP(uid, arg, p[arg] ? 0 : 1); await answer(q); await show(home(uid)); return true;
+  if (act === 'as') { const v = await asToggle(uid); await answer(q, v ? 'دستیار روشن شد' : 'دستیار خاموش شد'); await show(VIEWS.d()); return true; }
+  if (act === 'clr') { await run('DELETE FROM sb_log WHERE uid=:u', { u: uid }); await answer(q, 'لاگ پاک شد.', true); return true; }
+  if (act === 't' && ['enabled', 'ar_on'].includes(arg)) { // کلید اصلی و پاسخ کلمه‌کلیدی: داخل همین بخش می‌ماند
+    await run(`UPDATE sb_selfs SET ${arg}=:v WHERE uid=:u`, { v: s[arg] ? 0 : 1, u: uid }); await answer(q);
+    const [t, k] = await (arg === 'enabled' ? sbHome(uid) : V.repliesView(uid, await selfRow(uid))); await edit(q, t, k); return true;
   }
+  const p = await getP(uid);
+  if (act === 't' && ['anti', 'welcome_on', 'sec'].includes(arg)) {
+    if (arg === 'welcome_on' && !p.welcome_on && !p.welcome) { await answer(q, 'اول «📝 متن» را بنویس.', true); return true; }
+    if (arg === 'sec') { // منشی یکی است: روشن = sched_on، و منشی قدیمی (away_on) خاموش می‌شود
+      const isOn = p.sched_on || s.away_on, txt = p.sched_text || s.away_text || '';
+      if (!isOn && !txt) { await answer(q, 'اول «📝 متن» را بنویس.', true); return true; }
+      if (!p.sched_text && txt) await setP(uid, 'sched_text', txt);
+      await setP(uid, 'sched_on', isOn ? 0 : 1); await run('UPDATE sb_selfs SET away_on=0 WHERE uid=:u', { u: uid });
+      await answer(q); await show(V.secView(uid, await selfRow(uid))); return true;
+    }
+    await setP(uid, arg, p[arg] ? 0 : 1); await answer(q); await show(arg === 'anti' ? V.secuView(uid) : V.welView(uid)); return true;
+  }
+  if (act === 'hp' && PRESETS[arg]) { await setP(uid, 'sched_from', PRESETS[arg][0]); await setP(uid, 'sched_to', PRESETS[arg][1]); await answer(q); await show(V.secView(uid, s)); return true; }
   if (act === 'wtext' || act === 'stext') { await kvSet(`st:${uid}`, { a: act === 'wtext' ? 'sx_w' : 'sx_s' }); await answer(q); await send(q.message.chat.id, 'متن را بفرست (می‌تونی از {name} {first} {time} {date} {day} استفاده کنی).'); return true; }
   if (act === 'hours') { await kvSet(`st:${uid}`, { a: 'sx_h' }); await answer(q); await send(q.message.chat.id, 'بازهٔ ساعت منشی (به وقت تهران) را به شکل «از تا» بفرست، مثل <code>22 8</code> یعنی از ۲۲ شب تا ۸ صبح.'); return true; }
-  if (act === 'clr') { await run('DELETE FROM sb_log WHERE uid=:u', { u: uid }); await answer(q, 'لاگ پاک شد.', true); return true; }
-  await answer(q); return true;
+  return go(VIEWS[act] ? act : 'home');
 }
 
 /** پیام‌های متنی پیوی ربات برای حالت‌های sx_*؛ true یعنی مصرف شد. */
@@ -298,6 +256,7 @@ export async function plusMessage(m) {
     await setP(uid, 'sched_from', f); await setP(uid, 'sched_to', t);
   } else await setP(uid, st.a === 'sx_w' ? 'welcome' : 'sched_text', text.slice(0, 1000));
   await kvDel(`st:${uid}`);
-  const [t, k] = await home(uid); await send(m.chat.id, t, k); return true;
+  const sr = await selfRow(uid);
+  const [t, k] = await (st.a === 'sx_w' ? V.welView(uid) : V.secView(uid, sr)); await send(m.chat.id, t, k); return true;
 }
-export const plusHome = home;
+export const plusHome = uid => sbHome(uid);

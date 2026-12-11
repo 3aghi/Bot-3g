@@ -117,20 +117,17 @@ const K = await import('../tgcloud/lib/sb/kit.js'), CK = await import('../tgclou
 const nb = biz().length; assert.equal(await out('پنل', 91), true);
 const panelMsg = biz().at(-1); assert.ok(biz().length > nb); assert.match(panelMsg.text, /پنل سلف/);
 const btns = panelMsg.reply_markup.inline_keyboard.flat().map(b => b.callback_data);
-for (const d of ['sb:t:enabled', 'sb:ar', 'sx:home', 'sx:sm', 'sx:k', 'sx:f', 'sx:ai', 'sx:c:close']) assert.ok(btns.includes(d), d);
+for (const d of ['sx:t:enabled', 'sx:r', 'sx:a', 'sx:d', 'sx:i', 'sx:k', 'sx:tr', 'sx:b', 'sx:s', 'sx:x', 'sx:c:close']) assert.ok(btns.includes(d), d);
 // کلیک روی پیام Business → ویرایش همان پیام با business_connection_id، پرسش‌ها به پیوی مالک
-const bq = K.normQ({ id: 'q', from: { id: USER }, data: 'sb:t:enabled', message: { chat: { id: F, type: 'private' }, message_id: 55, business_connection_id: 'c1' } });
+const bq = K.normQ({ id: 'q', from: { id: USER }, data: 'sx:t:enabled', message: { chat: { id: F, type: 'private' }, message_id: 55, business_connection_id: 'c1' } });
 assert.equal(bq.message.chat.id, USER); assert.equal(bq._o.bc, 'c1');
-await E.sbCallback(bq); const ed = calls.filter(c => c.m === 'editMessageText').at(-1).p;
+await P.plusCallback(bq); const ed = calls.filter(c => c.m === 'editMessageText').at(-1).p;
 assert.equal(ed.business_connection_id, 'c1'); assert.equal(ed.chat_id, F); assert.equal(ed.message_id, 55);
 assert.ok(ed.reply_markup.inline_keyboard.flat().some(b => b.callback_data === 'sx:c:close')); // ردیف «بستن» بعد از ویرایش هم می‌ماند
 assert.equal(conn.prepare('SELECT enabled e FROM sb_selfs WHERE uid=500').get().e, 0);
-await E.sbCallback(K.normQ({ id: 'q', from: { id: USER }, data: 'sb:t:enabled', message: { chat: { id: F, type: 'private' }, message_id: 55, business_connection_id: 'c1' } }));
+await P.plusCallback(K.normQ({ id: 'q', from: { id: USER }, data: 'sx:t:enabled', message: { chat: { id: F, type: 'private' }, message_id: 55, business_connection_id: 'c1' } }));
 assert.equal(conn.prepare('SELECT enabled e FROM sb_selfs WHERE uid=500').get().e, 1);
-// گروه
-assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: USER }, message_id: 2, text: 'پنل' }), true);
-const gp = calls.filter(c => c.m === 'sendMessage' && c.p.chat_id === -5).at(-1).p; assert.match(gp.text, /پنل سلف/);
-assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: 12345 }, message_id: 2, text: 'پنل' }), false);
+// گروه (ربات دیگر پنل نمی‌فرستد؛ فقط کلیک اینلاین)
 const gq = K.normQ({ id: 'q', from: { id: USER }, data: 'sx:k', message: { chat: { id: -5, type: 'supergroup' }, message_id: 9 } });
 assert.equal(gq._o.chat, -5); await P.plusCallback(gq); assert.equal(calls.filter(c => c.m === 'editMessageText').at(-1).p.chat_id, -5);
 // اینلاین: نتیجه با کیبورد کامل؛ کلیک روی پیام اینلاین با inline_message_id ویرایش می‌شود
@@ -156,6 +153,20 @@ await cb('sx:k:clk'); setting('st_act.500', '0'); setting('st_upd.500', '0'); co
 await cb('sx:k:clk'); await cb('sx:k:onl'); assert.ok(!/\|/.test(names().at(-1))); assert.equal(conn.prepare('SELECT clock_on c FROM sb_selfs WHERE uid=500').get().c, 0);
 
 // ── پنل هوش و پیگیری و دکمهٔ رفیق ──
-await cb('sx:sm'); await cb('sx:m:mode'); assert.equal(conn.prepare("SELECT value v FROM sb_settings WHERE key='ai_mode.500'").get().v, 'suggest');
-await cb('sx:m:aion'); await cb('sx:m:lbl'); await cb('sx:m:inbox'); await cb('sx:m:tone'); await cb('sx:m:tr'); await cb('sx:ai'); await cb('sx:f');
+await cb('sx:a'); await cb('sx:m:mode'); assert.equal(conn.prepare("SELECT value v FROM sb_settings WHERE key='ai_mode.500'").get().v, 'suggest');
+await cb('sx:m:aion'); await cb('sx:m:lbl'); await cb('sx:m:inbox'); await cb('sx:m:tone'); await cb('sx:m:tr'); await cb('sx:i'); await cb('sx:tr'); await cb('sx:b'); await cb('sx:s'); await cb('sx:x'); await cb('sx:hlp'); await cb('sx:d'); await cb('sx:r'); await cb('sx:sec'); await cb('sx:wel'); await cb('sx:f');
+
+// ── منشی یکی شده + دکمه‌های کوتاه و رنگی ──
+const lastKb = () => calls.filter(c => c.m === 'editMessageText').at(-1).p.reply_markup.inline_keyboard.flat();
+const pl = () => conn.prepare('SELECT sched_on o, sched_text t, sched_from f, sched_to e FROM sb_plus WHERE uid=500').get();
+conn.exec("UPDATE sb_selfs SET away_on=1, away_text='من نیستم' WHERE uid=500");
+await cb('sx:sec'); assert.ok(lastKb().some(b => b.callback_data === 'sx:t:sec'));
+await cb('sx:t:sec'); // منشی قدیمی روشن بود ← خاموش
+assert.equal(conn.prepare('SELECT away_on a FROM sb_selfs WHERE uid=500').get().a, 0);
+await cb('sx:t:sec'); assert.equal(pl().o, 1); assert.equal(pl().t, 'من نیستم');
+await cb('sx:hp:night'); assert.deepEqual([pl().f, pl().e], [22, 8]);
+await cb('sx:hp:all'); assert.deepEqual([pl().f, pl().e], [0, 0]);
+const sk = lastKb(); assert.ok(sk.find(b => b.callback_data === 'sx:t:sec').style === 'success'); // روشن = سبز
+await cb('sx:a'); assert.ok(lastKb().filter(b => b.text.length > 20).length === 0, 'نام دکمه‌ها کوتاه');
+for (const d of ['sx:r', 'sx:i', 'sx:b', 'sx:s', 'sx:x', 'sx:d', 'sx:tr', 'sx:k']) { await cb(d); assert.ok(lastKb().every(b => [...b.text].length <= 22), d); }
 console.log('test_sb_smart OK');

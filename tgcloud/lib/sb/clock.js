@@ -52,7 +52,7 @@ async function afterChange(uid) {
 export async function clockView(uid) {
   const on = v => (v ? '🟢' : '⚪️'), [y, n] = await emo(uid), c = await clkOn(uid), o = await onlOn(uid);
   const s = await get('SELECT first_name,last_name,clock_last FROM sb_selfs WHERE uid=:u', { u: uid });
-  const text = panel('🕒 ساعت و وضعیت آنلاین کنار نام', [
+  const text = panel('🕒 نام', [
     `${on(c)} <b>ساعت</b>: ${c ? 'روشن' : 'خاموش'} — مثل «| ${clockStr(tehran())}» (وقت تهران)`,
     `${on(o)} <b>وضعیت آنلاین</b>: ${o ? 'روشن' : 'خاموش'} — آنلاین ${y} · آفلاین ${n}`,
     s?.clock_last ? `📛 الان کنار نامت: ${s.clock_last}` : '',
@@ -62,8 +62,8 @@ export async function clockView(uid) {
     '🔸 «آنلاین» یعنی در ۵ دقیقهٔ اخیر پیام داده‌ای (تلگرام وضعیت واقعی را به ربات نمی‌دهد).',
     '🔸 مجوز «تغییر نام» باید در اتصال Business روشن باشد. اگر سلف با ورود اکانت هم ساعت کنار نام می‌گذارد، یکی را خاموش کن.',
   ].join('\n'));
-  return [text, kb([btn(`${on(c)} ساعت`, 'sx:k:clk', c ? 'success' : 'primary'), btn(`${on(o)} وضعیت آنلاین`, 'sx:k:onl', o ? 'success' : 'primary')],
-    [btn(`🎨 ایموجی‌ها: ${y} / ${n} (تعویض)`, 'sx:k:pre', ''), btn('✍️ ایموجی دلخواه', 'sx:k:cus', '')], [btn('⬅️ پنل سلف', 'sb:home', '')])];
+  return [text, kb([btn(`${on(c)} ساعت`, 'sx:k:clk', c ? 'success' : ''), btn(`${on(o)} آنلاین`, 'sx:k:onl', o ? 'success' : '')],
+    [btn(`🎨 ${y}/${n}`, 'sx:k:pre', 'primary'), btn('✍️ دلخواه', 'sx:k:cus', 'primary')], [btn('⬅️ برگشت', 'sx:home', '')])];
 }
 /** true = مصرف شد. cus نیازمند حالت متنی است که در plus.js پردازش می‌شود. */
 export async function clockCallback(q, arg) {

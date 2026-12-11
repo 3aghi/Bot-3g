@@ -21,22 +21,13 @@ async function home(uid) {
     const [t, off] = await guideText();
     return [t + (off && isOwner(uid) ? '\n\n⚠️ <b>مالک:</b> در BotFather برای این ربات «Business Mode» را روشن کن؛ وگرنه تلگرام اجازهٔ اتصال نمی‌دهد.' : ''), kb([btn('🔄 بررسی اتصال', 'sb:home')], owner)];
   }
-  const r = rightsOf(s), n = (await get('SELECT COUNT(*) AS n FROM sb_replies WHERE uid=:u', { u: uid })).n;
-  const on = v => (v ? '🟢' : '⚪️');
-  const style = STYLES.find(x => x[0] === s.style)?.[1] || 'خاموش';
-  const tr = await tierOf(uid), capTxt = TIER_CAP[tr] >= 1e9 ? 'نامحدود' : TIER_CAP[tr];
-  return [panel('🧩 پنل سلف کارخانه (Business)', [`🏷 پلن: ${TIER_NAME[tr]} (پاسخ در ساعت: ${capTxt})`, `${on(s.enabled)} سلف`, `${on(s.ar_on)} پاسخ خودکار (${n} مورد)`, `${on(s.away_on)} منشی`, `✍️ استایل: ${style}`, !r.can_reply ? '⚠️ مجوز «پاسخ دادن» روشن نیست.' : null, TEHRAN_NOTE],
-    'دستورها را داخل هر چت اکانتت بنویس: «پاسخ \'سلام\' علیک»، «تنظیم عشق»، «تاس ۶»، «سلف اف/آن».'),
-  kb([btn(s.enabled ? 'خاموش کردن سلف' : 'روشن کردن سلف', 'sb:t:enabled', s.enabled ? 'danger' : 'success')],
-    [btn('💬 پاسخ‌های خودکار', 'sb:ar'), btn(s.ar_on ? 'خاموشی پاسخ' : 'روشنی پاسخ', 'sb:t:ar_on')],
-    [btn(s.away_on ? 'منشی: خاموش کن' : 'منشی: روشن کن', 'sb:t:away_on'), btn('📝 متن منشی', 'sb:away')],
-    [btn('✍️ استایل', 'sb:style'), btn('🧰 ابزارهای بیشتر', 'sx:home')],
-    [btn('🧠 هوش و پیگیری', 'sx:sm'), btn('🕒 ساعت و وضعیت آنلاین', 'sx:k')], [btn('🤝 چت با دستیار (رفیق)', 'sx:f'), btn('🤖 هوش مصنوعی', 'sx:ai')], owner)];
+  const r = rightsOf(s), tr = await tierOf(uid), capTxt = TIER_CAP[tr] >= 1e9 ? 'نامحدود' : TIER_CAP[tr];
+  return mainPanel(uid, s, [`🏷 پلن: ${TIER_NAME[tr]} (پاسخ در ساعت: ${capTxt})`, !r.can_reply ? '⚠️ مجوز «پاسخ دادن» روشن نیست.' : null, TEHRAN_NOTE].filter(Boolean), isOwner(uid));
 }
 async function arView(uid) {
   const rows = await all('SELECT id,keyword,answer,exact FROM sb_replies WHERE uid=:u ORDER BY id', { u: uid });
   return [panel('💬 پاسخ‌های خودکار', rows.map((r, i) => `${i + 1}) <b>${esc(r.keyword)}</b> ← ${esc(r.answer.slice(0, 40))} ${r.exact ? '(فقط خود کلمه)' : '(هر پیام حاوی کلمه)'}`)),
-    kb([btn('➕ افزودن', 'sb:add', 'success')], ...rows.slice(0, 20).map((r, i) => [btn(`${i + 1}) ${r.exact ? 'حالت: دقیق' : 'حالت: حاوی'}`, `sb:ex:${r.id}`), btn(`🗑 حذف ${i + 1}`, `sb:del:${r.id}`, 'danger')]), [btn('بازگشت', 'sb:home')])];
+    kb([btn('➕ افزودن', 'sb:add', 'success')], ...rows.slice(0, 20).map((r, i) => [btn(`${i + 1}) ${r.exact ? 'دقیق' : 'حاوی'}`, `sb:ex:${r.id}`), btn(`🗑 حذف ${i + 1}`, `sb:del:${r.id}`, 'danger')]), [btn('⬅️ برگشت', 'sx:r', '')])];
 }
 async function ownerView() {
   const open = await flag('sb_on', '1'), pub = await flag('public');
@@ -104,7 +95,7 @@ export async function sbCallback(q) {
     if (arg === 'away_on' && !s.away_on && !s.away_text) { await answer(q, 'اول «متن منشی» را بنویس.', true); return true; }
     await upd(uid, arg, s[arg] ? 0 : 1); await answer(q); await show(home(uid)); return true;
   }
-  if (act === 'style') { const i = STYLES.findIndex(x => x[0] === s.style); await upd(uid, 'style', STYLES[(i + 1) % STYLES.length][0]); await answer(q); await show(home(uid)); return true; }
+  if (act === 'style') { const i = STYLES.findIndex(x => x[0] === s.style); await upd(uid, 'style', STYLES[(i + 1) % STYLES.length][0]); await answer(q); await show(moreView(uid)); return true; }
   if (act === 'away') { await kvSet(`st:${uid}`, { a: 'away' }); await answer(q); await send(q.message.chat.id, `متن منشی را بفرست.${s.away_text ? `\n\nمتن فعلی: ${esc(s.away_text)}` : ''}`); return true; }
   if (act === 'ar') { await answer(q); await show(arView(uid)); return true; }
   if (act === 'add') { await kvSet(`st:${uid}`, { a: 'kw' }); await answer(q); await send(q.message.chat.id, 'کلمه یا جمله‌ای که باید به آن جواب داده شود را بفرست.'); return true; }

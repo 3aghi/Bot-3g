@@ -100,10 +100,7 @@ console.log('test_sb_assist OK');
 
   // «پنل» داخل چت اکانت → حذف پیام و باز شدن پنل در پیوی
   const nb = calls.length; assert.equal(await out('پنل'), true);
-  assert.ok(calls.slice(nb).some(c => c.m === 'deleteBusinessMessages')); assert.match(biz().at(-1).text, /پنل سلف/); assert.ok(biz().at(-1).reply_markup.inline_keyboard.flat().some(b => b.callback_data === 'sb:t:enabled'));
-  // «پنل» در گروه
-  assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: USER }, message_id: 2, text: 'پنل' }), true);
-  assert.equal(await P.plusGroupPanel({ chat: { id: -5, type: 'supergroup' }, from: { id: 12345 }, message_id: 2, text: 'پنل' }), false);
+  assert.ok(calls.slice(nb).some(c => c.m === 'deleteBusinessMessages')); assert.match(biz().at(-1).text, /پنل سلف/); assert.ok(biz().at(-1).reply_markup.inline_keyboard.flat().some(b => b.callback_data === 'sx:t:enabled'));
 
 }
 console.log('names/panel/status OK');

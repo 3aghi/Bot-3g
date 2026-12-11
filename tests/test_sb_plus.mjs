@@ -60,7 +60,7 @@ conn.exec(`UPDATE sb_plus SET welcome_on=0, sched_on=1, sched_from=5, sched_to=5
 const b2 = biz().length; await inc('x', 30, 800); await inc('y', 31, 800);
 assert.equal(biz().length, b2 + 1); assert.match(biz().at(-1), /خوابم/);
 // پنل و آمار
-const [t] = await P.plusHome(USER); assert.match(t, /ابزارهای بیشتر/);
+const [t] = await P.plusHome(USER); assert.match(t, /پنل سلف/);
 // حالت متنی پنل
 await P.plusCallback({ id: 'q', from: { id: USER }, data: 'sx:hours', message: { chat: { id: USER }, message_id: 3 } });
 assert.equal(await P.plusMessage({ chat: { id: USER, type: 'private' }, from: { id: USER }, text: '23 7' }), true);
