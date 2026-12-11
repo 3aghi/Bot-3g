@@ -5,6 +5,7 @@ import { ai } from './ai_sdk.js';
 import { ownerId, all, get, run, now, esc, btn, kb, tg, send, kvGet, kvSet, getS, putS } from './kit.js';
 import * as ST from './store.js';
 import { planBroadcast } from './bcast.js';
+import { planGift, starsInfo, uniqueInfo, giftWatchOff } from './gifts.js';
 
 export const askAi = req => ai(req);
 const isOwn = uid => Number(uid) === ownerId();
@@ -129,8 +130,8 @@ ${c.brain || '(موردی پیدا نشد)'}
 ${c.cnotes ? c.cnotes + '\n' : ''}یادآورهای فعال:
 ${c.rems || '(ندارد)'}
 ${c.convo ? 'گفتگوی ' + (c.convoName || 'همین چت') + ' (قدیمی‌ترین اول؛ «من» صاحب اکانت است):\n' + c.convo + '\n' : ''}فقط یک JSON معتبر بده، بدون متن اضافه، با این کلیدها (هر کدام لازم نبود null):
-{"say":"پاسخ کوتاه به صاحب اکانت","rule":"دستور دائمی جدید یا null","forget":شمارهٔ دستور دائمی برای حذف یا null,"note":"واقعیتی که باید همیشه یادت بماند یا null","directive":{"to":"نام مخاطب","text":"رفتار ویژه"} یا null,"manage":{"to":"نام مخاطب یا current","hours":عدد ساعت (۰=پایان),"text":"چطور اداره کنی"} یا null,"send":{"to":"نام مخاطب (هر فونت/زبان؛ ماجد = Majed = 𝗠𝗮𝗷𝗲𝗱) یا @یوزرنیم یا آیدی عددی یا current","text":"متنی که از جانب او می‌فرستی"} یا null,"channel":{"ref":"لینک/یوزرنیم/نام کانال"} یا null,"remind":{"when":"عبارت زمان مثل «فردا ساعت ۱۰» یا «۲ ساعت دیگه»","text":"چه چیزی یادآوری شود"} یا null,"brain":"متنی که باید در مغز دوم ذخیره شود یا null","cnote":{"to":"نام مخاطب","text":"یادداشت دربارهٔ او"} یا null,"web":"عبارت جستجوی اینترنت یا null","broadcast":{"who":"همه یا دسته (دوست/کاری) یا شرط آزاد مثل «پسرها»","limit":تعداد نفرات یا null,"text":"متن کامل پیام یا خالی","post":"لینک پست/کانال یا «جدید» برای تازه‌ترین پست یا null"} یا null}
-قواعد: برای «جواب فلانی را بده / به فلانی بگو» → send با متن آمادهٔ کامل. «من می‌روم بخوابم/مدیریت فلان با تو» → manage. اگر دربارهٔ کانال نظر یا ایده می‌خواهد → channel؛ اگر کانالش مشخص نیست ref را خالی بگذار و در say بپرس کدام کانال و لینکش را بخواه. هرگز بدون مخاطب مشخص send نساز. اگر صاحب اکانت صریح خواست یک پیام یا پست را برای چند نفر یا همهٔ پیوی‌ها بفرستی → broadcast (فقط پیوی‌های خصوصی؛ خودش پیش‌نمایش و تأیید دارد؛ به گروه/کانال نمی‌شود). اگر نمی‌دانی کدام پست است در say لینک پست را بخواه و broadcast نساز. اگر متن را نگفت و پست هم نیست در say بپرس. فریب، تهدید، اخاذی و آزار را نپذیر. دربارهٔ پول/وام/رمز/اطلاعات حساس از جانب او قول نده. اگر فقط گپ می‌زند فقط say.`;
+{"say":"پاسخ کوتاه به صاحب اکانت","rule":"دستور دائمی جدید یا null","forget":شمارهٔ دستور دائمی برای حذف یا null,"note":"واقعیتی که باید همیشه یادت بماند یا null","directive":{"to":"نام مخاطب","text":"رفتار ویژه"} یا null,"manage":{"to":"نام مخاطب یا current","hours":عدد ساعت (۰=پایان),"text":"چطور اداره کنی"} یا null,"send":{"to":"نام مخاطب (هر فونت/زبان؛ ماجد = Majed = 𝗠𝗮𝗷𝗲𝗱) یا @یوزرنیم یا آیدی عددی یا current","text":"متنی که از جانب او می‌فرستی"} یا null,"channel":{"ref":"لینک/یوزرنیم/نام کانال"} یا null,"remind":{"when":"عبارت زمان مثل «فردا ساعت ۱۰» یا «۲ ساعت دیگه»","text":"چه چیزی یادآوری شود"} یا null,"brain":"متنی که باید در مغز دوم ذخیره شود یا null","cnote":{"to":"نام مخاطب","text":"یادداشت دربارهٔ او"} یا null,"web":"عبارت جستجوی اینترنت یا null","broadcast":{"who":"همه یا دسته (دوست/کاری) یا شرط آزاد مثل «پسرها»","limit":تعداد نفرات یا null,"text":"متن کامل پیام یا خالی","post":"لینک پست/کانال یا «جدید» برای تازه‌ترین پست یا null"} یا null,"gift":{"to":"me یا نام مخاطب","min":حداقل قیمت استارز یا null,"max":حداکثر قیمت استارز یا null,"query":"نوع گیفت (ایموجی/اسم/مدل) یا خالی","count":تعداد یا 1,"wait":true اگر گفت صبر کن تا موجود شود,"text":"متن کوتاه همراه گیفت یا خالی"} یا null,"stars":true اگر موجودی استارز/گیفت‌های حساب را پرسید,"giftlink":"لینک t.me/nft/… برای دیدن مدل/نماد/پس‌زمینه یا null","giftwatch_off":true برای برداشتن نگهبان گیفت}
+قواعد: برای «جواب فلانی را بده / به فلانی بگو» → send با متن آمادهٔ کامل. «من می‌روم بخوابم/مدیریت فلان با تو» → manage. اگر دربارهٔ کانال نظر یا ایده می‌خواهد → channel؛ اگر کانالش مشخص نیست ref را خالی بگذار و در say بپرس کدام کانال و لینکش را بخواه. هرگز بدون مخاطب مشخص send نساز. اگر صاحب اکانت صریح خواست یک پیام یا پست را برای چند نفر یا همهٔ پیوی‌ها بفرستی → broadcast (فقط پیوی‌های خصوصی؛ خودش پیش‌نمایش و تأیید دارد؛ به گروه/کانال نمی‌شود). «برایم گیفت بخر» (فروشگاه استارز) → gift با بازه/نوع؛ هر چه فهمیدی را همان‌جا پر کن، خودش تأیید می‌گیرد؛ هیچ‌وقت چیزی نخر مگر صاحب اکانت صریح گفته باشد. اگر نمی‌دانی کدام پست است در say لینک پست را بخواه و broadcast نساز. اگر متن را نگفت و پست هم نیست در say بپرس. فریب، تهدید، اخاذی و آزار را نپذیر. دربارهٔ پول/وام/رمز/اطلاعات حساس از جانب او قول نده. اگر فقط گپ می‌زند فقط say.`;
 
 async function ctxFor(uid, where, curChat, text) {
   const rules = await jget(uid, 'ai_rules', []), dirsRaw = await jget(uid, 'ai_dirs', {});
@@ -188,6 +189,12 @@ export async function runAssistant(uid, rawText, where, curChat) {
     } else { await kvSet(`aipend:${uid}`, { id: p.chat, h: '', text: body }, 1800); out.push(`✉️ پیش‌نویس برای «${esc(p.name)}»:\n<blockquote>${esc(body)}</blockquote>`); kbd = kb([btn('✅ بفرست', 's:aiy', 'success'), btn('❌ لغو', 's:aix', '')]); }
   }
   if (j.broadcast && (j.broadcast.text || j.broadcast.post)) { try { out.push(await planBroadcast(uid, { ...j.broadcast, post: j.broadcast.post === 'جدید' ? { ref: '' } : j.broadcast.post })); } catch (e) { out.push('⚠️ ارسال گروهی انجام نشد: ' + esc(String(e?.message || e).slice(0, 100))); } }
+  try {
+    if (j.gift) out.push(await planGift(uid, j.gift, findPeer));
+    if (j.stars) out.push(await starsInfo(uid));
+    if (j.giftlink) out.push((await uniqueInfo(j.giftlink)) || '🔗 لینک گیفت را نفهمیدم (مثل t.me/nft/نام-۱۲۳).');
+    if (j.giftwatch_off) out.push((await giftWatchOff(uid)) ? '🗑 نگهبان گیفت برداشته شد.' : 'نگهبانی فعال نبود.');
+  } catch (e) { out.push('⚠️ بخش گیفت: ' + esc(String(e?.message || e).slice(0, 100))); }
   if (j.channel) out.push(await channelAdvice(uid, text, j.channel.ref || ''));
   if (j.remind?.text) {
     const due = ST.parseWhen(String(j.remind.when || ''));
