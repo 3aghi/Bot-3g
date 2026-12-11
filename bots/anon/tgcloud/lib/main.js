@@ -1,5 +1,5 @@
 // روتر اصلی ربات چت ناشناس (پورت main.py): /start، لینک ناشناس، منو، پیام‌ها و دکمه‌ها.
-import { all, get, run, now, esc, B, K, HOME_BTN, COIN, show, tell, answer, tg, user, ensure, setst, sdOf, inSession, blocked, addBlock, on, Si, charge, add, bal, ptag, buyKb, noCoin, refundAmount, isAdmin, S, gate, flood, linkOf, kvDel, RM, isForbidden, botUsername, ownerId } from './core.js';
+import { all, get, run, now, esc, B, K, HOME_BTN, COIN, show, tell, answer, tg, user, ensure, setst, sdOf, inSession, blocked, addBlock, on, Si, charge, add, bal, ptag, buyKb, noCoin, refundAmount, isAdmin, S, gate, flood, linkOf, kvDel, kvGet, kvSet, RM, isForbidden, botUsername, ownerId } from './core.js';
 import * as chat from './chat.js';
 import * as pf from './prof.js';
 import * as shop from './shop.js';
@@ -97,6 +97,14 @@ export async function janitor() {
   await run('DELETE FROM kv WHERE until>0 AND until<:t', { t });
 }
 
+/** کار دوره‌ای (هر دقیقه با آلارم میزبان): شارژ خودکار TON، نگهبان، ادامهٔ ارسال همگانی. */
+export async function tick() {
+  try { await shop.pollIfDue(20); } catch {}
+  try { await janitor(); } catch {}
+  try { if (await kvGet('bc')) await panel.broadcastStep(null); } catch {}
+  return true;
+}
+
 // ── پیام‌ها ──
 export async function onMessage(m) {
   if (!m || !m.from || m.from.is_bot || m.chat.type !== 'private') return;
@@ -108,6 +116,7 @@ export async function onMessage(m) {
     const arg = text.split(/\s+/)[1] || '', ref = arg.startsWith('ref_') && /^\d+$/.test(arg.slice(4)) ? +arg.slice(4) : 0;
     const [r, created] = await ensure(u, ref && ref !== u.id ? ref : 0);
     if (r.banned) return;
+    if (await isAdmin(u.id) && !(await kvGet('inl_chk'))) { await kvSet('inl_chk', 1, 86400); const me = await tg('getMe', {}); if (me.ok && !me.r.supports_inline_queries) await tell(c.chat, '⚠️ حالت اینلاین ربات خاموش است و «نجوا» کار نمی‌کند. در BotFather: /setinline را بزن و ربات را انتخاب کن.'); }
     if (created && ref && ref !== u.id) await shop.creditRef(ref, u.id);
     if (await inSession(u.id)) return tell(c.chat, '⚠️ تو الان در چت هستی. با «🛑 پایان چت» تمومش کن.');
     if (arg.startsWith('l_')) return openLink(c, arg.slice(2));
@@ -117,6 +126,7 @@ export async function onMessage(m) {
   }
   const [r] = await ensure(u);
   if (r.banned) return;
+  if (cmd && cmd !== '/menu' && cmd !== '/help') return; // دستور ناشناخته به‌عنوان پیام ناشناس ارسال نشود
   if (cmd === '/menu' || cmd === '/help') {
     if (await inSession(u.id)) return tell(c.chat, '⚠️ در چت هستی؛ با «🛑 پایان چت» تمومش کن.');
     if (await gate(c)) return;

@@ -135,7 +135,8 @@ export function classify(txs, orders) {
   return { paid, under, stray };
 }
 export async function tonFetch(addr) {
-  const r = await fetch(`https://toncenter.com/api/v2/getTransactions?address=${encodeURIComponent(addr)}&limit=100`);
+  const key = await S('toncenter_key');
+  const r = await fetch(`https://toncenter.com/api/v2/getTransactions?address=${encodeURIComponent(addr)}&limit=100`, key ? { headers: { 'X-API-Key': key } } : undefined);
   const j = await r.json();
   return j.ok ? (j.result || []) : [];
 }

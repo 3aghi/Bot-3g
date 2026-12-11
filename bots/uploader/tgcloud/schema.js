@@ -13,7 +13,7 @@ export const items = table('items', {
 });
 export const draft_items = table('draft_items', {
   id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), mid: integer().notNull(), kind: text().notNull(),
-  file_id: text(), body: text().notNull().default(''), ents: text().notNull().default('[]')
+  file_id: text(), body: text().notNull().default(''), ents: text().notNull().default('[]'), ts: integer().notNull().default(0)
 });
 export const users = table('users', {
   user_id: integer().primaryKey(), first_seen: integer().notNull(), captcha_ok: integer().notNull().default(0), deliveries: integer().notNull().default(0)

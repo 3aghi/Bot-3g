@@ -37,7 +37,7 @@ async function motherGet(path, params = {}) {
   if (!(GJ_URL && GJ_SECRET && FACTORY_BOT_ID)) return null;
   try {
     const qs = new URLSearchParams({ bot: FACTORY_BOT_ID, ...params }).toString();
-    const r = await fetch(`${GJ_URL}${path}?${qs}`, { headers: { 'X-GJ': GJ_SECRET } });
+    const r = await fetch(`${GJ_URL}${path}?${qs}`, { headers: { 'X-GJ': GJ_SECRET }, signal: AbortSignal.timeout(4000) });
     return await r.json();
   } catch { return null; }
 }
@@ -51,6 +51,20 @@ export async function sweep(limit = 40) {
   for (const r of due) { await tg('deleteMessage', { chat_id: r.chat_id, message_id: r.message_id }); await run('DELETE FROM del_queue WHERE id=:i', { i: r.id }); }
   if (Math.random() < 0.05) await gc();
   return due.length;
+}
+
+/** کار دوره‌ای میزبان (هر دقیقه): حذف خودکار فایل‌های رسیده‌سررسید و پاک‌کردن پیش‌نویس‌های رهاشده. */
+export async function tick() {
+  const due = await all('SELECT id,chat_id,message_id FROM del_queue WHERE at<=:n ORDER BY at LIMIT 100', { n: now() });
+  for (const r of due) { await tg('deleteMessage', { chat_id: r.chat_id, message_id: r.message_id }); await run('DELETE FROM del_queue WHERE id=:i', { i: r.id }); }
+  await run('DELETE FROM draft_items WHERE ts>0 AND ts<:t', { t: now() - 1800 });
+  return true;
+}
+/** ویرایش پیامِ پیش‌نویس (کپشن/متن/فایل) قبل از ساخت لینک، آیتم ذخیره‌شده را عوض می‌کند. */
+export async function onEdited(m) {
+  if (!m?.from || !(await permsOf(m.from.id)).has('up')) return;
+  const it = extract(m); if (!it) return;
+  await run('UPDATE draft_items SET kind=:k,file_id=:f,body=:b,ents=:e WHERE user_id=:u AND mid=:m', { u: m.from.id, m: m.message_id, k: it.kind, f: it.file_id, b: it.body, e: JSON.stringify(it.ents) });
 }
 
 // ── شرایط دریافت ──
@@ -198,7 +212,7 @@ export async function onMessage(m) {
   if (!it) return send(chat, '⚠️ این نوع پیام پشتیبانی نمی‌شود.');
   const n0 = (await get('SELECT COUNT(*) AS n FROM draft_items WHERE user_id=:u', { u: uid })).n;
   if (n0 >= MAX_ITEMS) return send(chat, `⚠️ حداکثر ${MAX_ITEMS} پیام در یک لینک.`);
-  await run('INSERT INTO draft_items(user_id,mid,kind,file_id,body,ents) VALUES(:u,:m,:k,:f,:b,:e)', { u: uid, m: m.message_id, k: it.kind, f: it.file_id, b: it.body, e: JSON.stringify(it.ents) });
+  await run('INSERT INTO draft_items(user_id,mid,kind,file_id,body,ents,ts) VALUES(:u,:m,:k,:f,:b,:e,:ts)', { ts: now(), u: uid, m: m.message_id, k: it.kind, f: it.file_id, b: it.body, e: JSON.stringify(it.ents) });
   const n = (await get('SELECT COUNT(*) AS n FROM draft_items WHERE user_id=:u', { u: uid })).n;
   const [t, k] = draftView(n), dm = await kvGet(`dmsg:${uid}`);
   if (dm) { const r = await tg('editMessageText', { chat_id: chat, message_id: dm.id, text: t, parse_mode: 'HTML', reply_markup: k }); if (r.ok || /not modified/i.test(r.err || '')) return; }

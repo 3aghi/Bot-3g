@@ -13,6 +13,8 @@ import memberMessage from '../../bots/member/tgcloud/handlers/message.js';
 import memberCallback from '../../bots/member/tgcloud/handlers/callback_query.js';
 import * as uploaderSchema from '../../bots/uploader/tgcloud/schema.js';
 import uploaderMessage from '../../bots/uploader/tgcloud/handlers/message.js';
+import uploaderEdited from '../../bots/uploader/tgcloud/handlers/edited_message.js';
+import { tick as uploaderTick } from '../../bots/uploader/tgcloud/lib/up.js';
 import uploaderCallback from '../../bots/uploader/tgcloud/handlers/callback_query.js';
 import * as anonSchema from '../../bots/anon/tgcloud/schema.js';
 import anonMessage from '../../bots/anon/tgcloud/handlers/message.js';
@@ -61,6 +63,7 @@ import { tick as storeTick } from '../../bots/store/tgcloud/lib/store_main.js';
 import * as poolSchema from '../../bots/pool/tgcloud/schema.js';
 import poolMessage from '../../bots/pool/tgcloud/handlers/message.js';
 import poolCallbackQuery from '../../bots/pool/tgcloud/handlers/callback_query.js';
+import { tick as anonTick } from '../../bots/anon/tgcloud/lib/main.js';
 import * as giftSchema from '../../bots/gift/tgcloud/schema.js';
 import giftMessage from '../../bots/gift/tgcloud/handlers/message.js';
 import giftCallback from '../../bots/gift/tgcloud/handlers/callback_query.js';
@@ -71,8 +74,8 @@ export const MOTHER = { schema: motherSchema, handlers: { message: mMessage, cal
 const start = { command: 'start', description: 'شروع / منوی اصلی' };
 export const KINDS = {
   member: { schema: memberSchema, commands: [start, { command: 'menu', description: 'منو' }], handlers: { message: memberMessage, callback_query: memberCallback } },
-  uploader: { schema: uploaderSchema, commands: [start], handlers: { message: uploaderMessage, callback_query: uploaderCallback } },
-  anon: { schema: anonSchema, commands: [start], handlers: { message: anonMessage, callback_query: anonCallback, inline_query: anonInline, chosen_inline_result: anonChosen, pre_checkout_query: anonPre }, deliver: anonDeliver },
+  uploader: { schema: uploaderSchema, commands: [start], handlers: { message: uploaderMessage, callback_query: uploaderCallback, edited_message: uploaderEdited }, tick: uploaderTick },
+  anon: { schema: anonSchema, commands: [start], handlers: { message: anonMessage, callback_query: anonCallback, inline_query: anonInline, chosen_inline_result: anonChosen, pre_checkout_query: anonPre }, deliver: anonDeliver, tick: anonTick },
   groupmgr: { schema: groupSchema, commands: [start], handlers: { message: groupMessage, callback_query: groupCallback }, deliver: groupDeliver },
   contest: { schema: contestSchema, commands: [start], handlers: { message: contestMessage, callback_query: contestCallback, my_chat_member: contestMember } },
   stars: { schema: starsSchema, commands: [start], handlers: { message: starsMessage, callback_query: starsCallback, business_connection: starsBizConn, business_message: starsBizMsg } },
