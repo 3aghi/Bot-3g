@@ -125,6 +125,7 @@ async function claim(c) {
   if (j === null) return answer(c.q, '⚠️ فعلاً امکان بررسی عضویت نیست؛ کمی بعد دوباره تلاش کنید.', true);
   if (!j) return answer(c.q, '❌ هنوز عضو نشده‌اید.\nاول دکمهٔ «عضویت» را بزنید و جوین شوید، بعد «دریافت پاداش».', true);
   const r = await C.claimOrder(oid, uid);
+  if (r.code === 'not_via_link') return answer(c.q, '⏳ عضویت شما از طریق لینک این آگهی ثبت نشده.\nاگر همین حالا جوین شدید چند ثانیه بعد دوباره بزنید. اگر از قبل عضو بوده‌اید پاداشی تعلق نمی‌گیرد.', true);
   if (r.code === 'closed') return answer(c.q, '⛔ ظرفیت این آگهی تکمیل شد.', true);
   if (r.code === 'already') return answer(c.q, '✅ پاداش این آگهی را قبلاً گرفته‌اید.', true);
   if (r.code !== 'ok') return answer(c.q, 'خطا در ثبت؛ دوباره تلاش کنید.', true);

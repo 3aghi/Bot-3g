@@ -12,6 +12,15 @@ export async function janitor() {
   for (const o of await all("SELECT id,expire_refund FROM orders WHERE status='open' AND expires_at>0 AND expires_at<=:t LIMIT 20", { t })) await C.cancelOrder(o.id, 'expired', '⏳ مهلت آگهی تمام شد.', !!o.expire_refund);
   await run('DELETE FROM kv WHERE until>0 AND until<:t', { t });
 }
+/** کار دوره‌ای میزبان (هر دقیقه): مهلت آگهی‌ها، شارژ خودکار TON، ادامهٔ ارسال همگانی. */
+export async function tick() {
+  try { await janitor(); } catch {}
+  try { await U.tonPoll(); } catch {}
+  try { await A.bcAuto(); } catch {}
+  return true;
+}
+export async function onChatMember(u) { await C.recordJoin(u); }
+export async function onMyChatMember(u) { await C.botChatChange(u); }
 export async function onMessage(m) {
   if (!m.chat || m.chat.type !== 'private' || !m.from || m.from.is_bot) return;
   await janitor();

@@ -20,7 +20,7 @@ export const DEF = {
   tax_pct: '0', user_cancel_refund: '0', ton_enabled: '0', ton_rate: '1000', ton_min: '0.01', order_expiry_minutes: '0', order_expire_refund: '1',
   join_required_enabled: '0', captcha_enabled: '0', phone_enabled: '0',
   reaction_orders_enabled: '1', reaction_price_10: '1', reaction_max_quantity: '50', reaction_tax_pct: '0',
-  qm_price: '1', qm_tax_pct: '15', qm_packs: '10,25,100', banner_text: '', banner_photo: ''
+  strict_join: '0', qm_price: '1', qm_tax_pct: '15', qm_packs: '10,25,100', banner_text: '', banner_photo: ''
 };
 // ── پلن (معادل member13_db.py): normal=رایگان، silver=پولی، pro/خالی=سلطنتی (ربات‌های قدیمی). میزبان tier را می‌دهد.
 export const tier = () => planTier() || 'pro';
@@ -308,6 +308,7 @@ export async function claimOrder(oid, uid) {
   const o = await orderRow(oid); if (!o) return { code: 'no_order' };
   if (o.status !== 'open' || o.remaining <= 0) return { code: 'closed', order: o };
   if (o.buyer_id === uid) return { code: 'own', order: o };
+  if (o.invite_link && (await F('strict_join')) && !(await get('SELECT 1 AS x FROM order_joins WHERE k=:k', { k: `${oid}:${uid}` })) && !(await get('SELECT 1 AS x FROM order_claims WHERE k=:k', { k: `${oid}:${uid}` }))) return { code: 'not_via_link', order: o };
   const c = await all('INSERT OR IGNORE INTO order_claims(k,order_id,worker_id,claimed_at) VALUES(:k,:o,:w,:t) RETURNING id', { k: `${oid}:${uid}`, o: oid, w: uid, t: now() });
   if (!c.length) return { code: 'already', order: o };
   const u = await all("UPDATE orders SET remaining=remaining-1,status=CASE WHEN remaining-1<=0 THEN 'done' ELSE status END,closed_at=CASE WHEN remaining-1<=0 THEN :t ELSE closed_at END WHERE id=:o AND status='open' AND remaining>0 RETURNING remaining", { t: now(), o: oid });
@@ -345,3 +346,19 @@ export async function blockChatAndClose(chat, title = '') {
 export const cancelNotice = async () => ((await F('user_cancel_refund')) ? '💸 اگر خودتان آگهی را لغو کنید، یونیِ باقی‌ماندهٔ آگهی به موجودی‌تان برمی‌گردد.' : '🔥 اگر خودتان آگهی را لغو کنید، یونیِ باقی‌مانده <b>برنمی‌گردد</b>.');
 export const cancelRefundOk = async (actor, owner) => (actor !== owner ? true : await F('user_cancel_refund'));
 export { OWNER } from './kit.js'; // مقدار ثابت config؛ در کد از ownerId() استفاده شود
+
+const linkKey = l => String(l || '').replace(/^https?:\/\//, '').replace(/^t\.me\/\+?/, '').replace(/\.{3}$/, '');
+const linkMatch = (a, b2) => { a = linkKey(a); b2 = linkKey(b2); return !!a && !!b2 && (a === b2 || a.startsWith(b2) || b2.startsWith(a)); };
+/** ورود عضو با لینک اختصاصی آگهی را ثبت می‌کند (chat_member). */
+export async function recordJoin(u) {
+  const st = u.new_chat_member?.status; if (!['member', 'administrator', 'creator', 'restricted'].includes(st) || !u.invite_link?.invite_link) return;
+  for (const o of await all("SELECT id,invite_link FROM orders WHERE target_chat_id=:c AND status='open'", { c: String(u.chat.id) })) {
+    if (linkMatch(o.invite_link, u.invite_link.invite_link)) { await run('INSERT OR IGNORE INTO order_joins(k,order_id,user_id,at) VALUES(:k,:o,:u,:t)', { k: `${o.id}:${u.new_chat_member.user.id}`, o: o.id, u: u.new_chat_member.user.id, t: now() }); break; }
+  }
+}
+/** ربات از ادمینی کانال/گروه خارج شد ⇒ آگهی‌های باز آن لغو و وجه باقی‌مانده برمی‌گردد. */
+export async function botChatChange(u) {
+  const chat = u.chat; if (chat.type === 'private') { if (u.new_chat_member?.status === 'kicked') await run('UPDATE users SET active=0 WHERE id=:i', { i: chat.id }); return; }
+  if (u.new_chat_member?.status === 'administrator') { await send(u.from.id, `✅ ربات در «${esc(chat.title || '')}» ادمین شد. حالا می‌توانید برایش آگهی ثبت کنید.`); return; }
+  for (const o of await all("SELECT id FROM orders WHERE target_chat_id=:c AND status='open'", { c: String(chat.id) })) await cancelOrder(o.id, 'bot_removed', 'ربات از ادمینی این چت خارج شد؛ آگهی‌های باز لغو و وجه باقی‌مانده برگشت.');
+}

@@ -161,4 +161,18 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطن�
   delete globalThis.__saghiTier; delete globalThis.__saghiRx; ok('پل ری‌اکشن سلطنتی: اجرا/بازگشت پول/قفل');
 }
 
+// strict_join + خروج ربات از ادمینی
+{
+  await db.run("INSERT INTO orders(buyer_id,target_chat_id,target_title,quantity,price_per_member,remaining,created_at,invite_link) VALUES(:b,'-100777','کانال سخت',5,2,5,1,'https://t.me/+AbCdEf123')", { ':b': A });
+  const oid = Number((await db.get("SELECT id FROM orders WHERE target_chat_id='-100777'")).id);
+  await db.run("INSERT OR REPLACE INTO settings(key,value) VALUES('strict_join','1')");
+  assert.equal((await C.claimOrder(oid, 901)).code, 'not_via_link');
+  await C.recordJoin({ chat: { id: -100777 }, new_chat_member: { status: 'member', user: { id: 901 } }, invite_link: { invite_link: 'https://t.me/+AbCdEf123' } });
+  await C.recordJoin({ chat: { id: -100777 }, new_chat_member: { status: 'member', user: { id: 902 } }, invite_link: { invite_link: 'https://t.me/+Other' } });
+  assert.equal((await C.claimOrder(oid, 901)).code, 'ok'); assert.equal((await C.claimOrder(oid, 902)).code, 'not_via_link');
+  await C.botChatChange({ chat: { id: -100777, type: 'channel', title: 'x' }, from: { id: A }, new_chat_member: { status: 'left' } });
+  assert.equal((await db.get('SELECT status FROM orders WHERE id=:i', { ':i': oid })).status, 'cancelled');
+  await db.run("DELETE FROM settings WHERE key='strict_join'"); ok('strict_join: فقط ورودی از لینک آگهی؛ خروج ربات آگهی را لغو می‌کند');
+}
+
 console.log(`\nmember: ${pass} tests passed`);

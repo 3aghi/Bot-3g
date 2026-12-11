@@ -27,3 +27,6 @@ export const account = table('account', { id: integer().primaryKey(), api_id: in
 // پاداش گیفت/لول دعوت‌شده‌ها (نسخهٔ حرفه‌ای): قانون‌ها و وضعیت سنجش هر کاربر
 export const ref_rules = table('ref_rules', { id: integer().primaryKey({ autoIncrement: true }), kind: text().notNull(), lo: integer().notNull().default(0), hi: integer().notNull().default(0), reward: real().notNull().default(0), created_at: integer().notNull().default(0) });
 export const traits = table('traits', { user_id: integer().primaryKey(), paid: integer().notNull().default(0), tries: integer().notNull().default(0), try_at: integer().notNull().default(0), json: text().notNull().default('') });
+
+// هر ورود از لینک اختصاصی آگهی (برای strict_join؛ معادل order_joins پایتون)
+export const order_joins = table('order_joins', { k: text().primaryKey(), order_id: integer().notNull(), user_id: integer().notNull(), at: integer().notNull().default(0) });

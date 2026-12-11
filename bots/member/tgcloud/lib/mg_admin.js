@@ -8,7 +8,7 @@ const { all, get, run, now, esc, send, answer, tg, getS, putS, kvGet, kvSet, kvD
 const NUM = [['referral_reward', '👥 پاداش هر دعوت (🦄)'], ['referral_premium_bonus', '⭐ پاداش اضافهٔ دعوت پرمیوم (🦄)'], ['first_login_reward', '🎁 پاداش ورود (🦄)'], ['daily_reward_amount', '🎁 مقدار جایزهٔ روزانه (🦄)'], ['level_bonus_mult', '🏅 ضریب بونوس سطح‌ها'],
   ['transfer_fee_pct', '💸 کارمزد انتقال (٪)'], ['transfer_min', '🔄 حداقل انتقال (🦄)'], ['member_min_price', '📉 حداقل قیمت هر عضو'], ['member_max_price', '📈 حداکثر قیمت هر عضو'], ['member_min_qty', '🔻 حداقل تعداد آگهی'], ['member_max_qty', '🔺 حداکثر تعداد آگهی'],
   ['tax_pct', '🏛 مالیات سفارش (٪، سوخت)'], ['order_expiry_minutes', '⏳ مهلت آگهی (دقیقه؛ ۰=ندارد)'], ['qm_price', '⚡ قیمت هر عضو در سفارش سریع'], ['qm_tax_pct', '⚡ مالیات سفارش سریع (٪)'], ['ton_rate', '💱 نرخ: هر 1 TON چند 🦄'], ['ton_min', '📉 حداقل واریز TON']];
-const FLAGS = [['daily_reward_enabled', '🎁 جایزهٔ روزانه'], ['transfer_enabled', '🔄 انتقال بین کاربران'], ['user_cancel_refund', '💸 بازگشت یونی با لغو توسط خود کاربر'], ['order_expire_refund', '↩️ بازگشت یونی آگهی منقضی'], ['levels_enabled', '🏅 سطح‌ها'],
+const FLAGS = [['strict_join', '🛡 پاداش فقط برای عضو جدید از لینک آگهی'], ['daily_reward_enabled', '🎁 جایزهٔ روزانه'], ['transfer_enabled', '🔄 انتقال بین کاربران'], ['user_cancel_refund', '💸 بازگشت یونی با لغو توسط خود کاربر'], ['order_expire_refund', '↩️ بازگشت یونی آگهی منقضی'], ['levels_enabled', '🏅 سطح‌ها'],
   ['join_required_enabled', '📢 جوین اجباری'], ['captcha_enabled', '🧩 کپچا'], ['phone_enabled', '📱 تأیید شماره'], ['ton_enabled', '🦄 شارژ با TON']];
 const TXT = { ton_address: '👛 آدرس کیف پول TON', toncenter_key: '🔑 کلید toncenter (اختیاری)', support_target: '🆘 پشتیبانی (@یوزرنیم/لینک/آیدی)', qm_packs: '⚡ بسته‌های سفارش سریع (مثل 10,25,100)' };
 // تنظیم پیشنهادی: نقطهٔ شروع است، نه نتیجهٔ آزمایش روی کاربر واقعی.
@@ -103,6 +103,15 @@ async function bcStep(c) {
   for (const u of ids) { const r = await tg('copyMessage', { chat_id: u.id, from_chat_id: j.from, message_id: j.mid }); if (r.ok) j.ok++; else { j.bad++; if (/blocked|deactivated|chat not found/i.test(r.err || '')) await run('UPDATE users SET active=0 WHERE id=:i', { i: u.id }); } j.cursor = u.id; }
   if (ids.length < 25) { await kvDel('bc'); return show(c, P('📣 ارسال همگانی تمام شد', `✅ موفق: ${j.ok} • ❌ ناموفق: ${j.bad}`), K([B('🔙 پنل', 'admin:home', 'danger')])); }
   await kvSet('bc', j, 86400); return show(c, P('📣 در حال ارسال…', `✅ ${j.ok} • ❌ ${j.bad}`, { hint: 'برای دستهٔ بعد (۲۵ نفر) دکمه را بزنید.' }), K([B('▶️ ادامه ارسال', 'admin:bcgo', 'success')]));
+}
+
+/** ادامهٔ خودکار ارسال همگانی از tick (بدون نیاز به فشردن دکمه). */
+export async function bcAuto() {
+  const j = await kvGet('bc'); if (!j) return false;
+  const ids = await all('SELECT id FROM users WHERE active=1 AND id>:c ORDER BY id LIMIT 25', { c: j.cursor });
+  for (const u of ids) { const r = await tg('copyMessage', { chat_id: u.id, from_chat_id: j.from, message_id: j.mid }); if (r.ok) j.ok++; else { j.bad++; if (/blocked|deactivated|chat not found/i.test(r.err || '')) await run('UPDATE users SET active=0 WHERE id=:i', { i: u.id }); } j.cursor = u.id; }
+  if (ids.length < 25) { await kvDel('bc'); await send(j.from, `📣 ارسال همگانی تمام شد.\n✅ موفق: ${j.ok} • ❌ ناموفق: ${j.bad}`); return false; }
+  await kvSet('bc', j, 86400); return true;
 }
 
 /** متن‌های ادمین (FSM). true اگر مصرف شد. */
