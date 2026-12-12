@@ -73,8 +73,7 @@ export async function gate(uid) {
   if (await isStaff(uid)) return null;
   const miss = [];
   for (const ch of await fjList()) if ((await isMember(ch.chat_id, uid)) === false) miss.push({ title: ch.title || 'کانال', url: ch.url || '' });
-  const m = await motherGet('/up/check', { uid: String(uid), wide: (await F('wide_on')) ? '1' : '0' });
-  for (const x of (m?.missing || [])) miss.push(x);
+  try { for (const x of ((await globalThis.__saghiGj?.(uid)) || [])) miss.push(x); } catch {}
   if (miss.length) return ['join', miss];
   if ((await F('captcha')) && !(await userCaptchaOk(uid))) return ['captcha', null];
   return null;
@@ -136,7 +135,8 @@ export async function deliver(uid, chat_id, code) {
   const fresh = !(await get('SELECT 1 AS x FROM users WHERE user_id=:u AND deliveries>0', { u: uid }));
   await userTouch(uid); await run('UPDATE users SET deliveries=deliveries+1,last_seen=:t WHERE user_id=:u', { u: uid, t: now() });
   await run('INSERT INTO opens_day(day,n,users) VALUES(:d,1,:f) ON CONFLICT(day) DO UPDATE SET n=n+1,users=users+:f', { d: day(), f: fresh ? 1 : 0 });
-  const cfg = await motherGet('/up/cfg') || {};
+  let mad = null; try { mad = await globalThis.__saghiAd?.(); } catch {}
+  const cfg = { ad: mad };
   for (const [text, label, url] of [[await S('ad_text'), await S('ad_btn'), await S('ad_url')], [cfg.ad?.text || '', cfg.ad?.btn || '', cfg.ad?.url || '']]) {
     if (!text) continue;
     const r = await send(chat_id, esc(text), label && url ? kb([btn(label.slice(0, 40), null, 'success', url)]) : null);

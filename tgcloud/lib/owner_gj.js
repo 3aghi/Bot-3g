@@ -13,7 +13,7 @@ const now = () => Math.floor(Date.now() / 1000);
 export async function loadGj() {
   const [r] = await db.select().from(factorySettings).where(eq(factorySettings.key, 'global_join')).limit(1).all();
   let d = {}; try { d = JSON.parse(r?.value || '{}'); } catch { d = {}; }
-  return { on: !!d.on, ch: Array.isArray(d.ch) ? d.ch.slice(0, MAX) : [] };
+  return { on: !!d.on, ch: Array.isArray(d.ch) ? d.ch.slice(0, MAX) : [], ad: d.ad && d.ad.text ? d.ad : null };
 }
 // اول به میزبان ربات‌ها فرستاده می‌شود؛ اگر نرسد، ذخیره هم نمی‌شود تا پنل چیزی غیر از واقعیت نشان ندهد.
 async function saveGj(cfg, actor, action) {
@@ -30,6 +30,7 @@ export async function gjView() {
   const rows = [[b(cfg.on ? '🔴 خاموش کردن' : '🟢 روشن کردن', 'gj:toggle', cfg.on ? 'danger' : 'success')]];
   if (cfg.ch.length < MAX) rows.push([b('➕ افزودن کانال', 'gj:add', 'success')]);
   cfg.ch.forEach((c, i) => rows.push([b(`🗑 حذف ${String(c.title || c.chat_id).slice(0, 24)}`, `gj:del:${i}`, 'danger')]));
+  rows.push([b(cfg.ad ? '📝 ویرایش تبلیغ آپلودر رایگان' : '📝 تبلیغ آپلودر رایگان', 'gj:ad')]); if (cfg.ad) rows.push([b('🗑 حذف تبلیغ', 'gj:adel', 'danger')]);
   rows.push([b('{back} بازگشت', 'ow:menu')]);
   return [`📣 جوین اجباری همگانی\n${LINE}\nوضعیت: ${cfg.on ? '🟢 روشن' : '⚫ خاموش'}\nکانال‌ها: ${cfg.ch.length}/${MAX}\n${cfg.ch.map(c => '• ' + lit(c.title || String(c.chat_id))).join('\n')}\n\nروی همهٔ ربات‌های ممبرگیر ساخته‌شده اعمال می‌شود. ربات کارخانه باید در این کانال‌ها ادمین باشد.`, kb(rows)];
 }
@@ -52,6 +53,10 @@ export async function gjCallback(query) {
       const cfg = await loadGj();
       cfg.ch.splice(Number(arg), 1); if (!cfg.ch.length) cfg.on = false;
       await saveGj(cfg, uid, 'gj.del'); await show();
+    } else if (act === 'adel') { const cfg = await loadGj(); cfg.ad = null; await saveGj(cfg, uid, 'gj.adel'); await show(); }
+    else if (act === 'ad') {
+      await F.setState(uid, 'gjad', {}, 600);
+      await editRich(query.message.chat.id, query.message.message_id, `📝 تبلیغ آپلودرهای رایگان\n${LINE}\nبعد از هر تحویل فایل در «همهٔ آپلودرهای رایگان» نشان داده می‌شود.\nخط اول: متن تبلیغ\nخط دوم (اختیاری): <code>متن دکمه | https://لینک</code>`, kb([[b('{back} بازگشت', 'gj:menu')]]));
     } else if (act === 'add') {
       await F.setState(uid, 'gjadd', {}, 600);
       await editRich(query.message.chat.id, query.message.message_id, `➕ کانال جوین اجباری\n${LINE}\n@username کانال، آیدی عددی (-100…) یا یک پیام فورواردشده از آن را بفرست.\nربات کارخانه باید در کانال ادمین باشد.`, kb([[b('{back} انصراف', 'gj:menu', 'danger')]]));
@@ -66,6 +71,14 @@ export async function gjCallback(query) {
 
 export async function gjMessage(message) {
   const uid = String(message.from.id);
+  if (isOwner(uid) && (await F.getState(uid))?.state === 'gjad') {
+    const lines = String(message.text || '').split('\n').map(x => x.trim()).filter(Boolean); if (!lines.length) return true;
+    const [btn_, url] = (lines[1] || '').split('|').map(x => x.trim());
+    if (url && !/^https?:\/\//.test(url)) { await sendRich(message.chat.id, '{warn} لینک دکمه باید با https:// شروع شود.'); return true; }
+    const cfg = await loadGj(); cfg.ad = { text: lines[0].slice(0, 500), btn: url ? btn_ : '', url: url || '' };
+    try { await saveGj(cfg, uid, 'gj.ad'); } catch (e) { if (!(e instanceof F.FactoryError)) throw e; await sendRich(message.chat.id, `{err} ${lit(e.message)}`); return true; }
+    await F.clearState(uid); await sendRich(message.chat.id, ...(await gjView())); return true;
+  }
   if (!isOwner(uid) || (await F.getState(uid))?.state !== 'gjadd') return false;
   const chat = message.chat.id, text = String(message.text || '').trim();
   const fwd = message.forward_origin?.chat || message.forward_from_chat;

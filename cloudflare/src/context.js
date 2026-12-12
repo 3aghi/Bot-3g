@@ -13,3 +13,4 @@ globalThis.__saghiFactory = () => !!als.getStore()?.factory;
 globalThis.__saghiSub = () => als.getStore()?.sub || 0;
 globalThis.__saghiMe = () => als.getStore()?.acctMe || 0;
 globalThis.__saghiSubApi = () => als.getStore()?.subApi || null;
+globalThis.__saghiAd = () => als.getStore()?.ad?.() ?? null;

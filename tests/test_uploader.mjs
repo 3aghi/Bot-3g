@@ -136,4 +136,16 @@ ok('خطای ارسال تلگرام باعث کرش نمی‌شود');
   assert.ok(c2.some(x => x.m === 'copyMessage') && c2.some(x => /ارسال همگانی تمام شد/.test(x.p.text || '')));
   ok('لینک: رمز، سقف، انقضا، توقف، مسدودی، افزودن آیتم و ارسال همگانی');
 }
+// ۱۰) جوین اجباری و تبلیغ مادر (آپلودر رایگان) کنار جوین اجباری خود مالک
+{
+  await db.run("UPDATE links SET pass='' WHERE code='XTRA0001'");
+  globalThis.__saghiGj = async uid => (uid === 71 ? [{ title: 'کانال مادر', url: 'https://t.me/mother' }] : []);
+  globalThis.__saghiAd = async () => ({ text: 'تبلیغ مادر', btn: 'برو', url: 'https://t.me/ad' });
+  take(); await U.onMessage(msg(71, { text: '/start XTRA0001' })); let c3 = take();
+  assert.ok(c3.some(x => x.m === 'sendMessage' && JSON.stringify(x.p.reply_markup || '').includes('https://t.me/mother')), 'جوین مادر');
+  assert.ok(!c3.some(x => x.p?.text === 'سلام لینک ویژه'));
+  await U.onMessage(msg(72, { text: '/start XTRA0001' })); c3 = take();
+  assert.ok(c3.some(x => x.p?.text === 'سلام لینک ویژه') && c3.some(x => x.p?.text === 'تبلیغ مادر'), 'تحویل + تبلیغ مادر');
+  delete globalThis.__saghiGj; delete globalThis.__saghiAd; ok('جوین/تبلیغ مادر روی آپلودر رایگان');
+}
 console.log(`\n${pass} آزمون آپلودر سبز`);

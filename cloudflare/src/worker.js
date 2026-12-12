@@ -72,7 +72,7 @@ export class Bot extends DurableObject {
 
   // ── ربات فرزند ──
   async config() { return (await this.ctx.storage.get('cfg')) || null; }
-  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: cfg.sub ? !!cfg.fac : String(cfg.ownerId) === '7535343420', sub: cfg.sub || 0, acctMe: cfg.me || 0, subApi: cfg.dir === 'self' && !cfg.sub ? this.subApi(cfg) : null, tier: cfg.tier, acctTier: cfg.sub ? (cfg.subTier || 'normal') : (String(cfg.ownerId) === '7535343420' ? 'vip' : cfg.tier), gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
+  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: cfg.sub ? !!cfg.fac : String(cfg.ownerId) === '7535343420', sub: cfg.sub || 0, acctMe: cfg.me || 0, subApi: cfg.dir === 'self' && !cfg.sub ? this.subApi(cfg) : null, tier: cfg.tier, acctTier: cfg.sub ? (cfg.subTier || 'normal') : (String(cfg.ownerId) === '7535343420' ? 'vip' : cfg.tier), gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : cfg.dir === 'uploader' ? uid => this.uploaderMissing(cfg, uid) : null, ad: cfg.dir === 'uploader' ? () => this.uploaderAd(cfg) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
   // ── پل ری‌اکشن: ممبرگیر سلطنتی ← اکانت‌های سلف (استخر در DO سراسری) ──
   async poolAdd(id) { const l = (await this.ctx.storage.get('pl')) || []; id = String(id); if (!l.includes(id)) { l.push(id); await this.ctx.storage.put('pl', l.slice(-200)); } return true; }
   async poolDel(id) { const l = (await this.ctx.storage.get('pl')) || []; await this.ctx.storage.put('pl', l.filter(x => x !== String(id))); return true; }
@@ -223,9 +223,22 @@ export class Bot extends DurableObject {
     const main = wd.main && await item(wd.main);
     return main ? [...base, main] : base;
   }
+  /** آپلودر رایگان: کانال مالک مادر + سفارش گستردهٔ اول صف (یا کانال اصلی)؛ آپلودر پولی از مادر چیزی نمی‌گیرد. */
+  async uploaderMissing(cfg, uid) {
+    if (cfg.tier !== 'normal') return [];
+    return this.memberMissing(cfg, uid);
+  }
+  /** تبلیغ مادر که فقط در آپلودرهای رایگان بعد از تحویل فایل نشان داده می‌شود. */
+  async uploaderAd(cfg) {
+    if (cfg.tier !== 'normal') return null;
+    const t = Date.now();
+    if (!this.gjCache || t - this.gjCache.at > 30000) this.gjCache = { at: t, cfg: await this.env.BOTS.get(this.env.BOTS.idFromName('global')).getGlobalJoin() };
+    const ad = this.gjCache.cfg.ad; return ad && ad.text ? ad : null;
+  }
   async setGlobalJoin(v) {
     const ch = (Array.isArray(v?.ch) ? v.ch : []).slice(0, 3).map(c => ({ chat_id: Number(c.chat_id), title: String(c.title || '').slice(0, 100), url: String(c.url || '').slice(0, 200) })).filter(c => c.chat_id);
-    await this.ctx.storage.put('gj', { on: !!v?.on, ch });
+    const ad = v?.ad && v.ad.text ? { text: String(v.ad.text).slice(0, 500), btn: String(v.ad.btn || '').slice(0, 40), url: String(v.ad.url || '').slice(0, 200) } : null;
+    await this.ctx.storage.put('gj', { on: !!v?.on, ch, ad });
     return true;
   }
   // کنترل «یک نفر، یک اکانت» برای مأموریت‌ها: فقط هش شبکه نگه داشته می‌شود، نه خود آی‌پی.
