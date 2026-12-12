@@ -165,7 +165,21 @@ async function acct(c) {
 async function refMenu(c) {
   await stClear(c.uid); await C.upsert(c.q.from); const s = await C.summary(c.uid), link = `https://t.me/${(await C.me()).username}?start=ref_${c.uid}`, pb = await Sf('referral_premium_bonus');
   await answer(c.q); await T.sweep(c.uid); const rt = (await T.enabled()) ? await T.rulesText() : '';
-  return show(c, P('👥 دعوت دوستان', `🎁 پاداش هر دوست فعال: <b>${money(await Sf('referral_reward'))}🦄</b>`, pb > 0 ? `⭐ پاداش اضافهٔ دعوتِ کاربر پرمیوم: <b>+${money(pb)}🦄</b>` : null, `✅ دوستان فعال: <b>${s.refs}</b> از <b>${s.refs_all}</b> دعوت‌شده`, rt ? `\n🎁 <b>پاداش ویژه</b> برای دوست دارای گیفت/لول:\n${rt}` : null, '', '🔗 لینک اختصاصی شما:', `<code>${link}</code>`, { hint: 'لینک را برای دوستانت بفرست؛ وقتی شرایط ورود را کامل کردند پاداش می‌گیری.' }), K([B('🖼 دریافت بنر آماده', 'ref:banner', 'success')], [B('🔙 بازگشت', 'free:menu', 'danger')]));
+  return show(c, P('👥 دعوت دوستان', `🎁 پاداش هر دوست فعال: <b>${money(await Sf('referral_reward'))}🦄</b>`, pb > 0 ? `⭐ پاداش اضافهٔ دعوتِ کاربر پرمیوم: <b>+${money(pb)}🦄</b>` : null, `✅ دوستان فعال: <b>${s.refs}</b> از <b>${s.refs_all}</b> دعوت‌شده`, rt ? `\n🎁 <b>پاداش ویژه</b> برای دوست دارای گیفت/لول:\n${rt}` : null, '', '🔗 لینک اختصاصی شما:', `<code>${link}</code>`, { hint: 'لینک را برای دوستانت بفرست؛ وقتی شرایط ورود را کامل کردند پاداش می‌گیری.' }), K([B('🖼 دریافت بنر آماده', 'ref:banner', 'success')], [B('👥 دوستان من', 'fr:0'), B('🏆 برترین دعوت‌کنندگان', 'fr:top')], [B('🔙 بازگشت', 'free:menu', 'danger')]));
+}
+/** فهرست دوستان دعوت‌شده (صفحه‌ای) و جدول برترین‌ها. */
+async function friends(c, page) {
+  await answer(c.q); const PP = 8, tot = Number((await get('SELECT COUNT(*) AS n FROM users WHERE referred_by=:u', { u: c.uid })).n);
+  const rows = await all('SELECT id,username,first_name,referral_paid,first_seen,active FROM users WHERE referred_by=:u ORDER BY first_seen DESC LIMIT :l OFFSET :o', { u: c.uid, l: PP, o: page * PP });
+  const lines = rows.map(r => `${r.referral_paid ? '✅' : '⏳'} ${esc(r.first_name || '—')}${r.username ? ' @' + esc(r.username) : ''}${r.active ? '' : ' 🚫'} — ${new Date((r.first_seen + 12600) * 1000).toISOString().slice(0, 10)}`);
+  const nav = [page > 0 ? B('◀️', `fr:${page - 1}`) : null, (page + 1) * PP < tot ? B('▶️', `fr:${page + 1}`) : null].filter(Boolean);
+  return show(c, P(`👥 دوستان من (${tot})`, lines.length ? lines.join('\n') : 'هنوز کسی با لینک شما وارد نشده.', { hint: '✅ پاداش گرفته‌اید · ⏳ هنوز شرایط ورود را کامل نکرده' }), K(...(nav.length ? [nav] : []), [B('🔙 بازگشت', 'ref:menu', 'danger')]));
+}
+async function topInviters(c) {
+  await answer(c.q);
+  const rows = await all('SELECT u.id,u.first_name,u.username,COUNT(*) AS n FROM users f JOIN users u ON u.id=f.referred_by WHERE f.referral_paid=1 GROUP BY u.id ORDER BY n DESC LIMIT 10');
+  const lines = rows.map((r, i) => `${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${esc(r.first_name || '—')}${r.username ? ' @' + esc(r.username) : ''} — <b>${r.n}</b> دوست فعال${r.id === c.uid ? ' ← شما' : ''}`);
+  return show(c, P('🏆 برترین دعوت‌کنندگان', lines.length ? lines.join('\n') : 'هنوز کسی دعوت فعالی ندارد.'), K([B('🔙 بازگشت', 'ref:menu', 'danger')]));
 }
 export async function sendBanner(chat, uid) {
   const link = `https://t.me/${(await C.me()).username}?start=ref_${uid}`;
@@ -409,6 +423,7 @@ export async function onCb(c) {
   if (d === 'acct') { await acct(c); return true; } if (d === 'ref:menu') { await refMenu(c); return true; }
   if (d === 'qm:menu') { await quickMenu(c); return true; } if (a[0] === 'qm' && a[1] === 'p') { await quickPick(c, Number(a[2])); return true; }
   if (d === 'ref:banner') { await refBanner(c); return true; }
+  if (d === 'fr:top') { await topInviters(c); return true; } if (a[0] === 'fr' && /^\d+$/.test(a[1] || '')) { await friends(c, Number(a[1])); return true; }
   if (d === 'order:new') { await orderStart(c); return true; } if (d === 'order:recheck') { await orderRecheck(c); return true; } if (d === 'order:ok') { await orderConfirm(c); return true; }
   if (d === 'order:mine') { await orderMine(c); return true; } if (d.startsWith('order:view:')) { await orderView(c); return true; } if (d.startsWith('order:cancel:')) { await orderCancelAsk(c); return true; } if (d.startsWith('order:cancelok:')) { await orderCancel(c); return true; }
   if (d === 'xfer:new') { await xferNew(c); return true; } if (d === 'xfer:ok') { await xferOk(c); return true; }

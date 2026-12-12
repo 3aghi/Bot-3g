@@ -32,7 +32,7 @@ async function openLink(c, code) {
   if (await gate(c)) return;
   return linkPrompt(c);
 }
-const linkPrompt = async c => show(c, '✍️ <b>پیامت رو بنویس</b> (متن، عکس، ویس، ویدیو، استیکر... هرچی!)\nکاملاً ناشناس می‌رسه 🎭 تا وقتی «پایان» نزنی پیام‌هات به همین نفر می‌رسه.' + (await ptag('pr_link')), K([B('🏁 پایان', 'm:h', 'danger')]));
+const linkPrompt = async c => { const to = Number(String((await user(c.uid)).state).slice(3)), gr = to ? await kvGet(`lg:${to}`) : null; return show(c, (gr ? `💬 ${esc(gr)}\n\n` : '') + '✍️ <b>پیامت رو بنویس</b> (متن، عکس، ویس، ویدیو، استیکر... هرچی!)\nکاملاً ناشناس می‌رسه 🎭 تا وقتی «پایان» نزنی پیام‌هات به همین نفر می‌رسه.' + (await ptag('pr_link')), K([B('🏁 پایان', 'm:h', 'danger')])); };
 async function linkSend(c, r, m) {
   const uid = c.uid, oid = +r.state.slice(3), d = sdOf(r), o = await user(oid);
   if (!o || o.banned || !(await on('link'))) { await setst(uid); return tell(c.chat, '❌ ارسال ممکن نیست.', K([HOME_BTN()])); }
@@ -75,7 +75,7 @@ async function anonCb(c, r, parts) {
 async function myLink(c) {
   const r = await user(c.uid), link = await linkOf(r.code), nb = Number((await get('SELECT COUNT(*) AS n FROM blocks WHERE owner=:o', { o: c.uid })).n);
   return show(c, `🔗 <b>لینک ناشناس تو</b>\n\n<code>${link}</code>\n\nاین لینک رو توی بیو، چنل یا استوری بذار تا بقیه ناشناس بهت پیام بدن و بتونی جوابشون رو بدی.`,
-    K([B('📤 اشتراک‌گذاری لینک', null, 'primary', `https://t.me/share/url?url=${encodeURIComponent(link)}`)], [B('🔄 لینک جدید', 'm:rl'), B(`🚫 بلاک‌شده‌ها (${nb})`, 'm:ub')], [HOME_BTN()]));
+    K([B('📤 اشتراک‌گذاری لینک', null, 'primary', `https://t.me/share/url?url=${encodeURIComponent(link)}`)], [B('🔄 لینک جدید', 'm:rl'), B(`🚫 بلاک‌شده‌ها (${nb})`, 'm:ub')], [B('✏️ متن خوشامد لینک', 'm:gr')], [HOME_BTN()]));
 }
 async function whisperInfo(c) {
   const un = await botUsername();
@@ -141,6 +141,7 @@ export async function onMessage(m) {
   }
   if (st === 'chat') await setst(u.id);
   if (chat.CHAT_BTNS.includes(text)) return tell(c.chat, 'چت فعالی نداری.', RM);
+  if (st === 'gr') { await setst(u.id); const t = (m.text || '').trim().slice(0, 200); if (t === 'حذف') await kvDel(`lg:${u.id}`); else if (t) await kvSet(`lg:${u.id}`, t, 3650 * 86400); return myLink(c); }
   if (st === 'st') return pf.stepText(c, r, m);
   if (st.startsWith('to:')) return linkSend(c, r, m);
   if (st.startsWith('rp:')) return replySend(c, r, m);
@@ -184,7 +185,15 @@ async function menuCb(c, r, parts) {
   if (act === 'h') return (await inSession(uid)) ? null : home(c);
   if (act === 'link') return (await on('link')) ? myLink(c) : show(c, '⛔ بخش لینک ناشناس فعلاً غیرفعال است.', K([HOME_BTN()]));
   if (act === 'rl') { await run('UPDATE users SET code=:c WHERE id=:u', { c: await (await import('./core.js')).makeCode(), u: uid }); return myLink(c); }
-  if (act === 'ub') { await run('DELETE FROM blocks WHERE owner=:o', { o: uid }); return myLink(c); }
+  if (act === 'ub') {
+    const bl = await all('SELECT id FROM blocks WHERE owner=:o ORDER BY id LIMIT 20', { o: uid });
+    if (!bl.length) return myLink(c);
+    return show(c, `🚫 <b>بلاک‌شده‌ها</b> (${bl.length})\n\nهویت فرستنده‌ها پنهان می‌ماند؛ هر کدام را جدا آزاد کن یا همه را.`,
+      K(...bl.map((x, i) => [B(`🔓 آزاد کردن #${i + 1}`, `m:uu:${x.id}`)]), [B('🔓 آزاد کردن همه', 'm:ua', 'danger')], [B('🔙 بازگشت', 'm:link')]));
+  }
+  if (act === 'uu') { await run('DELETE FROM blocks WHERE id=:i AND owner=:o', { i: Number(parts[2]) || 0, o: uid }); await answer(c.q, 'آزاد شد'); return menuCb(c, r, ['m', 'ub']); }
+  if (act === 'ua') { await run('DELETE FROM blocks WHERE owner=:o', { o: uid }); await answer(c.q, 'همه آزاد شدند'); return myLink(c); }
+  if (act === 'gr') { await setst(uid, 'gr'); await answer(c.q); const cur = await kvGet(`lg:${uid}`); return show(c, `✏️ <b>متن خوشامد لینک</b>\n\nاین متن بالای صفحهٔ «پیامت رو بنویس» به کسی که لینکت را باز می‌کند نشان داده می‌شود (حداکثر ۲۰۰ نویسه).\nفعلی: ${cur ? esc(cur) : '—'}\n\nمتن جدید را بفرست. برای حذف بنویس «حذف».`, K([B('🔙 بازگشت', 'm:link')])); }
   if (act === 'wh') return (await on('whisper')) ? whisperInfo(c) : show(c, '⛔ بخش نجوا فعلاً غیرفعال است.', K([HOME_BTN()]));
 }
 export async function onInline(iq) { await janitor(); return wh.onInline(iq); }

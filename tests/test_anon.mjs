@@ -39,6 +39,7 @@ setApi(async (m, p) => {
   if (m === 'getChatMember') return { status: 'member' };
   return true;
 });
+const core = await import('../bots/anon/tgcloud/lib/core.js');
 const take = () => calls.splice(0);
 const msg = (uid, o = {}) => ({ message_id: ++mid, from: { id: uid, first_name: 'U' + uid, username: 'u' + uid }, chat: { id: uid, type: 'private' }, ...o });
 const cbq = (uid, data) => ({ id: 'q' + (++mid), from: { id: uid, first_name: 'U' + uid, username: 'u' + uid }, data, message: { message_id: 7, chat: { id: uid } } });
@@ -194,4 +195,14 @@ await click(OWNER, 'p:ad:a'); await text(OWNER, '777'); assert.ok(await db.get('
 await click(777, 'p:st'); c = take(); assert.match(last(c, 'editMessageText').p.text, /آمار ربات/);
 await click(A, 'p:st'); c = take(); assert.ok(!c.some(x => x.m === 'editMessageText'), 'کاربر عادی به پنل دسترسی ندارد');
 ok('پنل: بن/رفع بن، پیام همگانی، افزودن ادمین، آمار، رد دسترسی کاربر عادی');
+// متن خوشامد لینک و مدیریت بلاک‌ها
+{
+  const G = 7781, V = 9301; await text(G, '/start'); await text(V, '/start'); take(); const uG = await u(G);
+  await click(G, 'm:gr'); take(); await text(G, 'سلام! بی‌پروا بنویس'); take();
+  await text(V, '/start l_' + uG.code); c = take(); assert.ok(c.some(x => /بی‌پروا بنویس/.test(x.p.text || '')), 'خوشامد لینک نمایش داده شد');
+  await core.run('INSERT INTO blocks(k,owner,target) VALUES(:k,:o,:t)', { k: `${G}:${V}`, o: G, t: V });
+  await click(G, 'm:ub'); c = take(); const kb_ = JSON.stringify(last(c, 'editMessageText').p.reply_markup); assert.match(kb_, /m:uu:/);
+  await click(G, 'm:ua'); take(); assert.equal(Number((await core.get('SELECT COUNT(*) AS n FROM blocks WHERE owner=:o', { o: G })).n), 0);
+  ok('متن خوشامد لینک؛ لیست و آزادسازی بلاک‌ها');
+}
 console.log(`\n${pass} آزمون چت ناشناس سبز`);

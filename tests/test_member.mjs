@@ -175,4 +175,12 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطن�
   await db.run("DELETE FROM settings WHERE key='strict_join'"); ok('strict_join: فقط ورودی از لینک آگهی؛ خروج ربات آگهی را لغو می‌کند');
 }
 
+// دوستان من و برترین‌ها
+{
+  await db.run("INSERT OR IGNORE INTO users(id,first_name,referred_by,referral_paid,first_seen) VALUES(8101,'دوست‌یک',:u,1,100),(8102,'دوست‌دو',:u,0,200)", { ':u': A });
+  take(); await cb(A, 'fr:0'); c = take(); assert.ok(has(c, 'editMessageText', p => /دوست‌یک/.test(p.text) && /دوست‌دو/.test(p.text)));
+  await cb(A, 'fr:top'); c = take(); assert.ok(has(c, 'editMessageText', p => /برترین/.test(p.text) && /دوست فعال/.test(p.text)));
+  ok('دوستان من و برترین دعوت‌کنندگان');
+}
+
 console.log(`\nmember: ${pass} tests passed`);
