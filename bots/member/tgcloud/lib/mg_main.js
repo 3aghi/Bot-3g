@@ -1,5 +1,6 @@
 // روتر اصلی ممبرگیر.
 import * as C from './mg_core.js';
+import * as S from './mg_star.js';
 import * as U from './mg_user.js';
 import * as A from './mg_admin.js';
 import { accountMessage, accountCallback, accountView, hasCreds } from './account.js';
@@ -17,8 +18,10 @@ export async function tick() {
   try { await janitor(); } catch {}
   try { await U.tonPoll(); } catch {}
   try { await A.bcAuto(); } catch {}
+  try { await S.starTick(); } catch {}
   return true;
 }
+export async function onReactionCount(u) { await S.onReactionCount(u); }
 export async function onChatMember(u) { await C.recordJoin(u); }
 export async function onMyChatMember(u) { await C.botChatChange(u); }
 export async function onMessage(m) {
@@ -33,6 +36,7 @@ export async function onMessage(m) {
   if (/^\/(panel|admin)(@\w+)?$/.test(text) && (await C.isAdmin(c.uid))) { await U.stClear(c.uid); const [t, k] = await A.homeView(); return send(c.chat, t, k); }
   if (/^\/(menu|home)(@\w+)?$/.test(text)) { const [t, k] = await U.homeScreen(c.uid); await U.stClear(c.uid); return send(c.chat, t, k); }
   if (await A.adminText(c, m)) return;
+  if (m.text && (await S.starText_(c, m)) !== false) return;
   if ((await U.onText(c, m)) !== false) return;
   const [t, k] = await U.homeScreen(c.uid); return send(c.chat, t, k);
 }
@@ -48,5 +52,6 @@ export async function onCallback(q) {
   }
   if (q.data.startsWith('admin:')) return A.adminCb(c);
   if (!(await C.user(c.uid))) await C.upsert(q.from);
+  if (q.data.startsWith('star:') && (await S.starCb(c))) return;
   if (!(await U.onCb(c))) return answer(q);
 }

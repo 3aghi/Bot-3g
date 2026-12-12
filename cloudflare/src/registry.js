@@ -12,6 +12,7 @@ import * as memberSchema from '../../bots/member/tgcloud/schema.js';
 import memberMessage from '../../bots/member/tgcloud/handlers/message.js';
 import memberCallback from '../../bots/member/tgcloud/handlers/callback_query.js';
 import memberChatMember from '../../bots/member/tgcloud/handlers/chat_member.js';
+import memberReactionCount from '../../bots/member/tgcloud/handlers/message_reaction_count.js';
 import memberMyChatMember from '../../bots/member/tgcloud/handlers/my_chat_member.js';
 import { tick as memberTick } from '../../bots/member/tgcloud/lib/mg_main.js';
 import * as uploaderSchema from '../../bots/uploader/tgcloud/schema.js';
@@ -76,7 +77,7 @@ export const MOTHER = { schema: motherSchema, handlers: { message: mMessage, cal
 
 const start = { command: 'start', description: 'شروع / منوی اصلی' };
 export const KINDS = {
-  member: { schema: memberSchema, commands: [start, { command: 'menu', description: 'منو' }], handlers: { message: memberMessage, callback_query: memberCallback, chat_member: memberChatMember, my_chat_member: memberMyChatMember }, tick: memberTick },
+  member: { schema: memberSchema, commands: [start, { command: 'menu', description: 'منو' }], handlers: { message: memberMessage, callback_query: memberCallback, chat_member: memberChatMember, my_chat_member: memberMyChatMember, message_reaction_count: memberReactionCount }, tick: memberTick },
   uploader: { schema: uploaderSchema, commands: [start], handlers: { message: uploaderMessage, callback_query: uploaderCallback, edited_message: uploaderEdited }, tick: uploaderTick },
   anon: { schema: anonSchema, commands: [start], handlers: { message: anonMessage, callback_query: anonCallback, inline_query: anonInline, chosen_inline_result: anonChosen, pre_checkout_query: anonPre }, deliver: anonDeliver, tick: anonTick },
   groupmgr: { schema: groupSchema, commands: [start], handlers: { message: groupMessage, callback_query: groupCallback }, deliver: groupDeliver },

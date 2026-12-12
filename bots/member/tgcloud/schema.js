@@ -30,3 +30,15 @@ export const traits = table('traits', { user_id: integer().primaryKey(), paid: i
 
 // هر ورود از لینک اختصاصی آگهی (برای strict_join؛ معادل order_joins پایتون)
 export const order_joins = table('order_joins', { k: text().primaryKey(), order_id: integer().notNull(), user_id: integer().notNull(), at: integer().notNull().default(0) });
+
+// آگهی دونیت استارز (معادل star_ads/star_claims پایتون)
+export const star_ads = table('star_ads', {
+  id: integer().primaryKey({ autoIncrement: true }), owner_id: integer().notNull(), chat_id: text().notNull(), chat_title: text().notNull().default(''), chat_username: text().notNull().default(''),
+  message_id: integer().notNull(), link: text().notNull().default(''), description: text().notNull().default(''), stars: integer().notNull(), reward: real().notNull(), claimed: integer().notNull().default(0),
+  baseline: integer().notNull().default(0), paid_seen: integer().notNull().default(0), status: text().notNull().default('open'), created_at: integer().notNull(), closed_at: integer().notNull().default(0),
+  close_reason: text().notNull().default(''), expires_at: integer().notNull().default(0), receipt_chat: text().notNull().default(''), receipt_msg: integer().notNull().default(0)
+});
+export const star_claims = table('star_claims', {
+  id: integer().primaryKey({ autoIncrement: true }), k: text().notNull().unique(), ad_id: integer().notNull(), user_id: integer().notNull(), stars: integer().notNull(), paid_stars: integer().notNull().default(0),
+  status: text().notNull().default('pending'), created_at: integer().notNull(), expires_at: integer().notNull(), paid_at: integer().notNull().default(0)
+});

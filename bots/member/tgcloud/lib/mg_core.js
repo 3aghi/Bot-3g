@@ -20,7 +20,7 @@ export const DEF = {
   tax_pct: '0', user_cancel_refund: '0', ton_enabled: '0', ton_rate: '1000', ton_min: '0.01', order_expiry_minutes: '0', order_expire_refund: '1',
   join_required_enabled: '0', captcha_enabled: '0', phone_enabled: '0',
   reaction_orders_enabled: '1', reaction_price_10: '1', reaction_max_quantity: '50', reaction_tax_pct: '0',
-  strict_join: '0', qm_price: '1', qm_tax_pct: '15', qm_packs: '10,25,100', banner_text: '', banner_photo: ''
+  strict_join: '0', stars_enabled: '0', stars_min_reward: '1', stars_min_qty: '1', stars_max_qty: '1000', stars_claim_minutes: '15', qm_price: '1', qm_tax_pct: '15', qm_packs: '10,25,100', banner_text: '', banner_photo: ''
 };
 // ── پلن (معادل member13_db.py): normal=رایگان، silver=پولی، pro/خالی=سلطنتی (ربات‌های قدیمی). میزبان tier را می‌دهد.
 export const tier = () => planTier() || 'pro';
@@ -341,6 +341,7 @@ export async function cancelOrder(oid, reason, extra = '', refundAllowed = true)
 export async function blockChatAndClose(chat, title = '') {
   await run('INSERT INTO blocked_chats(chat_id,title,created_at) VALUES(:c,:t,:n) ON CONFLICT(chat_id) DO UPDATE SET title=:t', { c: String(chat), t: title, n: now() });
   let n = 0; for (const o of await all("SELECT id FROM orders WHERE target_chat_id=:c AND status='open'", { c: String(chat) })) if ((await cancelOrder(o.id, 'chat_blocked', 'این کانال/گروه توسط مدیریت مسدود شد.')) !== null) n++;
+  try { await (await import('./mg_star.js')).closeStarForChat(chat, 'chat_blocked', 'این کانال توسط مدیریت مسدود شد.'); } catch {}
   return n;
 }
 export const cancelNotice = async () => ((await F('user_cancel_refund')) ? '💸 اگر خودتان آگهی را لغو کنید، یونیِ باقی‌ماندهٔ آگهی به موجودی‌تان برمی‌گردد.' : '🔥 اگر خودتان آگهی را لغو کنید، یونیِ باقی‌مانده <b>برنمی‌گردد</b>.');
@@ -361,4 +362,5 @@ export async function botChatChange(u) {
   const chat = u.chat; if (chat.type === 'private') { if (u.new_chat_member?.status === 'kicked') await run('UPDATE users SET active=0 WHERE id=:i', { i: chat.id }); return; }
   if (u.new_chat_member?.status === 'administrator') { await send(u.from.id, `✅ ربات در «${esc(chat.title || '')}» ادمین شد. حالا می‌توانید برایش آگهی ثبت کنید.`); return; }
   for (const o of await all("SELECT id FROM orders WHERE target_chat_id=:c AND status='open'", { c: String(chat.id) })) await cancelOrder(o.id, 'bot_removed', 'ربات از ادمینی این چت خارج شد؛ آگهی‌های باز لغو و وجه باقی‌مانده برگشت.');
+  try { await (await import('./mg_star.js')).closeStarForChat(chat.id, 'bot_removed', 'ربات از ادمینی این کانال خارج شد؛ آگهی باز لغو و وجه باقی‌مانده برگشت.'); } catch {}
 }

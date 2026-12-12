@@ -183,4 +183,28 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطن�
   ok('دوستان من و برترین دعوت‌کنندگان');
 }
 
+// آگهی دونیت استارز
+{
+  const S = await import('../bots/member/tgcloud/lib/mg_star.js'); const OWN = 9501, U1 = 9502, U2 = 9503;
+  globalThis.__saghiTier = () => 'pro';
+  await db.run("INSERT OR REPLACE INTO settings(key,value) VALUES('stars_enabled','1')");
+  for (const x of [OWN, U1, U2]) { await pm(x, '/start'); take(); }
+  await C.addBal(OWN, 100, 'test'); const b0 = await C.bal(OWN), u10 = await C.bal(U1), u20 = await C.bal(U2), near = (x, y) => Math.abs(x - y) < 1e-6;
+  assert.deepEqual(S.reactionTarget('https://t.me/chan_a/55'), ['@chan_a', 55]); assert.deepEqual(S.reactionTarget('https://t.me/c/123/9'), ['-100123', 9]); assert.equal(S.reactionTarget('https://t.me/chan_a'), null);
+  const aid = await S.createStarAd(OWN, { id: '-100555', title: 'کانال استار', username: '@chan_a' }, 55, 'https://t.me/chan_a/55', 'توضیح', 10, 2, 0);
+  assert.ok(aid); assert.ok(near(await C.bal(OWN), b0 - 20));
+  assert.equal((await S.starRegister(aid, OWN, 1)).code, 'own'); assert.equal((await S.starRegister(aid, U1, 11)).code, 'too_many');
+  assert.equal((await S.starRegister(aid, U1, 4)).code, 'ok'); assert.equal((await S.starRegister(aid, U1, 1)).code, 'exists'); assert.equal((await S.starRegister(aid, U2, 6)).code, 'ok');
+  take(); await S.onReactionCount({ chat: { id: -100555 }, message_id: 55, reactions: [{ type: { type: 'paid' }, total_count: 3 }] });
+  assert.equal((await S.starRow(aid)).claimed, 0, 'U1 needs 4');
+  await S.onReactionCount({ chat: { id: -100555 }, message_id: 55, reactions: [{ type: { type: 'paid' }, total_count: 10 }] });
+  assert.equal((await S.starRow(aid)).status, 'done'); assert.ok(near(await C.bal(U1), u10 + 8)); assert.ok(near(await C.bal(U2), u20 + 12));
+  const aid2 = await S.createStarAd(OWN, { id: '-100555', title: 'کانال استار', username: '@chan_a' }, 56, '', '', 5, 3, 0); assert.ok(near(await C.bal(OWN), b0 - 35));
+  await db.run("UPDATE settings SET value='1' WHERE key='user_cancel_refund'"); await db.run("INSERT OR REPLACE INTO settings(key,value) VALUES('user_cancel_refund','1')");
+  take(); await cb(U1, 'star:list:0'); c = take(); assert.ok(has(c, 'editMessageText', p => /آگهی‌های استارز/.test(p.text)));
+  await cb(OWN, 'star:cancelok:' + aid2); assert.equal((await S.starRow(aid2)).status, 'cancelled'); assert.ok(near(await C.bal(OWN), b0 - 20));
+  assert.equal(await S.cancelStarAd(aid2, 'x'), null);
+  delete globalThis.__saghiTier; ok('آگهی دونیت استارز: ثبت‌نام، تسویهٔ صف، تکمیل، لغو و بازگشت وجه');
+}
+
 console.log(`\nmember: ${pass} tests passed`);

@@ -91,7 +91,7 @@ async function freeHub(c, notice = null) {
     `👥 <b>دعوت دوستان</b> — هر دوست فعال <b>${money(await Sf('referral_reward'))}🦄</b>` + (pb > 0 ? ` (دوست پرمیوم: <b>+${money(pb)}🦄</b> بیشتر)` : '')];
   if (daily) lines.push('🎁 <b>یونی روزانه</b> — هر روز یک بار بزن و یونی بگیر');
   if (pct > 0) lines.push('', `🏅 سطح شما <b>${u.level}</b> است: روی همهٔ این راه‌ها <b>${money(pct)}٪</b> بونوس می‌گیرید.`);
-  const done = await C.dailyDone(c.uid), rows = [[B('📣 آگهی‌ها در ربات', 'ads:0', 'primary'), ...(url ? [B('📢 کانال آگهی‌ها', null, 'primary', url)] : [])], [B('👥 دعوت دوستان', 'ref:menu', 'success'), ...(daily ? [B(done ? '✅ امروز گرفتی' : '🎁 یونی روزانه', 'daily:claim', done ? 'primary' : 'success')] : [])], [HOME()]];
+  const done = await C.dailyDone(c.uid), rows = [[B('📣 آگهی‌ها در ربات', 'ads:0', 'primary'), ...(url ? [B('📢 کانال آگهی‌ها', null, 'primary', url)] : [])], ...((await F('stars_enabled')) ? [[B('⭐ آگهی‌های استارز (دونیت و پاداش)', 'star:list:0', 'success')]] : []), [B('👥 دعوت دوستان', 'ref:menu', 'success'), ...(daily ? [B(done ? '✅ امروز گرفتی' : '🎁 یونی روزانه', 'daily:claim', done ? 'primary' : 'success')] : [])], [HOME()]];
   void s; return show(c, P('🎁 یونی رایگان', ...lines, { hint: '💡 یونی فقط برای ثبت سفارش خرج می‌شود و قابل برداشت نیست.' }), K(...rows));
 }
 async function dailyClaim(c) {
@@ -158,7 +158,7 @@ async function walletUse(c) {
 async function acct(c) {
   await stClear(c.uid); const u = await user(c.uid), s = await C.summary(c.uid);
   await answer(c.q); return show(c, P('👤 حساب من', `🆔 <code>${c.uid}</code>`, `🦄 موجودی: <b>${money(u.balance)}🦄</b>   🏅 سطح <b>${u.level}</b>`, `📢 عضویت‌ها: <b>${s.joined}</b>   👥 دوستان فعال: <b>${s.refs}</b>`, `📦 آگهی باز: <b>${s.orders_open}</b>`),
-    K([B('💰 دارایی‌ها', 'wallet', 'success'), B('🏅 سطح من', 'lvl:me')], [B('📦 آگهی‌های من', 'order:mine'), B('🔄 انتقال', 'xfer:new')], [HOME()]));
+    K([B('💰 دارایی‌ها', 'wallet', 'success'), B('🏅 سطح من', 'lvl:me')], [B('📦 آگهی‌های من', 'order:mine'), B('🔄 انتقال', 'xfer:new')], ...((await F('stars_enabled')) ? [[B('⭐ آگهی‌های استارز من', 'star:mine')]] : []), [HOME()]));
 }
 
 // ── رفرال ──
@@ -201,7 +201,7 @@ async function orderStart(c) {
   await answer(c.q);
   return show(c, P('👥 خرید ممبر', 'کانال یا گروهی که می‌خواهید ممبر بگیرد را بفرستید:', '• <code>@username</code> یا لینک عمومی', '• آیدی عددی (مثل <code>-1001234567890</code>)', '• یا یک پیام از کانالتان را همین‌جا <b>فوروارد</b> کنید', '',
     '<b>📋 سیستم چطور کار می‌کند؟</b>', '1️⃣ ربات باید <b>ادمین</b> آن کانال/گروه باشد (دسترسی «دعوت کاربران») و شما هم ادمین آن باشید.', '2️⃣ تعداد ممبر و پاداش هر عضو را تعیین می‌کنید؛ هزینهٔ کل همان لحظه کم می‌شود.', '3️⃣ آگهی با لینک اختصاصی در کانال آگهی‌ها و ربات نمایش داده می‌شود.', '4️⃣ با تکمیل ظرفیت، آگهی و لینکش بسته می‌شود.'),
-    K([B('➕ افزودن به کانال', null, 'success', `https://t.me/${un}?startchannel=true&admin=invite_users+post_messages`), B('➕ افزودن به گروه', null, 'success', `https://t.me/${un}?startgroup=true&admin=invite_users`)], [B('⚡ سفارش سریع با بستهٔ آماده', 'qm:menu', 'success')], [B('🔙 بازگشت', 'home', 'danger')]));
+    K([B('➕ افزودن به کانال', null, 'success', `https://t.me/${un}?startchannel=true&admin=invite_users+post_messages`), B('➕ افزودن به گروه', null, 'success', `https://t.me/${un}?startgroup=true&admin=invite_users`)], [B('⚡ سفارش سریع با بستهٔ آماده', 'qm:menu', 'success')], ...((await F('stars_enabled')) ? [[B('⭐ ثبت آگهی دونیت استارز', 'star:info', 'primary')]] : []), [B('🔙 بازگشت', 'home', 'danger')]));
 }
 // ── سفارش سریع ممبر (بستهٔ آماده) ──
 async function quickMenu(c) {
