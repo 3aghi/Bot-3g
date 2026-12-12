@@ -252,7 +252,7 @@ setTimeout(function(){const a=document.getElementById("app");if(a&&a.dataset.loa
 
 /* ───── ثابت‌ها ───── */
 const KIND_ICON={member13:"users-plus",selfbot:"bolt-sq",gifthunter:"target",groupmgr:"shield-check",saghipool:"coins",mediabot:"film",anonbot:"ghost",contest:"trophy",storebuilder:"bag",gamebot:"gamepad",ultrabot:"star",reactionbot:"heart",uploader:"cloud-up"};
-const TX_LABEL={deposit:"شارژ",referral:"پاداش زیرمجموعه",transfer_in:"انتقال دریافتی",transfer_out:"انتقال ارسالی",purchase:"خرید",withdraw_hold:"درخواست برداشت",withdraw_reject:"بازگشت برداشت",restore:"بازگشت وجه",refund:"بازگشت وجه",admin_add:"شارژ مدیر",admin_sub:"کسر مدیر",commission:"کمیسیون",wide_claim:"درآمد گسترده",game_win:"برد بازی",wide_refund:"بازگشت کمپین",wheel_win:"جایزهٔ چرخش",task_reward:"جایزهٔ مأموریت",stake_lock:"واریز به استیک",stake_return:"بازگشت اصل استیک",stake_profit:"سود استیک"};
+const TX_LABEL={deposit:"شارژ",referral:"پاداش زیرمجموعه",transfer_in:"انتقال دریافتی",transfer_out:"انتقال ارسالی",purchase:"خرید",withdraw_hold:"درخواست برداشت",withdraw_reject:"بازگشت برداشت",restore:"بازگشت وجه",refund:"بازگشت وجه",admin_add:"شارژ مدیر",admin_sub:"کسر مدیر",commission:"کمیسیون",wide_claim:"درآمد گسترده",game_win:"برد بازی",wide_refund:"بازگشت کمپین",wheel_win:"جایزهٔ چرخش",task_reward:"جایزهٔ مأموریت",stake_lock:"واریز به استیک",stake_return:"بازگشت اصل استیک",stake_profit:"سود استیک",check:"جایزهٔ چک",check_fund:"بلوکهٔ چک",check_back:"برگشت چک"};
 const TX_ICON={deposit:"down",referral:"gift",transfer_in:"inbox",transfer_out:"send",purchase:"bag",withdraw_hold:"up",withdraw_reject:"undo",restore:"undo",refund:"undo",admin_add:"plus",admin_sub:"minus",commission:"percent",wide_claim:"globe",game_win:"trophy",wide_refund:"undo",wheel_win:"gift",task_reward:"gift"};
 const WD_STATUS={pending:["در انتظار","warn"],paid:["پرداخت شد","good"],rejected:["رد شد","bad"]};
 const ORD_ST={paid:["در انتظار تحویل","warn"],delivered:["تحویل شد","good"],refunded:["برگشت خورد","off"],failed:["ناموفق","bad"]};
@@ -434,7 +434,7 @@ sec("گزارش اختصاصی "+esc(b.kind_name),"chart")+'<div class="card">'+
 /* ───── درآمد ───── */
 function vEarn(){LOAD.income();LOAD.wide();const me=S.me,i=S.income,wd=S.wide;
 let h=hero("درآمد و دعوت","زیرمجموعه‌گیری، لینک گسترده و کیف پول درآمد",false,"gift");
-h+=vStake();
+h+=vStake()+vChecks();
 h+=sec("لینک دعوت من","link")+'<div class="card"><div class="codebox">'+esc(me.ref_link||"—")+'</div><div class="flex" style="margin-top:10px"><button class="btn sm" data-a="copyRef">'+I("copy")+'کپی</button><button class="btn sm ghost" data-a="shareRef">'+I("share")+'اشتراک</button></div><div class="row" style="margin-top:8px"><span>زیرمجموعه‌ها</span><b>'+fa(me.ref_count)+'</b></div><div class="row"><span>پاداش هر شارژ دوستانت</span><b>'+fa(me.ref_pct)+'٪</b></div><div class="row"><span>درآمد زیرمجموعه</span><b>'+money("ton",me.ref_earned.ton)+" · "+money("stars",me.ref_earned.stars)+'</b></div></div>';
 if(wd&&wd.enabled){const s=wd.stats||{};h+=sec("درآمد گسترده","globe")+'<div class="card"><div class="muted">هر ۱۰۰۰ ممبر ماندگار = <b>'+tonF(wd.rate)+'</b> تون (هر مضرب '+fa(wd.unit)+' جداگانه). مهلت نگه‌داری '+fa(wd.hold)+' ساعت.</div><div class="row"><span>ورودی‌های کل</span><b>'+fa(s.total)+'</b></div><div class="row"><span>ماندگار</span><b>'+fa(s.active)+'</b></div><div class="row"><span>قابل برداشت الان</span><b>'+fa(s.claimable)+'</b></div><div class="row"><span>پرداخت‌شده</span><b>'+fa(s.paid)+'</b></div><div class="flex" style="margin-top:10px"><button class="btn sm" data-a="wlink">'+I("link")+'لینک مخصوص من</button><button class="btn sm good" data-a="wclaim">'+I("ton")+'برداشت درآمد</button></div></div>'}
 h+=vBoostEarn()+vTasks();
@@ -1752,6 +1752,61 @@ gtCap:(v,b)=>run(b,async()=>{await gateCap();openGate()}),
 gtAns:(v,b)=>run(b,async()=>{const r=await api("/api/mini/gate/answer",{a:v,dev:devId()});if(!r.ok){S.gc=r.captcha||null;toast(r.error||"جواب درست نبود",1);openGate();return}S.gc=null;await gateLoad(true);if(S.gt&&S.gt.need&&S.gt.need.length)openGate();else{closeSheet();toast("تأیید شد");render()}}),
 gtPhone:(v,b)=>run(b,async()=>{if(!tg||!tg.requestContact)throw Error("نسخهٔ تلگرام شما ارسال شماره را پشتیبانی نمی‌کند؛ تلگرام را به‌روز کن یا در چت ربات شماره را بفرست.");await new Promise(res=>tg.requestContact(()=>res()));await new Promise(r=>setTimeout(r,1800));await gateLoad(true);if(S.gt&&S.gt.need&&S.gt.need.length)openGate();else{closeSheet();toast("تأیید شد");render()}})});
 const __api0=api;api=function(p,b){return __api0(p,b).catch(e=>{if(e&&/^GATE:/.test(e.message||"")){gateLoad(true).then(()=>openGate());e=Error("اول شرط‌های ورود را کامل کن")}throw e})};
+
+/* ───── چک‌ها (تب درآمد): فعال‌سازی، ساخت، لغو ───── */
+LOAD.checks=()=>ensure("checks","/api/mini/checks");
+const ckCond=c=>[c.channels.length?"عضویت "+fa(c.channels.length)+" کانال":"",c.cap?"کپچا":"",c.phone?"تأیید شماره":"",c.dev?"یک‌بار برای هر دستگاه":"",c.ipc?"کپچای IP":""].filter(Boolean).join(" · ")||"بدون شرط";
+function ckPrize(c){return (c.act?'فعال‌سازی '+money(c.cur,c.act):"")+(c.act&&c.ref?" + ":"")+(c.ref?'دعوت '+money(c.cur,c.ref):"")}
+function vChecks(){LOAD.checks();const k=S.checks;
+let h=sec("چک‌ها (جایزهٔ فعال‌سازی و دعوت)","gift",'<a data-a="ckNew">ساخت چک</a>');
+if(!k)return h+'<div class="card">'+skel(2)+'</div>';
+const list=k.active||[],mine=(k.mine||[]).filter(x=>x.status==="active");
+h+='<div class="card">'+(list.length?list.map(c=>'<button class="row" style="width:100%;text-align:right" data-a="ckView" data-v="'+c.id+'"><span>'+I("gift")+" #"+fa(c.id)+(c.free?" · رسمی":"")+'<br><small class="muted">'+ckPrize(c)+" · "+fa(c.left)+' باقی</small></span>'+(c.claimed?pillF("گرفتی","good"):"")+'</button>').join(""):empty("gift","فعلاً چک فعالی نیست."))+'</div>';
+if(mine.length)h+='<div class="card" style="margin-top:10px"><b>چک‌های فعال من</b>'+mine.map(c=>'<button class="row" style="width:100%;text-align:right" data-a="ckView" data-v="'+c.id+'"><span>#'+fa(c.id)+" · "+fa(c.used)+"/"+fa(c.n)+'</span><small class="muted">'+ckPrize(c)+'</small></button>').join("")+'</div>';
+return h}
+function ckFind(id){const k=S.checks||{};return (k.active||[]).concat(k.mine||[]).find(x=>String(x.id)===String(id))}
+function ckSheet(id){const c=ckFind(id);if(!c)return;const k=S.checks||{};
+const link=k.bot?"https://t.me/"+k.bot+"?start=chk"+c.id+"_"+S.me.id:"";
+sheet("چک #"+fa(c.id)+(c.title?" — "+esc(c.title):""),
+'<div class="row"><span>جایزهٔ فعال‌سازی</span><b>'+(c.act?money(c.cur,c.act):"—")+'</b></div><div class="row"><span>جایزهٔ دعوت</span><b>'+(c.ref?money(c.cur,c.ref):"—")+'</b></div><div class="row"><span>ظرفیت</span><b>'+fa(c.used)+" از "+fa(c.n)+'</b></div><div class="row"><span>شرط‌ها</span><b style="font-size:12px">'+ckCond(c)+'</b></div>'+
+(c.channels.length?c.channels.map(x=>'<div class="row"><span>'+I("link")+esc(x.title||"کانال")+'</span>'+(x.url?'<a data-a="gateOpen" data-v="'+esc(x.url)+'">باز کردن</a>':"")+'</div>').join(""):"")+
+'<div class="flex" style="margin-top:12px">'+(!c.mine&&c.status==="active"&&c.left>0&&!c.claimed?'<button class="btn" data-a="ckClaim" data-v="'+c.id+'">'+I("gift")+'فعال‌سازی</button>':"")+(link?'<button class="btn ghost" data-a="ckShare" data-v="'+c.id+'">'+I("share")+'لینک دعوت من</button>':"")+(c.mine&&c.status==="active"?'<button class="btn ghost" data-a="ckCancel" data-v="'+c.id+'">لغو و برگشت</button>':"")+'</div>'+
+'<small class="muted" style="display:block;margin-top:8px">هر کس با «لینک دعوت من» این چک را فعال کند، جایزهٔ دعوت به تو می‌رسد.</small>')}
+function ckNeedSheet(r){const c=r.check;let h=r.error?'<div class="note warn">'+I("warn")+'<div>'+esc(r.error)+'</div></div>':"";
+r.need.forEach(n=>{
+if(n.k==="join")n.channels.forEach(x=>{h+='<div class="row"><span class="gk '+(x.joined?"ok":"no")+'">'+I(x.joined?"check-c":"x-c")+'عضو '+esc(x.title||"کانال")+'</span>'+(x.joined?"":'<button class="btn sm" data-a="gateOpen" data-v="'+esc(x.url||"")+'">باز کردن</button>')+'</div>'});
+else if(n.k==="phone")h+='<div class="row"><span class="gk no">'+I("x-c")+'تأیید شماره</span><button class="btn sm" data-a="ckPhone" data-v="'+c.id+'">ارسال شماره</button></div>';
+else if(n.k==="device")h+='<div class="row"><span class="gk no">'+I("x-c")+'شناسهٔ دستگاه نامعتبر است؛ مینی‌اپ را دوباره باز کن</span></div>';
+else if(n.k==="captcha")h+='<div style="margin:10px 0 6px;font-weight:700;text-align:center" dir="ltr">'+esc(n.q)+'</div><div class="flex" style="gap:8px;justify-content:center">'+n.opts.map(o=>'<button class="btn sm" data-a="ckAns" data-v="'+c.id+":"+o+'">'+o+'</button>').join("")+'</div>'});
+h+='<button class="btn full" style="margin-top:12px" data-a="ckClaim" data-v="'+c.id+'">'+I("refresh")+'بررسی دوباره</button>';
+sheet("شرط‌های چک #"+fa(c.id),"<div>"+h+"</div>","برای دریافت جایزه این شرط‌ها را کامل کن")}
+async function ckNet(){const u=S.checks&&S.checks.ip_url;if(!u)return;try{const r=await fetch(u,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({initData:getInit()})});if(!r.ok)throw 0}catch(e){throw Error("بررسی شبکه ممکن نشد؛ کمی بعد دوباره تلاش کن.")}}
+async function ckDo(id,a){const c=ckFind(id);if(c&&c.ipc)await ckNet();const r=await api("/api/mini/checks/claim",{id:Number(id),dev:devId(),a:a==null?undefined:a});
+if(r.ok){closeSheet();S.checks=null;await reloadMe();toast("جایزه به کیف پولت اضافه شد: "+money(r.cur,r.got));render();return}
+ckNeedSheet(r)}
+function ckNewSheet(cur){cur=cur||(S._ckd&&S._ckd.cur)||"ton";const d=S._ckd||{},k=S.checks||{},b=k.balance||{};
+const chk=(id,t,on)=>'<label class="row" style="cursor:pointer"><span>'+t+'</span><input id="'+id+'" type="checkbox" '+(on?"checked":"")+'></label>';
+sheet(I("gift")+"ساخت چک",curChips("ckcur",cur)+
+'<small class="muted">موجودی آزاد: '+(cur==="ton"?money("ton",(b.ton||0)/1e9):money("stars",b.stars||0))+(k.is_owner?" · چک مالک رایگان است":" · مبلغ کل هنگام ساخت بلوکه می‌شود")+'</small>'+
+'<div class="field"><label>تعداد نفرات</label><input id="f_n" type="number" inputmode="numeric" value="'+esc(d.n||"")+'" placeholder="100"></div>'+
+'<div class="field"><label>جایزهٔ فعال‌سازی (هر نفر)</label><input id="f_act" type="number" inputmode="decimal" value="'+esc(d.act||"")+'" placeholder="'+(cur==="ton"?"0.01":"1")+'"></div>'+
+'<div class="field"><label>جایزهٔ دعوت (به دعوت‌کننده؛ خالی = بدون دعوت)</label><input id="f_ref" type="number" inputmode="decimal" value="'+esc(d.ref||"")+'" placeholder="'+(cur==="ton"?"0.03":"3")+'"></div>'+
+'<div class="field"><label>کانال‌ها (هر خط یکی، تا '+fa(k.max_ch||10)+'؛ ربات باید ادمین باشد)</label><textarea id="f_chs" rows="3" dir="ltr" placeholder="@channel">'+esc(d.chs||"")+'</textarea></div>'+
+'<div class="field"><label>عنوان (اختیاری)</label><input id="f_ttl" maxlength="60" value="'+esc(d.ttl||"")+'"></div>'+
+chk("f_cap","کپچا ریاضی",d.cap)+chk("f_phone","تأیید شماره",d.phone)+chk("f_dev","یک‌بار برای هر دستگاه",d.dev)+chk("f_ipc","کپچای IP (یک شبکه = یک حساب)",d.ipc)+chk("f_pub","نمایش در فهرست عمومی",d.pub!==false)+
+'<small class="muted" style="display:block;margin:8px 0">اگر کسی بدون لینک دعوت فعال کند، سهم دعوتش به خودت برمی‌گردد؛ با لغو چک هم باقی‌مانده برمی‌گردد.</small><button class="btn full" data-a="ckCreate" data-v="'+cur+'">ساخت چک</button>')}
+function ckGrab(cur){S._ckd={cur,n:fv("f_n"),act:fv("f_act"),ref:fv("f_ref"),chs:fv("f_chs"),ttl:fv("f_ttl"),cap:!!($("#f_cap")||{}).checked,phone:!!($("#f_phone")||{}).checked,dev:!!($("#f_dev")||{}).checked,ipc:!!($("#f_ipc")||{}).checked,pub:!!($("#f_pub")||{}).checked};return S._ckd}
+Object.assign(ACT,{
+ckNew:()=>{LOAD.checks();S._ckd=null;ckNewSheet("ton")},
+ckcur:v=>{ckGrab(v);ckNewSheet(v)},
+ckView:v=>ckSheet(v),
+ckClaim:(v,b)=>run(b,()=>ckDo(v)),
+ckAns:(v,b)=>run(b,()=>{const i=v.indexOf(":");return ckDo(v.slice(0,i),v.slice(i+1))}),
+ckPhone:(v,b)=>run(b,async()=>{if(!tg||!tg.requestContact)throw Error("نسخهٔ تلگرام شما ارسال شماره را پشتیبانی نمی‌کند؛ در چت ربات شماره را بفرست.");await new Promise(res=>tg.requestContact(()=>res()));await new Promise(r=>setTimeout(r,1800));await ckDo(v)}),
+ckShare:v=>{const k=S.checks||{};share("https://t.me/"+k.bot+"?start=chk"+v+"_"+S.me.id,"با این لینک جایزهٔ چک بگیر")},
+ckCancel:(v,b)=>run(b,async()=>{const r=await api("/api/mini/checks/cancel",{id:Number(v)});closeSheet();S.checks=null;await reloadMe();toast(r.back?"لغو شد؛ "+money(r.cur,r.back)+" برگشت":"لغو شد");render()}),
+ckCreate:(v,b)=>run(b,async()=>{const d=ckGrab(v);const r=await api("/api/mini/checks/create",{cur:v,n:d.n,act:d.act,ref:d.ref,channels:d.chs.split(/[\n,\s]+/).filter(Boolean),title:d.ttl,cap:d.cap,phone:d.phone,dev:d.dev,ipc:d.ipc,pub:d.pub});S._ckd=null;closeSheet();S.checks=null;await reloadMe();toast("چک ساخته شد");render();if(r.link)copy(r.link)})
+});
 
 // صفحهٔ واردکردن داده‌های v32 (فقط مالک): مینی‌اپ را با startapp=import باز کن.
 (function(){

@@ -22,6 +22,7 @@ import * as AP from './apicreds_routes.js';
 import * as AIR from './ai_routes.js';
 import * as SK from './stake_routes.js';
 import * as GT from './gate_routes.js';
+import * as CK from './check_routes.js';
 
 // [method, pattern, handler]. بخش‌های منتقل‌نشده صریحاً NOT_PORTED برمی‌گردانند (نه داده‌ی جعلی).
 const ROUTES = [
@@ -32,6 +33,10 @@ const ROUTES = [
   ['GET', '/api/mini/overview', MB.overview],
   ['GET', '/api/mini/bots', MB.bots],
   ['GET', '/api/mini/income', IR.income],
+  ['GET', '/api/mini/checks', CK.checksGet],
+  ['POST', '/api/mini/checks/create', CK.checkCreate],
+  ['POST', '/api/mini/checks/claim', CK.checkClaim],
+  ['POST', '/api/mini/checks/cancel', CK.checkCancel],
   ['GET', '/api/mini/stake', SK.stakeGet],
   ['POST', '/api/mini/stake/open', SK.stakeOpen],
   ['POST', '/api/mini/stake/claim', SK.stakeClaim],

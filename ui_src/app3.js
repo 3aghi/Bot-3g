@@ -18,7 +18,7 @@ sec("گزارش اختصاصی "+esc(b.kind_name),"chart")+'<div class="card">'+
 /* ───── درآمد ───── */
 function vEarn(){LOAD.income();LOAD.wide();const me=S.me,i=S.income,wd=S.wide;
 let h=hero("درآمد و دعوت","زیرمجموعه‌گیری، لینک گسترده و کیف پول درآمد",false,"gift");
-h+=vStake();
+h+=vStake()+vChecks();
 h+=sec("لینک دعوت من","link")+'<div class="card"><div class="codebox">'+esc(me.ref_link||"—")+'</div><div class="flex" style="margin-top:10px"><button class="btn sm" data-a="copyRef">'+I("copy")+'کپی</button><button class="btn sm ghost" data-a="shareRef">'+I("share")+'اشتراک</button></div><div class="row" style="margin-top:8px"><span>زیرمجموعه‌ها</span><b>'+fa(me.ref_count)+'</b></div><div class="row"><span>پاداش هر شارژ دوستانت</span><b>'+fa(me.ref_pct)+'٪</b></div><div class="row"><span>درآمد زیرمجموعه</span><b>'+money("ton",me.ref_earned.ton)+" · "+money("stars",me.ref_earned.stars)+'</b></div></div>';
 if(wd&&wd.enabled){const s=wd.stats||{};h+=sec("درآمد گسترده","globe")+'<div class="card"><div class="muted">هر ۱۰۰۰ ممبر ماندگار = <b>'+tonF(wd.rate)+'</b> تون (هر مضرب '+fa(wd.unit)+' جداگانه). مهلت نگه‌داری '+fa(wd.hold)+' ساعت.</div><div class="row"><span>ورودی‌های کل</span><b>'+fa(s.total)+'</b></div><div class="row"><span>ماندگار</span><b>'+fa(s.active)+'</b></div><div class="row"><span>قابل برداشت الان</span><b>'+fa(s.claimable)+'</b></div><div class="row"><span>پرداخت‌شده</span><b>'+fa(s.paid)+'</b></div><div class="flex" style="margin-top:10px"><button class="btn sm" data-a="wlink">'+I("link")+'لینک مخصوص من</button><button class="btn sm good" data-a="wclaim">'+I("ton")+'برداشت درآمد</button></div></div>'}
 h+=vBoostEarn()+vTasks();

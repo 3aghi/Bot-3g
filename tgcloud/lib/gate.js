@@ -95,6 +95,8 @@ export async function passCaptcha(user, a, dev = '') {
   await run('INSERT INTO mk_gate(uid,cap,ts) VALUES(:u,1,:t) ON CONFLICT(uid) DO UPDATE SET cap=1,ts=:t', { u: uid, t: epoch() });
   return { ok: true };
 }
+/** شمارهٔ تأییدشدهٔ کاربر (رشتهٔ خالی = ندارد). */
+export async function phoneOf(uid) { await ensure(); return String((await get('SELECT phone FROM mk_gate WHERE uid=:u', { u: Number(uid) }))?.phone || ''); }
 /** شمارهٔ تأییدشده (فقط وقتی contact.user_id همان فرستنده باشد). */
 export async function setPhone(uid, phone) {
   await ensure();

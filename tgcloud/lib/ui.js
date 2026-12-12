@@ -22,7 +22,8 @@ export function homeKeyboard(user, miniAppUrl = appUrl()) {
   const rows = [
     [b('{users} ساخت ربات ممبرگیر', 'kind:member13', 'success')],
     [b('{plus} ساخت ربات', 'newmenu', 'success'), b('{bot} ربات‌های من', 'mine', 'primary')],
-    [b('{coin} کیف پول', 'wal'), b('🌐 گسترده', 'wd:menu'), b('{bolt} راهنما', 'help')]
+    [b('{coin} کیف پول', 'wal'), b('🌐 گسترده', 'wd:menu'), b('{bolt} راهنما', 'help')],
+    [b('🧾 چک‌ها', 'ck:menu', 'success')]
   ];
   rows.splice(2, 0, [b('🧩 سلف روی اکانتم', 'sb:home', 'primary')]);
   if (isOwner(user.id)) rows.splice(2, 0, [b('{hammer} پنل مالک', 'owner', 'danger')]);

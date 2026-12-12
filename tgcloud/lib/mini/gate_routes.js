@@ -7,7 +7,7 @@ const MAP = [
   [/^\/api\/mini\/(build|apicreds)(\/|$)/, 'build'], [/^\/api\/mini\/bots\/[^/]+/, 'build'],
   [/^\/api\/mini\/market(\/|$)/, 'market'],
   [/^\/api\/mini\/(fun|pvp|wheel)(\/|$)/, 'fun'],
-  [/^\/api\/mini\/(income|stake|wide|react|boost|tasks|linkdoni|billboards)(\/|$)/, 'earn'],
+  [/^\/api\/mini\/(income|checks|stake|wide|react|boost|tasks|linkdoni|billboards)(\/|$)/, 'earn'],
   [/^\/api\/mini\/(wallet|deposit|withdraw|transfer|support)(\/|$)/, 'home']
 ];
 export const tabOf = path => { for (const [re, t] of MAP) if (re.test(path)) return t; return ''; };

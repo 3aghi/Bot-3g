@@ -9,7 +9,7 @@ export const ICON = { ton: '💎', stars: '⭐' };
 export const NAME = { ton: 'تون', stars: 'استارز' };
 export const SOURCE_LABEL = {
   deposit: 'شارژ مستقیم', referral: 'پاداش زیرمجموعه', transfer_in: 'انتقال از کاربر', refund: 'بازگشت وجه',
-  admin: 'شارژ مدیر', restore: 'بازگشت برداشت ردشده', duel: 'برد دوئل بمب', game: 'برد بازی', wheel: 'جایزهٔ چرخش', stake_profit: 'سود استیک'
+  admin: 'شارژ مدیر', restore: 'بازگشت برداشت ردشده', duel: 'برد دوئل بمب', game: 'برد بازی', wheel: 'جایزهٔ چرخش', stake_profit: 'سود استیک', check: 'جایزهٔ چک'
 };
 export const PLAN_DAYS = [1, 3, 7, 15, 30, 90, 120, 365];
 export const KINDS = ['selfbot', 'gifthunter', 'groupmgr', 'saghipool', 'mediabot', 'anonbot', 'contest', 'storebuilder', 'gamebot', 'ultrabot', 'reactionbot', 'member13', 'uploader'];
@@ -659,4 +659,31 @@ export async function couponDelete(code) {
     await run('DELETE FROM mk_coupons WHERE code=:c', { c });
     await run('DELETE FROM mk_coupon_uses WHERE code=:c', { c });
   }, `coupon_delete ${c}`);
+}
+
+// ───────────────────────── چک (کمپین جایزه) ─────────────────────────
+/** بلوکهٔ پول چک از موجودی «آزاد» سازنده (استارز قفل‌شده مصرف نمی‌شود). مالک رایگان است. true = موفق. */
+export async function checkFund(uid, cur, amt, free = false) {
+  amt = toInt(amt);
+  if (free) return true;
+  return withTx('check_fund', async t => (await debit(t, toInt(uid), cur, amt, 'check_fund', 'ساخت چک', 'check', true)) !== null, `check_fund ${uid} ${cur} ${amt}`);
+}
+/** تسویهٔ یک فعال‌سازی: A به فعال‌کننده، R به دعوت‌کننده (اگر نبود به سازنده برمی‌گردد؛ مالک: سوخت/بدون بازگشت). */
+export async function checkPay(creator, free, cur, user, act, refUser, refAmt, checkId) {
+  act = toInt(act); refAmt = toInt(refAmt);
+  await ensureUser(user);
+  return withTx('check_pay', async t => {
+    if (act > 0) await credit(t, toInt(user), cur, act, 'check', toInt(creator), `جایزهٔ فعال‌سازی چک #${checkId}`, `check:${checkId}`, 'check');
+    if (refAmt > 0) {
+      if (refUser) await credit(t, toInt(refUser), cur, refAmt, 'check', toInt(creator), `جایزهٔ دعوت چک #${checkId}`, `check:${checkId}`, 'check');
+      else if (!free) await credit(t, toInt(creator), cur, refAmt, 'refund', 0, `برگشت سهم دعوت چک #${checkId}`, `check:${checkId}`, 'check_back');
+    }
+    return true;
+  }, `check_pay #${checkId}`);
+}
+/** برگشت باقی‌ماندهٔ چک به سازنده (لغو). مالک: چیزی برنمی‌گردد. */
+export async function checkReturn(creator, free, cur, amt, checkId) {
+  amt = toInt(amt);
+  if (free || !(amt > 0)) return true;
+  return withTx('check_back', async t => { await credit(t, toInt(creator), cur, amt, 'refund', 0, `برگشت چک #${checkId}`, `check:${checkId}`, 'check_back'); return true; }, `check_back #${checkId}`);
 }
