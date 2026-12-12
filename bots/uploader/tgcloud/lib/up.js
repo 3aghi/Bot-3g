@@ -58,6 +58,7 @@ export async function tick() {
   const due = await all('SELECT id,chat_id,message_id FROM del_queue WHERE at<=:n ORDER BY at LIMIT 100', { n: now() });
   for (const r of due) { await tg('deleteMessage', { chat_id: r.chat_id, message_id: r.message_id }); await run('DELETE FROM del_queue WHERE id=:i', { i: r.id }); }
   await run('DELETE FROM draft_items WHERE ts>0 AND ts<:t', { t: now() - 1800 });
+  await bcAuto();
   return true;
 }
 /** ویرایش پیامِ پیش‌نویس (کپشن/متن/فایل) قبل از ساخت لینک، آیتم ذخیره‌شده را عوض می‌کند. */
@@ -112,27 +113,57 @@ async function sendItem(chat_id, it, protect) {
   if (!NO_CAPTION.includes(it.kind) && it.body) { p.caption = it.body; if (ents.length) p.caption_entities = ents; }
   return tg(MEDIA[it.kind], p);
 }
+const HOURS = [[0, 'بدون انقضا'], [1, '۱ ساعت'], [24, '۱ روز'], [168, '۷ روز'], [720, '۳۰ روز']], MAXES = [0, 10, 50, 100, 500, 1000];
+const day = () => new Date((now() + 12600) * 1000).toISOString().slice(0, 10);
+/** بررسی وضعیت لینک؛ متن خطا یا null. */
+function linkProblem(lk) {
+  if (lk.paused) return '⏸ این لینک موقتاً غیرفعال است.';
+  if (lk.expires_at && lk.expires_at <= now()) return '⌛ مهلت این لینک تمام شده است.';
+  if (lk.max_opens && lk.opens >= lk.max_opens) return '🚫 ظرفیت دریافت این لینک تکمیل شده است.';
+  return null;
+}
 export async function deliver(uid, chat_id, code) {
-  const lk = await get('SELECT code FROM links WHERE code=:c', { c: code });
+  const lk = await get('SELECT * FROM links WHERE code=:c', { c: code });
   const items = lk ? await all('SELECT kind,file_id,body,ents FROM items WHERE code=:c ORDER BY pos', { c: code }) : [];
   if (!items.length) return send(chat_id, '❌ این لینک معتبر نیست یا حذف شده است.');
-  const protect = await F('protect'), ids = [];
+  const u0 = await get('SELECT banned FROM users WHERE user_id=:u', { u: uid });
+  if (u0?.banned) return send(chat_id, '🚫 دسترسی شما مسدود شده است.');
+  const prob = linkProblem(lk); if (prob) return send(chat_id, prob);
+  if (lk.pass && !(await kvGet(`pwok:${uid}:${code}`))) { await kvSet(`pw:${uid}`, { code, n: 0 }, 600); return send(chat_id, '🔑 این لینک رمز دارد. رمز را بفرستید (لغو: /cancel):'); }
+  const protect = lk.protect >= 0 ? !!lk.protect : await F('protect'), ids = [];
   for (const it of items) { const r = await sendItem(chat_id, it, protect); if (r.ok) ids.push(r.r.message_id); }
   await run('UPDATE links SET opens=opens+1 WHERE code=:c', { c: code });
-  await userTouch(uid); await run('UPDATE users SET deliveries=deliveries+1 WHERE user_id=:u', { u: uid });
+  const fresh = !(await get('SELECT 1 AS x FROM users WHERE user_id=:u AND deliveries>0', { u: uid }));
+  await userTouch(uid); await run('UPDATE users SET deliveries=deliveries+1,last_seen=:t WHERE user_id=:u', { u: uid, t: now() });
+  await run('INSERT INTO opens_day(day,n,users) VALUES(:d,1,:f) ON CONFLICT(day) DO UPDATE SET n=n+1,users=users+:f', { d: day(), f: fresh ? 1 : 0 });
   const cfg = await motherGet('/up/cfg') || {};
   for (const [text, label, url] of [[await S('ad_text'), await S('ad_btn'), await S('ad_url')], [cfg.ad?.text || '', cfg.ad?.btn || '', cfg.ad?.url || '']]) {
     if (!text) continue;
     const r = await send(chat_id, esc(text), label && url ? kb([btn(label.slice(0, 40), null, 'success', url)]) : null);
     if (r.ok) ids.push(r.r.message_id);
   }
-  const sec = Number(await S('autodel')) || 0;
+  const sec = lk.autodel >= 0 ? lk.autodel : Number(await S('autodel')) || 0;
   if (sec > 0 && ids.length) {
     const n = await send(chat_id, `⏱ این پیام‌ها پس از <b>${fmtSec(sec)}</b> حذف می‌شوند؛ آن‌ها را ذخیره یا فوروارد کنید.`);
     if (n.ok) ids.push(n.r.message_id);
     for (const id of ids) await run('INSERT INTO del_queue(chat_id,message_id,at) VALUES(:c,:m,:a)', { c: chat_id, m: id, a: now() + sec });
   }
+  if (lk.max_opens && lk.opens + 1 >= lk.max_opens) await send(lk.creator_id, `ℹ️ لینک <code>${esc(code)}</code> به سقف ${lk.max_opens} دریافت رسید و دیگر کار نمی‌کند.`);
   return ids;
+}
+/** صفحهٔ مدیریت یک لینک */
+export async function linkDetail(code) {
+  const l = await get('SELECT * FROM links WHERE code=:c', { c: code }); if (!l) return [panel('🔗 لینک', ['پیدا نشد.']), kb([btn('🔙 لینک‌ها', 'ln:0', 'danger')])];
+  const n = (await get('SELECT COUNT(*) AS n FROM items WHERE code=:c', { c: code })).n, link = `https://t.me/${await botUsername()}?start=${code}`;
+  const left = l.expires_at - now(), exp = l.expires_at ? (left > 0 ? (left >= 7200 ? `${Math.round(left / 3600)} ساعت دیگر` : `${Math.max(1, Math.round(left / 60))} دقیقه دیگر`) : 'منقضی شد') : 'ندارد';
+  const text = panel(`🔗 ${esc(l.title || code)}`, [`<code>${esc(link)}</code>`, `📦 ${n} آیتم · 👁 ${l.opens}${l.max_opens ? ' / ' + l.max_opens : ''}`, `وضعیت: <b>${l.paused ? '⏸ غیرفعال' : '▶️ فعال'}</b>`, `⌛ انقضا: <b>${exp}</b>`,
+    `🔑 رمز: <b>${l.pass ? 'دارد' : 'ندارد'}</b>`, `🔒 محافظت: <b>${l.protect < 0 ? 'طبق تنظیمات' : l.protect ? 'روشن' : 'خاموش'}</b>`, `⏱ حذف خودکار: <b>${l.autodel < 0 ? 'طبق تنظیمات' : l.autodel ? fmtSec(l.autodel) : 'خاموش'}</b>`]);
+  return [text, kb([btn(l.paused ? '▶️ فعال کن' : '⏸ غیرفعال کن', `lp:${code}`, l.paused ? 'success' : ''), btn('✏️ عنوان', `lt:${code}`)],
+    [btn('🔑 رمز', `lw:${code}`), btn('🔒 محافظت', `lr:${code}`), btn('⏱ حذف خودکار', `la:${code}`)],
+    HOURS.map(([h, t]) => btn(t, `le:${code}:${h}`)).slice(0, 3), HOURS.map(([h, t]) => btn(t, `le:${code}:${h}`)).slice(3),
+    MAXES.slice(0, 3).map(m => btn(m ? `👁 سقف ${m}` : '👁 بی‌سقف', `lm:${code}:${m}`)), MAXES.slice(3).map(m => btn(`👁 سقف ${m}`, `lm:${code}:${m}`)),
+    [btn('➕ افزودن آیتم', `lx:${code}`, 'success'), btn('📤 اشتراک', null, 'success', 'https://t.me/share/url?url=' + encodeURIComponent(link))],
+    [btn('🗑 حذف', `ldc:${code}`, 'danger'), btn('🔙 لینک‌ها', 'ln:0')])];
 }
 export async function openLink(uid, chat_id, code, editQ = null) {
   const g = await gate(uid);
@@ -167,7 +198,7 @@ export async function cfgPanel() {
     [btn('➕ کانال جوین اجباری', 'cf:in:fj', 'success')]];
   if (fj.length) rows.push(fj.slice(0, 4).map((x, i) => btn(`🗑 ${x.title || x.chat_id}`.slice(0, 28), `fjr:${i}`, 'danger')));
   rows.push([btn('📝 متن تبلیغ', 'cf:in:ad_text'), btn('🔘 دکمهٔ تبلیغ', 'cf:in:ad_btn')],
-    [btn('👋 متن خوشامد', 'cf:in:welcome'), btn('🌐 گسترده', 'cf:t:wide_on', await st('wide_on'))], [btn('🔙 پنل', 'pn', 'danger')]);
+    [btn('👋 متن خوشامد', 'cf:in:welcome'), btn('🌐 گسترده', 'cf:t:wide_on', await st('wide_on'))], [btn('📣 ارسال همگانی به کاربران', 'cf:in:bcast')], [btn('🔙 پنل', 'pn', 'danger')]);
   return [text, kb(...rows)];
 }
 export async function adminsPanel() {
@@ -180,14 +211,24 @@ export async function adminsPanel() {
 export async function linksPanel(page, uid) {
   const all_ = uid === ownerId() || (await permsOf(uid)).has('links');
   const where = all_ ? '' : 'WHERE creator_id=:u', wp = all_ ? {} : { u: uid }, p = { ...wp, l: 8, o: page * 8 };
-  const rows_ = await all(`SELECT l.code,l.opens,(SELECT COUNT(*) FROM items i WHERE i.code=l.code) AS n FROM links l ${where} ORDER BY created_at DESC,rowid DESC LIMIT :l OFFSET :o`, p);
+  const rows_ = await all(`SELECT l.code,l.opens,l.title,l.paused,(SELECT COUNT(*) FROM items i WHERE i.code=l.code) AS n FROM links l ${where} ORDER BY created_at DESC,rowid DESC LIMIT :l OFFSET :o`, p);
   const total = (await get(`SELECT COUNT(*) AS n FROM links ${where}`, wp)).n;
   const un = await botUsername();
-  const lines = rows_.map(r => `• <code>${esc(`https://t.me/${un}?start=${r.code}`)}</code>  (${r.n} آیتم · 👁 ${r.opens})`);
+  const lines = rows_.map(r => `${r.paused ? '⏸' : '•'} ${r.title ? '<b>' + esc(r.title) + '</b> ' : ''}<code>${esc(`https://t.me/${un}?start=${r.code}`)}</code>  (${r.n} آیتم · 👁 ${r.opens})`);
   const nav = [page > 0 ? btn('◀️', `ln:${page - 1}`) : null, (page + 1) * 8 < total ? btn('▶️', `ln:${page + 1}`) : null].filter(Boolean);
-  return [panel(`🔗 لینک‌ها (${total})`, lines.length ? lines : ['لینکی نیست.']), kb(...rows_.map(r => [btn(`🗑 حذف ${r.code}`, `ld:${r.code}`, 'danger')]), nav, [btn('🔙 پنل', 'pn', 'danger')])];
+  return [panel(`🔗 لینک‌ها (${total})`, lines.length ? lines : ['لینکی نیست.']), kb(...rows_.map(r => [btn(`🔧 ${r.title || r.code}`.slice(0, 40), `lk:${r.code}`)]), nav, [btn('🔙 پنل', 'pn', 'danger')])];
 }
 const draftView = n => [panel('📥 پیش‌نویس', [`<b>${n}</b> پیام اضافه شد.`], 'پیام‌های بیشتری بفرستید یا لینک را بسازید.'), kb([btn('🔗 ساخت لینک', 'mk', 'success'), btn('🗑 لغو', 'cl', 'danger')])];
+
+const txt_eq = (a, b2) => String(a).trim() === String(b2).trim();
+/** ارسال همگانی به کاربران ربات (دسته‌ای؛ ادامه با tick). برمی‌گرداند آیا کار باقی است. */
+export async function bcAuto() {
+  const j = await kvGet('bc'); if (!j) return false;
+  const ids = await all('SELECT user_id FROM users WHERE banned=0 AND user_id>:c ORDER BY user_id LIMIT 40', { c: j.cursor });
+  for (const u of ids) { const r = await tg('copyMessage', { chat_id: u.user_id, from_chat_id: j.from, message_id: j.mid }); r.ok ? j.ok++ : j.bad++; j.cursor = u.user_id; }
+  if (ids.length < 40) { await kvDel('bc'); await send(j.from, `📣 ارسال همگانی تمام شد.\n✅ موفق: ${j.ok} • ❌ ناموفق: ${j.bad}`); return false; }
+  await kvSet('bc', j, 86400); return true;
+}
 
 // ── هندلر پیام ──
 export async function onMessage(m) {
@@ -202,10 +243,24 @@ export async function onMessage(m) {
     if (await isStaff(uid)) { const [t, k] = await homePanel(uid); return send(chat, t, k); }
     return send(chat, esc(await S('welcome')));
   }
+  const pw = await kvGet(`pw:${uid}`);
+  if (pw && m.text && !cmd) {
+    const lk = await get('SELECT pass FROM links WHERE code=:c', { c: pw.code });
+    if (lk && txt_eq(m.text, lk.pass)) { await kvDel(`pw:${uid}`); await kvSet(`pwok:${uid}:${pw.code}`, 1, 3600); return deliver(uid, chat, pw.code); }
+    if (pw.n >= 4) { await kvDel(`pw:${uid}`); return send(chat, '❌ رمز چند بار اشتباه بود. دوباره لینک را باز کنید.'); }
+    await kvSet(`pw:${uid}`, { code: pw.code, n: pw.n + 1 }, 600); return send(chat, '❌ رمز اشتباه است؛ دوباره بفرستید.');
+  }
+  if (cmd === '/cancel' && pw) { await kvDel(`pw:${uid}`); return send(chat, '❌ لغو شد.'); }
   if (!(await isStaff(uid))) return;
+  if ((cmd === '/ban' || cmd === '/unban') && (await permsOf(uid)).has('cfg')) {
+    const id = Number((text.split(/\s+/)[1] || '').trim()); if (!id) return send(chat, `قالب: <code>${cmd} آیدی_عددی</code>`);
+    await userTouch(id); await run('UPDATE users SET banned=:b WHERE user_id=:u', { u: id, b: cmd === '/ban' ? 1 : 0 });
+    return send(chat, cmd === '/ban' ? `🚫 کاربر ${id} مسدود شد.` : `✅ کاربر ${id} آزاد شد.`);
+  }
   if (cmd === '/panel') { const [t, k] = await homePanel(uid); return send(chat, t, k); }
   if (cmd === '/cancel') { await kvDel(`st:${uid}`); await run('DELETE FROM draft_items WHERE user_id=:u', { u: uid }); await kvDel(`dmsg:${uid}`); return send(chat, '❌ لغو شد.'); }
   const st = await kvGet(`st:${uid}`);
+  if (st?.s === 'bcast' && !cmd) return handleInput(m, uid, 'bcast');
   if (st && m.text && !cmd) return handleInput(m, uid, st.s);
   if (!(await permsOf(uid)).has('up')) return;
   const it = extract(m);
@@ -248,6 +303,13 @@ async function handleInput(m, uid, state) {
     const parts = txt.split('|').map(x => x.trim()); const label = parts.shift(), url = parts.join('|').trim();
     if (!label || !/^https?:\/\//.test(url)) return send(chat, '❌ قالب: <code>متن | https://لینک</code>');
     await putS('ad_btn', label.slice(0, 40)); await putS('ad_url', url.slice(0, 300)); ok = '✅ ذخیره شد.';
+  } else if (state === 'ltitle' || state === 'lpass') {
+    const code = (await kvGet(`st:${uid}`))?.code;
+    if (code) await run(`UPDATE links SET ${state === 'ltitle' ? 'title' : 'pass'}=:v WHERE code=:c`, { c: code, v: txt.slice(0, state === 'ltitle' ? 60 : 30) });
+    await kvDel(`st:${uid}`); const [t, k] = await linkDetail(code); return send(chat, '✅ ذخیره شد.\n\n' + t, k);
+  } else if (state === 'bcast') {
+    await kvSet('bc', { from: chat, mid: m.message_id, cursor: 0, ok: 0, bad: 0 }, 86400); await kvDel(`st:${uid}`);
+    await bcAuto(); return send(chat, '📣 ارسال شروع شد؛ گزارش پایان به شما می‌رسد.');
   } else if (state === 'am') {
     if (uid !== ownerId()) return;
     if (!/^-?\d+$/.test(txt)) return send(chat, '❌ آیدی عددی ادمین را بفرستید.');
@@ -286,6 +348,13 @@ export async function onCallback(c) {
   if (d === 'mk') {
     const rows = await all('SELECT kind,file_id,body,ents FROM draft_items WHERE user_id=:u ORDER BY mid,id', { u: uid });
     if (!p.has('up') || !rows.length) return answer(c, 'چیزی برای ساخت نیست.', true);
+    const add = await kvGet(`addto:${uid}`);
+    if (add && (await get('SELECT 1 AS x FROM links WHERE code=:c', { c: add.code }))) {
+      const at = (await get('SELECT COALESCE(MAX(pos),-1) AS m FROM items WHERE code=:c', { c: add.code })).m + 1;
+      for (let i = 0; i < rows.length; i++) await run('INSERT INTO items(code,pos,kind,file_id,body,ents) VALUES(:c,:p,:k,:f,:b,:e)', { c: add.code, p: at + i, k: rows[i].kind, f: rows[i].file_id, b: rows[i].body, e: rows[i].ents });
+      await run('DELETE FROM draft_items WHERE user_id=:u', { u: uid }); await kvDel(`dmsg:${uid}`); await kvDel(`addto:${uid}`); await answer(c, '✅ اضافه شد');
+      return show(...(await linkDetail(add.code)));
+    }
     const code = randomChars('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', 8);
     try {
       for (let i = 0; i < rows.length; i++) await run('INSERT INTO items(code,pos,kind,file_id,body,ents) VALUES(:c,:p,:k,:f,:b,:e)', { c: code, p: i, k: rows[i].kind, f: rows[i].file_id, b: rows[i].body, e: rows[i].ents });
@@ -304,9 +373,29 @@ export async function onCallback(c) {
     await answer(c);
     return show(panel('📊 آمار', [`👥 کاربران: <b>${await g('SELECT COUNT(*) AS n FROM users')}</b> (امروز ${await g('SELECT COUNT(*) AS n FROM users WHERE first_seen>:t', { t: now() - 86400 })})`,
       `🔗 لینک‌ها: <b>${await g('SELECT COUNT(*) AS n FROM links')}</b>`, `👁 بازدید کل: <b>${await g('SELECT COALESCE(SUM(opens),0) AS n FROM links')}</b>`,
-      `📦 آیتم‌ها: <b>${await g('SELECT COUNT(*) AS n FROM items')}</b>`]), kb([btn('🔙 پنل', 'pn', 'danger')]));
+      `📦 آیتم‌ها: <b>${await g('SELECT COUNT(*) AS n FROM items')}</b>`, `🚫 مسدود: <b>${await g('SELECT COUNT(*) AS n FROM users WHERE banned=1')}</b>`,
+      '', '📅 <b>۷ روز اخیر</b> (دریافت‌ها · کاربر تازه):', ...(await all('SELECT day,n,users FROM opens_day ORDER BY day DESC LIMIT 7')).map(r => `${r.day.slice(5)} → ${r.n} · ${r.users}`),
+      '', '🏆 <b>پربازدیدترین لینک‌ها</b>:', ...(await all('SELECT code,title,opens FROM links ORDER BY opens DESC LIMIT 5')).map(r => `• ${esc(r.title || r.code)} → ${r.opens}`)]), kb([btn('🔙 پنل', 'pn', 'danger')]));
   }
   if (d.startsWith('ln:')) { if (!p.has('links')) return answer(c, 'دسترسی ندارید.', true); await answer(c); return show(...(await linksPanel(Number(d.slice(3)) || 0, uid))); }
+  if (/^(lk|lp|lt|lw|lr|la|le|lm|lx|ldc|ldy):/.test(d)) {
+    if (!p.has('links')) return answer(c, 'دسترسی ندارید.', true);
+    const [k, code, v] = d.split(':'), l = await get('SELECT * FROM links WHERE code=:c', { c: code });
+    if (!l) { await answer(c, 'لینک پیدا نشد', true); return show(...(await linksPanel(0, uid))); }
+    if (k === 'lp') await run('UPDATE links SET paused=1-paused WHERE code=:c', { c: code });
+    else if (k === 'le' && HOURS.some(h => String(h[0]) === v)) await run('UPDATE links SET expires_at=:e WHERE code=:c', { c: code, e: Number(v) ? now() + Number(v) * 3600 : 0 });
+    else if (k === 'lm' && MAXES.includes(Number(v))) await run('UPDATE links SET max_opens=:m WHERE code=:c', { c: code, m: Number(v) });
+    else if (k === 'lr') await run('UPDATE links SET protect=:p WHERE code=:c', { c: code, p: l.protect < 0 ? 1 : l.protect === 1 ? 0 : -1 });
+    else if (k === 'la') { const seq = [-1, 0, 30, 60, 300, 600, 1800], i = seq.indexOf(l.autodel); await run('UPDATE links SET autodel=:a WHERE code=:c', { c: code, a: seq[(i + 1) % seq.length] }); }
+    else if (k === 'lt' || k === 'lw') {
+      if (k === 'lw' && l.pass) { await run("UPDATE links SET pass='' WHERE code=:c", { c: code }); }
+      else { await kvSet(`st:${uid}`, { s: k === 'lt' ? 'ltitle' : 'lpass', code }, 1800); await answer(c); return show(panel(k === 'lt' ? '✏️ عنوان لینک' : '🔑 رمز لینک', [k === 'lt' ? 'عنوان را بفرستید (فقط برای خودتان نمایش داده می‌شود).' : 'رمز را بفرستید (حداکثر ۳۰ نویسه).']), kb([btn('❌ انصراف', `lk:${code}`, 'danger')])); }
+    }
+    else if (k === 'lx') { await kvSet(`addto:${uid}`, { code }, 1800); await answer(c); return show(panel('➕ افزودن آیتم', ['پیام‌هایی که می‌خواهید به این لینک اضافه شود را بفرستید، بعد «🔗 ساخت لینک» را بزنید.']), kb([btn('❌ انصراف', `lk:${code}`, 'danger')])); }
+    else if (k === 'ldc') { await answer(c); return show(panel('🗑 حذف لینک', [`مطمئنید لینک <code>${esc(code)}</code> حذف شود؟ این کار برگشت ندارد.`]), kb([btn('✅ بله، حذف', `ldy:${code}`, 'danger'), btn('❌ نه', `lk:${code}`)])); }
+    else if (k === 'ldy') { await run('DELETE FROM items WHERE code=:c', { c: code }); await run('DELETE FROM links WHERE code=:c', { c: code }); await answer(c, '🗑 حذف شد'); return show(...(await linksPanel(0, uid))); }
+    await kvDel(`st:${uid}`); await answer(c); return show(...(await linkDetail(code)));
+  }
   if (d.startsWith('ld:')) {
     if (!p.has('links')) return answer(c, 'دسترسی ندارید.', true);
     const code = d.slice(3);
@@ -317,9 +406,9 @@ export async function onCallback(c) {
     if (!p.has('cfg')) return answer(c, 'دسترسی ندارید.', true);
     if (d.startsWith('cf:t:') && ['captcha', 'protect', 'wide_on'].includes(d.slice(5))) await toggle(d.slice(5), DEF[d.slice(5)]);
     else if (d.startsWith('cf:ad:') && /^\d+$/.test(d.slice(6)) && AUTODEL.includes(Number(d.slice(6)))) await putS('autodel', d.slice(6));
-    else if (d.startsWith('cf:in:') && ['fj', 'ad_text', 'ad_btn', 'welcome'].includes(d.slice(6))) {
+    else if (d.startsWith('cf:in:') && ['fj', 'ad_text', 'ad_btn', 'welcome', 'bcast'].includes(d.slice(6))) {
       const s = d.slice(6); await kvSet(`st:${uid}`, { s }, 1800);
-      const hint = { fj: 'آیدی کانال (@username) را بفرستید یا از آن فوروارد کنید. ربات باید ادمین باشد.', ad_text: 'متن تبلیغ را بفرستید.', ad_btn: 'دکمه را به شکل «متن | https://لینک» بفرستید.', welcome: 'متن خوشامد را بفرستید.' }[s];
+      const hint = { bcast: 'پیامی که باید برای همهٔ کاربران ربات فرستاده شود را بفرستید (هر نوع پیام).', fj: 'آیدی کانال (@username) را بفرستید یا از آن فوروارد کنید. ربات باید ادمین باشد.', ad_text: 'متن تبلیغ را بفرستید.', ad_btn: 'دکمه را به شکل «متن | https://لینک» بفرستید.', welcome: 'متن خوشامد را بفرستید.' }[s];
       await answer(c); return show(panel('✏️ ورودی', [hint]), kb([btn('❌ انصراف', 'cf', 'danger')]));
     } else if (d.startsWith('fjr:') && /^\d+$/.test(d.slice(4))) { const l = await fjList(); const i = Number(d.slice(4)); if (i < l.length) { l.splice(i, 1); await fjSave(l); } }
     await kvDel(`st:${uid}`); await answer(c); return show(...(await cfgPanel()));

@@ -6,10 +6,11 @@ const ddl = [
   `CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
   `CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT NOT NULL, until INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE admins(user_id INTEGER PRIMARY KEY, perms TEXT NOT NULL DEFAULT '', added_at INTEGER NOT NULL)`,
-  `CREATE TABLE links(code TEXT PRIMARY KEY, creator_id INTEGER NOT NULL, created_at INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '')`,
+  `CREATE TABLE links(code TEXT PRIMARY KEY, creator_id INTEGER NOT NULL, created_at INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '', paused INTEGER NOT NULL DEFAULT 0, pass TEXT NOT NULL DEFAULT '', expires_at INTEGER NOT NULL DEFAULT 0, max_opens INTEGER NOT NULL DEFAULT 0, protect INTEGER NOT NULL DEFAULT -1, autodel INTEGER NOT NULL DEFAULT -1)`,
+  `CREATE TABLE opens_day(day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, users INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, pos INTEGER NOT NULL, kind TEXT NOT NULL, file_id TEXT, body TEXT NOT NULL DEFAULT '', ents TEXT NOT NULL DEFAULT '[]')`,
   `CREATE TABLE draft_items(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, mid INTEGER NOT NULL, kind TEXT NOT NULL, file_id TEXT, body TEXT NOT NULL DEFAULT '', ents TEXT NOT NULL DEFAULT '[]', ts INTEGER NOT NULL DEFAULT 0)`,
-  `CREATE TABLE users(user_id INTEGER PRIMARY KEY, first_seen INTEGER NOT NULL, captcha_ok INTEGER NOT NULL DEFAULT 0, deliveries INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE users(user_id INTEGER PRIMARY KEY, first_seen INTEGER NOT NULL, captcha_ok INTEGER NOT NULL DEFAULT 0, deliveries INTEGER NOT NULL DEFAULT 0, banned INTEGER NOT NULL DEFAULT 0, last_seen INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE del_queue(id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, at INTEGER NOT NULL)`
 ];
 const path = '/tmp/claude-0/-home-claude/bd378857-6767-51be-a188-7a68bfe98591/scratchpad/up.db';
@@ -109,4 +110,30 @@ ok('فهرست/حذف لینک، لینک حذف‌شده پیام خطا می�
 // ۸) ربات مسدودکننده: ارسال شکست‌خورده نباید کرش کند
 failSend = true; await U.onMessage(msg(OWN, { text: '/start' })); failSend = false; take();
 ok('خطای ارسال تلگرام باعث کرش نمی‌شود');
+// ۹) امکانات جدید لینک: رمز، سقف، انقضا، توقف، مسدودی، افزودن آیتم، ارسال همگانی
+{
+  await db.run("DELETE FROM settings WHERE key IN ('captcha','fj','autodel','protect')");
+  await db.run("INSERT INTO links(code,creator_id,created_at) VALUES('XTRA0001',:o,1)", { ':o': OWN });
+  await db.run("INSERT INTO items(code,pos,kind,body) VALUES('XTRA0001',0,'text','سلام لینک ویژه')");
+  const open_ = async uid => { take(); await U.onMessage(msg(uid, { text: '/start XTRA0001' })); return take(); };
+  const got = c => c.some(x => x.m === 'sendMessage' && x.p.text === 'سلام لینک ویژه');
+  assert.ok(got(await open_(61)));
+  await U.onCallback(cb(OWN, 'lp:XTRA0001')); assert.ok(!got(await open_(62))); // متوقف
+  await U.onCallback(cb(OWN, 'lp:XTRA0001'));
+  await U.onCallback(cb(OWN, 'lm:XTRA0001:10')); await db.run("UPDATE links SET opens=10 WHERE code='XTRA0001'"); assert.ok(!got(await open_(63)));
+  await U.onCallback(cb(OWN, 'lm:XTRA0001:0'));
+  await db.run("UPDATE links SET expires_at=1 WHERE code='XTRA0001'"); assert.ok(!got(await open_(64)));
+  await U.onCallback(cb(OWN, 'le:XTRA0001:0')); assert.ok(got(await open_(65)));
+  await U.onCallback(cb(OWN, 'lw:XTRA0001')); await U.onMessage(msg(OWN, { text: 'sesame' })); take();
+  let c2 = await open_(66); assert.ok(!got(c2) && c2.some(x => /رمز/.test(x.p.text || '')));
+  await U.onMessage(msg(66, { text: 'bad' })); c2 = take(); assert.ok(c2.some(x => /اشتباه/.test(x.p.text || '')));
+  await U.onMessage(msg(66, { text: 'sesame' })); assert.ok(got(take()));
+  await U.onMessage(msg(OWN, { text: '/ban 67' })); take(); assert.ok(!got(await open_(67)));
+  await U.onMessage(msg(OWN, { text: '/unban 67' })); take();
+  await U.onCallback(cb(OWN, 'lx:XTRA0001')); await U.onMessage(msg(OWN, { text: 'آیتم دوم' })); await U.onCallback(cb(OWN, 'mk')); take();
+  assert.equal((await db.get("SELECT COUNT(*) n FROM items WHERE code='XTRA0001'")).n, 2);
+  await U.onCallback(cb(OWN, 'cf:in:bcast')); await U.onMessage(msg(OWN, { text: 'اطلاعیه' })); c2 = take();
+  assert.ok(c2.some(x => x.m === 'copyMessage') && c2.some(x => /ارسال همگانی تمام شد/.test(x.p.text || '')));
+  ok('لینک: رمز، سقف، انقضا، توقف، مسدودی، افزودن آیتم و ارسال همگانی');
+}
 console.log(`\n${pass} آزمون آپلودر سبز`);
