@@ -21,7 +21,6 @@ export async function tick() {
   try { await S.starTick(); } catch {}
   return true;
 }
-export async function onReactionCount(u) { await S.onReactionCount(u); }
 export async function onChatMember(u) { await C.recordJoin(u); }
 export async function onMyChatMember(u) { await C.botChatChange(u); }
 export async function onMessage(m) {

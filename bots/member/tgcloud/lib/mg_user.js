@@ -51,7 +51,9 @@ export async function start(c, m) {
   await settleReferral(c.uid);
   const rep = arg.match(/^rep_(\d+)$/);
   if (rep) { await stSet(c.uid, 'report', { oid: Number(rep[1]) }); return send(c.chat, P('🚩 گزارش آگهی', `آگهی <b>#${rep[1]}</b>`, { hint: 'دلیل گزارش را بنویسید:' }), BACKB('home', '❌ انصراف')); }
-  const ad = arg.match(/^s?ad_(\d+)$/);
+  const sad = arg.match(/^sad_(\d+)$/);
+  if (sad) { const S = await import('./mg_star.js'); const a = await S.starRow(Number(sad[1])); if (a && a.status === 'open' && (await F('stars_enabled'))) return send(c.chat, S.starText(a), await S.starKb(a, true)); }
+  const ad = arg.match(/^ad_(\d+)$/);
   if (ad) { const o = await C.orderRow(Number(ad[1])); if (o && o.status === 'open') return send(c.chat, C.orderText(o), C.orderKb(o, (await C.me()).username, true, 'home')); const url = await getS('receipt_channel_url', ''); return send(c.chat, P('✅ شرایط ورود کامل شد', 'حالا به کانال آگهی‌ها برگردید و دکمهٔ همان آگهی را بزنید.'), K(...(url ? [[B('📣 کانال آگهی‌ها', null, 'primary', url)]] : []), [HOME()])); }
   const [t, k] = await homeScreen(c.uid); return send(c.chat, t, k);
 }

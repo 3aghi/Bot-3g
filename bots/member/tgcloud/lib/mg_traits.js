@@ -94,6 +94,7 @@ export async function rulesView(note = null) {
 }
 export async function rulesCb(c, a, V) {
   const uid = c.uid;
+  if (a[2] === 'tog' && !(await F('ref_traits_enabled')) && !(await loggedIn())) { await answer(c.q, '⚠️ اول اکانت را وصل کنید؛ بدون اکانت گیفت/لول خوانده نمی‌شود.', true); const [t, k] = await rulesView(); return V(t, k); }
   if (a[2] === 'tog') { const on = await F('ref_traits_enabled'); await putS('ref_traits_enabled', on ? '0' : '1'); if (!on && !Number(await getS('ref_traits_since', '0'))) await putS('ref_traits_since', now()); await C.audit(uid, 'flag', 'ref_traits_enabled'); }
   else if (a[2] === 'del') { await delRule(Number(a[3])); await C.audit(uid, 'rule_del', a[3]); }
   else if (a[2] === 'add' && KINDS[a[3]]) {

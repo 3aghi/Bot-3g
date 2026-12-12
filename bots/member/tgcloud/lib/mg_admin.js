@@ -1,6 +1,6 @@
 // پنل مدیریت ممبرگیر (مالک/ادمین‌ها).
 import * as C from './mg_core.js';
-import { hasCreds } from './account.js';
+import { hasCreds, loggedIn as hasLogged } from './account.js';
 import * as T from './mg_traits.js';
 import { show, stGet, stSet, stClear, sendBanner } from './mg_user.js';
 const { all, get, run, now, esc, send, answer, tg, getS, putS, kvGet, kvSet, kvDel, ownerId, money, B, K, P, HOME, S, Sf, F, user, isAdmin } = C;
@@ -8,7 +8,7 @@ const { all, get, run, now, esc, send, answer, tg, getS, putS, kvGet, kvSet, kvD
 const NUM = [['referral_reward', '👥 پاداش هر دعوت (🦄)'], ['referral_premium_bonus', '⭐ پاداش اضافهٔ دعوت پرمیوم (🦄)'], ['first_login_reward', '🎁 پاداش ورود (🦄)'], ['daily_reward_amount', '🎁 مقدار جایزهٔ روزانه (🦄)'], ['level_bonus_mult', '🏅 ضریب بونوس سطح‌ها'],
   ['transfer_fee_pct', '💸 کارمزد انتقال (٪)'], ['transfer_min', '🔄 حداقل انتقال (🦄)'], ['member_min_price', '📉 حداقل قیمت هر عضو'], ['member_max_price', '📈 حداکثر قیمت هر عضو'], ['member_min_qty', '🔻 حداقل تعداد آگهی'], ['member_max_qty', '🔺 حداکثر تعداد آگهی'],
   ['tax_pct', '🏛 مالیات سفارش (٪، سوخت)'], ['order_expiry_minutes', '⏳ مهلت آگهی (دقیقه؛ ۰=ندارد)'], ['qm_price', '⚡ قیمت هر عضو در سفارش سریع'], ['qm_tax_pct', '⚡ مالیات سفارش سریع (٪)'], ['ton_rate', '💱 نرخ: هر 1 TON چند 🦄'], ['ton_min', '📉 حداقل واریز TON'], ['stars_min_reward', '⭐ حداقل پاداش هر ⭐ (🦄)'], ['stars_min_qty', '⭐ حداقل تعداد ⭐ آگهی'], ['stars_max_qty', '⭐ حداکثر تعداد ⭐ آگهی'], ['stars_claim_minutes', '⭐ مهلت دونیت پس از ثبت‌نام (دقیقه)']];
-const FLAGS = [['stars_enabled', '⭐ آگهی دونیت استارز (فقط حرفه‌ای)'], ['strict_join', '🛡 پاداش فقط برای عضو جدید از لینک آگهی'], ['daily_reward_enabled', '🎁 جایزهٔ روزانه'], ['transfer_enabled', '🔄 انتقال بین کاربران'], ['user_cancel_refund', '💸 بازگشت یونی با لغو توسط خود کاربر'], ['order_expire_refund', '↩️ بازگشت یونی آگهی منقضی'], ['levels_enabled', '🏅 سطح‌ها'],
+const FLAGS = [['stars_enabled', '⭐ آگهی دونیت استارز (نیازمند اکانت)'], ['levels_enabled', '🏅 سطح‌ها و بونوس (نیازمند اکانت)'], ['strict_join', '🛡 پاداش فقط برای عضو جدید از لینک آگهی'], ['daily_reward_enabled', '🎁 جایزهٔ روزانه'], ['transfer_enabled', '🔄 انتقال بین کاربران'], ['user_cancel_refund', '💸 بازگشت یونی با لغو توسط خود کاربر'], ['order_expire_refund', '↩️ بازگشت یونی آگهی منقضی'], ['levels_enabled', '🏅 سطح‌ها'],
   ['join_required_enabled', '📢 جوین اجباری'], ['captcha_enabled', '🧩 کپچا'], ['phone_enabled', '📱 تأیید شماره'], ['ton_enabled', '🦄 شارژ با TON']];
 const TXT = { ton_address: '👛 آدرس کیف پول TON', toncenter_key: '🔑 کلید toncenter (اختیاری)', support_target: '🆘 پشتیبانی (@یوزرنیم/لینک/آیدی)', qm_packs: '⚡ بسته‌های سفارش سریع (مثل 10,25,100)' };
 // تنظیم پیشنهادی: نقطهٔ شروع است، نه نتیجهٔ آزمایش روی کاربر واقعی.
@@ -71,7 +71,7 @@ export async function adminCb(c) {
   }
   if (x === 'money') { const [t, k] = await moneyView(); return V(t, k); }
   if (x === 'settings') { const [t, k] = await settingsView(); return V(t, k); }
-  if (x === 'flag') { const k = a[2]; if (FLAGS.some(f => f[0] === k)) { await putS(k, (await F(k)) ? '0' : '1'); if (k === 'ton_enabled' && (await F(k)) && !Number(await getS('ton_since', '0'))) await putS('ton_since', now()); await C.audit(uid, 'flag', k); } const [t, kk] = await settingsView(); return V(t, kk); }
+  if (x === 'flag') { const k = a[2]; if (C.ACCT_FLAGS.has(k) && !(await F(k)) && !(await hasLogged())) { await answer(c.q, '⚠️ اول اکانت را وصل کنید (پنل ← اکانت)؛ این قابلیت بدون اکانت کار نمی‌کند.', true); return true; } if (FLAGS.some(f => f[0] === k)) { await putS(k, (await F(k)) ? '0' : '1'); if (k === 'ton_enabled' && (await F(k)) && !Number(await getS('ton_since', '0'))) await putS('ton_since', now()); await C.audit(uid, 'flag', k); } const [t, kk] = await settingsView(); return V(t, kk); }
   if (x === 'set') { const k = a[2]; if (!NUM.some(n => n[0] === k)) return true; await stSet(uid, 'aset', { k }); return V(P('✏️ مقدار جدید', `${NUM.find(n => n[0] === k)[1]}\nفعلی: <b>${money(await Sf(k))}</b>`, { hint: 'عدد جدید را بفرستید:' }), K([B('❌ انصراف', 'admin:money', 'danger')])); }
   if (x === 'txt') { const k = a[2]; if (!TXT[k]) return true; await stSet(uid, 'atxt', { k }); return V(P('✏️ ' + TXT[k], `فعلی: <code>${esc((await getS(k, '')) || '—')}</code>`, { hint: 'مقدار جدید را بفرستید (برای پاک کردن «-»):' }), K([B('❌ انصراف', 'admin:settings', 'danger')])); }
   if (x === 'user') { await stSet(uid, 'auser'); return V(P('👤 کاربران', { hint: 'آیدی عددی یا @username کاربر را بفرستید:' }), K([B('🔙 پنل', 'admin:home', 'danger')])); }

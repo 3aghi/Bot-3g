@@ -166,6 +166,20 @@ const OPS = {
     }
     return { plain, custom };
   },
+  // دونیت‌کننده‌های استارز یک پست کانال (فقط کاربرانی که نامشان مخفی نیست): { total, users:{id:⭐}, anonymous }
+  async paidReactors(tg, a) {
+    const ch = await resolveChannel(tg, a.chat);
+    const r = await tg.call({ _: 'channels.getMessages', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash }, id: [{ _: 'inputMessageID', id: Number(a.msg) }] });
+    const m = (r.messages || [])[0];
+    if (!m || m._ === 'messageEmpty') throw new Error('MESSAGE_NOT_FOUND');
+    const out = { total: 0, users: {}, anonymous: 0 }, rr = m.reactions || {};
+    for (const x of rr.results || []) if (x.reaction && x.reaction._ === 'reactionPaid') out.total = num(x.count);
+    for (const t of rr.topReactors || []) {
+      const cnt = num(t.count), uid = t.peerId && t.peerId._ === 'peerUser' ? String(num(t.peerId.userId)) : null;
+      if (t.anonymous || !uid) out.anonymous += cnt; else out.users[uid] = (out.users[uid] || 0) + cnt;
+    }
+    return out;
+  },
   // شنود پیام‌های خصوصی اکانت با نظرسنجی (getDifference). state اولیه فقط وضعیت فعلی را می‌گیرد (پیام قدیمی پردازش نمی‌شود).
   async diff(tg, a) {
     let st; try { st = a.state ? JSON.parse(a.state) : null; } catch { st = null; }

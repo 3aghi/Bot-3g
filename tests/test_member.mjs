@@ -1,7 +1,7 @@
 // آزمون ممبرگیر روی SDK شبیه‌ساز.
 import assert from 'node:assert/strict';
 import { rmSync, existsSync } from 'node:fs';
-const { openDb, db, calls, setApi, setFetch } = await import('./mock-sdk.mjs');
+const { openDb, db, calls, setApi, setFetch, setAccount } = await import('./mock-sdk.mjs');
 const S = await import('../bots/member/tgcloud/schema.js');
 const path = '/tmp/claude-0/-home-claude/bd378857-6767-51be-a188-7a68bfe98591/scratchpad/mg.db';
 for (const s of ['', '-wal', '-shm']) if (existsSync(path + s)) rmSync(path + s);
@@ -11,6 +11,7 @@ const M = await import('../bots/member/tgcloud/lib/mg_main.js');
 const C = await import('../bots/member/tgcloud/lib/mg_core.js');
 const U = await import('../bots/member/tgcloud/lib/mg_user.js');
 const { OWNER } = C;
+conn.prepare("INSERT INTO account(id,api_id,api_hash,session,phone,ready) VALUES(1,1,'h','\"s\"','+989120000000',1) ON CONFLICT(id) DO UPDATE SET ready=1").run();
 let pass = 0; const ok = n => { pass++; console.log('  ✓', n); };
 
 const BOT = 555, CH = '-100900', RC = '-100800', A = 301, W1 = 302, W2 = 303, W3 = 304, W4 = 305, W5 = 306, W6 = 307;
@@ -183,28 +184,31 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطن�
   ok('دوستان من و برترین دعوت‌کنندگان');
 }
 
-// آگهی دونیت استارز
+// آگهی دونیت استارز (با اکانت)
 {
   const S = await import('../bots/member/tgcloud/lib/mg_star.js'); const OWN = 9501, U1 = 9502, U2 = 9503;
   globalThis.__saghiTier = () => 'pro';
   await db.run("INSERT OR REPLACE INTO settings(key,value) VALUES('stars_enabled','1')");
   for (const x of [OWN, U1, U2]) { await pm(x, '/start'); take(); }
   await C.addBal(OWN, 100, 'test'); const b0 = await C.bal(OWN), u10 = await C.bal(U1), u20 = await C.bal(U2), near = (x, y) => Math.abs(x - y) < 1e-6;
-  assert.deepEqual(S.reactionTarget('https://t.me/chan_a/55'), ['@chan_a', 55]); assert.deepEqual(S.reactionTarget('https://t.me/c/123/9'), ['-100123', 9]); assert.equal(S.reactionTarget('https://t.me/chan_a'), null);
+  assert.deepEqual(S.reactionTarget('https://t.me/chan_a/55'), ['@chan_a', 55]); assert.equal(S.reactionTarget('https://t.me/chan_a'), null);
   const aid = await S.createStarAd(OWN, { id: '-100555', title: 'کانال استار', username: '@chan_a' }, 55, 'https://t.me/chan_a/55', 'توضیح', 10, 2, 0);
   assert.ok(aid); assert.ok(near(await C.bal(OWN), b0 - 20));
-  assert.equal((await S.starRegister(aid, OWN, 1)).code, 'own'); assert.equal((await S.starRegister(aid, U1, 11)).code, 'too_many');
-  assert.equal((await S.starRegister(aid, U1, 4)).code, 'ok'); assert.equal((await S.starRegister(aid, U1, 1)).code, 'exists'); assert.equal((await S.starRegister(aid, U2, 6)).code, 'ok');
-  take(); await S.onReactionCount({ chat: { id: -100555 }, message_id: 55, reactions: [{ type: { type: 'paid' }, total_count: 3 }] });
-  assert.equal((await S.starRow(aid)).claimed, 0, 'U1 needs 4');
-  await S.onReactionCount({ chat: { id: -100555 }, message_id: 55, reactions: [{ type: { type: 'paid' }, total_count: 10 }] });
-  assert.equal((await S.starRow(aid)).status, 'done'); assert.ok(near(await C.bal(U1), u10 + 8)); assert.ok(near(await C.bal(U2), u20 + 12));
+  let probe = { total: 0, users: {}, anonymous: 0 }; setAccount(async (op, a) => { assert.equal(op, 'paidReactors'); assert.equal(a.chat, 'chan_a'); return probe; });
+  assert.equal((await S.starCheckPay(aid, OWN)).code, 'own'); assert.equal((await S.starCheckPay(aid, U1)).code, 'none');
+  probe = { total: 9, users: { 9502: 4, 9503: 8 }, anonymous: 1 };
+  const r1 = await S.starCheckPay(aid, U1); assert.equal(r1.code, 'paid'); assert.equal(r1.give, 4); assert.ok(near(await C.bal(U1), u10 + 8)); assert.equal((await S.starCheckPay(aid, U1)).code, 'already');
+  const r2 = await S.starCheckPay(aid, U2); assert.equal(r2.give, 6, 'سقف ظرفیت'); assert.equal(r2.done, true); assert.ok(near(await C.bal(U2), u20 + 12)); assert.equal((await S.starRow(aid)).status, 'done');
   const aid2 = await S.createStarAd(OWN, { id: '-100555', title: 'کانال استار', username: '@chan_a' }, 56, '', '', 5, 3, 0); assert.ok(near(await C.bal(OWN), b0 - 35));
-  await db.run("UPDATE settings SET value='1' WHERE key='user_cancel_refund'"); await db.run("INSERT OR REPLACE INTO settings(key,value) VALUES('user_cancel_refund','1')");
+  await db.run("INSERT OR REPLACE INTO settings(key,value) VALUES('user_cancel_refund','1')");
   take(); await cb(U1, 'star:list:0'); c = take(); assert.ok(has(c, 'editMessageText', p => /آگهی‌های استارز/.test(p.text)));
   await cb(OWN, 'star:cancelok:' + aid2); assert.equal((await S.starRow(aid2)).status, 'cancelled'); assert.ok(near(await C.bal(OWN), b0 - 20));
   assert.equal(await S.cancelStarAd(aid2, 'x'), null);
-  delete globalThis.__saghiTier; ok('آگهی دونیت استارز: ثبت‌نام، تسویهٔ صف، تکمیل، لغو و بازگشت وجه');
+  // بدون اکانت: غیرفعال و غیرقابل‌روشن
+  await db.run('UPDATE account SET ready=0 WHERE id=1'); assert.equal(await C.F('stars_enabled'), false); assert.equal(await C.F('levels_enabled'), false);
+  assert.equal((await S.starCheckPay(aid2 + 99, U1)).code, 'no_ad');
+  take(); await db.run("INSERT OR REPLACE INTO settings(key,value) VALUES('stars_enabled','0')"); await cb(OWNER, 'admin:flag:stars_enabled'); c = take(); assert.ok(has(c, 'answerCallbackQuery', p => /اکانت/.test(p.text || ''))); assert.equal((await db.get("SELECT value FROM settings WHERE key='stars_enabled'")).value, '0');
+  await db.run('UPDATE account SET ready=1 WHERE id=1'); delete globalThis.__saghiTier; ok('آگهی دونیت استارز با اکانت: بررسی، پاداش یک‌باره، سقف، لغو؛ قفل بدون اکانت');
 }
 
 console.log(`\nmember: ${pass} tests passed`);
