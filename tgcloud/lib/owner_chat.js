@@ -5,10 +5,12 @@ import { accessGrants, bannedUsers, factorySettings, auditLog, factoryUsers, chi
 import { b, editRich, sendRich, lit } from './emoji.js';
 import { isOwner, FACTORY_OWNER_ID } from './access.js';
 import { backupAll, backupStatus } from './child_backup.js';
+import { sendMotherBackup } from './daily_backup.js';
 import * as F from './factory.js';
 import { findBotKind } from './catalog.js';
 import { finCallback, finMessage } from './owner_fin.js';
 import { gjCallback, gjMessage } from './owner_gj.js';
+import { gateCallback, gateMessage } from './owner_gate.js';
 import { opsCallback, opsPanelRows } from './owner_ops.js';
 
 const LINE = '━━━━━━━━━━━━━━━━';
@@ -28,7 +30,8 @@ export async function ownerMenu() {
     [b(pub ? '{moon} خاموش‌کردن حالت عمومی' : '{ok} روشن‌کردن حالت عمومی', 'ow:pub', pub ? 'danger' : 'success')],
     [b('{chart} آمار', 'ow:stats'), b('{eyes} ممیزی', 'ow:audit')],
     [b('{coin} مدیریت مالی', 'mk:menu', 'success'), b('{coin} پشتیبان‌گیری', 'ow:bk')],
-    [b('📣 جوین اجباری همگانی', 'gj:menu'), b('🧩 سلف ربات کارخانه', 'sb:own')],
+    [b('🔐 قفل ورود', 'gt:menu', 'success'), b('📣 جوین اجباری همگانی', 'gj:menu')],
+    [b('🧩 سلف ربات کارخانه', 'sb:own')],
     ...opsPanelRows(),
     [b('{fire} پنل اصلی', 'home')]])];
 }
@@ -56,6 +59,7 @@ async function statsView() {
 const isOwnerData = d => /^ow:/.test(d);
 export async function onOwnerCallback(query) {
   if (await finCallback(query)) return true;
+  if (await gateCallback(query)) return true;
   if (await gjCallback(query)) return true;
   if (await opsCallback(query)) return true;
   const data = String(query.data || '');
@@ -77,7 +81,12 @@ export async function onOwnerCallback(query) {
     const bots = (await db.select().from(childBots).limit(500).all()).filter(x => x.deploymentRef);
     const res = bots.length ? await backupAll(bots.map(x => x.deploymentRef)) : [], st = await backupStatus();
     const lines = res.map(r => (r.ok ? `{ok} ${r.bot_id}: ${r.rows} ردیف` : `{err} ${r.bot_id}: ${lit(r.error)}`));
-    await show(`{coin} پشتیبان‌گیری در دیتابیس تلگرام\n${LINE}\n${lines.join('\n') || 'ربات فرزندی نیست.'}\n\nنسخه‌های ذخیره‌شده: ${st.length}`, kb([back()]));
+    await show(`{coin} پشتیبان‌گیری در دیتابیس تلگرام\n${LINE}\n${lines.join('\n') || 'ربات فرزندی نیست.'}\n\nنسخه‌های ذخیره‌شده: ${st.length}\n\n🗄 هر روز ساعت ۰۰:۰۰ (تهران) فایل پشتیبان مادر و فرزندها خودکار به پیوی تو می‌آید (با اولین فعالیت ربات بعد از نیمه‌شب).`, kb([[b('📤 ارسال فایل پشتیبان به پیوی', 'ow:bknow', 'success')], back()]));
+  } else if (act === 'bknow') {
+    await api.answerCallbackQuery({ callback_query_id: query.id, text: 'در حال ساخت فایل… چند لحظه' });
+    try { const d = await sendMotherBackup(Number(uid), '(دستی)'); await sendRich(chat, `{ok} ${d.tables} جدول · ${d.rows} ردیف به پیوی فرستاده شد.`); }
+    catch (e) { await sendRich(chat, `{err} ${lit(String(e?.message || e).slice(0, 160))}`); }
+    return true;
   } else toast = 'نامعتبر';
   await api.answerCallbackQuery({ callback_query_id: query.id, ...(toast ? { text: toast } : {}) });
   return true;
@@ -86,6 +95,7 @@ export async function onOwnerCallback(query) {
 /** پیام متنی در حالت افزودن دسترسی/مسدودی. */
 export async function onOwnerMessage(message) {
   if (await finMessage(message)) return true;
+  if (await gateMessage(message)) return true;
   if (await gjMessage(message)) return true;
   const uid = String(message.from.id);
   if (!isOwner(uid)) return false;

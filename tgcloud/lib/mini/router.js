@@ -21,10 +21,14 @@ import * as BO from './boost_routes.js';
 import * as AP from './apicreds_routes.js';
 import * as AIR from './ai_routes.js';
 import * as SK from './stake_routes.js';
+import * as GT from './gate_routes.js';
 
 // [method, pattern, handler]. بخش‌های منتقل‌نشده صریحاً NOT_PORTED برمی‌گردانند (نه داده‌ی جعلی).
 const ROUTES = [
   ['GET', '/api/mini/me', WR.me],
+  ['GET', '/api/mini/gate', GT.gateStatus],
+  ['GET', '/api/mini/gate/captcha', GT.gateCaptcha],
+  ['POST', '/api/mini/gate/answer', GT.gateAnswer],
   ['GET', '/api/mini/overview', MB.overview],
   ['GET', '/api/mini/bots', MB.bots],
   ['GET', '/api/mini/income', IR.income],
@@ -141,6 +145,7 @@ export async function dispatch(ctx, method, path, query, body) {
     const m = r.re.exec(path);
     if (!m) continue;
     const params = Object.fromEntries(r.names.map((n, i) => [n, decodeURIComponent(m[i + 1])]));
+    await GT.enforce(ctx, path);
     return r.h(ctx, query || {}, body && typeof body === 'object' ? body : {}, params);
   }
   err('این بخش هنوز آماده نیست و به نسخهٔ Serverless منتقل نشده است.', 501);

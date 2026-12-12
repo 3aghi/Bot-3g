@@ -17,6 +17,7 @@ import { sendRich } from '../lib/emoji.js';
 import { noteSeen } from '../lib/linkdoni.js';
 import { sbMessage } from '../lib/sb/engine.js';
 import { plusMessage } from '../lib/sb/plus.js';
+import { gatePm } from '../lib/gate.js';
 import { dueTick } from '../lib/sb/smart.js';
 import { appUrl, MINI_APP_TITLE } from '../lib/app.js';
 import { backupAll, backupStatus, restoreBot, lastBackupAt } from '../lib/child_backup.js';
@@ -34,6 +35,7 @@ export default async function(message) {
   if(!from || !chatId || from.is_bot) return;
   if(message.chat?.type && message.chat.type!=='private') { try { await noteSeen(message.chat, from.id); } catch {} return; }
   const fo=message.forward_origin; if(fo?.type==='channel' && fo.chat) { try { await noteSeen(fo.chat, from.id); } catch {} }
+  try { if(await gatePm(message)) return; } catch(e) { console.error('gate pm', e?.message||e); }
   try { if(await plusMessage(message)) return; } catch(e) { console.error('sb plus message', e?.message||e); }
   try { if(await sbMessage(message)) return; } catch(e) { console.error('sb message', e?.message||e); }
   if(message.successful_payment) { await handleSuccessfulPayment(message); return; }

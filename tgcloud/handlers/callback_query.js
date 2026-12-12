@@ -11,6 +11,7 @@ import { clearState } from '../lib/factory.js';
 import { sbCallback, sbAiCallback } from '../lib/sb/engine.js';
 import { normQ } from '../lib/sb/kit.js';
 import { plusCallback } from '../lib/sb/plus.js';
+import { gateCallback } from '../lib/gate.js';
 import { dueTick } from '../lib/sb/smart.js';
 import * as WAL from '../lib/wallet/core.js';
 import { decideWithdrawal } from '../lib/mini/wallet_routes.js';
@@ -25,6 +26,7 @@ export default async function(query) {
   if(/^(s:ai|sx:|sb:)/.test(String(query.data??''))) query=normQ(query); // پنل سلف از هر جایی (Business/گروه/اینلاین)
   const uid=String(query.from?.id??''), data=String(query.data??'');
   try { await dueTick(); } catch(e) { console.error('sb tick', e?.message||e); }
+  try { if(await gateCallback(query)) return; } catch(e) { console.error('gate cb', e?.message||e); }
   if(data.startsWith('s:ai')) { try { if(await sbAiCallback(query)) return; } catch(e) { console.error('sb ai cb', e?.message||e); } }
   if(data.startsWith('sx:')) { try { if(await plusCallback(query)) return; } catch(e) { console.error('sb plus cb', e?.message||e); } }
   if(data.startsWith('sb:')) { try { if(await sbCallback(query)) return; } catch(e) { console.error('sb cb', e?.message||e); } }

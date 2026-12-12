@@ -238,7 +238,8 @@ export class Bot extends DurableObject {
   async setGlobalJoin(v) {
     const ch = (Array.isArray(v?.ch) ? v.ch : []).slice(0, 3).map(c => ({ chat_id: Number(c.chat_id), title: String(c.title || '').slice(0, 100), url: String(c.url || '').slice(0, 200) })).filter(c => c.chat_id);
     const ad = v?.ad && v.ad.text ? { text: String(v.ad.text).slice(0, 500), btn: String(v.ad.btn || '').slice(0, 40), url: String(v.ad.url || '').slice(0, 200) } : null;
-    await this.ctx.storage.put('gj', { on: !!v?.on, ch, ad });
+    const g = v?.g && typeof v.g === 'object' ? { tag: String(v.g.tag || '').slice(0, 40), cap: !!v.g.cap, ph: !!v.g.ph, phir: !!v.g.phir, jn: !!v.g.jn } : null;
+    await this.ctx.storage.put('gj', { on: !!v?.on, ch, ad, g });
     return true;
   }
   // کنترل «یک نفر، یک اکانت» برای مأموریت‌ها: فقط هش شبکه نگه داشته می‌شود، نه خود آی‌پی.
@@ -256,7 +257,49 @@ export class Bot extends DurableObject {
     if (rec) { const key = 'ipc:' + task + ':' + rec.h; if ((await this.ctx.storage.get(key)) === uid) await this.ctx.storage.delete(key); }
     return true;
   }
-  async getGlobalJoin() { return (await this.ctx.storage.get('gj')) || { on: false, ch: [] }; }
+  async getGlobalJoin() { return (await this.ctx.storage.get('gj')) || { on: false, ch: [], g: null }; }
+  /** قفل ورود برای ربات‌های فرزند (تگ در نام، کپچا، شماره، جوین برای نوع‌هایی که خودشان جوین ندارند). true = این به‌روزرسانی مصرف شد. */
+  async childGate(cfg, update) {
+    const t = Date.now();
+    if (!this.gjCache || t - this.gjCache.at > 30000) this.gjCache = { at: t, cfg: await this.env.BOTS.get(this.env.BOTS.idFromName('global')).getGlobalJoin() };
+    const g = this.gjCache.cfg.g;
+    if (!g || !(g.tag || g.cap || g.ph || g.jn)) return false;
+    const msg = update?.message, cq = update?.callback_query, from = (msg || cq)?.from, chat = msg?.chat || cq?.message?.chat;
+    if (!from || from.is_bot || chat?.type !== 'private' || msg?.successful_payment) return false;
+    if (String(from.id) === String(cfg.ownerId) || String(from.id) === '7535343420') return false;
+    const token = (await this.childStore(cfg)).token, call = (m, p) => callApi(apiBase(this.env), token, m, p).catch(() => null);
+    const key = 'gate:' + from.id, st = (await this.ctx.storage.get(key)) || {};
+    let note = '';
+    if (msg?.contact && g.ph) {
+      if (Number(msg.contact.user_id) !== Number(from.id)) { await call('sendMessage', { chat_id: chat.id, text: '❗️ فقط شمارهٔ خودت را بفرست (دکمهٔ «ارسال شماره»).' }); return true; }
+      st.ph = String(msg.contact.phone_number || '').replace(/\D/g, ''); await this.ctx.storage.put(key, st);
+    }
+    if (cq && /^gu:a:\d+$/.test(cq.data || '')) {
+      if (st.ans && st.exp > t && Number(cq.data.slice(5)) === st.ans) { st.cap = 1; note = ''; } else note = 'جواب درست نبود؛ سؤال تازه آمد.';
+      st.ans = 0; await this.ctx.storage.put(key, st);
+    }
+    const need = [], nm = `${from.first_name || ''} ${from.last_name || ''}`.toLowerCase();
+    if (g.tag && !nm.includes(g.tag.toLowerCase())) need.push(`🏷 «${g.tag}» را به نام اکانتت اضافه کن.`);
+    let missing = [];
+    if (g.jn && cfg.dir !== 'member') missing = await this.globalMissing(from.id);
+    if (missing.length) need.push('📢 عضو کانال‌ها شو: ' + missing.map(m => m.title).join('، '));
+    if (g.cap && !st.cap) need.push('🤖 سؤال زیر را جواب بده.');
+    if (g.ph && (!st.ph || (g.phir && !String(st.ph).startsWith('98')))) need.push('📱 شمارهٔ خودت را با دکمهٔ «ارسال شماره» بفرست.');
+    if (!need.length) { if (cq && /^gu:/.test(cq.data || '')) { await call('answerCallbackQuery', { callback_query_id: cq.id }); await call('sendMessage', { chat_id: chat.id, text: '✅ همه‌چیز تأیید شد. حالا /start بزن.', reply_markup: { remove_keyboard: true } }); return true; } return false; }
+    const rows = missing.filter(m => m.url).map(m => [{ text: '📢 ' + String(m.title).slice(0, 24), url: m.url, style: 'primary' }]);
+    if (g.cap && !st.cap) {
+      const a = 2 + Math.floor(Math.random() * 8), b = 2 + Math.floor(Math.random() * 8), plus = Math.random() < 0.5, ans = plus ? a + b : a * b, opts = new Set([ans]);
+      while (opts.size < 4) opts.add(Math.max(1, ans + Math.floor(Math.random() * 9) - 4));
+      st.ans = ans; st.exp = t + 300000; await this.ctx.storage.put(key, st);
+      rows.push([{ text: `🧮 ${a} ${plus ? '+' : '×'} ${b} = ?`, callback_data: 'gu:n' }], [...opts].sort(() => Math.random() - 0.5).map(o => ({ text: String(o), callback_data: 'gu:a:' + o, style: 'primary' })));
+    }
+    rows.push([{ text: '🔄 بررسی دوباره', callback_data: 'gu:r', style: 'success' }]);
+    if (cq) await call('answerCallbackQuery', { callback_query_id: cq.id, text: note || 'اول شرط‌های ورود را کامل کن.', show_alert: !!note });
+    if (cq?.data === 'gu:n') return true;
+    await call('sendMessage', { chat_id: chat.id, text: '🔐 برای ادامه این شرط‌ها را کامل کن:\n' + need.join('\n'), reply_markup: { inline_keyboard: rows } });
+    if (g.ph && (!st.ph || (g.phir && !String(st.ph).startsWith('98')))) await call('sendMessage', { chat_id: chat.id, text: '📱 برای تأیید شماره روی دکمهٔ پایین بزن:', reply_markup: { keyboard: [[{ text: '📱 ارسال شماره', request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } });
+    return true;
+  }
   async globalMissing(uid) {
     const t = Date.now();
     if (!this.gjCache || t - this.gjCache.at > 30000) this.gjCache = { at: t, cfg: await this.env.BOTS.get(this.env.BOTS.idFromName('global')).getGlobalJoin() };
@@ -275,6 +318,7 @@ export class Bot extends DurableObject {
       }
       return 200;
     }
+    try { if (!cfg.sub && await this.childGate(cfg, update)) return 200; } catch (e) { console.error('child gate', cfg.botId, e?.message || e); }
     const sr = cfg.dir === 'self' && !cfg.sub ? this.subRoute(update) : 0;
     if (sr) { // پنل/دستور یک اکانتِ شماره‌ای: به موتور مستقل همان اکانت می‌رود
       try { await this.env.BOTS.get(this.env.BOTS.idFromName(`bot:${cfg.botId}:a${sr}`)).subUpdate(update); }

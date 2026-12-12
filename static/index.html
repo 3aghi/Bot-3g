@@ -308,7 +308,7 @@ function manualAddr(){sheet(I("wallet")+"ثبت آدرس کیف پول تون",'
 async function disconnectWallet(){try{if(tc&&tc.connected)await tc.disconnect()}catch(e){}try{await api("/api/mini/wallet/address",{address:""});S.me.ton_wallet="";if(S.wallet)S.wallet.ton_wallet="";S.tcAddr="";S.tcBal=null;toast("اتصال قطع شد");render()}catch(e){toast(e.message,1)}}
 
 /* ───── بارگذاری داده ───── */
-async function load(){try{const [me,ov,bs]=await Promise.all([api("/api/mini/me"),api("/api/mini/overview"),api("/api/mini/bots")]);S.me=me;S.ov=ov;S.bots=bs.bots;render();loadTC();try{if(typeof acRestore==='function'&&acRestore()&&!S.acAuto){S.acAuto=1;apiGuide(acRestore())}}catch(e){}}catch(e){const a=$("#app");delete a.dataset.loading;a.innerHTML='<div class="error">'+esc(e.message)+'<p class="muted">مینی‌اپ را از دکمهٔ «Open App» داخل ربات مادر باز کن.</p></div>'}}
+async function load(){try{const [me,ov,bs]=await Promise.all([api("/api/mini/me"),api("/api/mini/overview"),api("/api/mini/bots")]);S.me=me;S.ov=ov;S.bots=bs.bots;render();loadTC();try{gateLoad().then(()=>{if(typeof gateBlock==="function")gateBlock(S.tab)})}catch(e){}try{if(typeof acRestore==='function'&&acRestore()&&!S.acAuto){S.acAuto=1;apiGuide(acRestore())}}catch(e){}}catch(e){const a=$("#app");delete a.dataset.loading;a.innerHTML='<div class="error">'+esc(e.message)+'<p class="muted">مینی‌اپ را از دکمهٔ «Open App» داخل ربات مادر باز کن.</p></div>'}}
 async function ensure(k,url,force){if(S[k]&&!force)return;if(S["_l"+k])return;S["_l"+k]=1;try{S[k]=await api(url);S["_l"+k]=0;render()}catch(e){S["_l"+k]=0;S[k]=null;toast(e.message,1)}}
 const LOAD={wallet:()=>ensure("wallet","/api/mini/wallet"),wide:()=>ensure("wide","/api/mini/wide"),ld:()=>ensure("ld","/api/mini/linkdoni"),ldadm:()=>ensure("ldadm","/api/mini/admin/linkdoni"),notes:()=>ensure("notes","/api/mini/admin/notices"),income:()=>ensure("income","/api/mini/income"),market:()=>ensure("market","/api/mini/market"),amarket:()=>ensure("amarket","/api/mini/admin/market"),admin:()=>ensure("admin","/api/mini/admin"),
  kinds:()=>ensure("kinds","/api/mini/build/kinds"),pricing:()=>ensure("pricing","/api/mini/admin/pricing"),coupons:()=>ensure("coupons","/api/mini/admin/coupons"),funadm:()=>ensure("funadm","/api/mini/admin/fun"),report:()=>ensure("report","/api/mini/admin/report?days="+S.rdays),
@@ -676,7 +676,7 @@ const NUMK=s=>String(s==null?"":s).trim();
 const fv=id=>{const e=document.getElementById(id);return e?e.value:""};
 const doneM=async()=>{S.market=null;S.react=null;await afterMoney();LOAD.market()};
 const ACT={
-tab:v=>{if(v==="wallet")v="home";stopAllFun();S.game=null;S.tab=v;S.detail=null;S.win=null;S.prod=null;if(v!=="build"){S.kind=null;S.wz=null}render();window.scrollTo(0,0)},
+tab:v=>{if(v==="wallet")v="home";if(typeof gateBlock==="function"&&gateBlock(v))return;stopAllFun();S.game=null;S.tab=v;S.detail=null;S.win=null;S.prod=null;if(v!=="build"){S.kind=null;S.wz=null}render();window.scrollTo(0,0)},
 bg:()=>closeSheet(),
 resetStats:(v,b)=>ask("همهٔ تراکنش‌ها، موجودی‌ها، سفارش‌ها و چارت‌ها صفر می‌شود و قابل برگشت نیست (بکاپ گرفته می‌شود). ادامه می‌دهی؟",()=>run(b,async()=>{await api("/api/mini/admin/reset",{confirm:true});S.admin=S.market=S.amarket=S.report=S.aorders=S.wallet=S.income=S.wide=S.react=null;await Promise.all([reloadMe(),reloadBots()]);toast("همه‌چیز صفر شد؛ آمار واقعی از حالا شروع می‌شود");render()})),
 notesClear:(v,b)=>run(b,async()=>{S.notes=await api("/api/mini/admin/notices",{action:"clear"});render()}),bsub:v=>{S.bsub=v;render()},msub:v=>{S.msub=v;S.win=null;S.prod=null;render()},bflt:v=>{S.bflt=v;render()},asub:v=>{S.asub=v;if(v==="note")S.notes=null;render()},
@@ -1728,6 +1728,30 @@ skClaim:(v,b)=>run(b,async()=>{const r=await api("/api/mini/stake/claim",{id:Num
 skSave:(v,b)=>run(b,async()=>{S.skadm=await api("/api/mini/admin/stake",skForm());S.stake=null;toast("ذخیره شد");render()}),
 skToggle:(v,b)=>run(b,async()=>{S.skadm=await api("/api/mini/admin/stake",{...skForm(),on:!S.skadm.on});S.stake=null;toast("انجام شد");render()})
 });
+
+/* ───── قفل ورود (تگ، جوین، کپچا، شماره، دستگاه) ───── */
+function devId(){let d="";try{d=localStorage.getItem("sg_dev")||""}catch(e){}if(!/^[A-Za-z0-9_-]{8,64}$/.test(d)){try{const a=new Uint8Array(12);crypto.getRandomValues(a);d=[...a].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){d=String(Date.now())+Math.random().toString(16).slice(2,8)}try{localStorage.setItem("sg_dev",d)}catch(e){}}return d}
+async function gateLoad(force){try{S.gt=await api("/api/mini/gate?dev="+devId()+(force?"&force=1":""))}catch(e){S.gt=null}return S.gt}
+function gateBlock(tab){const g=S.gt;if(!g||!g.on||!g.tabs||!g.tabs[tab]||!g.tabs[tab].on||g.tabs[tab].ok)return false;openGate();return true}
+async function gateCap(){try{S.gc=await api("/api/mini/gate/captcha")}catch(e){S.gc=null}}
+function openGate(){const g=S.gt;if(!g||!g.need||!g.need.length){closeSheet();return}
+const has=k=>g.need.some(n=>n.k===k);let h='';
+g.need.forEach(n=>{
+if(n.k==="tag")h+='<div class="row"><span class="gk no">'+I("x-c")+'تگ <b dir="ltr">'+esc(n.text)+'</b> در نام</span></div><small class="muted" style="display:block;margin:6px 0 10px">تلگرام ← تنظیمات ← ویرایش پروفایل ← در «نام» یا «نام خانوادگی» این عبارت را اضافه کن.</small>';
+else if(n.k==="join")n.channels.forEach(c=>{h+='<div class="row"><span class="gk '+(c.joined?"ok":"no")+'">'+I(c.joined?"check-c":"x-c")+'عضو '+esc(c.title||"کانال")+'</span>'+(c.joined?'':'<button class="btn sm" data-a="gateOpen" data-v="'+esc(c.url||"")+'">'+I("link")+'عضو شو</button>')+'</div>'});
+else if(n.k==="phone")h+='<div class="row"><span class="gk no">'+I("x-c")+'تأیید شماره'+(n.ir?' (ایران)':'')+'</span><button class="btn sm" data-a="gtPhone">ارسال شماره</button></div>';
+});
+if(has("captcha")||has("device")){const c=S.gc;h+='<div class="row"><span class="gk no">'+I("x-c")+(has("device")&&!has("captcha")?'تأیید این دستگاه':'کپچا')+'</span></div>';
+if(c){h+='<div style="margin:8px 0;font-weight:700;text-align:center" dir="ltr">'+esc(c.q)+'</div><div class="flex" style="gap:8px;justify-content:center">'+c.opts.map(o=>'<button class="btn sm" data-a="gtAns" data-v="'+o+'">'+o+'</button>').join("")+'</div>'}else{h+='<button class="btn sm" data-a="gtCap">دریافت سؤال</button>'}}
+h+='<button class="btn full" style="margin-top:12px" data-a="gtCheck">'+I("refresh")+'بررسی دوباره</button>';
+sheet(I("lock")||"🔐","<div>"+h+"</div>","برای ادامه این شرط‌ها را کامل کن");
+if((has("captcha")||has("device"))&&!S.gc)gateCap().then(()=>{if(S.gt&&S.gt.need&&S.gt.need.length)openGate()})}
+Object.assign(ACT,{
+gtCheck:(v,b)=>run(b,async()=>{await gateLoad(true);if(S.gt&&S.gt.need&&S.gt.need.length)openGate();else{closeSheet();toast("تأیید شد");S.fun=null;render()}}),
+gtCap:(v,b)=>run(b,async()=>{await gateCap();openGate()}),
+gtAns:(v,b)=>run(b,async()=>{const r=await api("/api/mini/gate/answer",{a:v,dev:devId()});if(!r.ok){S.gc=r.captcha||null;toast(r.error||"جواب درست نبود",1);openGate();return}S.gc=null;await gateLoad(true);if(S.gt&&S.gt.need&&S.gt.need.length)openGate();else{closeSheet();toast("تأیید شد");render()}}),
+gtPhone:(v,b)=>run(b,async()=>{if(!tg||!tg.requestContact)throw Error("نسخهٔ تلگرام شما ارسال شماره را پشتیبانی نمی‌کند؛ تلگرام را به‌روز کن یا در چت ربات شماره را بفرست.");await new Promise(res=>tg.requestContact(()=>res()));await new Promise(r=>setTimeout(r,1800));await gateLoad(true);if(S.gt&&S.gt.need&&S.gt.need.length)openGate();else{closeSheet();toast("تأیید شد");render()}})});
+const __api0=api;api=function(p,b){return __api0(p,b).catch(e=>{if(e&&/^GATE:/.test(e.message||"")){gateLoad(true).then(()=>openGate());e=Error("اول شرط‌های ورود را کامل کن")}throw e})};
 
 // صفحهٔ واردکردن داده‌های v32 (فقط مالک): مینی‌اپ را با startapp=import باز کن.
 (function(){

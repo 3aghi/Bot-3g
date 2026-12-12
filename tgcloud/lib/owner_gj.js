@@ -5,6 +5,7 @@ import { factorySettings, auditLog } from '../schema.js';
 import { b, editRich, sendRich, lit } from './emoji.js';
 import { isOwner } from './access.js';
 import * as F from './factory.js';
+import { loadCfg as loadGate, childPayload, loadChannels } from './gate_cfg.js';
 
 const MAX = 3, LINE = '━━━━━━━━━━━━━━━━';
 const kb = rows => ({ inline_keyboard: rows });
@@ -19,10 +20,18 @@ export async function loadGj() {
 async function saveGj(cfg, actor, action) {
   const h = F.host();
   if (!h?.setGlobalJoin) throw new F.FactoryError('میزبان ربات‌ها در دسترس نیست.');
-  try { await h.setGlobalJoin(cfg); } catch (e) { throw new F.FactoryError('میزبان ربات‌ها پاسخ نداد (شاید هنوز به‌روز نشده): ' + String(e?.message || e).slice(0, 100)); }
+  try { await h.setGlobalJoin({ ...cfg, g: childPayload(await loadGate()) }); } catch (e) { throw new F.FactoryError('میزبان ربات‌ها پاسخ نداد (شاید هنوز به‌روز نشده): ' + String(e?.message || e).slice(0, 100)); }
   const value = JSON.stringify(cfg), t = now();
   await db.insert(factorySettings).values({ key: 'global_join', value, updatedAt: t }).onConflictDoUpdate({ target: factorySettings.key, set: { value, updatedAt: t } }).run();
   await db.insert(auditLog).values({ actorTelegramId: String(actor), action, target: '', detailJson: '{}', createdAt: t }).run();
+}
+
+/** تنظیم «قفل ورود» برای فرزندها (تگ/کپچا/شماره/جوین) را همراه فهرست کانال‌ها به میزبان می‌فرستد. */
+export async function pushChildGate() {
+  const h = F.host();
+  if (!h?.setGlobalJoin) throw new F.FactoryError('میزبان ربات‌ها در دسترس نیست.');
+  try { await h.setGlobalJoin({ ...(await loadChannels()), g: childPayload(await loadGate()) }); }
+  catch (e) { throw new F.FactoryError('میزبان ربات‌ها پاسخ نداد (شاید هنوز به‌روز نشده): ' + String(e?.message || e).slice(0, 100)); }
 }
 
 export async function gjView() {

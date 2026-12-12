@@ -52,6 +52,8 @@ $N tests/test_uploader.mjs
 $N tests/test_anon.mjs
 SAGHI_NO_REMOTE= $N tests/test_remote_host.mjs
 $N tests/test_child_backup.mjs
+$N tests/test_daily_backup.mjs
+$N tests/test_gate.mjs
 $N tests/test_groupmgr.mjs
 $N tests/test_member.mjs
 $N tests/test_traits.mjs
