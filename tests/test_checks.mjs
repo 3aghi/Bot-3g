@@ -99,6 +99,7 @@ g = await call(B, 'GET', '/api/mini/checks'); assert.ok(g.active.some(c => c.id 
 const cl = await call(E, 'POST', '/api/mini/checks/claim', { id: cr.id, ref: B }); assert.ok(cl.ok && cl.got === 0.5);
 await assert.rejects(call(E, 'POST', '/api/mini/checks/claim', { id: cr.id }), /قبلاً/);
 const cx = await call(A, 'POST', '/api/mini/checks/cancel', { id: cr.id }); assert.ok(cx.ok);
+const tk = await call(B, 'POST', '/api/mini/checks/ticket', {}); assert.match(tk.ticket, /^702\.\d{10}\.[0-9a-f]{64}$/);
 // قفل ورود روی تب درآمد برای این مسیرها هم اعمال می‌شود
 const GR = await import('../tgcloud/lib/mini/gate_routes.js'); assert.equal(GR.tabOf('/api/mini/checks/claim'), 'earn');
 

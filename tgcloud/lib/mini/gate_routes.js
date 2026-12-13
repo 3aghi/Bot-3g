@@ -70,3 +70,4 @@ export async function checkLink(ctx, _q, d) {
   const { uid } = await guard(ctx);
   return wrap(async () => ({ ok: true, link: await C.refLink(Number(d?.id), uid) }));
 }
+export async function checkTicket(ctx) { const { uid } = await guard(ctx); return { ticket: await C.ipTicket(uid) }; }

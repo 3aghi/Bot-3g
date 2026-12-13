@@ -592,7 +592,10 @@ export default {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
       if (request.method !== 'POST') return new Response('method', { status: 405, headers: CORS });
       const b = await readJson(request) || {};
-      const uid = (await verifyInitData(String(b.initData || ''), env.BOT_TOKEN, 3600))?.user?.id || 0;
+      let uid = 0;
+      const tk = /^(\d{1,15})\.(\d{9,11})\.([0-9a-f]{64})$/.exec(String(b.ticket || '')); // بلیت امضاشده توسط ربات مادر (BOT_TOKEN اینجا ربات آزمایشی است و initData مادر را تأیید نمی‌کند)
+      if (tk && Number(tk[2]) > Math.floor(Date.now() / 1000) && safeEqual(await hmac(await sha256(master(env) + ':host'), `ip:${tk[1]}:${tk[2]}`), tk[3])) uid = Number(tk[1]);
+      if (!uid) uid = (await verifyInitData(String(b.initData || ''), env.BOT_TOKEN, 3600))?.user?.id || 0;
       if (!uid) return new Response(JSON.stringify({ ok: false }), { status: 403, headers: { ...CORS, 'content-type': 'application/json' } });
       const ip = request.headers.get('cf-connecting-ip') || '';
       if (!ip) return new Response(JSON.stringify({ ok: false }), { status: 400, headers: { ...CORS, 'content-type': 'application/json' } });

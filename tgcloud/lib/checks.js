@@ -10,6 +10,7 @@ import { MINI_APP_URL } from './app.js';
 import { esc, motherUsername } from './mini/guard.js';
 import { FACTORY_OWNER_ID } from './access.js';
 import { host } from './factory.js';
+import { HOST_KEY } from './host_remote.js';
 
 export class CkErr extends Error {}
 const bad = m => { throw new CkErr(m); };
@@ -225,7 +226,8 @@ async function show(q, text, reply_markup) {
 }
 const money = (cur, v) => fmtMoney(cur, v);
 const parseStart = t => { const m = /^\/start(?:@\w+)?\s+c([a-z0-9]{10})$/.exec(String(t || '').trim()); return m ? m[1] : null; };
-const miniUrl = id => (MINI_APP_URL ? String(MINI_APP_URL).split('#')[0] + '#ck' + id : '');
+// پارامتر در query می‌گذاریم، چون تلگرام hash آدرس را با داده‌های خودش جایگزین می‌کند.
+const miniUrl = id => (MINI_APP_URL ? String(MINI_APP_URL).split('#')[0] + (String(MINI_APP_URL).includes('?') ? '&' : '?') + 'ck=' + id : '');
 const REAL = '💡 این پول واقعی است؛ حتی اگر رایگان به دست آمده باشد ارزش واقعی دارد. برای برداشت به مینی‌اپ برو.';
 
 function condLine(c) {
@@ -383,4 +385,12 @@ export async function ckMessage(message) {
     await setState(from.id, 'ck_draft', d, 1800); await html(chat, await draftText(d, from.id), draftKb(d)); return true;
   }
   return false;
+}
+
+/** بلیت کوتاه‌عمر برای ثبت شبکه روی میزبان Cloudflare (امضا با کلید میزبان؛ initData مادر آنجا قابل تأیید نیست). */
+export async function ipTicket(uid) {
+  const exp = epoch() + 600, data = `ip:${Number(uid)}:${exp}`, enc = new TextEncoder();
+  const key = await globalThis.crypto.subtle.importKey('raw', enc.encode(HOST_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = [...new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', key, enc.encode(data)))].map(x => x.toString(16).padStart(2, '0')).join('');
+  return `${Number(uid)}.${exp}.${sig}`;
 }
