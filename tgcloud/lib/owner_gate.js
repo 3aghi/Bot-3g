@@ -1,9 +1,9 @@
-// پنل مالک در چت: «🔐 قفل ورود» (callback: gt:*). تنظیم در gate_cfg.js، اعمال در gate.js و میزبان فرزندها.
+// پنل مالک در چت: «🔐 قفل ورود» (callback: gt:*). تنظیم در gate.js، اعمال در gate.js و میزبان فرزندها.
 import { api } from 'sdk';
 import { b, editRich, sendRich, lit } from './emoji.js';
 import { isOwner } from './access.js';
 import * as F from './factory.js';
-import { loadCfg, saveCfg, TABS, anyActive, hasCond, loadChannels } from './gate_cfg.js';
+import { loadCfg, saveCfg, TABS, anyActive, hasCond, loadChannels } from './gate.js';
 import { pushChildGate } from './owner_gj.js';
 import { joinErrors } from './gate.js';
 

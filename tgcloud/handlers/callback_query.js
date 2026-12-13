@@ -12,7 +12,7 @@ import { sbCallback, sbAiCallback } from '../lib/sb/engine.js';
 import { normQ } from '../lib/sb/kit.js';
 import { plusCallback } from '../lib/sb/plus.js';
 import { gateCallback } from '../lib/gate.js';
-import { ckCallback } from '../lib/check_chat.js';
+import { ckCallback } from '../lib/checks.js';
 import { dueTick } from '../lib/sb/smart.js';
 import * as WAL from '../lib/wallet/core.js';
 import { decideWithdrawal } from '../lib/mini/wallet_routes.js';

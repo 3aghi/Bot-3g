@@ -18,7 +18,7 @@ import { noteSeen } from '../lib/linkdoni.js';
 import { sbMessage } from '../lib/sb/engine.js';
 import { plusMessage } from '../lib/sb/plus.js';
 import { gatePm } from '../lib/gate.js';
-import { ckMessage } from '../lib/check_chat.js';
+import { ckMessage } from '../lib/checks.js';
 import { dueTick } from '../lib/sb/smart.js';
 import { appUrl, MINI_APP_TITLE } from '../lib/app.js';
 import { backupAll, backupStatus, restoreBot, lastBackupAt } from '../lib/child_backup.js';

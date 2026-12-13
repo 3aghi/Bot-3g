@@ -5,7 +5,7 @@ import { factorySettings, auditLog } from '../schema.js';
 import { b, editRich, sendRich, lit } from './emoji.js';
 import { isOwner } from './access.js';
 import * as F from './factory.js';
-import { loadCfg as loadGate, childPayload, loadChannels } from './gate_cfg.js';
+import { loadCfg as loadGate, childPayload, loadChannels } from './gate.js';
 
 const MAX = 3, LINE = '━━━━━━━━━━━━━━━━';
 const kb = rows => ({ inline_keyboard: rows });

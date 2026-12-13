@@ -13,7 +13,7 @@ setApi(async (m, p) => {
   return { message_id: 1 };
 });
 const W = await import('../tgcloud/lib/wallet/core.js'), C = await import('../tgcloud/lib/checks.js'), G = await import('../tgcloud/lib/gate.js');
-const CC = await import('../tgcloud/lib/check_chat.js');
+const CC = C;
 const mini = (await import('../tgcloud/endpoints/mini.js')).default;
 const OWNER = 7535343420, A = 701, B = 702, Cc = 703, D = 704, E = 705;
 const N = W.NANO;

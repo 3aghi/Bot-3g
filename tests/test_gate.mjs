@@ -10,7 +10,7 @@ setApi(async (m, p) => (m === 'getChatMember' ? { status: joined ? 'member' : 'l
 globalThis.__saghiHost = () => ({ setGlobalJoin: async c => { pushed.push(c); return true; } });
 const OWNER = 7535343420, U = 701;
 conn.exec(`INSERT OR REPLACE INTO factory_settings(key,value,updatedAt) VALUES('global_join','{"on":true,"ch":[{"chat_id":-1001,"title":"کانال اصلی","url":"https://t.me/chan"}]}',1)`);
-const G = await import('../tgcloud/lib/gate.js'), C = await import('../tgcloud/lib/gate_cfg.js'), OG = await import('../tgcloud/lib/owner_gate.js');
+const G = await import('../tgcloud/lib/gate.js'), C = await import('../tgcloud/lib/gate.js'), OG = await import('../tgcloud/lib/owner_gate.js');
 const mini = (await import('../tgcloud/endpoints/mini.js')).default;
 const user = (id, name = 'علی') => ({ id, first_name: name, last_name: '' });
 const call = (id, m, p, b, q) => mini({ m, p, b, q }, { initData: { user: user(id) } });
