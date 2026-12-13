@@ -4,6 +4,7 @@ import { fetch } from 'sdk';
 import * as W from '../wallet/core.js';
 import { ret, get, all, run, epoch } from '../wallet/sql.js';
 import { OWNER, tell, esc, validAddress } from './guard.js';
+import { notice } from '../notices.js';
 
 const API_V2 = 'https://toncenter.com/api/v2/getTransactions';
 const API_V3 = 'https://toncenter.com/api/v3/transactions';
@@ -140,14 +141,14 @@ export async function processTxs(txs) {
 /** فقط اگر از آخرین بررسی ≥ minGap ثانیه گذشته و کسی هم‌زمان بررسی نمی‌کند. خروجی: تعداد واریز جدید یا null (بررسی نشد). */
 export async function pollIfDue(minGap = 20) {
   const addr = (await W.setting('ton_address')).trim();
-  if (!validAddress(addr)) return null;
+  if (!validAddress(addr)) { await W.setSetting('ton_poll_err', 'آدرس دریافت شارژ (ton_address) خالی یا نامعتبر است'); return null; }
   const now = epoch();
   const claim = await ret(
     "INSERT INTO mk_settings(key,value) VALUES('ton_poll_at',:n) ON CONFLICT(key) DO UPDATE SET value=:n WHERE CAST(mk_settings.value AS INTEGER)<:cut RETURNING key",
     { n: String(now), cut: now - minGap });
   if (!claim.length) return null;
   try { return await processTxs(await fetchTxs(addr, 60, await W.setting('toncenter_key'))); }
-  catch { return null; }
+  catch (e) { await notice('error', 'بررسی واریز تون', String(e?.message || e).slice(0, 300)); return null; }
 }
 export async function pollStatus() {
   const g = async k => (await get('SELECT value FROM mk_settings WHERE key=:k', { k }))?.value || '';
@@ -158,4 +159,28 @@ export async function pollStatus() {
 export async function hasRecentIntent() {
   const rows = await all("SELECT value FROM mk_settings WHERE key LIKE 'dep_intent:%'");
   return rows.some(r => { try { return epoch() - Number(JSON.parse(r.value).ts) < 7200; } catch { return false; } });
+}
+
+const short = x => { x = String(x || ''); return x.length > 14 ? x.slice(0, 6) + '…' + x.slice(-5) : x; };
+/** تشخیص کامل شارژ تون برای مالک: آدرس، هر سه سرویس، آخرین واریزها، قصدهای شارژ و تطبیق. */
+export async function diagnose() {
+  const L = [], addr = (await W.setting('ton_address')).trim();
+  L.push(`📍 آدرس دریافت: ${addr ? '<code>' + esc(short(addr)) + '</code>' : '❌ خالی'} — ${validAddress(addr) ? '✅ معتبر' : '❌ نامعتبر'}`);
+  L.push(`🔑 کلید toncenter: ${(await W.setting('toncenter_key')) ? 'دارد' : 'ندارد (محدودیت ۱ درخواست در ثانیه)'}`);
+  const st = await pollStatus(); L.push(`⏱ آخرین بررسی: ${st.at ? Math.max(0, epoch() - st.at) + ' ثانیه پیش' : 'هرگز'} · سرویس: ${st.provider || '-'}\nخطای ثبت‌شده: ${esc(st.err || '-')}`);
+  let all1 = [];
+  if (validAddress(addr)) {
+    for (const [name, fn] of [['toncenter-v2', v2], ['toncenter-v3', v3], ['tonapi', tonapi]]) {
+      try { const r = await fn(addr, 15, await W.setting('toncenter_key')); L.push(`✅ ${name}: ${r.length} تراکنش`); if (!all1.length) all1 = r; }
+      catch (e) { L.push(`❌ ${name}: ${esc(String(e?.message || e).slice(0, 90))}`); }
+    }
+    const inc = all1.map(parseIncoming).filter(Boolean).slice(0, 4);
+    L.push(inc.length ? '📥 آخرین واریزهای ورودی:' : '📥 واریز ورودی دیده نشد.');
+    for (const [h, v, c, t] of inc) { const seen = await W.depositSeen('ton:' + h); L.push(`• ${W.tonStr(v)} تون · ${Math.max(0, epoch() - t)} ث پیش · کامنت: ${esc(c.slice(0, 20)) || '-'} · ${seen ? '✅ ثبت‌شده' : '⏳ ثبت‌نشده'}`); }
+  }
+  const rows = await all("SELECT key,value FROM mk_settings WHERE key LIKE 'dep_intent:%'");
+  L.push(`🧾 قصد شارژ ثبت‌شده: ${rows.length}`);
+  for (const r of rows.slice(-3)) { try { const it = JSON.parse(r.value); L.push(`• کاربر ${String(r.key).split(':')[1]} · ${W.tonStr(it.amt)} تون · کیف پول ${esc(short(it.wallet)) || '❌ خالی'} · ${Math.max(0, epoch() - it.ts)} ث پیش`); } catch { /* */ } }
+  const linked = await all("SELECT COUNT(*) AS n FROM mk_users WHERE ton_wallet<>''"); L.push(`👛 کاربران با کیف پول متصل: ${linked[0]?.n || 0}`);
+  return L.join('\n');
 }

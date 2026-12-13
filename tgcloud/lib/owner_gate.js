@@ -5,6 +5,7 @@ import { isOwner } from './access.js';
 import * as F from './factory.js';
 import { loadCfg, saveCfg, TABS, anyActive, hasCond, loadChannels, restrictOf, setRestrict, linkedAccounts, blockChecks, banCluster, freeUser, ticketGet, ticketClose, devsOf } from './gate.js';
 import * as W from './wallet/core.js';
+import { diagnose, pollIfDue } from './mini/ton_poll.js';
 import { setting, setSetting } from './wallet/core.js';
 import { pushChildGate } from './owner_gj.js';
 import { joinErrors } from './gate.js';
@@ -50,6 +51,7 @@ async function tabsView() {
 export async function gateCallback(query) {
   const data = String(query.data || '');
   if (data.startsWith('fd:') || data.startsWith('tk:')) return fraudCallback(query);
+  if (data === 'td:run') return tonDiagCallback(query);
   if (!data.startsWith('gt:') || !query.message) return false;
   const uid = String(query.from.id), chat = query.message.chat.id, mid = query.message.message_id;
   const ack = (text, alert = true) => api.answerCallbackQuery({ callback_query_id: query.id, ...(text ? { text, show_alert: alert } : {}) });
@@ -149,4 +151,13 @@ export async function fraudMessage(message) {
     await html(message.chat.id, `✅ پاسخ برای کاربر <code>${t.uid}</code> فرستاده شد.`, kb([[b('🛡 پنل کاربر', `fd:u:${t.uid}`), b('✅ رفع محدودیت', `fd:free:${t.uid}`)]])); return true;
   }
   return false;
+}
+
+async function tonDiagCallback(query) {
+  if (!isOwner(String(query.from.id))) { await api.answerCallbackQuery({ callback_query_id: query.id, text: 'فقط مالک کارخانه.', show_alert: true }); return true; }
+  await api.answerCallbackQuery({ callback_query_id: query.id, text: 'در حال بررسی…' });
+  let t; try { t = await diagnose(); } catch (e) { t = '❌ خطا در تشخیص: ' + hesc(e?.message || e); }
+  let n = null; try { n = await pollIfDue(0); } catch { /* */ }
+  await html(query.message.chat.id, `🔍 <b>تشخیص شارژ تون</b>\n${LINE}\n${t}\n${LINE}\nبررسی همین لحظه: ${n === null ? 'انجام نشد' : n + ' واریز جدید ثبت شد'}`, kb([[b('🔄 دوباره بررسی', 'td:run', 'success')], [b('⬅️ پنل مالک', 'owner')]]));
+  return true;
 }

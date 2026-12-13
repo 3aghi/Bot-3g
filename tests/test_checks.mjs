@@ -178,4 +178,9 @@ assert.equal(await OG.gateMessage({ from: { id: OWNER }, chat: { id: OWNER, type
 assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === 795 && /پاسخ مدیر/.test(c.p.text)));
 assert.equal(await OG.gateCallback(ocq('fd:free:795')), true); assert.equal((await W.user(795)).banned, 0);
 assert.equal(await OG.gateCallback({ ...ocq('fd:ban:795'), from: { id: 123 } }), true); assert.equal((await W.user(795)).banned, 0); // غیرمالک اثری ندارد
+// ۱۳) تشخیص شارژ تون (دکمهٔ مالک) حتی بدون آدرس/شبکه خطا نمی‌دهد
+const TP = await import('../tgcloud/lib/mini/ton_poll.js');
+const dg = await TP.diagnose(); assert.match(dg, /آدرس دریافت/); assert.match(dg, /قصد شارژ ثبت‌شده/);
+assert.equal(await OG.gateCallback({ ...ocq('td:run') }), true);
+assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === OWNER && /تشخیص شارژ تون/.test(c.p.text)));
 console.log('test_checks OK');
