@@ -2,7 +2,7 @@
 // Serverless کرون/حلقهٔ پس‌زمینه ندارد؛ بررسی «به‌درخواست» انجام می‌شود (باز شدن کیف پول، بعد از ارسال تراکنش) با فاصلهٔ حداقل چند ثانیه و فقط یک بررسی‌کنندهٔ هم‌زمان.
 import { fetch } from 'sdk';
 import * as W from '../wallet/core.js';
-import { ret, get, epoch } from '../wallet/sql.js';
+import { ret, get, all, run, epoch } from '../wallet/sql.js';
 import { OWNER, tell, esc, validAddress } from './guard.js';
 
 const API_V2 = 'https://toncenter.com/api/v2/getTransactions';
@@ -73,6 +73,30 @@ export function parseIncoming(tx) {
   return [canonHash(tx.hash), value, String(tx.comment || '').trim(), Number(tx.utime || 0)];
 }
 
+/** کلید یکتای آدرس (hex بخش hash) برای مقایسهٔ raw / EQ / UQ؛ خالی اگر نامعتبر. */
+export function addrKey(a) {
+  a = String(a || '').trim();
+  const m = a.match(/^-?\d:([0-9a-fA-F]{64})$/); if (m) return m[1].toLowerCase();
+  if (!/^[A-Za-z0-9_+/-]{48}$/.test(a)) return '';
+  try { const raw = Uint8Array.from(atob(a.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); return [...raw.subarray(2, 34)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch { return ''; }
+}
+export const INTENT_KEY = uid => `dep_intent:${uid}`;
+/** کاربر قبل از پرداخت از کیف پول متصل «قصد شارژ» ثبت کرده (مبلغ + آدرس فرستنده). برای وقتی که کیف پول کامنت را نمی‌فرستد. */
+export async function setIntent(uid, amtNano, wallet) { await W.setSetting(INTENT_KEY(uid), JSON.stringify({ amt: Number(amtNano), wallet: String(wallet || ''), ts: epoch() })); }
+async function matchIntent(tx, value, hsh) {
+  const key = addrKey(tx.src); if (!key) return null;
+  const rows = await all("SELECT key,value FROM mk_settings WHERE key LIKE 'dep_intent:%'");
+  for (const r of rows) {
+    let it; try { it = JSON.parse(r.value); } catch { continue; }
+    const uid = Number(String(r.key).split(':')[1]); if (!uid || !it?.amt || epoch() - it.ts > 7200) continue;
+    if (addrKey(it.wallet) !== key) continue;
+    if (Number(tx.utime || 0) && Number(tx.utime) < it.ts - 300) continue;
+    if (Math.abs(value - it.amt) > it.amt * 0.02 + 1e6) continue;
+    return uid;
+  }
+  return null;
+}
+
 export async function afterDeposit(uid, cur, amt, res) {
   if (res?.bonus) { const [rid, b] = res.bonus; await tell(rid, `🎁 <b>پاداش زیرمجموعه</b>\nیکی از دوستانت کیف پولش را شارژ کرد.\n➕ <b>${W.human(cur, b)}</b> به حساب تو اضافه شد.`); }
   await tell(OWNER, `💰 شارژ: کاربر <code>${uid}</code> — ${W.human(cur, amt)}`);
@@ -86,14 +110,19 @@ export async function processTxs(txs) {
     const p = parseIncoming(tx); if (!p) continue;
     const [hsh, value, comment] = p;
     const memo = comment.trim().toUpperCase();
-    if (!memo.startsWith(prefix) || (await W.depositSeen('ton:' + hsh))) continue;
-    const u = await W.userByMemo(memo);
+    if (await W.depositSeen('ton:' + hsh)) continue;
+    let u = memo.startsWith(prefix) ? await W.userByMemo(memo) : null, via = 'memo';
+    if (!u && !memo.startsWith(prefix) && value >= minTon) { // بدون ممو: با آدرس فرستنده + مبلغ قصد شارژ
+      const iu = await matchIntent(tx, value, hsh); if (iu) { u = await W.user(iu); via = 'intent'; }
+    }
+    if (!u && !memo.startsWith(prefix)) { if (value >= minTon && (await W.unmatched('ton:' + hsh, value, comment))) await tell(OWNER, `💎 واریز بدون ممو: <b>${W.tonStr(value)}</b> تون از <code>${esc(String(tx.src || '').slice(0, 20))}…</code>\nهش: <code>${hsh.slice(0, 20)}…</code>\nبه کاربری نسبت داده نشد.`); continue; }
     if (!u || u.banned || value < minTon) {
       if (await W.unmatched('ton:' + hsh, value, comment))
         await tell(OWNER, `💎 واریز بدون تطبیق/کمتر از حداقل: <b>${W.tonStr(value)}</b> تون\nکامنت: <code>${esc(comment.slice(0, 60)) || '-'}</code>\nهش: <code>${hsh.slice(0, 20)}…</code>\nدر صورت نیاز از «مدیریت کاربر» دستی شارژ کنید.`);
       continue;
     }
-    const res = await W.deposit(u.user_id, 'ton', value, 'ton:' + hsh, memo);
+    const res = await W.deposit(u.user_id, 'ton', value, 'ton:' + hsh, via === 'intent' ? 'intent' : memo);
+    if (res !== null && via === 'intent') await run("DELETE FROM mk_settings WHERE key=:k", { k: INTENT_KEY(u.user_id) });
     if (res === null) continue;
     n++;
     await tell(u.user_id, `💎 <b>شارژ موفق</b>\nواریز: <b>${W.tonStr(value)}</b> تون\nموجودی: ${await W.header(u.user_id)}`);

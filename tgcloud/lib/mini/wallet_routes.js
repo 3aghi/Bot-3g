@@ -4,7 +4,7 @@ import * as W from '../wallet/core.js';
 import { all, get } from '../wallet/sql.js';
 // نمایش: استارز کسری جایزهٔ چرخش (۰٫۰۰۰۵…) کنار استارز کامل دیده می‌شود؛ خرج‌کردن فقط با مقدار صحیح است.
 const fracStars = async uid => Number((await get('SELECT star_micro FROM mk_wheel_state WHERE user_id=:u', { u: uid }))?.star_micro || 0) / 10000;
-import { pollIfDue, pollStatus } from './ton_poll.js';
+import { pollIfDue, pollStatus, setIntent } from './ton_poll.js';
 import { settleDue } from './stake_routes.js';
 import { pushSharedThrottled } from './apicreds_routes.js';
 import { applySetting } from '../wallet/owner_settings.js';
@@ -53,6 +53,11 @@ export async function me(ctx) {
 export async function walletGet(ctx) { const { uid } = await guard(ctx); await pollIfDue(20); return walletState(uid); }
 export async function depositCheck(ctx) { const { uid } = await guard(ctx, true); const n = await pollIfDue(5); return { checked: n !== null, found: n || 0, wallet: await walletState(uid) }; }
 
+export async function depositIntent(ctx, _q, d) {
+  const { uid } = await guard(ctx, true); const u = await W.user(uid) || {}; const a = Number(d.amount);
+  if (!(a > 0) || a > 1e6) err('مبلغ نامعتبر است.');
+  await setIntent(uid, Math.round(a * NANO), String(d.wallet || u.ton_wallet || '')); return { ok: true };
+}
 export async function walletAddress(ctx, _q, d) {
   const { uid } = await guard(ctx, true);
   const a = String(d.address ?? '').trim();

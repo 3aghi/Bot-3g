@@ -41,7 +41,7 @@ M.setFetch(async url => {
 // 'h'+'1'*63 معتبر hex نیست → hash عیناً کوچک‌شده/تبدیل می‌شود؛ مهم یکتایی است
 const n1 = await T.pollIfDue(20);
 assert.equal(n1, 1); assert.equal(await W.balance(2, 'ton'), 2e9); assert.equal(await W.balance(1, 'ton'), 2e8, 'پاداش ۱۰٪ دعوت‌کننده');
-assert.equal((await M.db.get('SELECT COUNT(*) AS n FROM mk_unmatched')).n, 2);
+assert.equal((await M.db.get('SELECT COUNT(*) AS n FROM mk_unmatched')).n, 3, 'ممو‌ناشناس + کم‌تر از حداقل + واریز بدون ممو');
 const owner = M.calls.filter(c => c.m === 'sendMessage' && c.p.chat_id === OWNER);
 assert.equal(owner.filter(c => /بدون تطبیق/.test(c.p.text)).length, 2);
 ok('واریز معتبر شارژ شد + پاداش دعوت؛ کم‌تر از حداقل و memo ناشناس «بدون تطبیق»؛ کامنت دیگر/مبلغ صفر/بدون مبدأ نادیده');
@@ -73,4 +73,17 @@ OFF += 25;
 const r = await mini({ m: 'POST', p: '/api/mini/deposit/check' }, { initData: { user: { id: 2, first_name: 'b' } } });
 assert.equal(r.checked, true); assert.equal(r.wallet.balances.ton, 2);
 ok('مسیر deposit/check مینی‌اپ کار می‌کند');
+
+// قصد شارژ: کیف پول کامنت نفرستاد → با آدرس فرستنده + مبلغ شارژ می‌شود
+{
+  const WAL = 'UQAJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCYXe', RAW = '0:' + '09'.repeat(32);
+  assert.equal(T.addrKey(WAL), '09'.repeat(32)); assert.equal(T.addrKey(RAW), '09'.repeat(32));
+  await W.ensureUser(7); await T.setIntent(7, 1.5e9, WAL); await T.setIntent(8, 1.5e9, 'UQ' + 'x'.repeat(46));
+  const b0 = await W.balance(7, 'ton');
+  const n = await T.processTxs([{ hash: 'a'.repeat(64), utime: Math.floor(Date.now() / 1000) + 5, value: '1500000000', src: RAW, comment: '' },
+    { hash: 'b'.repeat(64), utime: Math.floor(Date.now() / 1000) + 5, value: '1500000000', src: '0:' + '0a'.repeat(32), comment: '' }]);
+  assert.equal(n, 1); assert.equal(await W.balance(7, 'ton') - b0, 1.5e9);
+  assert.equal(await T.processTxs([{ hash: 'a'.repeat(64), utime: 1, value: '1500000000', src: RAW, comment: '' }]), 0, 'تکراری شارژ نمی‌شود');
+  ok('بدون ممو: تطبیق با آدرس فرستنده + مبلغ شارژ می‌کند؛ ناشناس فقط به مالک اطلاع می‌رسد');
+}
 console.log(`\n${pass} آزمون TON سبز`);
