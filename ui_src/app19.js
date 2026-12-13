@@ -11,24 +11,29 @@ if(mine.length)h+='<div class="card" style="margin-top:10px"><b>چک‌های ف
 return h}
 function ckFind(id){const k=S.checks||{};return (k.active||[]).concat(k.mine||[]).find(x=>String(x.id)===String(id))}
 function ckSheet(id){const c=ckFind(id);if(!c)return;const k=S.checks||{};
-const link=k.bot?"https://t.me/"+k.bot+"?start=chk"+c.id+"_"+S.me.id:"";
 sheet("چک #"+fa(c.id)+(c.title?" — "+esc(c.title):""),
 '<div class="row"><span>جایزهٔ فعال‌سازی</span><b>'+(c.act?money(c.cur,c.act):"—")+'</b></div><div class="row"><span>جایزهٔ دعوت</span><b>'+(c.ref?money(c.cur,c.ref):"—")+'</b></div><div class="row"><span>ظرفیت</span><b>'+fa(c.used)+" از "+fa(c.n)+'</b></div><div class="row"><span>شرط‌ها</span><b style="font-size:12px">'+ckCond(c)+'</b></div>'+
 (c.channels.length?c.channels.map(x=>'<div class="row"><span>'+I("link")+esc(x.title||"کانال")+'</span>'+(x.url?'<a data-a="gateOpen" data-v="'+esc(x.url)+'">باز کردن</a>':"")+'</div>').join(""):"")+
-'<div class="flex" style="margin-top:12px">'+(!c.mine&&c.status==="active"&&c.left>0&&!c.claimed?'<button class="btn" data-a="ckClaim" data-v="'+c.id+'">'+I("gift")+'فعال‌سازی</button>':"")+(link?'<button class="btn ghost" data-a="ckShare" data-v="'+c.id+'">'+I("share")+'لینک دعوت من</button>':"")+(c.mine&&c.status==="active"?'<button class="btn ghost" data-a="ckCancel" data-v="'+c.id+'">لغو و برگشت</button>':"")+'</div>'+
-'<small class="muted" style="display:block;margin-top:8px">هر کس با «لینک دعوت من» این چک را فعال کند، جایزهٔ دعوت به تو می‌رسد.</small>')}
+'<div class="flex" style="margin-top:12px">'+(!c.mine&&c.status==="active"&&c.left>0&&!c.claimed?'<button class="btn" data-a="ckClaim" data-v="'+c.id+'">'+I("gift")+'فعال‌سازی</button>':"")+((c.mine||c.claimed)&&c.status==="active"?'<button class="btn ghost" data-a="ckShare" data-v="'+c.id+'">'+I("share")+'لینک دعوت من</button>':"")+(c.mine&&c.status==="active"?'<button class="btn ghost" data-a="ckCancel" data-v="'+c.id+'">لغو و برگشت</button>':"")+'</div>'+
+'<small class="muted" style="display:block;margin-top:8px">'+(c.claimed||c.mine?'هر کس با «لینک دعوت من» این چک را فعال کند، جایزهٔ دعوت به تو می‌رسد (لینک مخصوص همین چک است).':'بعد از فعال‌کردن این چک، لینک دعوت مخصوص همین چک را می‌گیری.')+'</small>')}
 function ckNeedSheet(r){const c=r.check;let h=r.error?'<div class="note warn">'+I("warn")+'<div>'+esc(r.error)+'</div></div>':"";
-r.need.forEach(n=>{
-if(n.k==="join")n.channels.forEach(x=>{h+='<div class="row"><span class="gk '+(x.joined?"ok":"no")+'">'+I(x.joined?"check-c":"x-c")+'عضو '+esc(x.title||"کانال")+'</span>'+(x.joined?"":'<button class="btn sm" data-a="gateOpen" data-v="'+esc(x.url||"")+'">باز کردن</button>')+'</div>'});
-else if(n.k==="phone")h+='<div class="row"><span class="gk no">'+I("x-c")+'تأیید شماره</span><button class="btn sm" data-a="ckPhone" data-v="'+c.id+'">ارسال شماره</button></div>';
-else if(n.k==="device")h+='<div class="row"><span class="gk no">'+I("x-c")+'شناسهٔ دستگاه نامعتبر است؛ مینی‌اپ را دوباره باز کن</span></div>';
-else if(n.k==="captcha")h+='<div style="margin:10px 0 6px;font-weight:700;text-align:center" dir="ltr">'+esc(n.q)+'</div><div class="flex" style="gap:8px;justify-content:center">'+n.opts.map(o=>'<button class="btn sm" data-a="ckAns" data-v="'+c.id+":"+o+'">'+o+'</button>').join("")+'</div>'});
+const gk=(ok,t)=>'<span class="gk '+(ok?"ok":"no")+'">'+I(ok?"check-c":"x-c")+t+'</span>';
+r.items.forEach(n=>{
+if(n.k==="join")n.channels.forEach(x=>{h+='<div class="row">'+gk(x.joined,'عضو '+esc(x.title||"کانال"))+(x.joined?'':'<button class="btn sm" data-a="gateOpen" data-v="'+esc(x.url||"")+'">باز کردن</button>')+'</div>'});
+else if(n.k==="phone")h+='<div class="row">'+gk(n.ok,"تأیید شماره")+(n.ok?"":'<button class="btn sm" data-a="ckPhone" data-v="'+c.id+'">ارسال شماره</button>')+'</div>';
+else if(n.k==="ip")h+='<div class="row">'+gk(n.ok,"تأیید IP (یک شبکه = یک حساب)")+'</div>';
+else if(n.k==="dev")h+='<div class="row">'+gk(n.ok,"تأیید دستگاه")+'</div>';
+else if(n.k==="captcha"){h+='<div class="row">'+gk(n.ok,"سؤال ریاضی")+'</div>';if(n.q)h+='<div style="margin:10px 0 6px;font-weight:700;text-align:center" dir="ltr">'+esc(n.q)+'</div><div class="flex" style="gap:8px;justify-content:center">'+n.opts.map(o=>'<button class="btn sm" data-a="ckAns" data-v="'+c.id+":"+o+'">'+o+'</button>').join("")+'</div>';else if(!n.ok)h+='<small class="muted">بعد از انجام شرط‌های بالا سؤال می‌آید.</small>'}});
 h+='<button class="btn full" style="margin-top:12px" data-a="ckClaim" data-v="'+c.id+'">'+I("refresh")+'بررسی دوباره</button>';
-sheet("شرط‌های چک #"+fa(c.id),"<div>"+h+"</div>","برای دریافت جایزه این شرط‌ها را کامل کن")}
-async function ckNet(){const u=S.checks&&S.checks.ip_url;if(!u)return;try{const r=await fetch(u,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({initData:getInit()})});if(!r.ok)throw 0}catch(e){throw Error("بررسی شبکه ممکن نشد؛ کمی بعد دوباره تلاش کن.")}}
-async function ckDo(id,a){const c=ckFind(id);if(c&&c.ipc)await ckNet();const r=await api("/api/mini/checks/claim",{id:Number(id),dev:devId(),a:a==null?undefined:a});
-if(r.ok){closeSheet();S.checks=null;await reloadMe();toast("جایزه به کیف پولت اضافه شد: "+money(r.cur,r.got));render();return}
+sheet("شرط‌های چک #"+fa(c.id),"<div>"+h+"</div>","هر شرطی که انجام شود ✅ می‌خورد")}
+async function ckNet(){const u=S.checks&&S.checks.ip_url;if(!u)return;let r;try{r=await fetch(u,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({initData:getInit()})})}catch(e){throw Error("اتصال به سرور تأیید شبکه برقرار نشد؛ فیلترشکن را روشن کن و دوباره امتحان کن.")}if(!r.ok)throw Error("ثبت شبکه ناموفق بود (کد "+r.status+"); مینی‌اپ را ببند و دوباره باز کن.")}
+function bubble(t){const o=$(".bubble");if(o)o.remove();const d=document.createElement("div");d.className="bubble";d.innerHTML='<b>'+I("info")+' پول واقعی</b><div>'+t+'</div>';d.onclick=()=>d.remove();document.body.appendChild(d);setTimeout(()=>{try{d.remove()}catch(e){}},12000)}
+async function ckDo(id,a){const c=ckFind(id);if(!c||c.ipc||c.dev){if(!c||c.ipc)await ckNet();await api("/api/mini/checks/verify",{id:Number(id),dev:devId()})}
+const r=await api("/api/mini/checks/claim",{id:Number(id),a:a==null?undefined:a});
+if(r.ok){closeSheet();S.checks=null;await reloadMe();toast("جایزه به کیف پولت اضافه شد: "+money(r.cur,r.got));render();bubble("این مبلغ واقعی است؛ حتی اگر رایگان به دست آمده باشد ارزش واقعی دارد. برای برداشت به بخش «خانه ← برداشت» برو.");return}
 ckNeedSheet(r)}
+async function ckHash(){const m=/^#ck(\d+)$/.exec(location.hash||"");if(!m)return;try{if(!S.checks)S.checks=await api("/api/mini/checks");await ckNet();await api("/api/mini/checks/verify",{id:Number(m[1]),dev:devId()});
+sheet(I("check-c")+" تأیید شد","<div><p>تأیید IP و دستگاه برای چک #"+fa(m[1])+" انجام شد.</p><p class=\"muted\">حالا به ربات برگرد و «بررسی دوباره» را بزن (حداکثر ۱۰ دقیقه بعد).</p><button class=\"btn full\" data-a=\"ckClose\">بستن مینی‌اپ</button></div>")}catch(e){sheet(I("x-c")+" تأیید نشد","<div><p>"+esc(e.message)+"</p></div>")}}
 function ckNewSheet(cur){cur=cur||(S._ckd&&S._ckd.cur)||"ton";const d=S._ckd||{},k=S.checks||{},b=k.balance||{};
 const chk=(id,t,on)=>'<label class="row" style="cursor:pointer"><span>'+t+'</span><input id="'+id+'" type="checkbox" '+(on?"checked":"")+'></label>';
 sheet(I("gift")+"ساخت چک",curChips("ckcur",cur)+
@@ -48,7 +53,9 @@ ckView:v=>ckSheet(v),
 ckClaim:(v,b)=>run(b,()=>ckDo(v)),
 ckAns:(v,b)=>run(b,()=>{const i=v.indexOf(":");return ckDo(v.slice(0,i),v.slice(i+1))}),
 ckPhone:(v,b)=>run(b,async()=>{if(!tg||!tg.requestContact)throw Error("نسخهٔ تلگرام شما ارسال شماره را پشتیبانی نمی‌کند؛ در چت ربات شماره را بفرست.");await new Promise(res=>tg.requestContact(()=>res()));await new Promise(r=>setTimeout(r,1800));await ckDo(v)}),
-ckShare:v=>{const k=S.checks||{};share("https://t.me/"+k.bot+"?start=chk"+v+"_"+S.me.id,"با این لینک جایزهٔ چک بگیر")},
+ckShare:(v,b)=>run(b,async()=>{const r=await api("/api/mini/checks/link",{id:Number(v)});share(r.link,"با این لینک جایزهٔ چک بگیر")}),ckClose:()=>{try{tg.close()}catch(e){closeSheet()}},
 ckCancel:(v,b)=>run(b,async()=>{const r=await api("/api/mini/checks/cancel",{id:Number(v)});closeSheet();S.checks=null;await reloadMe();toast(r.back?"لغو شد؛ "+money(r.cur,r.back)+" برگشت":"لغو شد");render()}),
 ckCreate:(v,b)=>run(b,async()=>{const d=ckGrab(v);const r=await api("/api/mini/checks/create",{cur:v,n:d.n,act:d.act,ref:d.ref,channels:d.chs.split(/[\n,\s]+/).filter(Boolean),title:d.ttl,cap:d.cap,phone:d.phone,dev:d.dev,ipc:d.ipc,pub:d.pub});S._ckd=null;closeSheet();S.checks=null;await reloadMe();toast("چک ساخته شد");render();if(r.link)copy(r.link)})
 });
+
+const __load19=load;load=async function(){await __load19.apply(this,arguments);ckHash()};

@@ -52,32 +52,33 @@ await rejects(C.claim(D, c2, {}), /تکمیل/);
 const c3 = Number((await C.createCheck(A, { cur: 'ton', n: 2, act: 0, ref: 1 })).check.id);
 assert.ok((await C.claim(Cc, c3, { ref: B })).ok); assert.equal(await bal(B), 4); assert.equal(await bal(Cc), 3);
 
-// ۶) شرط‌ها: جوین + کپچا + شماره + دستگاه
+// ۶) شرط‌ها (تیک‌دار): جوین + شماره + دستگاه + کپچا؛ ترتیب: شماره ← جوین ← مینی‌اپ ← کپچا
 const c4 = Number((await C.createCheck(A, { cur: 'ton', n: 5, act: 1, ref: 0, channels: ['@testchan'], cap: true, phone: true, dev: true })).check.id);
-r = await C.claim(D, c4, { dev: 'devAAAA1111' }); assert.equal(r.ok, false);
-assert.deepEqual(r.need.map(n => n.k).sort(), ['captcha', 'join', 'phone']);
+r = await C.claim(D, c4, {}); assert.equal(r.ok, false);
+assert.deepEqual(r.items.map(n => [n.k, n.ok]), [['phone', false], ['join', false], ['dev', false], ['captcha', false]]);
+assert.equal(r.items.find(n => n.k === 'captcha').q, undefined); // کپچا تا انجام بقیه قفل است
+await rejects(C.verifyNet(D, c4, ''), /دستگاه/); // بدون شناسهٔ دستگاه
 member = true; await G.setPhone(D, '989120000000');
-r = await C.claim(D, c4, { dev: 'devAAAA1111' }); assert.equal(r.ok, false); assert.deepEqual(r.need.map(n => n.k), ['captcha']); // فقط کپچا مانده
-r = await C.claim(D, c4, { dev: 'devAAAA1111', a: 99999 }); assert.equal(r.ok, false); assert.match(r.error, /جواب/); // غلط
+await C.verifyNet(D, c4, 'devAAAA1111');
+r = await C.claim(D, c4, {}); assert.equal(r.ok, false); assert.ok(r.items.filter(n => n.k !== 'captcha').every(n => n.ok)); assert.ok(r.items.find(n => n.k === 'captcha').q);
+r = await C.claim(D, c4, { a: 99999 }); assert.equal(r.ok, false); assert.match(r.error, /جواب/);
 const ans = String(await W.setting(`gcap:${D}`)).split(':')[0];
 const before = await bal(D);
-r = await C.claim(D, c4, { dev: 'devAAAA1111', a: ans }); assert.ok(r.ok); assert.equal(await bal(D), before + 1);
+r = await C.claim(D, c4, { a: ans }); assert.ok(r.ok); assert.equal(await bal(D), before + 1);
 // همان دستگاه برای کاربر دیگر ممنوع
 await G.setPhone(E, '989121111111');
-await rejects(C.claim(E, c4, { dev: 'devAAAA1111' }), /دستگاه/);
-// دستگاه نامعتبر/نبود در پیوی
-r = await C.claim(E, c4, { viaPm: true }); assert.ok(r.need.some(n => n.k === 'device' && n.miniOnly));
-member = false; r = await C.claim(E, c4, { dev: 'devBBBB2222' }); assert.ok(r.need.some(n => n.k === 'join'));
+await rejects(C.verifyNet(E, c4, 'devAAAA1111'), /دستگاه/);
+member = false; await C.verifyNet(E, c4, 'devBBBB2222'); r = await C.claim(E, c4, {}); assert.ok(r.items.find(n => n.k === 'join' && !n.ok));
 // کانال نامعتبر
 await rejects(C.createCheck(A, { cur: 'ton', n: 1, act: 1, ref: 0, channels: ['not a channel!'] }), /معتبر نیست/);
 await rejects(C.createCheck(A, { cur: 'ton', n: 1, act: 1, ref: 0, channels: Array.from({ length: 11 }, (_, i) => '@chan' + i + 'abc') }), /حداکثر/);
 
 // IP: یک شبکه = یک حساب (دو حساب با یک IP روی یک چک)
 const c6 = Number((await C.createCheck(A, { cur: 'ton', n: 3, act: 1, ref: 0, ipc: true })).check.id);
-r = await C.claim(E, c6, { viaPm: true }); assert.ok(r.need.some(n => n.k === 'ip' && n.miniOnly));
-assert.ok((await C.claim(B, c6, {})).ok);
+r = await C.claim(E, c6, {}); assert.equal(r.ok, false); assert.ok(r.items.some(n => n.k === 'ip' && !n.ok && n.miniOnly));
+await C.verifyNet(B, c6, ''); assert.ok((await C.claim(B, c6, {})).ok);
 ipSeen['c' + c6].owner = B; // همان شبکه
-await rejects(C.claim(D, c6, {}), /شبکه/); assert.equal(await C.hasClaimed(c6, D), false);
+await rejects(C.verifyNet(D, c6, ''), /شبکه/); assert.equal(await C.hasClaimed(c6, D), false);
 
 // ۷) چک مالک: رایگان، موجودی کم نمی‌شود، لغو چیزی برنمی‌گرداند
 const ob = await bal(OWNER);
@@ -93,7 +94,7 @@ await W.adminAdjust(A, 'ton', 20 * N, 1);
 const user = id => ({ id, first_name: 'کاربر' });
 const call = (id, m, p, b) => mini({ m, p, b }, { initData: { user: user(id) } });
 let g = await call(B, 'GET', '/api/mini/checks'); assert.ok(Array.isArray(g.active) && g.bot === 'mother_bot');
-const cr = await call(A, 'POST', '/api/mini/checks/create', { cur: 'ton', n: 2, act: 0.5, ref: 0.5, channels: [], cap: false, pub: true, title: 'تست' }); assert.ok(cr.ok && /start=chk\d+_701/.test(cr.link));
+const cr = await call(A, 'POST', '/api/mini/checks/create', { cur: 'ton', n: 2, act: 0.5, ref: 0.5, channels: [], cap: false, pub: true, title: 'تست' }); assert.ok(cr.ok && /start=c[a-z2-9]{10}$/.test(cr.link) && !cr.link.includes('701'));
 g = await call(B, 'GET', '/api/mini/checks'); assert.ok(g.active.some(c => c.id === cr.id && c.title === 'تست'));
 const cl = await call(E, 'POST', '/api/mini/checks/claim', { id: cr.id, ref: B }); assert.ok(cl.ok && cl.got === 0.5);
 await assert.rejects(call(E, 'POST', '/api/mini/checks/claim', { id: cr.id }), /قبلاً/);
@@ -101,19 +102,37 @@ const cx = await call(A, 'POST', '/api/mini/checks/cancel', { id: cr.id }); asse
 // قفل ورود روی تب درآمد برای این مسیرها هم اعمال می‌شود
 const GR = await import('../tgcloud/lib/mini/gate_routes.js'); assert.equal(GR.tabOf('/api/mini/checks/claim'), 'earn');
 
-// ۱۰) پیوی: لینک /start chk و دکمه‌ها
-const sent = () => calls.filter(c => c.m === 'sendMessage' || c.m === 'editMessageText').map(c => c.p);
+// ۱۰) لینک کدی: بدون آیدی عددی، مخصوص هر چک، فقط بعد از فعال‌کردن
 const c5 = Number((await C.createCheck(A, { cur: 'ton', n: 3, act: 1, ref: 1 })).check.id);
+await rejects(C.refCode(c5, B), /اول خودت/);            // فعال‌نکرده لینک نمی‌گیرد
+const codeA = await C.refCode(c5, A);                    // سازنده لینک اشتراک می‌گیرد
+assert.match(codeA, /^[a-z2-9]{10}$/); assert.equal(await C.refCode(c5, A), codeA);
+assert.ok((await C.claim(B, c5, {})).ok);
+const codeB = await C.refCode(c5, B); assert.notEqual(codeB, codeA);
+const link = await C.refLink(c5, B); assert.match(link, /^https:\/\/t\.me\/mother_bot\?start=c[a-z2-9]{10}$/); assert.ok(!link.includes('701') && !link.includes('702'));
+const c7 = Number((await C.createCheck(A, { cur: 'ton', n: 3, act: 1, ref: 1 })).check.id);
+assert.ok((await C.claim(B, c7, {})).ok); assert.notEqual(await C.refCode(c7, B), codeB); // هر چک، لینک جدا
+assert.deepEqual(await C.resolveCode(codeB), { id: c5, uid: B });
+
+// ۱۱) پیوی: لینک /start c<code>، کارت تیک‌دار، پول واقعی، بدون ref_ ربات
+const sent = () => calls.filter(c => c.m === 'sendMessage' || c.m === 'editMessageText').map(c => c.p);
+const newcomer = 790;
 let nb = sent().length;
-assert.equal(await CC.ckMessage({ from: user(D), chat: { id: D, type: 'private' }, text: `/start chk${c5}_${B}` }), true);
+assert.equal(await CC.ckMessage({ from: user(newcomer), chat: { id: newcomer, type: 'private' }, text: `/start c${codeB}` }), true);
+assert.equal((await W.user(newcomer)).ref_by, null); // با لینک چک آمد؛ زیرمجموعهٔ ref_ ربات نیست
 const card = sent().slice(nb).pop(); assert.match(card.text, new RegExp('چک #' + c5));
-assert.ok(card.reply_markup.inline_keyboard.flat().some(b => b.callback_data === `ck:c:${c5}:${B}`));
+assert.ok(card.reply_markup.inline_keyboard.flat().some(b => b.callback_data === `ck:c:${c5}`));
 nb = sent().length; const b0 = await bal(B);
 const cq = (uid, data) => ({ id: 'q' + Math.random(), from: user(uid), data, message: { chat: { id: uid, type: 'private' }, message_id: 5 } });
-assert.equal(await CC.ckCallback(cq(D, `ck:c:${c5}:${B}`)), true);
-assert.equal(await bal(B), b0 + 1); assert.equal(await bal(D), (await bal(D))); 
-assert.ok(sent().slice(nb).some(p => /فعال شد/.test(p.text)));
-assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === B && /جایزهٔ دعوت/.test(c.p.text))); // خبر به دعوت‌کننده
+assert.equal(await CC.ckCallback(cq(newcomer, `ck:c:${c5}`)), true);
+assert.equal(await bal(B), b0 + 1); assert.equal(await bal(newcomer), 1); // دعوت‌کننده از کد پیدا شد
+assert.ok(sent().slice(nb).some(p => /فعال شد/.test(p.text) && /<blockquote>/.test(p.text) && /واقعی/.test(p.text)));
+assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === B && /جایزهٔ دعوت/.test(c.p.text)));
+// کارت تیک‌دار برای چک با شرط
+const c8 = Number((await C.createCheck(A, { cur: 'ton', n: 2, act: 1, ref: 0, phone: true, cap: true, ipc: true })).check.id);
+nb = sent().length; await CC.ckCallback(cq(791, `ck:c:${c8}`));
+const t8 = sent().slice(nb).find(p => /فعال‌سازی چک/.test(p.text)).text; assert.match(t8, /⬜ 📱/); assert.match(t8, /⬜ 🌐/);
+assert.ok(sent().slice(nb).some(p => JSON.stringify(p.reply_markup || '').includes('web_app')));
 // منوی چک‌ها و ساخت مرحله‌ای
 nb = sent().length; await CC.ckCallback(cq(A, 'ck:menu')); assert.ok(sent().slice(nb).some(p => /چک‌ها/.test(p.text)));
 await CC.ckCallback(cq(A, 'ck:nc:ton'));

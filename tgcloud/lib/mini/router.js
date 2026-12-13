@@ -36,6 +36,8 @@ const ROUTES = [
   ['POST', '/api/mini/checks/create', GT.checkCreate],
   ['POST', '/api/mini/checks/claim', GT.checkClaim],
   ['POST', '/api/mini/checks/cancel', GT.checkCancel],
+  ['POST', '/api/mini/checks/verify', GT.checkVerify],
+  ['POST', '/api/mini/checks/link', GT.checkLink],
   ['GET', '/api/mini/stake', SK.stakeGet],
   ['POST', '/api/mini/stake/open', SK.stakeOpen],
   ['POST', '/api/mini/stake/claim', SK.stakeClaim],

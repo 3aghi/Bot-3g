@@ -243,3 +243,5 @@ textarea{font:inherit;color:var(--fg);background:rgba(255,255,255,.06);border:1p
 .cbar{display:flex;align-items:flex-end;gap:8px;padding:8px 10px;padding-bottom:calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
 .cbar textarea{flex:1;resize:none;max-height:110px;border-radius:20px;border:1px solid var(--line);background:var(--bg2);color:var(--fg);padding:10px 14px;font:inherit;direction:rtl}
 .csend{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:var(--acc);color:#fff;display:grid;place-items:center}.csend svg{width:20px;height:20px}.csend:disabled{opacity:.5}
+
+.bubble{position:fixed;left:12px;right:12px;bottom:84px;z-index:80;background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.35);font-size:13px;line-height:1.7;animation:bub .3s ease}.bubble b{display:flex;gap:6px;align-items:center;margin-bottom:4px}@keyframes bub{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}

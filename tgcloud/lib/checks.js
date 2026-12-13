@@ -4,10 +4,10 @@
 // لغو چک ← باقی‌ماندهٔ (n − used) × (A + R) به سازنده برمی‌گردد. چک مالک کارخانه رایگان است (موجودی کم نمی‌شود و چیزی برنمی‌گردد).
 import { api } from 'sdk';
 import * as W from './wallet/core.js';
-import { all, get, run, ret, epoch } from './wallet/sql.js';
+import { all, get, run, ret, epoch, randomChars } from './wallet/sql.js';
 import { newCaptcha, checkCaptcha, phoneOf, setPhone } from './gate.js';
 import { MINI_APP_URL } from './app.js';
-import { esc } from './mini/guard.js';
+import { esc, motherUsername } from './mini/guard.js';
 import { FACTORY_OWNER_ID } from './access.js';
 import { host } from './factory.js';
 
@@ -25,6 +25,7 @@ async function ensure() {
     cap INTEGER NOT NULL DEFAULT 0, phone INTEGER NOT NULL DEFAULT 0, dev INTEGER NOT NULL DEFAULT 0, ipc INTEGER NOT NULL DEFAULT 0, pub INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'active', created INTEGER NOT NULL DEFAULT 0)`);
   await run('CREATE TABLE IF NOT EXISTS mk_check_claims(check_id INTEGER NOT NULL, user_id INTEGER NOT NULL, ref_by INTEGER NOT NULL DEFAULT 0, dev TEXT NOT NULL DEFAULT \'\', ts INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(check_id,user_id))');
   await run('CREATE TABLE IF NOT EXISTS mk_check_dev(check_id INTEGER NOT NULL, dev TEXT NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(check_id,dev))');
+  await run('CREATE TABLE IF NOT EXISTS mk_check_refs(code TEXT PRIMARY KEY, check_id INTEGER NOT NULL, user_id INTEGER NOT NULL, UNIQUE(check_id,user_id))');
   ready = true;
 }
 
@@ -100,6 +101,32 @@ export async function cancelCheck(uid, id) {
   return { back, cur: r.cur, free: !!r.free };
 }
 
+// ───── وضعیت‌های تأییدشده (تیک‌ها): در mk_settings با انقضای ۳۰ دقیقه ─────
+const fk = (id, uid, k) => `ck:${id}:${uid}:${k}`;
+const flagSet = (id, uid, k, v = '1', ttl = 1800) => W.setSetting(fk(id, uid, k), `${v}|${epoch() + ttl}`);
+async function flagGet(id, uid, k) { const [v, e] = String(await W.setting(fk(id, uid, k), '')).split('|'); return v && Number(e) >= epoch() ? v : ''; }
+const flagClear = (id, uid) => Promise.all(['cap', 'ip', 'dev'].map(k => W.setSetting(fk(id, uid, k), '')));
+
+// ───── لینک دعوتِ کدی (بدون آیدی عددی؛ برای هر (چک، کاربر) یک کد) ─────
+/** لینک فقط برای سازندهٔ چک یا کسی که همین چک را خودش فعال کرده. */
+export async function refCode(id, uid) {
+  await ensure(); uid = Number(uid);
+  const r = await getCheck(id); if (!r) bad('چک پیدا نشد.');
+  if (Number(r.creator) !== uid && !(await hasClaimed(r.id, uid))) bad('اول خودت این چک را فعال کن؛ بعد لینک دعوتِ مخصوص همین چک را می‌گیری.');
+  const have = await get('SELECT code FROM mk_check_refs WHERE check_id=:i AND user_id=:u', { i: r.id, u: uid }); if (have) return have.code;
+  for (let i = 0; i < 8; i++) {
+    const code = randomChars('abcdefghjkmnpqrstuvwxyz23456789', 10);
+    const ins = await ret('INSERT OR IGNORE INTO mk_check_refs(code,check_id,user_id) VALUES(:c,:i,:u) RETURNING code', { c: code, i: r.id, u: uid });
+    if (ins.length) return code;
+    const again = await get('SELECT code FROM mk_check_refs WHERE check_id=:i AND user_id=:u', { i: r.id, u: uid }); if (again) return again.code;
+  }
+  bad('ساخت لینک ممکن نشد؛ دوباره تلاش کن.');
+}
+export async function refLink(id, uid) { return `https://t.me/${await motherUsername()}?start=c${await refCode(id, uid)}`; }
+export async function resolveCode(code) { await ensure(); const r = await get('SELECT check_id,user_id FROM mk_check_refs WHERE code=:c', { c: String(code || '') }); return r ? { id: Number(r.check_id), uid: Number(r.user_id) } : null; }
+/** کاربر با لینک دعوتِ کسی آمده؛ اولین دعوت‌کننده برای همین چک ثبت می‌ماند. */
+export async function noteRef(uid, id, refUid) { if (refUid && Number(refUid) !== Number(uid) && !(await W.setting(`ckref:${uid}:${id}`, ''))) await W.setSetting(`ckref:${uid}:${id}`, String(refUid)); }
+
 // ───── فعال‌سازی ─────
 async function isMember(ch, uid) {
   try {
@@ -108,17 +135,17 @@ async function isMember(ch, uid) {
     return ['creator', 'administrator', 'member'].includes(st) || (st === 'restricted' && !!m.is_member);
   } catch { return false; }
 }
-/** شرط‌های برآورده‌نشده. خروجی: [{k:'join',channels}|{k:'phone'}|{k:'device'}] */
-export async function needs(r, uid, dev) {
-  const need = [];
-  const chs = parseCh(r.channels);
-  if (chs.length) { const js = []; for (const c of chs) js.push({ title: c.title, url: c.url, joined: await isMember(c, uid) }); if (js.some(c => !c.joined)) need.push({ k: 'join', channels: js }); }
-  if (r.phone && !(await phoneOf(uid))) need.push({ k: 'phone' });
-  if (r.dev) { if (!cleanDev(dev)) need.push({ k: 'device' }); else if (await get('SELECT 1 AS x FROM mk_check_dev WHERE check_id=:i AND dev=:d', { i: r.id, d: cleanDev(dev) })) need.push({ k: 'device_used' }); }
-  return need;
+/** فهرست شرط‌ها با تیک، به ترتیب: شماره ← جوین ← IP/دستگاه (مینی‌اپ) ← کپچا. هر مورد { k, ok, ... } */
+export async function checklist(r, uid) {
+  const items = [], chs = parseCh(r.channels);
+  if (r.phone) items.push({ k: 'phone', ok: !!(await phoneOf(uid)) });
+  if (chs.length) { const js = []; for (const c of chs) js.push({ title: c.title, url: c.url, joined: await isMember(c, uid) }); items.push({ k: 'join', ok: js.every(c => c.joined), channels: js }); }
+  if (r.ipc) items.push({ k: 'ip', ok: !!(await flagGet(r.id, uid, 'ip')), miniOnly: true });
+  if (r.dev) items.push({ k: 'dev', ok: !!(await flagGet(r.id, uid, 'dev')), miniOnly: true });
+  if (r.cap) items.push({ k: 'captcha', ok: !!(await flagGet(r.id, uid, 'cap')) });
+  return items;
 }
-/** نتیجه: { ok:true, paid:{act,refPaid,refUser}, check } یا { ok:false, need:[...], error?, captcha? } — خطای قطعی با CkErr. */
-export async function claim(uid, id, { ref = 0, dev = '', a = null, viaPm = false } = {}) {
+async function openCheck(id, uid) {
   await ensure(); uid = Number(uid);
   const r = await getCheck(id); if (!r) bad('چک پیدا نشد.');
   if (r.status !== 'active') bad(r.status === 'done' ? 'ظرفیت این چک تکمیل شد.' : 'این چک لغو شده است.');
@@ -127,42 +154,54 @@ export async function claim(uid, id, { ref = 0, dev = '', a = null, viaPm = fals
   if (await hasClaimed(id, uid)) bad('قبلاً این چک را فعال کرده‌ای.');
   await W.ensureUser(uid);
   if (await W.isBanned(uid)) bad('حساب شما مسدود است.');
-  let need = await needs(r, uid, dev);
-  if (need.some(n => n.k === 'device_used')) bad('این دستگاه قبلاً این چک را فعال کرده است.');
-  const dv = cleanDev(dev);
-  if (r.dev && !dv && viaPm) need = need.filter(n => n.k !== 'device').concat([{ k: 'device', miniOnly: true }]);
-  if (r.ipc && viaPm) need.push({ k: 'ip', miniOnly: true });
-  let error = '';
-  if (r.cap) {
-    const answered = !need.length && a != null && a !== '';
-    if (answered && await checkCaptcha(uid, a)) { /* درست */ }
-    else { if (answered) error = 'جواب درست نبود؛ سؤال تازه آمد.'; const c = await newCaptcha(uid); need.push({ k: 'captcha', q: c.q, opts: c.opts }); }
+  return r;
+}
+/** تأیید IP و دستگاه (فقط از مینی‌اپ): قبلش کلاینت /ipcheck را زده. تیک‌ها ذخیره می‌شوند. */
+export async function verifyNet(uid, id, dev) {
+  uid = Number(uid); const r = await openCheck(id, uid);
+  if (r.dev) {
+    const d = cleanDev(dev); if (!d) bad('شناسهٔ دستگاه نامعتبر است؛ مینی‌اپ را ببند و دوباره باز کن.');
+    if (await get('SELECT 1 AS x FROM mk_check_dev WHERE check_id=:i AND dev=:d', { i: r.id, d })) bad('این دستگاه قبلاً این چک را فعال کرده است.');
+    await flagSet(r.id, uid, 'dev', d);
   }
-  if (need.length) return { ok: false, need, error, check: view(r, uid) };
-  // «کپچای IP»: یک شبکه فقط یک حساب برای هر چک (ثبت شبکه روی میزبان Cloudflare؛ مینی‌اپ قبلش /ipcheck را می‌زند)
-  let ipKey = '';
   if (r.ipc) {
-    let h; try { h = host(); if (!h?.ipClaim) throw new Error('no host'); const x = await h.ipClaim(`c${r.id}`, uid); ipKey = `c${r.id}`;
-      if (x?.unknown) { ipKey = ''; bad('شبکهٔ تو ثبت نشد؛ دوباره دکمه را بزن.'); }
-      if (x?.dup) { ipKey = ''; bad('از همین شبکه قبلاً حساب دیگری این چک را فعال کرده است.'); } }
-    catch (e) { if (e instanceof CkErr) throw e; bad('بررسی شبکه ممکن نشد؛ کمی بعد دوباره تلاش کن.'); }
+    let x; try { const h = host(); if (!h?.ipClaim) throw new Error('میزبان در دسترس نیست'); x = await h.ipClaim(`c${r.id}`, uid); }
+    catch (e) { bad(`بررسی شبکه ممکن نشد (${String(e?.message || e).slice(0, 90)}). کمی بعد دوباره تلاش کن.`); }
+    if (x?.unknown) bad('شبکهٔ تو هنوز ثبت نشده؛ دوباره دکمه را بزن (اگر بازهم نشد فیلترشکن را روشن کن).');
+    if (x?.dup) bad('از همین شبکه قبلاً حساب دیگری این چک را فعال کرده است.');
+    await flagSet(r.id, uid, 'ip');
   }
+  return { ok: true, items: await checklist(r, uid), check: view(r, uid) };
+}
+/** نتیجه: { ok:true, paid, check } یا { ok:false, items, error?, check } — خطای قطعی با CkErr. a = جواب کپچا. */
+export async function claim(uid, id, { ref = 0, a = null } = {}) {
+  uid = Number(uid); const r = await openCheck(id, uid);
+  let items = await checklist(r, uid), error = '';
+  const cap = items.find(i => i.k === 'captcha');
+  if (cap && !cap.ok && a != null && a !== '' && items.filter(i => i !== cap).every(i => i.ok)) {
+    if (await checkCaptcha(uid, a)) { await flagSet(r.id, uid, 'cap'); cap.ok = true; } else error = 'جواب درست نبود؛ سؤال تازه آمد.';
+  }
+  if (cap && !cap.ok && items.filter(i => i !== cap).every(i => i.ok)) { const c = await newCaptcha(uid); cap.q = c.q; cap.opts = c.opts; }
+  if (items.some(i => !i.ok)) return { ok: false, items, error, check: view(r, uid) };
+  const dv = r.dev ? cleanDev(await flagGet(r.id, uid, 'dev')) : '';
+  const ipKey = r.ipc ? `c${r.id}` : '';
   const relIp = async () => { if (ipKey) { try { await host().ipRelease(ipKey, uid); } catch { /* بی‌اثر */ } } };
   // دعوت‌کننده: کاربر موجود، غیر از خودش و غیر از سازنده
-  let refUser = Number(ref) || 0;
+  let refUser = Number(ref) || Number(await W.setting(`ckref:${uid}:${r.id}`, '')) || 0;
   if (refUser === uid || refUser === Number(r.creator) || !(refUser && await W.user(refUser))) refUser = 0;
   const ins = await ret('INSERT OR IGNORE INTO mk_check_claims(check_id,user_id,ref_by,dev,ts) VALUES(:i,:u,:r,:d,:t) RETURNING user_id', { i: r.id, u: uid, r: refUser, d: dv, t: epoch() });
-  if (!ins.length) { await relIp(); bad('قبلاً این چک را فعال کرده‌ای.'); }
+  if (!ins.length) bad('قبلاً این چک را فعال کرده‌ای.');
   const undoClaim = () => run('DELETE FROM mk_check_claims WHERE check_id=:i AND user_id=:u', { i: r.id, u: uid });
   if (dv) {
     const d = await ret('INSERT OR IGNORE INTO mk_check_dev(check_id,dev,user_id) VALUES(:i,:d,:u) RETURNING dev', { i: r.id, d: dv, u: uid });
-    if (!d.length) { await undoClaim(); await relIp(); bad('این دستگاه قبلاً این چک را فعال کرده است.'); }
+    if (!d.length) { await undoClaim(); bad('این دستگاه قبلاً این چک را فعال کرده است.'); }
   }
   const undoAll = async () => { await undoClaim(); if (dv) await run('DELETE FROM mk_check_dev WHERE check_id=:i AND dev=:d AND user_id=:u', { i: r.id, d: dv, u: uid }); };
   const [slot] = await ret("UPDATE mk_checks SET used=used+1, status=CASE WHEN used+1>=n THEN 'done' ELSE status END WHERE id=:i AND status='active' AND used<n RETURNING used", { i: r.id });
   if (!slot) { await undoAll(); await relIp(); bad('ظرفیت این چک تکمیل شد.'); }
   try { await W.checkPay(r.creator, !!r.free, r.cur, uid, r.act, refUser, r.ref, r.id); }
   catch (e) { await run("UPDATE mk_checks SET used=used-1, status='active' WHERE id=:i AND status IN ('active','done')", { i: r.id }); await undoAll(); await relIp(); throw new CkErr('خطای موقت در پرداخت جایزه؛ دوباره تلاش کن.'); }
+  await flagClear(r.id, uid);
   return { ok: true, check: view({ ...r, used: slot.used }, uid), paid: { act: Number(r.act), ref: Number(r.ref), refUser }, creator: Number(r.creator) };
 }
 export const fmtMoney = (cur, v) => (cur === 'ton' ? `${Number(v).toFixed(3).replace(/\.?0+$/, '')} 💎` : `${v} ⭐`);
@@ -185,8 +224,9 @@ async function show(q, text, reply_markup) {
   await html(m?.chat?.id || q.from.id, text, reply_markup);
 }
 const money = (cur, v) => fmtMoney(cur, v);
-const botLink = async (id, uid) => `https://t.me/${(await api.getMe()).username}?start=chk${id}_${uid}`;
-const parseStart = t => { const m = /^\/start(?:@\w+)?\s+chk(\d{1,12})(?:_(\d{1,15}))?$/.exec(String(t || '').trim()); return m ? { id: Number(m[1]), ref: Number(m[2] || 0) } : null; };
+const parseStart = t => { const m = /^\/start(?:@\w+)?\s+c([a-z0-9]{10})$/.exec(String(t || '').trim()); return m ? m[1] : null; };
+const miniUrl = id => (MINI_APP_URL ? String(MINI_APP_URL).split('#')[0] + '#ck' + id : '');
+const REAL = '💡 این پول واقعی است؛ حتی اگر رایگان به دست آمده باشد ارزش واقعی دارد. برای برداشت به مینی‌اپ برو.';
 
 function condLine(c) {
   const p = [];
@@ -202,13 +242,12 @@ function cardText(c) {
     c.act ? `🎁 جایزهٔ فعال‌سازی: <b>${money(c.cur, c.act)}</b>` : '', c.ref ? `👥 جایزهٔ دعوت (به دعوت‌کننده): <b>${money(c.cur, c.ref)}</b>` : '',
     `📊 ظرفیت: ${c.used} از ${c.n} (${c.left} باقی)`, `✅ شرط‌ها: ${condLine(c)}`, c.status !== 'active' ? `⛔️ وضعیت: ${c.status === 'done' ? 'تکمیل' : 'لغو شده'}` : ''].filter(Boolean).join('\n');
 }
-async function showCheck(q, id, ref, uid) {
+async function showCheck(q, id, uid) {
   const r = await getCheck(id);
   if (!r) return show(q, '❗️ چک پیدا نشد.', kb([[B('⬅️ چک‌ها', 'ck:menu')]]));
-  const c = view(r, uid), rows = [];
-  if (c.status === 'active' && c.left > 0 && !c.mine) rows.push([B(await hasClaimed(id, uid) ? '✅ فعال کرده‌ای' : '🎁 فعال‌سازی', `ck:c:${id}:${ref || 0}`, 'success')]);
-  if (c.status === 'active') rows.push([B('🔗 لینک دعوت من', `ck:l:${id}`)]);
-  if ((c.dev || c.ipc) && MINI_APP_URL) rows.push([{ text: '📟 باز کردن مینی‌اپ', web_app: { url: MINI_APP_URL } }]);
+  const c = view(r, uid), rows = [], got = await hasClaimed(id, uid);
+  if (c.status === 'active' && c.left > 0 && !c.mine) rows.push([B(got ? '✅ فعال کرده‌ای' : '🎁 فعال‌سازی', `ck:c:${id}`, 'success')]);
+  if (c.status === 'active' && (c.mine || got)) rows.push([B('🔗 لینک دعوت من (مخصوص این چک)', `ck:l:${id}`)]);
   if (c.mine && c.status === 'active') rows.push([B('🗑 لغو و برگشت باقی‌مانده', `ck:x:${id}`, 'danger')]);
   rows.push([B('⬅️ چک‌ها', 'ck:menu')]);
   return show(q, cardText(c), kb(rows));
@@ -226,28 +265,35 @@ async function mine(q, uid) {
   return show(q, `📋 <b>چک‌های من</b>${list.length ? '' : '\nهنوز چکی نساخته‌ای.'}`, kb(rows));
 }
 
-// ───── فعال‌سازی ─────
-async function doClaim(q, id, ref, a) {
-  const uid = q.from.id;
+// ───── فعال‌سازی (کارت تیک‌دار) ─────
+const ITEM_LABEL = { phone: '📱 تأیید شماره', ip: '🌐 تأیید IP (داخل مینی‌اپ)', dev: '📟 تأیید دستگاه (داخل مینی‌اپ)', captcha: '🧮 سؤال ریاضی' };
+/** اجرای فعال‌سازی و نمایش نتیجه یا کارت شرط‌ها. target: { q } (ویرایش) یا { chat } (پیام تازه). */
+async function claimCard(uid, id, { a = null, q = null, chat = null } = {}) {
+  const out = (text, kbd) => (q ? show(q, text, kbd) : html(chat || uid, text, kbd));
+  const ans = (text, alert) => q && api.answerCallbackQuery({ callback_query_id: q.id, ...(text ? { text, show_alert: !!alert } : {}) });
   let r;
-  try { r = await claim(uid, id, { ref, a, viaPm: true }); } catch (e) { if (e instanceof CkErr) return api.answerCallbackQuery({ callback_query_id: q.id, text: e.message, show_alert: true }); throw e; }
+  try { r = await claim(uid, id, { a }); } catch (e) { if (e instanceof CkErr) { await ans(e.message, true); if (!q) await html(chat || uid, '❗️ ' + esc(e.message)); return; } throw e; }
   if (r.ok) {
     const c = r.check, cv = x => (c.cur === 'ton' ? x / W.NANO : x);
-    await api.answerCallbackQuery({ callback_query_id: q.id, text: `🎉 ${money(c.cur, cv(r.paid.act))} به کیف پولت اضافه شد` });
-    if (r.paid.refUser && r.paid.ref > 0) { try { await html(r.paid.refUser, `🎁 <b>جایزهٔ دعوت چک #${c.id}</b>\nیک نفر با لینک تو چک را فعال کرد؛ <b>${money(c.cur, cv(r.paid.ref))}</b> به کیف پولت اضافه شد.`); } catch { /* بلاک */ } }
-    return show(q, `🎉 <b>چک #${c.id} فعال شد</b>\n${r.paid.act ? `${money(c.cur, cv(r.paid.act))} به کیف پولت اضافه شد.` : ''}`, kb([[B('🔗 لینک دعوت من (جایزهٔ دعوت)', `ck:l:${c.id}`)], [B('⬅️ چک‌ها', 'ck:menu')]]));
+    await ans(`🎉 ${money(c.cur, cv(r.paid.act))} به کیف پولت اضافه شد`);
+    if (r.paid.refUser && r.paid.ref > 0) { try { await html(r.paid.refUser, `🎁 <b>جایزهٔ دعوت چک #${c.id}</b>\nیک نفر با لینک تو چک را فعال کرد؛ <b>${money(c.cur, cv(r.paid.ref))}</b> به کیف پولت اضافه شد.\n<blockquote>${REAL}</blockquote>`); } catch { /* بلاک */ } }
+    return out(`🎉 <b>چک #${c.id} فعال شد</b>\n${r.paid.act ? `${money(c.cur, cv(r.paid.act))} به کیف پولت اضافه شد.` : ''}\n<blockquote>${REAL}</blockquote>`, kb([[B('🔗 لینک دعوت من (جایزهٔ دعوت)', `ck:l:${c.id}`)], [B('⬅️ چک‌ها', 'ck:menu')]]));
   }
-  await api.answerCallbackQuery({ callback_query_id: q.id, ...(r.error ? { text: r.error, show_alert: true } : {}) });
-  const rows = [], lines = [`🧾 <b>برای فعال‌سازی چک #${r.check.id}</b> این شرط‌ها را کامل کن:`, '━━━━━━━━━━━━━━━━'];
-  for (const n of r.need) {
-    if (n.k === 'join') { lines.push('📢 عضو کانال‌ها شو و «بررسی دوباره» را بزن.'); for (const ch of n.channels.filter(x => !x.joined)) if (ch.url) rows.push([{ text: `📢 ${String(ch.title).slice(0, 26)}`, url: ch.url, style: 'primary' }]); }
-    else if (n.k === 'phone') { lines.push('📱 شمارهٔ خودت را با دکمهٔ «ارسال شماره» بفرست.'); await setState(uid, 'ck_phone', { id }, 900); await api.sendMessage({ chat_id: q.from.id, text: '📱 برای تأیید شماره روی دکمهٔ پایین بزن:', reply_markup: { keyboard: [[{ text: '📱 ارسال شماره', request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } }); }
-    else if (n.k === 'ip') { lines.push('🌐 این چک «کپچای IP» دارد (یک شبکه = یک حساب)؛ از داخل مینی‌اپ فعالش کن.'); if (MINI_APP_URL) rows.push([{ text: '📟 باز کردن مینی‌اپ', web_app: { url: MINI_APP_URL } }]); }
-    else if (n.k === 'device') { lines.push('📟 این چک «یک‌بار برای هر دستگاه» است؛ از داخل مینی‌اپ فعالش کن.'); if (MINI_APP_URL) rows.push([{ text: '📟 باز کردن مینی‌اپ', web_app: { url: MINI_APP_URL } }]); }
-    else if (n.k === 'captcha') { lines.push(`🧮 سؤال: <b>${esc(n.q)}</b>`); rows.push(n.opts.map(o => B(String(o), `ck:a:${id}:${ref || 0}:${o}`, 'primary'))); }
+  await ans(r.error || '', !!r.error);
+  const rows = [], lines = [`🧾 <b>فعال‌سازی چک #${r.check.id}</b>`, 'شرط‌ها به ترتیب؛ هر کدام که انجام شد ✅ می‌خورد:', '━━━━━━━━━━━━━━━━'];
+  let needMini = false, askPhone = false;
+  for (const n of r.items) {
+    if (n.k === 'join') { for (const ch of n.channels) { lines.push(`${ch.joined ? '✅' : '⬜'} 📢 عضویت در «${esc(ch.title)}»`); if (!ch.joined && ch.url) rows.push([{ text: `📢 ${String(ch.title).slice(0, 26)}`, url: ch.url, style: 'primary' }]); } }
+    else if (n.k === 'captcha') {
+      lines.push(`${n.ok ? '✅' : '⬜'} ${ITEM_LABEL.captcha}${n.q ? `: <b>${esc(n.q)}</b>` : (n.ok ? '' : ' (بعد از شرط‌های بالا)')}`);
+      if (n.q) rows.push(n.opts.map(o => B(String(o), `ck:a:${id}:${o}`, 'primary')));
+    } else { lines.push(`${n.ok ? '✅' : '⬜'} ${ITEM_LABEL[n.k]}`); if (!n.ok && n.k === 'phone') askPhone = true; if (!n.ok && n.miniOnly) needMini = true; }
   }
-  rows.push([B('🔄 بررسی دوباره', `ck:c:${id}:${ref || 0}`, 'success')], [B('⬅️ چک', `ck:v:${id}:${ref || 0}`)]);
-  return show(q, lines.join('\n'), kb(rows));
+  if (needMini && miniUrl(id)) rows.unshift([{ text: '🌐 باز کردن مینی‌اپ و تأیید', web_app: { url: miniUrl(id) }, style: 'primary' }]);
+  if (needMini) lines.push('', 'داخل مینی‌اپ دکمهٔ «تأیید» را بزن، بعد برگرد و «بررسی دوباره» را بزن (حداکثر ۱۰ دقیقه بعد).');
+  rows.push([B('🔄 بررسی دوباره', `ck:c:${id}`, 'success')], [B('⬅️ چک', `ck:v:${id}`)]);
+  if (askPhone) { await setState(uid, 'ck_phone', { id }, 900); await api.sendMessage({ chat_id: chat || uid, text: '📱 برای تأیید شماره روی دکمهٔ پایین بزن:', reply_markup: { keyboard: [[{ text: '📱 ارسال شماره', request_contact: true }]], resize_keyboard: true, one_time_keyboard: true } }); }
+  return out(lines.join('\n'), kb(rows));
 }
 
 // ───── ساخت مرحله‌ای ─────
@@ -272,10 +318,10 @@ export async function ckCallback(q) {
     switch (p[1]) {
       case 'menu': await clearState(uid); await ans(); await menu(q, uid); return true;
       case 'mine': await ans(); await mine(q, uid); return true;
-      case 'v': await ans(); await showCheck(q, Number(p[2]), Number(p[3] || 0), uid); return true;
-      case 'c': await doClaim(q, Number(p[2]), Number(p[3] || 0), null); return true;
-      case 'a': await doClaim(q, Number(p[2]), Number(p[3] || 0), p[4]); return true;
-      case 'l': { await ans(); await html(uid, `🔗 <b>لینک دعوت تو برای چک #${p[2]}</b>\nهر کسی با این لینک چک را فعال کند، جایزهٔ دعوت به تو می‌رسد:\n${await botLink(p[2], uid)}`); return true; }
+      case 'v': await ans(); await showCheck(q, Number(p[2]), uid); return true;
+      case 'c': await claimCard(uid, Number(p[2]), { q }); return true;
+      case 'a': await claimCard(uid, Number(p[2]), { q, a: p[3] }); return true;
+      case 'l': { try { const link = await refLink(Number(p[2]), uid); await ans(); await html(uid, `🔗 <b>لینک دعوت تو برای چک #${p[2]}</b>\nهر کسی با این لینک چک را فعال کند، جایزهٔ دعوت به تو می‌رسد (این لینک فقط مخصوص همین چک است):\n${link}`); } catch (e) { if (!(e instanceof CkErr)) throw e; await ans(e.message, true); } return true; }
       case 'x': await ans(); await show(q, `🗑 چک #${p[2]} لغو شود؟ باقی‌ماندهٔ پول به کیف پولت برمی‌گردد.`, kb([[B('✅ بله، لغو', `ck:xy:${p[2]}`, 'danger'), B('نه', `ck:v:${p[2]}`)]])); return true;
       case 'xy': { try { const r = await cancelCheck(uid, Number(p[2])); await ans('لغو شد'); await show(q, `🗑 چک #${p[2]} لغو شد.${r.free ? '' : '\nبرگشت به کیف پول: ' + money(r.cur, r.cur === 'ton' ? r.back / W.NANO : r.back)}`, kb([[B('⬅️ چک‌ها', 'ck:menu')]])); } catch (e) { if (!(e instanceof CkErr)) throw e; await ans(e.message, true); } return true; }
       case 'new': await ans(); await show(q, '🧾 <b>ساخت چک</b>\nپول چک از کیف پول تو بلوکه می‌شود. ارز را انتخاب کن:', kb([[B('💎 تون', 'ck:nc:ton'), B('⭐ استارز', 'ck:nc:stars')], [B('⬅️ چک‌ها', 'ck:menu')]])); return true;
@@ -288,7 +334,7 @@ export async function ckCallback(q) {
         const d = await loadDraft(uid); if (!d) { await ans('زمان ساخت تمام شد؛ دوباره شروع کن.', true); return true; }
         try {
           const { check, total } = await createCheck(uid, d); await clearState(uid); await ans('✅ ساخته شد');
-          await show(q, `✅ <b>چک #${check.id} ساخته شد</b>\nمبلغ بلوکه‌شده: ${money(check.cur, check.cur === 'ton' ? total / W.NANO : total)}\n\nلینک چک (برای اشتراک):\n${await botLink(check.id, uid)}`, kb([[B('📋 چک‌های من', 'ck:mine')], [B('⬅️ چک‌ها', 'ck:menu')]]));
+          await show(q, `✅ <b>چک #${check.id} ساخته شد</b>\nمبلغ بلوکه‌شده: ${money(check.cur, check.cur === 'ton' ? total / W.NANO : total)}\n\nلینک چک (برای اشتراک):\n${await refLink(check.id, uid)}`, kb([[B('📋 چک‌های من', 'ck:mine')], [B('⬅️ چک‌ها', 'ck:menu')]]));
         } catch (e) { if (!(e instanceof CkErr)) throw e; await ans(e.message.slice(0, 190), true); }
         return true;
       }
@@ -303,10 +349,13 @@ export async function ckMessage(message) {
   if (!from || message.chat?.type !== 'private') return false;
   const sp = parseStart(message.text);
   if (sp) {
-    const r = await getCheck(sp.id);
-    if (!r) { await html(chat, '❗️ چک پیدا نشد.'); return true; }
+    await W.ensureUser(from.id); // با لینک چک آمده؛ هرگز زیرمجموعهٔ «ref_» ربات نمی‌شود
+    const hit = await resolveCode(sp);
+    const r = hit && await getCheck(hit.id);
+    if (!r) { await html(chat, '❗️ این لینک معتبر نیست.'); return true; }
+    await noteRef(from.id, hit.id, hit.uid);
     const c = view(r, from.id), rows = [];
-    if (c.status === 'active' && c.left > 0 && !c.mine) rows.push([B(await hasClaimed(sp.id, from.id) ? '✅ فعال کرده‌ای' : '🎁 فعال‌سازی', `ck:c:${sp.id}:${sp.ref}`, 'success')]);
+    if (c.status === 'active' && c.left > 0 && !c.mine) rows.push([B(await hasClaimed(hit.id, from.id) ? '✅ فعال کرده‌ای' : '🎁 فعال‌سازی', `ck:c:${hit.id}`, 'success')]);
     rows.push([B('🧾 همهٔ چک‌ها', 'ck:menu')]);
     await html(chat, cardText(c), kb(rows)); return true;
   }
@@ -315,7 +364,8 @@ export async function ckMessage(message) {
     const s = await getState(from.id); if (!s || s.state !== 'ck_phone') return false;
     if (Number(message.contact.user_id) !== Number(from.id)) { await html(chat, '❗️ فقط شمارهٔ خودت را بفرست (دکمهٔ «ارسال شماره»).'); return true; }
     await setPhone(from.id, message.contact.phone_number); await clearState(from.id);
-    await api.sendMessage({ chat_id: chat, text: '✅ شمارهٔ تو ثبت شد؛ حالا دوباره دکمهٔ «فعال‌سازی» چک را بزن.', reply_markup: { remove_keyboard: true } }); return true;
+    await api.sendMessage({ chat_id: chat, text: '✅ شمارهٔ تو تأیید شد.', reply_markup: { remove_keyboard: true } });
+    await claimCard(from.id, Number(s.data.id), { chat }); return true;
   }
   if (!text || text.startsWith('/')) return false;
   const s = await getState(from.id); if (!s) return false;
