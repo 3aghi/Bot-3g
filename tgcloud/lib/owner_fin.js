@@ -36,7 +36,7 @@ async function groupView(g) {
   const rows = [];
   if (g === 'gen') {
     for (const [k, n] of [...TEXT_KEYS, ...NUM_KEYS]) rows.push([b(`${n}: ${await shown(k)}`.slice(0, 60), `mk:e:${k}`)]);
-    return [`{coin} ولت و کمیسیون\n${LINE}\nروی یک مورد بزن و مقدار جدید را بفرست.\n«آدرس ولت» همان آدرسی است که کاربران به آن تون شارژ می‌فرستند.`, kb([...rows, back()])];
+    return [`{coin} ولت و کمیسیون\n${LINE}\nروی یک مورد بزن و مقدار جدید را بفرست.\n«آدرس ولت» همان آدرسی است که کاربران به آن تون شارژ می‌فرستند.\nهر کیف پول Mainnet جواب می‌دهد (کیف پول تلگرام، Tonkeeper، …): آدرس شروع‌شده با UQ/EQ را بفرست یا در مینی‌اپ ← تنظیمات مالی دکمهٔ «استفاده از کیف پول متصل» را بزن.`, kb([...rows, back()])];
   }
   const [title, items] = GROUPS[g];
   for (const [base, name] of items()) rows.push([b(`${name} | 💎 ${await W.setting(base + ':ton', '0')} | ⭐ ${await W.setting(base + ':stars', '0')}`.slice(0, 60), `mk:gi:${base}`)]);

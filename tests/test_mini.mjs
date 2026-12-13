@@ -50,7 +50,7 @@ ok('انتقال با کد کیف پول + خطاهای موجودی/گیرند�
 await W.setSetting('min_wd_ton', '1');
 await rejects(() => call(101, 'POST', '/api/mini/withdraw', { cur: 'ton', amount: '1' }), /کیف پول تون/);
 await rejects(() => call(101, 'POST', '/api/mini/wallet/address', { address: 'bad' }), /معتبر نیست/);
-const ADDR = 'UQ' + 'a'.repeat(46);
+const ADDR = 'UQAJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCYXe';
 await call(101, 'POST', '/api/mini/wallet/address', { address: ADDR });
 M.calls.length = 0;
 const w = await call(101, 'POST', '/api/mini/withdraw', { cur: 'ton', amount: '1.5' });

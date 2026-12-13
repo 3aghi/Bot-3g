@@ -10,7 +10,7 @@ M.setApi(async () => ({ ok: true }));
 const W = await import('../tgcloud/lib/wallet/core.js');
 const T = await import('../tgcloud/lib/mini/ton_poll.js');
 const mini = (await import('../tgcloud/endpoints/mini.js')).default;
-const OWNER = 7535343420, ADDR = 'UQ' + 'b'.repeat(46);
+const OWNER = 7535343420, ADDR = 'UQAJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCYXe';
 let pass = 0; const ok = n => { pass++; console.log('  ✓', n); };
 
 assert.equal(T.canonHash('AQIDBA=='), '01020304'); assert.equal(T.canonHash('AQID-A_8'.slice(0, 8)), T.canonHash('AQID+A/8'));

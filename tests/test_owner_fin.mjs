@@ -4,8 +4,12 @@ import { openDb } from './mock-sdk.mjs';
 const path = '/tmp/saghi-owner-fin.db'; for (const s of ['', '-wal', '-shm']) if (existsSync(path + s)) rmSync(path + s); openDb(path);
 const { setting } = await import('../tgcloud/lib/wallet/core.js');
 const { applySetting } = await import('../tgcloud/lib/owner_fin.js');
-const ADDR = 'UQ' + 'A'.repeat(46);
+const ADDR = 'UQAJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCYXe'; // آدرس معتبر با CRC درست
 assert.match(await applySetting('ton_address', 'bad'), /معتبر نیست/);
+assert.match(await applySetting('ton_address', 'UQ' + 'A'.repeat(46)), /معتبر نیست/, 'CRC خراب');
+assert.match(await applySetting('ton_address', 'kQAHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB3nr'), /معتبر نیست/, 'تست‌نت');
+assert.equal(await applySetting('ton_address', 'EQAHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB8Jh'), null, 'EQ معتبر');
+assert.equal(await applySetting('ton_address', '0:' + 'ab'.repeat(32)), null, 'raw');
 assert.equal(await applySetting('ton_address', ADDR), null); assert.equal(await setting('ton_address'), ADDR);
 assert.equal(await applySetting('ton_address', '-'), null); assert.equal(await setting('ton_address'), '');
 assert.match(await applySetting('memo_prefix', 'x'), /پیشوند/); assert.equal(await applySetting('memo_prefix', 'abc'), null); assert.equal(await setting('memo_prefix'), 'ABC');

@@ -53,4 +53,12 @@ export async function motherUsername() {
 }
 
 // آدرس TON: همان regexهای factory_ton.valid_address
-export const validAddress = a => { a = String(a || '').trim(); return /^[A-Za-z0-9_-]{48}$/.test(a) || /^-?\d:[0-9a-fA-F]{64}$/.test(a); };
+// آدرس تون: raw (0:hex) یا دوستانهٔ ۴۸نویسه (EQ/UQ مین‌نت) با بررسی CRC16؛ آدرس تست‌نت (kQ/0Q) و آدرس خراب رد می‌شود.
+function crc16(b) { let c = 0; for (const x of b) { c ^= x << 8; for (let i = 0; i < 8; i++) c = c & 0x8000 ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff; } return c; }
+export function friendlyOk(a) {
+  if (!/^[A-Za-z0-9_+/-]{48}$/.test(a)) return false;
+  let raw; try { raw = Uint8Array.from(atob(a.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0)); } catch { return false; }
+  if (raw.length !== 36 || (raw[0] !== 0x11 && raw[0] !== 0x51) || (raw[1] !== 0 && raw[1] !== 0xff)) return false;
+  return crc16(raw.subarray(0, 34)) === ((raw[34] << 8) | raw[35]);
+}
+export const validAddress = a => { a = String(a || '').trim(); return friendlyOk(a) || /^-?\d:[0-9a-fA-F]{64}$/.test(a); };
