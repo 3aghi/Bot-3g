@@ -1,7 +1,7 @@
 // آزمون چک: بلوکه/تسویه/برگشت، دعوت، شرط‌ها (جوین، کپچا، شماره، دستگاه)، لغو، چک مالک، مینی‌اپ و پیوی.
 import assert from 'node:assert/strict';
 import { rmSync, existsSync } from 'node:fs';
-const { openDb, setApi, calls } = await import('./mock-sdk.mjs');
+const { openDb, setApi, setFetch, calls } = await import('./mock-sdk.mjs');
 const path = '/tmp/claude-0/-home-claude/8d25287e-fb4b-5db6-8b6d-1e75cd7d6eed/scratchpad/dcheck.db';
 for (const x of ['', '-wal', '-shm']) if (existsSync(path + x)) rmSync(path + x);
 openDb(path);
@@ -180,7 +180,13 @@ assert.equal(await OG.gateCallback(ocq('fd:free:795')), true); assert.equal((awa
 assert.equal(await OG.gateCallback({ ...ocq('fd:ban:795'), from: { id: 123 } }), true); assert.equal((await W.user(795)).banned, 0); // غیرمالک اثری ندارد
 // ۱۳) تشخیص شارژ تون (دکمهٔ مالک) حتی بدون آدرس/شبکه خطا نمی‌دهد
 const TP = await import('../tgcloud/lib/mini/ton_poll.js');
-const dg = await TP.diagnose(); assert.match(dg, /آدرس دریافت/); assert.match(dg, /قصد شارژ ثبت‌شده/);
+// محیط Serverless URLSearchParams ندارد (باگ واقعی شارژ): بدون آن هم باید کار کند
+const U0 = globalThis.URLSearchParams, F0 = globalThis.fetch; let seenUrl = '';
+globalThis.URLSearchParams = undefined; setFetch(async u => { seenUrl = String(u); return { status: 200, json: async () => ({ ok: true, result: [], transactions: [], events: [] }) }; });
+await W.setSetting('ton_address', 'UQBToBbK0pGv_qvTh4bvXpYWWIC2FJYVIc2XtfhLfkQ5eAAA');
+const dg = await TP.diagnose(); globalThis.URLSearchParams = U0; setFetch(async () => { throw new Error('fetch not mocked'); });
+assert.ok(!/URLSearchParams/.test(dg) && /✅ toncenter-v2/.test(dg), dg); assert.match(seenUrl, /^https:\/\//);
+const dg0 = dg; assert.match(dg0, /آدرس دریافت/); assert.match(dg0, /قصد شارژ ثبت‌شده/);
 assert.equal(await OG.gateCallback({ ...ocq('td:run') }), true);
 assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === OWNER && /تشخیص شارژ تون/.test(c.p.text)));
 console.log('test_checks OK');

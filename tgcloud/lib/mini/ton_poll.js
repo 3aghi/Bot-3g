@@ -19,10 +19,15 @@ export function canonHash(h) {
     return [...b].map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
   } catch { return h; }
 }
-const b64Text = t => { try { const b = atob(t + '='.repeat((4 - (t.length % 4)) % 4)); return new TextDecoder().decode(Uint8Array.from(b, c => c.charCodeAt(0))); } catch { return ''; } };
+const b64Text = t => {
+  try {
+    const b = atob(t + '='.repeat((4 - (t.length % 4)) % 4)), bytes = Uint8Array.from(b, c => c.charCodeAt(0));
+    try { return new TextDecoder().decode(bytes); } catch { try { return decodeURIComponent(escape(b)); } catch { return b; } } // TextDecoder در همهٔ محیط‌ها نیست
+  } catch { return ''; }
+};
 
 async function getJson(url, params, headers) {
-  const qs = params ? '?' + new URLSearchParams(params).toString() : '';
+  const qs = params ? '?' + Object.entries(params).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(String(v))).join('&') : '';
   let timer;
   const timeout = typeof setTimeout === 'function' ? new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), TIMEOUT_MS); }) : new Promise(() => {});
   let r;
