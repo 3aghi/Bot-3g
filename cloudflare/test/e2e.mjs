@@ -95,7 +95,7 @@ await click(MOTHER, CREATOR, 'kind:member13'); await click(MOTHER, CREATOR, 'nb:
 await text(MOTHER, CREATOR, tok(1)); noHandlerError();
 assert.ok(calls.some(c => c.token === MOTHER && c.method === 'deleteMessage'), 'پیام توکن پاک شد');
 assert.ok(hooks.get(tok(1))?.url.endsWith(`/hook/${idOf(tok(1))}`));
-assert.deepEqual(hooks.get(tok(1)).allowed_updates, ['message', 'callback_query']);
+assert.deepEqual(hooks.get(tok(1)).allowed_updates, ['message', 'callback_query', 'chat_member', 'my_chat_member']);
 assert.ok(sent(MOTHER, /ربات ساخته و روشن شد/, CREATOR));
 ok('ساخت ممبرگیر با توکن از داخل چت');
 
