@@ -15,6 +15,7 @@ setApi(async (m, p) => {
 const W = await import('../tgcloud/lib/wallet/core.js'), C = await import('../tgcloud/lib/checks.js'), G = await import('../tgcloud/lib/gate.js');
 const CC = C;
 const mini = (await import('../tgcloud/endpoints/mini.js')).default;
+const { run } = await import('../tgcloud/lib/wallet/sql.js');
 const OWNER = 7535343420, A = 701, B = 702, Cc = 703, D = 704, E = 705;
 const N = W.NANO;
 for (const u of [A, B, Cc, D, E]) await W.ensureUser(u);
@@ -67,7 +68,8 @@ const before = await bal(D);
 r = await C.claim(D, c4, { a: ans }); assert.ok(r.ok); assert.equal(await bal(D), before + 1);
 // همان دستگاه برای کاربر دیگر ممنوع
 await G.setPhone(E, '989121111111');
-await rejects(C.verifyNet(E, c4, 'devAAAA1111'), /دستگاه/);
+await rejects(C.verifyNet(E, c4, 'devAAAA1111'), /^شما قبلاً این چک را فعال کرده‌ای/); // پیام عمداً «دستگاه» نمی‌گوید
+assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === OWNER && /شک به تقلب/.test(c.p.text) && c.p.text.includes(String(E)))); // مالک خبردار شد
 member = false; await C.verifyNet(E, c4, 'devBBBB2222'); r = await C.claim(E, c4, {}); assert.ok(r.items.find(n => n.k === 'join' && !n.ok));
 // کانال نامعتبر
 await rejects(C.createCheck(A, { cur: 'ton', n: 1, act: 1, ref: 0, channels: ['not a channel!'] }), /معتبر نیست/);
@@ -78,7 +80,7 @@ const c6 = Number((await C.createCheck(A, { cur: 'ton', n: 3, act: 1, ref: 0, ip
 r = await C.claim(E, c6, {}); assert.equal(r.ok, false); assert.ok(r.items.some(n => n.k === 'ip' && !n.ok && n.miniOnly));
 await C.verifyNet(B, c6, ''); assert.ok((await C.claim(B, c6, {})).ok);
 ipSeen['c' + c6].owner = B; // همان شبکه
-await rejects(C.verifyNet(D, c6, ''), /شبکه/); assert.equal(await C.hasClaimed(c6, D), false);
+await rejects(C.verifyNet(D, c6, ''), /^شما قبلاً این چک را فعال کرده‌ای/); assert.equal(await C.hasClaimed(c6, D), false);
 
 // ۷) چک مالک: رایگان، موجودی کم نمی‌شود، لغو چیزی برنمی‌گرداند
 const ob = await bal(OWNER);
@@ -142,4 +144,38 @@ nb = sent().length; await CC.ckCallback(cq(A, 'ck:t:cap'));
 assert.ok(sent().slice(nb).some(p => /کپچا: روشن/.test(p.text)));
 const a0 = await bal(A); await CC.ckCallback(cq(A, 'ck:go'));
 assert.ok(Math.abs(a0 - (await bal(A)) - 1.5) < 1e-9);
+
+// ۱۲) تنبیه متقلب: ممنوعیت چک (با دستگاه)، قفل تب درآمد، مسدودی همهٔ اکانت‌ها، رفع، پیام به مدیر
+await W.adminAdjust(A, 'ton', 40 * N, 1);
+const OG = await import('../tgcloud/lib/owner_gate.js');
+const c9 = Number((await C.createCheck(A, { cur: 'ton', n: 5, act: 1, ref: 0, dev: true })).check.id);
+await C.verifyNet(791, c9, 'devCHEAT0001'); assert.ok((await C.claim(791, c9, {})).ok);   // 791 با این دستگاه فعال کرد
+await G.blockChecks(791, 'test');
+const cPlain = Number((await C.createCheck(A, { cur: 'ton', n: 5, act: 1, ref: 0 })).check.id);
+await rejects(C.claim(791, cPlain, {}), /محدود/);                                                 // خود 791 دیگر نمی‌تواند چک دیگری بگیرد
+const c10 = Number((await C.createCheck(A, { cur: 'ton', n: 5, act: 1, ref: 0, dev: true })).check.id);
+await rejects(C.verifyNet(791, c10, 'devOTHER0002'), /محدود/);
+await W.ensureUser(793); await rejects(C.verifyNet(793, c10, 'devCHEAT0001'), /محدود/);       // اکانت جدید روی همان دستگاه هم بسته است
+await G.freeUser(791); await C.verifyNet(793, c10, 'devCHEAT0001');                           // بعد از رفع، آزاد
+// قفل تب درآمد
+await G.setRestrict(794, { earn: true }); await W.ensureUser(794);
+await assert.rejects(call(794, 'GET', '/api/mini/checks'), /محدود/);
+await G.setRestrict(794, { earn: false }); await call(794, 'GET', '/api/mini/checks');
+// مسدودی همهٔ اکانت‌های هم‌دستگاه (795 و 796 یک دستگاه)
+for (const u of [795, 796]) await W.ensureUser(u);
+const c11 = Number((await C.createCheck(A, { cur: 'ton', n: 5, act: 1, ref: 0, dev: true })).check.id);
+await C.verifyNet(795, c11, 'devFAMILY0001'); await C.claim(795, c11, {});
+await run("INSERT OR IGNORE INTO mk_gate_dev(dev,uid,ts) VALUES('devFAMILY0001',796,1)"); // 796 هم با همان دستگاه دیده شده
+assert.deepEqual(await G.linkedAccounts(795), [796]);
+const banned = await G.banCluster(795, 'x'); assert.deepEqual(banned.sort(), [795, 796]);
+assert.equal((await W.user(796)).banned, 1); assert.equal((await W.user(795)).banned, 1);
+// پیام به مدیر (حتی کاربر مسدود) + پاسخ مالک
+const tkr = await call(795, 'POST', '/api/mini/ticket', { text: 'لطفاً محدودیت را رفع کنید' }); assert.ok(tkr.ok);
+assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === OWNER && /پیام کاربر/.test(c.p.text) && JSON.stringify(c.p.reply_markup).includes(`tk:r:${tkr.id}`)));
+const ocq = data => ({ id: 'o' + Math.random(), from: { id: OWNER }, data, message: { chat: { id: OWNER, type: 'private' }, message_id: 9 } });
+assert.equal(await OG.gateCallback(ocq(`tk:r:${tkr.id}`)), true);
+assert.equal(await OG.gateMessage({ from: { id: OWNER }, chat: { id: OWNER, type: 'private' }, text: 'بررسی شد، آزاد شدی' }), true);
+assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === 795 && /پاسخ مدیر/.test(c.p.text)));
+assert.equal(await OG.gateCallback(ocq('fd:free:795')), true); assert.equal((await W.user(795)).banned, 0);
+assert.equal(await OG.gateCallback({ ...ocq('fd:ban:795'), from: { id: 123 } }), true); assert.equal((await W.user(795)).banned, 0); // غیرمالک اثری ندارد
 console.log('test_checks OK');

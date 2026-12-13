@@ -1,5 +1,7 @@
 // مسیرهای قفل ورود در مینی‌اپ: وضعیت، کپچا، پاسخ. اعمال روی تب‌ها در router.js (tabOf + scopeNeed).
 import { guard, err, tell, esc, motherUsername, OWNER } from './guard.js';
+import { restrictOf, RESTRICT_MSG, ticketAdd } from '../gate.js';
+import { notice } from '../notices.js';
 import * as C from '../checks.js';
 import * as W from '../wallet/core.js';
 import { HOST_URL } from '../host_remote.js';
@@ -19,6 +21,7 @@ export const tabOf = path => { for (const [re, t] of MAP) if (re.test(path)) ret
 export async function enforce(ctx, path) {
   const tab = tabOf(path); if (!tab) return;
   const u = ctx?.initData?.user; if (!u?.id) return; // احراز هویت را خود guard رد می‌کند
+  if (tab === 'earn' && Number(u.id) !== OWNER && (await restrictOf(u.id)).earn) err(RESTRICT_MSG, 403);
   const need = await scopeNeed(tab, u);
   if (need.length) err('GATE:' + tab, 403);
 }
@@ -71,3 +74,12 @@ export async function checkLink(ctx, _q, d) {
   return wrap(async () => ({ ok: true, link: await C.refLink(Number(d?.id), uid) }));
 }
 export async function checkTicket(ctx) { const { uid } = await guard(ctx); return { ticket: await C.ipTicket(uid) }; }
+export async function checkPending(ctx) { const { uid } = await guard(ctx); return { id: await C.pendingVerify(uid) }; }
+// پیام به مدیر (حتی برای کاربر مسدود): فقط هویت تلگرام بررسی می‌شود.
+export async function ticketSend(ctx, _q, d) {
+  const u = ctx?.initData?.user; if (!u?.id) err('احراز هویت تلگرام معتبر نیست؛ مینی‌اپ را دوباره باز کن.', 401);
+  let t; try { t = await ticketAdd(u.id, d?.text); } catch (e) { err(e.message); }
+  await notice('info', `پیام کاربر #${t.id}`, `${u.first_name || ''} (${u.id}): ${t.text}`.slice(0, 480));
+  await tell(OWNER, `📨 <b>پیام کاربر #${t.id}</b>\n${esc(u.first_name || '')} <code>${u.id}</code>${u.username ? ' @' + esc(u.username) : ''}\n\n${esc(t.text)}`, { inline_keyboard: [[{ text: '✉️ پاسخ', callback_data: `tk:r:${t.id}`, style: 'success' }, { text: '🗑 بستن', callback_data: `tk:c:${t.id}` }], [{ text: '🛡 پنل کاربر', callback_data: `fd:u:${u.id}`, style: 'danger' }, { text: '✅ رفع محدودیت', callback_data: `fd:free:${u.id}` }]] });
+  return { ok: true, id: t.id };
+}

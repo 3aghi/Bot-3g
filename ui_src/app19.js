@@ -30,10 +30,12 @@ async function ckNet(){const u=S.checks&&S.checks.ip_url;if(!u)return;const t=aw
 function bubble(t){const o=$(".bubble");if(o)o.remove();const d=document.createElement("div");d.className="bubble";d.innerHTML='<b>'+I("info")+' پول واقعی</b><div>'+t+'</div>';d.onclick=()=>d.remove();document.body.appendChild(d);setTimeout(()=>{try{d.remove()}catch(e){}},12000)}
 async function ckDo(id,a){const c=ckFind(id);if(!c||c.ipc||c.dev){if(!c||c.ipc)await ckNet();await api("/api/mini/checks/verify",{id:Number(id),dev:devId()})}
 const r=await api("/api/mini/checks/claim",{id:Number(id),a:a==null?undefined:a});
-if(r.ok){closeSheet();S.checks=null;await reloadMe();toast("جایزه به کیف پولت اضافه شد: "+money(r.cur,r.got));render();bubble("این مبلغ واقعی است؛ حتی اگر رایگان به دست آمده باشد ارزش واقعی دارد. برای برداشت به بخش «خانه ← برداشت» برو.");return}
+if(r.ok){closeSheet();S.checks=null;await reloadMe();toast("جایزه به کیف پولت اضافه شد: "+moneyT(r.cur,r.got));render();bubble("این مبلغ واقعی است؛ حتی اگر رایگان به دست آمده باشد ارزش واقعی دارد. برای برداشت به بخش «خانه ← برداشت» برو.");return}
 ckNeedSheet(r)}
-async function ckHash(){const m=/(?:^|[?&])ck=(\d+)/.exec(location.search||"");if(!m)return;try{if(!S.checks)S.checks=await api("/api/mini/checks");await ckNet();await api("/api/mini/checks/verify",{id:Number(m[1]),dev:devId()});
-sheet(I("check-c")+" تأیید شد","<div><p>تأیید IP و دستگاه برای چک #"+fa(m[1])+" انجام شد.</p><p class=\"muted\">حالا به ربات برگرد و «بررسی دوباره» را بزن (حداکثر ۱۰ دقیقه بعد).</p><button class=\"btn full\" data-a=\"ckClose\">بستن مینی‌اپ</button></div>")}catch(e){sheet(I("x-c")+" تأیید نشد","<div><p>"+esc(e.message)+"</p></div>")}}
+async function ckHash(){const m=/(?:^|[?&])ck=(\d+)/.exec(location.search||"");let id=m?Number(m[1]):0,explicit=!!id;
+try{if(!S.checks)S.checks=await api("/api/mini/checks");if(!id){const p=await api("/api/mini/checks/pending");id=p&&p.id||0}if(!id)return;
+await ckNet();await api("/api/mini/checks/verify",{id:id,dev:devId()});
+sheet(I("check-c")+" تأیید شد","<div><p>تأیید IP و دستگاه برای چک #"+fa(id)+" انجام شد.</p><p class=\"muted\">حالا به ربات برگرد و «بررسی دوباره» را بزن (حداکثر ۱۰ دقیقه بعد).</p><button class=\"btn full\" data-a=\"ckClose\">بستن مینی‌اپ و برگشت به ربات</button></div>")}catch(e){if(explicit)sheet(I("x-c")+" تأیید نشد","<div><p>"+esc(e.message)+"</p></div>")}}
 function ckNewSheet(cur){cur=cur||(S._ckd&&S._ckd.cur)||"ton";const d=S._ckd||{},k=S.checks||{},b=k.balance||{};
 const chk=(id,t,on)=>'<label class="row" style="cursor:pointer"><span>'+t+'</span><input id="'+id+'" type="checkbox" '+(on?"checked":"")+'></label>';
 sheet(I("gift")+"ساخت چک",curChips("ckcur",cur)+
@@ -59,3 +61,8 @@ ckCreate:(v,b)=>run(b,async()=>{const d=ckGrab(v);const r=await api("/api/mini/c
 });
 
 const __load19=load;load=async function(){await __load19.apply(this,arguments);ckHash()};
+
+/* ───── پیام به مدیر (پشتیبانی تیکتی) + کاربر مسدود/محدود ───── */
+function tkSheet(){sheet(I("send")+"پیام به مدیر",'<div class="field"><label>مشکل یا درخواستت را بنویس (برای رفع محدودیت هم از اینجا پیام بده)</label><textarea id="f_tk" rows="5" maxlength="1000"></textarea></div><button class="btn full" data-a="tkSend">ارسال برای مدیر</button><small class="muted" style="display:block;margin-top:8px">پاسخ مدیر در همین ربات برایت فرستاده می‌شود.</small>')}
+Object.assign(ACT,{tkOpen:()=>tkSheet(),tkSend:(v,b)=>run(b,async()=>{const t=fv("f_tk");if(t.trim().length<5)throw Error("پیام را کامل‌تر بنویس.");await api("/api/mini/ticket",{text:t});closeSheet();toast("پیامت برای مدیر فرستاده شد")})});
+(function(){const a0=api;api=async function(){try{return await a0.apply(this,arguments)}catch(e){if(/حساب شما مسدود|دسترسی شما محدود/.test(e&&e.message||"")&&!S._tkShown){S._tkShown=1;setTimeout(tkSheet,400)}throw e}}})();

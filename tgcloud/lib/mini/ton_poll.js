@@ -153,3 +153,9 @@ export async function pollStatus() {
   const g = async k => (await get('SELECT value FROM mk_settings WHERE key=:k', { k }))?.value || '';
   return { at: Number(await g('ton_poll_at')) || 0, provider: await g('ton_poll_provider'), err: await g('ton_poll_err') };
 }
+
+/** آیا قصد شارژ تازه‌ای (≤۲ ساعت) ثبت شده؟ برای اینکه فعالیت عادی ربات هم بررسی واریز را جلو بیندازد (کاربر مینی‌اپ را بسته باشد). */
+export async function hasRecentIntent() {
+  const rows = await all("SELECT value FROM mk_settings WHERE key LIKE 'dep_intent:%'");
+  return rows.some(r => { try { return epoch() - Number(JSON.parse(r.value).ts) < 7200; } catch { return false; } });
+}

@@ -5,7 +5,7 @@
 import { api } from 'sdk';
 import * as W from './wallet/core.js';
 import { all, get, run, ret, epoch, randomChars } from './wallet/sql.js';
-import { newCaptcha, checkCaptcha, phoneOf, setPhone } from './gate.js';
+import { newCaptcha, checkCaptcha, phoneOf, setPhone, restrictOf, devBlocked, reportFraud, RESTRICT_MSG } from './gate.js';
 import { MINI_APP_URL } from './app.js';
 import { esc, motherUsername } from './mini/guard.js';
 import { FACTORY_OWNER_ID } from './access.js';
@@ -155,6 +155,7 @@ async function openCheck(id, uid) {
   if (await hasClaimed(id, uid)) bad('قبلاً این چک را فعال کرده‌ای.');
   await W.ensureUser(uid);
   if (await W.isBanned(uid)) bad('حساب شما مسدود است.');
+  if ((await restrictOf(uid)).chk) bad(RESTRICT_MSG);
   return r;
 }
 /** تأیید IP و دستگاه (فقط از مینی‌اپ): قبلش کلاینت /ipcheck را زده. تیک‌ها ذخیره می‌شوند. */
@@ -162,16 +163,19 @@ export async function verifyNet(uid, id, dev) {
   uid = Number(uid); const r = await openCheck(id, uid);
   if (r.dev) {
     const d = cleanDev(dev); if (!d) bad('شناسهٔ دستگاه نامعتبر است؛ مینی‌اپ را ببند و دوباره باز کن.');
-    if (await get('SELECT 1 AS x FROM mk_check_dev WHERE check_id=:i AND dev=:d', { i: r.id, d })) bad('این دستگاه قبلاً این چک را فعال کرده است.');
+    if (await devBlocked(d)) bad(RESTRICT_MSG);
+    const prev = await get('SELECT user_id FROM mk_check_dev WHERE check_id=:i AND dev=:d', { i: r.id, d });
+    if (prev) { await reportFraud(uid, prev.user_id, 'dev', r.id); bad('شما قبلاً این چک را فعال کرده‌ای.'); } // عمداً نمی‌گوییم «این دستگاه»
     await flagSet(r.id, uid, 'dev', d);
   }
   if (r.ipc) {
     let x; try { const h = host(); if (!h?.ipClaim) throw new Error('میزبان در دسترس نیست'); x = await h.ipClaim(`c${r.id}`, uid); }
     catch (e) { bad(`بررسی شبکه ممکن نشد (${String(e?.message || e).slice(0, 90)}). کمی بعد دوباره تلاش کن.`); }
     if (x?.unknown) bad('شبکهٔ تو هنوز ثبت نشده؛ دوباره دکمه را بزن (اگر بازهم نشد فیلترشکن را روشن کن).');
-    if (x?.dup) bad('از همین شبکه قبلاً حساب دیگری این چک را فعال کرده است.');
+    if (x?.dup) { await reportFraud(uid, 0, 'ip', r.id); bad('شما قبلاً این چک را فعال کرده‌ای.'); }
     await flagSet(r.id, uid, 'ip');
   }
+  await W.setSetting(`ckpend:${uid}`, '');
   return { ok: true, items: await checklist(r, uid), check: view(r, uid) };
 }
 /** نتیجه: { ok:true, paid, check } یا { ok:false, items, error?, check } — خطای قطعی با CkErr. a = جواب کپچا. */
@@ -195,7 +199,7 @@ export async function claim(uid, id, { ref = 0, a = null } = {}) {
   const undoClaim = () => run('DELETE FROM mk_check_claims WHERE check_id=:i AND user_id=:u', { i: r.id, u: uid });
   if (dv) {
     const d = await ret('INSERT OR IGNORE INTO mk_check_dev(check_id,dev,user_id) VALUES(:i,:d,:u) RETURNING dev', { i: r.id, d: dv, u: uid });
-    if (!d.length) { await undoClaim(); bad('این دستگاه قبلاً این چک را فعال کرده است.'); }
+    if (!d.length) { await undoClaim(); await reportFraud(uid, 0, 'dev', r.id); bad('شما قبلاً این چک را فعال کرده‌ای.'); }
   }
   const undoAll = async () => { await undoClaim(); if (dv) await run('DELETE FROM mk_check_dev WHERE check_id=:i AND dev=:d AND user_id=:u', { i: r.id, d: dv, u: uid }); };
   const [slot] = await ret("UPDATE mk_checks SET used=used+1, status=CASE WHEN used+1>=n THEN 'done' ELSE status END WHERE id=:i AND status='active' AND used<n RETURNING used", { i: r.id });
@@ -291,6 +295,7 @@ async function claimCard(uid, id, { a = null, q = null, chat = null } = {}) {
       if (n.q) rows.push(n.opts.map(o => B(String(o), `ck:a:${id}:${o}`, 'primary')));
     } else { lines.push(`${n.ok ? '✅' : '⬜'} ${ITEM_LABEL[n.k]}`); if (!n.ok && n.k === 'phone') askPhone = true; if (!n.ok && n.miniOnly) needMini = true; }
   }
+  if (needMini) await W.setSetting(`ckpend:${uid}`, `${id}|${epoch() + 900}`);
   if (needMini && miniUrl(id)) rows.unshift([{ text: '🌐 باز کردن مینی‌اپ و تأیید', web_app: { url: miniUrl(id) }, style: 'primary' }]);
   if (needMini) lines.push('', 'داخل مینی‌اپ دکمهٔ «تأیید» را بزن، بعد برگرد و «بررسی دوباره» را بزن (حداکثر ۱۰ دقیقه بعد).');
   rows.push([B('🔄 بررسی دوباره', `ck:c:${id}`, 'success')], [B('⬅️ چک', `ck:v:${id}`)]);
@@ -394,3 +399,6 @@ export async function ipTicket(uid) {
   const sig = [...new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', key, enc.encode(data)))].map(x => x.toString(16).padStart(2, '0')).join('');
   return `${Number(uid)}.${exp}.${sig}`;
 }
+
+/** چکی که کاربر از پیوی برای تأیید IP/دستگاه به مینی‌اپ فرستاده شده (۱۵ دقیقه معتبر)؛ مینی‌اپ بدون نیاز به پیدا کردن چک تأیید را خودکار انجام می‌دهد. */
+export async function pendingVerify(uid) { const [id, e] = String(await W.setting(`ckpend:${uid}`, '')).split('|'); return id && Number(e) >= epoch() ? Number(id) : 0; }

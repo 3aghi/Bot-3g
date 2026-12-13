@@ -1,8 +1,8 @@
 // قفل ورود: تگ در نام، جوین کانال، کپچا، تأیید شماره، تأیید دستگاه (یک‌بار برای هر دستگاه).
 // اعمال: پیوی ربات مادر، تب‌های مینی‌اپ و (با فرمان به میزبان) ربات‌های فرزند. مالک کارخانه همیشه معاف است.
 import { api } from 'sdk';
-import { all, get, run, epoch } from './wallet/sql.js';
-import { setting, setSetting } from './wallet/core.js';
+import { all, get, run, ret, epoch } from './wallet/sql.js';
+import { setting, setSetting, setBanned } from './wallet/core.js';
 import { FACTORY_OWNER_ID } from './access.js';
 import { sendRich, editRich } from './emoji.js';
 
@@ -227,3 +227,78 @@ export async function miniStatus(user, { dev = '', force = false } = {}) {
   for (const k of Object.keys(TABS)) tabs[k] = { on: cfg.scope.tabs[k], ok: !cfg.scope.tabs[k] || !need.length };
   return { on: true, tabs, need: need.map(n => (n.k === 'join' ? { k: 'join', channels: n.channels } : n)), labels: LABEL, tabNames: TABS, deviceMax: cfg.device.max };
 }
+
+// ───── محدودیت کاربران متقلب، گزارش تقلب، تیکت پشتیبانی ─────
+let rReady = false;
+async function rEnsure() {
+  if (rReady) return;
+  await run('CREATE TABLE IF NOT EXISTS mk_restrict(uid INTEGER PRIMARY KEY, earn INTEGER NOT NULL DEFAULT 0, chk INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT \'\', ts INTEGER NOT NULL DEFAULT 0)');
+  await run('CREATE TABLE IF NOT EXISTS mk_restrict_dev(dev TEXT PRIMARY KEY, uid INTEGER NOT NULL, ts INTEGER NOT NULL DEFAULT 0)');
+  await run('CREATE TABLE IF NOT EXISTS mk_fraud(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, other INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, ref INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL DEFAULT 0)');
+  await run('CREATE TABLE IF NOT EXISTS mk_tickets(id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, text TEXT NOT NULL, status TEXT NOT NULL DEFAULT \'open\', reply TEXT NOT NULL DEFAULT \'\', ts INTEGER NOT NULL DEFAULT 0)');
+  await run('CREATE TABLE IF NOT EXISTS mk_check_dev(check_id INTEGER NOT NULL, dev TEXT NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY(check_id,dev))');
+  rReady = true;
+}
+export const RESTRICT_MSG = 'دسترسی شما محدود شده است. برای رفع محدودیت از بخش «پیام به مدیر» در مینی‌اپ پیام بده.';
+export async function restrictOf(uid) { await rEnsure(); const r = await get('SELECT earn,chk,note FROM mk_restrict WHERE uid=:u', { u: Number(uid) }); return { earn: !!r?.earn, chk: !!r?.chk, note: r?.note || '' }; }
+export async function setRestrict(uid, patch) {
+  await rEnsure(); uid = Number(uid); const cur = await restrictOf(uid);
+  const n = { earn: patch.earn ?? cur.earn, chk: patch.chk ?? cur.chk, note: patch.note ?? cur.note };
+  await run('INSERT INTO mk_restrict(uid,earn,chk,note,ts) VALUES(:u,:e,:c,:n,:t) ON CONFLICT(uid) DO UPDATE SET earn=:e,chk=:c,note=:n,ts=:t', { u: uid, e: n.earn ? 1 : 0, c: n.chk ? 1 : 0, n: String(n.note).slice(0, 200), t: epoch() });
+}
+export async function devBlocked(dev) { await rEnsure(); const d = cleanDev(dev); return !!d && !!(await get('SELECT 1 AS x FROM mk_restrict_dev WHERE dev=:d', { d })); }
+export async function devsOf(uid) {
+  await rEnsure(); uid = Number(uid);
+  const a = await all('SELECT dev FROM mk_check_dev WHERE user_id=:u UNION SELECT dev FROM mk_gate_dev WHERE uid=:u', { u: uid });
+  return a.map(r => r.dev);
+}
+/** حساب‌های هم‌دستگاه (از روی شناسهٔ دستگاه‌های ثبت‌شده)، تا دو سطح، حداکثر ۶۰ حساب. */
+export async function linkedAccounts(uid) {
+  await rEnsure(); const seen = new Set([Number(uid)]); let front = [Number(uid)];
+  for (let d = 0; d < 2 && front.length && seen.size < 60; d++) {
+    const next = [];
+    for (const u of front) for (const dev of await devsOf(u)) {
+      const o = await all('SELECT user_id AS u FROM mk_check_dev WHERE dev=:d UNION SELECT uid AS u FROM mk_gate_dev WHERE dev=:d', { d: dev });
+      for (const r of o) { const x = Number(r.u); if (!seen.has(x) && seen.size < 60) { seen.add(x); next.push(x); } }
+    }
+    front = next;
+  }
+  seen.delete(Number(uid)); return [...seen];
+}
+/** فقط ممنوعیت چک: برای خود کاربر و همهٔ دستگاه‌هایش (حتی با اکانت یا سرور/IP دیگر روی همان دستگاه). */
+export async function blockChecks(uid, note = '') {
+  await setRestrict(uid, { chk: true, note });
+  for (const dev of await devsOf(uid)) await run('INSERT INTO mk_restrict_dev(dev,uid,ts) VALUES(:d,:u,:t) ON CONFLICT(dev) DO UPDATE SET uid=:u,ts=:t', { d: dev, u: Number(uid), t: epoch() });
+}
+/** مسدودی کامل کاربر و همهٔ اکانت‌های هم‌دستگاه؛ بانِ کیف پول = دارایی‌ها هم قفل می‌شوند (برداشت/انتقال/خرج ممکن نیست). */
+export async function banCluster(uid, note = '') {
+  const all2 = [Number(uid), ...(await linkedAccounts(uid))];
+  for (const u of all2) { await setBanned(u, true); await blockChecks(u, note); await setRestrict(u, { earn: true }); }
+  return all2;
+}
+/** رفع همهٔ محدودیت‌های یک کاربر (فقط خودش؛ دستگاه‌هایی که برای او بسته شده‌اند هم باز می‌شوند). */
+export async function freeUser(uid) {
+  await rEnsure(); uid = Number(uid);
+  await setBanned(uid, false); await run('DELETE FROM mk_restrict WHERE uid=:u', { u: uid }); await run('DELETE FROM mk_restrict_dev WHERE uid=:u', { u: uid });
+}
+/** ثبت و اعلام شک به تقلب به مالک (تکراری برای همان کاربر/نوع/چک ارسال نمی‌شود). */
+export async function reportFraud(uid, other, kind, ref = 0) {
+  try {
+    await rEnsure();
+    if (await get('SELECT 1 AS x FROM mk_fraud WHERE uid=:u AND kind=:k AND ref=:r', { u: Number(uid), k: kind, r: Number(ref) })) return;
+    await run('INSERT INTO mk_fraud(uid,other,kind,ref,ts) VALUES(:u,:o,:k,:r,:t)', { u: Number(uid), o: Number(other) || 0, k: kind, r: Number(ref), t: epoch() });
+    const what = kind === 'dev' ? 'همان دستگاه' : 'همان شبکه (IP)';
+    await api.sendMessage({ chat_id: Number(FACTORY_OWNER_ID), parse_mode: 'HTML', text: `⚠️ <b>شک به تقلب</b>\nکاربر <code>${Number(uid)}</code> برای چک #${Number(ref)} با ${what}${other ? ` که قبلاً با کاربر <code>${Number(other)}</code> استفاده شده` : ' با حساب دیگری'} تلاش کرد.`,
+      reply_markup: { inline_keyboard: [[{ text: '🛡 پنل کاربر', callback_data: `fd:u:${Number(uid)}`, style: 'danger' }, ...(other ? [{ text: '🛡 حساب قبلی', callback_data: `fd:u:${Number(other)}` }] : [])]] } });
+  } catch { /* گزارش اختیاری است */ }
+}
+export async function ticketAdd(uid, text) {
+  await rEnsure(); uid = Number(uid);
+  const n = (await get("SELECT COUNT(*) AS n FROM mk_tickets WHERE uid=:u AND status='open'", { u: uid })).n;
+  if (n >= 3) throw new Error('سه پیام باز داری؛ تا پاسخ مدیر صبر کن.');
+  const t = String(text || '').trim().slice(0, 1000); if (t.length < 5) throw new Error('پیام را کامل‌تر بنویس.');
+  const [r] = await ret("INSERT INTO mk_tickets(uid,text,ts) VALUES(:u,:t,:ts) RETURNING id", { u: uid, t, ts: epoch() });
+  return { id: Number(r.id), text: t };
+}
+export const ticketGet = async id => { await rEnsure(); return await get('SELECT * FROM mk_tickets WHERE id=:i', { i: Number(id) || 0 }); };
+export async function ticketClose(id, reply = '') { await rEnsure(); await run("UPDATE mk_tickets SET status='closed', reply=:r WHERE id=:i", { i: Number(id), r: String(reply).slice(0, 1000) }); }

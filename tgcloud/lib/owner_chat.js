@@ -31,6 +31,7 @@ export async function ownerMenu() {
     [b('{chart} آمار', 'ow:stats'), b('{eyes} ممیزی', 'ow:audit')],
     [b('{coin} مدیریت مالی', 'mk:menu', 'success'), b('{coin} پشتیبان‌گیری', 'ow:bk')],
     [b('🔐 قفل ورود', 'gt:menu', 'success'), b('📣 جوین اجباری همگانی', 'gj:menu')],
+    [b('🛡 تقلب و تنبیه کاربر', 'fd:ask', 'danger')],
     [b('🧩 سلف ربات کارخانه', 'sb:own')],
     ...opsPanelRows(),
     [b('{fire} پنل اصلی', 'home')]])];
