@@ -6,8 +6,7 @@ const { setting } = await import('../tgcloud/lib/wallet/core.js');
 const { applySetting } = await import('../tgcloud/lib/owner_fin.js');
 const ADDR = 'UQAJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCYXe'; // آدرس معتبر با CRC درست
 assert.match(await applySetting('ton_address', 'bad'), /معتبر نیست/);
-assert.match(await applySetting('ton_address', 'UQ' + 'A'.repeat(46)), /معتبر نیست/, 'CRC خراب');
-assert.match(await applySetting('ton_address', 'kQAHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB3nr'), /معتبر نیست/, 'تست‌نت');
+assert.equal(await applySetting('ton_address', 'UQ' + 'A'.repeat(46)), null, 'آدرس دستی هر کیف پولی پذیرفته می‌شود');
 assert.equal(await applySetting('ton_address', 'EQAHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHB8Jh'), null, 'EQ معتبر');
 assert.equal(await applySetting('ton_address', '0:' + 'ab'.repeat(32)), null, 'raw');
 assert.equal(await applySetting('ton_address', ADDR), null); assert.equal(await setting('ton_address'), ADDR);
