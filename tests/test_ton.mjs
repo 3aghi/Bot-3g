@@ -86,4 +86,14 @@ ok('مسیر deposit/check مینی‌اپ کار می‌کند');
   assert.equal(await T.processTxs([{ hash: 'a'.repeat(64), utime: 1, value: '1500000000', src: RAW, comment: '' }]), 0, 'تکراری شارژ نمی‌شود');
   ok('بدون ممو: تطبیق با آدرس فرستنده + مبلغ شارژ می‌کند؛ ناشناس فقط به مالک اطلاع می‌رسد');
 }
+
+// بدون ممو و بدون قصد: فقط آدرس کیف پول متصل
+{
+  await W.ensureUser(9); await W.setWallet(9, 'UQAJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCYXe'); const b0 = await W.balance(9, 'ton');
+  const n = await T.processTxs([{ hash: 'c'.repeat(64), utime: 1, value: '700000000', src: '0:' + '09'.repeat(32), comment: '' }]);
+  assert.equal(n, 1); assert.equal(await W.balance(9, 'ton') - b0, 7e8);
+  await W.ensureUser(10); await W.setWallet(10, '0:' + '09'.repeat(32));
+  assert.equal(await T.processTxs([{ hash: 'd'.repeat(64), utime: 1, value: '700000000', src: '0:' + '09'.repeat(32), comment: '' }]), 0, 'آدرس مشترک بین دو کاربر شارژ خودکار ندارد');
+  ok('آدرس کیف پول متصل بدون ممو شارژ می‌کند؛ آدرس مبهم فقط به مالک خبر می‌رسد');
+}
 console.log(`\n${pass} آزمون TON سبز`);

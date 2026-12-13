@@ -96,6 +96,12 @@ async function matchIntent(tx, value, hsh) {
   }
   return null;
 }
+/** بدون ممو و بدون قصد: اگر آدرس فرستنده دقیقاً به یک کاربر وصل شده باشد (کیف پول متصل مینی‌اپ) همان کاربر. */
+async function matchLinked(tx) {
+  const key = addrKey(tx.src); if (!key) return null;
+  const rows = await all("SELECT user_id,ton_wallet FROM mk_users WHERE ton_wallet<>'' AND banned=0");
+  const hit = rows.filter(r => addrKey(r.ton_wallet) === key); return hit.length === 1 ? Number(hit[0].user_id) : null;
+}
 
 export async function afterDeposit(uid, cur, amt, res) {
   if (res?.bonus) { const [rid, b] = res.bonus; await tell(rid, `🎁 <b>پاداش زیرمجموعه</b>\nیکی از دوستانت کیف پولش را شارژ کرد.\n➕ <b>${W.human(cur, b)}</b> به حساب تو اضافه شد.`); }
@@ -113,7 +119,7 @@ export async function processTxs(txs) {
     if (await W.depositSeen('ton:' + hsh)) continue;
     let u = memo.startsWith(prefix) ? await W.userByMemo(memo) : null, via = 'memo';
     if (!u && !memo.startsWith(prefix) && value >= minTon) { // بدون ممو: با آدرس فرستنده + مبلغ قصد شارژ
-      const iu = await matchIntent(tx, value, hsh); if (iu) { u = await W.user(iu); via = 'intent'; }
+      const iu = (await matchIntent(tx, value, hsh)) || (await matchLinked(tx)); if (iu) { u = await W.user(iu); via = 'intent'; }
     }
     if (!u && !memo.startsWith(prefix)) { if (value >= minTon && (await W.unmatched('ton:' + hsh, value, comment))) await tell(OWNER, `💎 واریز بدون ممو: <b>${W.tonStr(value)}</b> تون از <code>${esc(String(tx.src || '').slice(0, 20))}…</code>\nهش: <code>${hsh.slice(0, 20)}…</code>\nبه کاربری نسبت داده نشد.`); continue; }
     if (!u || u.banned || value < minTon) {
