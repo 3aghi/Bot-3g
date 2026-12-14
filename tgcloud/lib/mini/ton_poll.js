@@ -117,17 +117,24 @@ export async function afterDeposit(uid, cur, amt, res) {
 export async function processTxs(txs) {
   const prefix = ((await W.setting('memo_prefix')) || 'SBF').toUpperCase() + '-';
   const minTon = W.toUnits('ton', await W.setting('min_dep_ton')) || 0;
-  let n = 0;
+  let n = 0, quiet = 0, said = 0;
+  // واریزِ ناشناس قدیمی (تاریخچهٔ قبل از اتصال/رفع باگ) یا زیاد: بی‌صدا ثبت می‌شود تا PM مالک پر از اعلان نشود؛ فقط خلاصه می‌آید
+  const loud = (utime) => (!utime || epoch() - utime <= 86400) && said < 3 && ++said;
   for (const tx of txs) {
     const p = parseIncoming(tx); if (!p) continue;
-    const [hsh, value, comment] = p;
+    const [hsh, value, comment, utime] = p;
     const memo = comment.trim().toUpperCase();
     if (await W.depositSeen('ton:' + hsh)) continue;
     let u = memo.startsWith(prefix) ? await W.userByMemo(memo) : null, via = 'memo';
     if (!u && !memo.startsWith(prefix) && value >= minTon) { // بدون ممو: با آدرس فرستنده + مبلغ قصد شارژ
       const iu = (await matchIntent(tx, value, hsh)) || (await matchLinked(tx)); if (iu) { u = await W.user(iu); via = 'intent'; }
     }
-    if (!u && !memo.startsWith(prefix)) { if (value >= minTon && (await W.unmatched('ton:' + hsh, value, comment))) await tell(OWNER, `💎 واریز بدون ممو: <b>${W.tonStr(value)}</b> تون از <code>${esc(String(tx.src || '').slice(0, 20))}…</code>\nهش: <code>${hsh.slice(0, 20)}…</code>\nبه کاربری نسبت داده نشد.`); continue; }
+    if (!u && !memo.startsWith(prefix)) {
+      if (value >= minTon && (await W.unmatched('ton:' + hsh, value, comment))) {
+        if (loud(utime)) await tell(OWNER, `💎 واریز بدون ممو: <b>${W.tonStr(value)}</b> تون${utime ? ' — ' + new Date(utime * 1000).toLocaleString('fa-IR', { timeZone: 'Asia/Tehran' }) : ''}\nفرستنده: <code>${esc(String(tx.src || ''))}</code>\nبه کاربری نسبت داده نشد (اگر مال کاربری است، از «مدیریت کاربر» دستی شارژ کن).`); else quiet++;
+      }
+      continue;
+    }
     if (!u || u.banned || value < minTon) {
       if (await W.unmatched('ton:' + hsh, value, comment))
         await tell(OWNER, `💎 واریز بدون تطبیق/کمتر از حداقل: <b>${W.tonStr(value)}</b> تون\nکامنت: <code>${esc(comment.slice(0, 60)) || '-'}</code>\nهش: <code>${hsh.slice(0, 20)}…</code>\nدر صورت نیاز از «مدیریت کاربر» دستی شارژ کنید.`);
@@ -140,6 +147,7 @@ export async function processTxs(txs) {
     await tell(u.user_id, `💎 <b>شارژ موفق</b>\nواریز: <b>${W.tonStr(value)}</b> تون\nموجودی: ${await W.header(u.user_id)}`);
     await afterDeposit(u.user_id, 'ton', value, res);
   }
+  if (quiet) await tell(OWNER, `ℹ️ ${quiet} واریز ناشناس دیگر (قدیمی یا بدون ممو) ثبت شد (بدون اعلان جدا).`);
   return n;
 }
 
