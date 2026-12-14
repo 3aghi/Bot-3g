@@ -1,6 +1,6 @@
 // ساقی‌پول — فقط هستهٔ اقتصادی: ساقی (درآمد غیرفعال، غذا، ارتقا)، پاداش روزانه، بانک، انتقال، برترین‌ها.
 // پول فقط امتیاز داخل بازی است (نه خریدنی، نه قابل برداشت). بخش‌های بزرگ نسخهٔ ۳۲ (شهر، امپراتوری، لابی بازی‌ها، ماموریت، اتحاد) هنوز منتقل نشده.
-import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay } from './kit.js';
+import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
 const UP = { power: [70, 1.52, 600, 'قدرت'], belly: [90, 1.50, 720, 'شکم'], speed: [110, 1.55, 900, 'سرعت'], quality: [130, 1.58, 1080, 'کیفیت'] };
@@ -13,31 +13,40 @@ const dur = s => (s >= 3600 ? `${Math.floor(s / 3600)} ساعت و ${Math.floor(
 async function load(from) {
   const name = String(from.first_name || '').slice(0, 60);
   await run('INSERT INTO users(id,name,calc) VALUES(:i,:n,:t) ON CONFLICT(id) DO UPDATE SET name=:n', { i: from.id, n: name, t: now() });
-  const u = await get('SELECT * FROM users WHERE id=:i', { i: from.id });
-  // ارتقاهای تمام‌شده
+  // ارتقای تمام‌شده: فقط کسی که ردیف kv را واقعاً پاک کند ۱ واحد اضافه می‌کند (بدون دوبار شمردن)
   for (const k of Object.keys(UP)) {
-    const st = await kvGet(`up:${u.id}:${k}`);
-    if (st && st.at <= now()) { await run('DELETE FROM kv WHERE k=:k', { k: `up:${u.id}:${k}` }); u[k] = k === 'belly' ? u.belly + 25 : u[k] + 1; await run(`UPDATE users SET ${k}=:v WHERE id=:i`, { v: u[k], i: u.id }); }
+    const st = await kvGet(`up:${from.id}:${k}`);
+    if (st && st.at <= now() && (await all('DELETE FROM kv WHERE k=:k RETURNING k', { k: `up:${from.id}:${k}` })).length)
+      await run(`UPDATE users SET ${k}=${k}+${k === 'belly' ? 25 : 1} WHERE id=:i`, { i: from.id });
   }
-  // درآمد غیرفعال: ۱۰۰٪ شکم حدود ۳ ساعت دوام دارد
+  const u = await get('SELECT * FROM users WHERE id=:i', { i: from.id });
+  // درآمد غیرفعال (۱۰۰٪ شکم ≈ ۳ ساعت). به‌صورت «افزایشی» و با قفل روی calc اعمال می‌شود تا برداشت/غذای هم‌زمان خراب نشود.
   const sec = Math.max(0, now() - u.calc), work = Math.min(sec, u.hunger * 108);
   const rate = 0.005 * u.power * (1 + 0.08 * (u.speed - 1)) * (1 + 0.06 * (u.quality - 1));
-  u.unc = Math.max(u.unc, Math.min(cap(u), u.unc + work * rate));
-  u.hunger = Math.max(0, Math.round((u.hunger - work / 108) * 100) / 100);
-  u.calc = now();
+  if (sec > 0 && (await all('UPDATE users SET unc=MAX(unc,MIN(:cap,unc+:g)),hunger=MAX(0,hunger-:dh),calc=:c WHERE id=:i AND calc=:old RETURNING id', { cap: cap(u), g: work * rate, dh: work / 108, c: now(), i: u.id, old: u.calc })).length) { /* اعمال شد */ }
   // سود بانک (روزانه، حداکثر ۳۰ روز عقب‌مانده)
   const day = tehranDay(), days = u.bank_day ? Math.min(30, day - u.bank_day) : 0;
-  if (days > 0 && u.bank > 0) u.bank = Math.floor(u.bank * (1 + BANK_RATE) ** days);
-  u.bank_day = day;
-  await run('UPDATE users SET unc=:u,hunger=:h,calc=:c,bank=:b,bank_day=:d WHERE id=:i', { u: u.unc, h: u.hunger, c: u.calc, b: u.bank, d: day, i: u.id });
-  return u;
+  if (day !== u.bank_day) await run('UPDATE users SET bank=bank+CAST(bank*:f AS INTEGER),bank_day=:d WHERE id=:i AND bank_day=:old', { f: days > 0 ? (1 + BANK_RATE) ** days - 1 : 0, d: day, i: u.id, old: u.bank_day });
+  const r = await get('SELECT * FROM users WHERE id=:i', { i: u.id });
+  r.hunger = Math.round(r.hunger * 100) / 100;
+  return r;
 }
+// سرد کردن (cooldown) اتمیک: اگر مجاز بود زمان بعدی را ثبت می‌کند، وگرنه ثانیهٔ باقی‌مانده را برمی‌گرداند
+async function cooldown(uid, key, sec) {
+  const k = `cd:${uid}:${key}`, st = await kvGet(k);
+  if (st && st.at > now()) return st.at - now();
+  await kvSet(k, { at: now() + sec }, sec); return 0;
+}
+const secure = (a, b) => { try { const x = new Uint32Array(1); globalThis.crypto.getRandomValues(x); return a + (x[0] % (b - a + 1)); } catch { return a + Math.floor(Math.random() * (b - a + 1)); } };
+const BET_MIN = 10, BET_MAX = 5000;
+const betOf = s => { const n = posInt(s); return n && n >= BET_MIN && n <= BET_MAX ? n : null; };
+const betErr = `مبلغ شرط باید بین ${BET_MIN} تا ${BET_MAX} باشد.`;
 async function saqiView(u) {
   const active = [];
   for (const k of Object.keys(UP)) { const st = await kvGet(`up:${u.id}:${k}`); if (st) active.push(`⏳ ${UP[k][3]}: ${dur(st.at - now())}`); }
   const cb = a => `q:${u.id}:${a}`;
   return [panel(`🧑‍🌾 پنل ${esc(u.saqi || 'ساقی')}`, [`🍗 شکم: ${u.hunger}/${u.belly}٪ (${dur(Math.round(u.hunger * 108))})`, `⚡️ قدرت ${u.power} · 🏃 سرعت ${u.speed} · 🎯 کیفیت ${u.quality}`, `💰 آمادهٔ برداشت: ${Math.floor(u.unc)} / ${cap(u)}`, `💵 کیف پول: ${u.money}`, ...active]),
-    kb([btn('برداشت درآمد', cb('collect'), 'success'), btn('🍗 غذا', cb('food'))], ...Object.keys(UP).map(k => [btn(`ارتقای ${UP[k][3]} — ${price(u, k).cost} (${dur(price(u, k).sec)})`, cb(`up_${k}`))]))];
+    kb([btn('برداشت درآمد', cb('collect'), 'success'), btn('🍗 غذا', cb('food'))], [btn('🎁 روزانه', cb('daily')), btn('💼 کار', cb('work')), btn('🏆 برترین‌ها', cb('top'))], ...Object.keys(UP).map(k => [btn(`ارتقای ${UP[k][3]} — ${price(u, k).cost} (${dur(price(u, k).sec)})`, cb(`up_${k}`))]))];
 }
 async function food(u) {
   if (now() - u.food < FOOD_EVERY) return `⏳ غذای بعدی ${dur(FOOD_EVERY - (now() - u.food))} دیگر.`;
@@ -56,7 +65,80 @@ async function top() {
   const rows = await all('SELECT name,money+bank AS total FROM users ORDER BY total DESC,id LIMIT 10');
   return panel('🏆 برترین‌ها (کیف + بانک)', rows.map((r, i) => `${i + 1}) ${esc(r.name)} — ${r.total}`));
 }
-const HELP = ['ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی'];
+async function work(u) {
+  const w = await cooldown(u.id, 'work', 1800); if (w) return `⏳ ${dur(w)} دیگر می‌توانی کار کنی.`;
+  const g = secure(15, 40) + 2 * u.power; await give(u.id, 'money', g);
+  return `💼 کار کردی و ${g} پول گرفتی.`;
+}
+const roll2 = () => secure(1, 6) + secure(1, 6);
+// بازی‌های شرطی: ورودی/خروجی فقط پول داخل بازی است. لبهٔ خانه ۵٪ برای مهار تورم.
+async function gameCmd(u, w, args, m, say) {
+  if (w === 'سکه') {
+    const side = args[0], bet = betOf(args[1]);
+    if (!['شیر', 'خط'].includes(side) || !bet) return say(`فرمت: <code>سکه شیر 50</code> یا <code>سکه خط 50</code>\n${betErr}`);
+    const wait = await cooldown(u.id, 'coin', 4); if (wait) return say('⏳ چند ثانیه صبر کن.');
+    if (!await take(u.id, 'money', bet)) return say('پول کافی نداری.');
+    const res = secure(0, 1) ? 'شیر' : 'خط';
+    if (res !== side) return say(`🪙 ${res} آمد؛ ${bet} پول باختی.`);
+    const win = Math.floor(bet * 1.9); await give(u.id, 'money', win);
+    return say(`🪙 ${res} آمد! ${win} پول گرفتی (سود ${win - bet}).`);
+  }
+  if (w === 'تاس') {
+    const bet = betOf(args[0]); if (!bet) return say(`فرمت: <code>تاس 50</code>\n${betErr}`);
+    const wait = await cooldown(u.id, 'dice', 4); if (wait) return say('⏳ چند ثانیه صبر کن.');
+    if (!await take(u.id, 'money', bet)) return say('پول کافی نداری.');
+    const a = roll2(), b = roll2(), head = `🎲 تاس تو ${a} · تاس ساقی ${b}\n`;
+    if (a === b) { await give(u.id, 'money', bet); return say(head + 'مساوی شد؛ پولت برگشت.'); }
+    if (a < b) return say(head + `${bet} پول باختی.`);
+    const win = Math.floor(bet * 1.9); await give(u.id, 'money', win); return say(head + `بردی! ${win} پول گرفتی.`);
+  }
+  if (w === 'دزدی') {
+    const t = m.reply_to_message?.from;
+    if (!t || t.is_bot || t.id === u.id) return say('روی پیام کسی که می‌خواهی ازش بدزدی ریپلای کن و بنویس: دزدی');
+    if (await kvGet(`safe:${t.id}`)) return say('این بازیکن تازه دزدیده شده و فعلاً در امان است.');
+    const v = await load(t); if (v.money < 100) return say('جیبش خالی است؛ ارزش دزدی ندارد.');
+    const wait = await cooldown(u.id, 'steal', 1800); if (wait) return say(`⏳ ${dur(wait)} دیگر می‌توانی دزدی کنی.`);
+    if (secure(1, 100) <= 45) {
+      const n = Math.min(500, Math.max(1, Math.floor(v.money * secure(5, 15) / 100)));
+      if (!await take(t.id, 'money', n)) return say('دیر رسیدی؛ پولش را جابه‌جا کرد.');
+      await give(u.id, 'money', n); await kvSet(`safe:${t.id}`, 1, 600);
+      return say(`🥷 موفق شدی! ${n} پول از ${esc(t.first_name)} زدی.`);
+    }
+    const fine = Math.min(25, u.money);
+    if (fine > 0 && await take(u.id, 'money', fine)) await give(t.id, 'money', fine);
+    return say(`🚨 گیر افتادی! ${fine} پول جریمه شدی و به ${esc(t.first_name)} رسید.`);
+  }
+  if (w === 'دوئل') {
+    const t = m.reply_to_message?.from, bet = betOf(args[0]);
+    if (!t || t.is_bot || t.id === u.id || !bet) return say(`روی پیام حریف ریپلای کن: <code>دوئل 100</code>\n${betErr}`);
+    if (u.money < bet) return say('پول کافی نداری.');
+    const id = randomChars('abcdefghjkmnpqrstuvwxyz23456789', 8);
+    await kvSet(`duel:${id}`, { a: u.id, an: u.name, b: t.id, bn: String(t.first_name || '').slice(0, 40), bet }, 600);
+    return say(`⚔️ <b>${esc(u.name)}</b> ${esc(t.first_name)} را به دوئل ${bet} پولی دعوت کرد.\nهر کدام تاس می‌اندازند؛ بالاتر برنده است. ${esc(t.first_name)}، قبول می‌کنی؟ (تا ۱۰ دقیقه)`, kb([btn('✅ قبول', `d:${id}:y`, 'success'), btn('❌ رد', `d:${id}:n`, 'danger')]));
+  }
+  if (w === 'پروفایل') {
+    const total = u.money + u.bank, rk = Number((await get('SELECT COUNT(*) AS n FROM users WHERE money+bank>:t', { t: total })).n) + 1;
+    return say(panel(`👤 ${esc(u.name)}`, [`🏆 رتبه: ${rk}`, `💵 کیف: ${u.money} · 🏦 بانک: ${u.bank}`, `🧑‍🌾 ${esc(u.saqi || 'ساقی')}: قدرت ${u.power} · سرعت ${u.speed} · کیفیت ${u.quality} · شکم ${u.belly}٪`, `🔥 پاداش روزانهٔ پیاپی: ${u.streak} روز`]));
+  }
+}
+async function duelAnswer(q) {
+  const [, id, act] = String(q.data).split(':'), k = `duel:${id}`, d = await kvGet(k);
+  if (!d) return void await answer(q, 'این دوئل تمام شده یا منقضی است.', true);
+  if (q.from.id !== d.b && !(act === 'n' && q.from.id === d.a)) return void await answer(q, 'این دوئل مال تو نیست.', true);
+  if (!(await all('DELETE FROM kv WHERE k=:k RETURNING k', { k })).length) return void await answer(q);
+  if (act !== 'y') { await answer(q); return void await edit(q, `❌ دوئل ${esc(d.an)} و ${esc(d.bn)} لغو شد.`); }
+  await load(q.from);
+  if (!await take(d.b, 'money', d.bet)) return void await answer(q, 'پول کافی نداری.', true), await edit(q, `❌ ${esc(d.bn)} پول کافی نداشت؛ دوئل لغو شد.`);
+  if (!await take(d.a, 'money', d.bet)) { await give(d.b, 'money', d.bet); return void await answer(q), await edit(q, `❌ ${esc(d.an)} دیگر پول کافی ندارد؛ دوئل لغو شد.`); }
+  const ra = roll2(), rb = roll2(), pot = d.bet * 2, head = `⚔️ ${esc(d.an)} 🎲 ${ra}  ‹›  ${rb} 🎲 ${esc(d.bn)}\n`;
+  await answer(q);
+  if (ra === rb) { await give(d.a, 'money', d.bet); await give(d.b, 'money', d.bet); return void await edit(q, head + 'مساوی! پول هر دو برگشت.'); }
+  const win = Math.floor(pot * 0.95), who = ra > rb ? [d.a, d.an] : [d.b, d.bn];
+  await give(who[0], 'money', win);
+  await edit(q, head + `🏆 برنده: <b>${esc(who[1])}</b> — ${win} پول`);
+}
+const GAMES = new Set(['سکه', 'تاس', 'دزدی', 'دوئل']);
+const HELP = ['ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
 
 export async function onMessage(m) {
   if (!m.from || m.from.is_bot || !m.text) return;
@@ -66,7 +148,7 @@ export async function onMessage(m) {
   const [w, a1] = word.split(' ');
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'help', 'هدیه‌مالک'].includes(word) && !(w === 'هدیه‌مالک' && a1)) return;
+  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'help', 'هدیه‌مالک', 'کار', 'پروفایل'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
   const u = await load(m.from);
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
@@ -74,6 +156,8 @@ export async function onMessage(m) {
   if (word === 'روزانه' || word === 'daily') return void await say(await daily(u));
   if (word.startsWith('برترین') || word === 'top') return void await say(await top());
   if (word === 'راهنما' || word === 'help') return void await say(panel('💰 دستورها', HELP));
+  if (word === 'کار') return void await say(await work(u));
+  if (GAMES.has(w) || word === 'پروفایل') return void await gameCmd(u, w, word.split(' ').slice(1), m, say);
   if (rename) { await run('UPDATE users SET saqi=:s WHERE id=:i', { s: rename[1], i: u.id }); return void await say(`اسم ساقی شد: ${esc(rename[1])}`); }
   if (w === 'هدیه‌مالک') { const t = m.reply_to_message?.from, n = posInt(a1); if (u.id !== ownerId() || !t || t.is_bot || !n) return; await load(t); await give(t.id, 'money', n); return void await say(`🎁 ${n} پول به ${esc(t.first_name)} داده شد.`); }
   const n = posInt(money[2]);
@@ -90,6 +174,7 @@ export async function onMessage(m) {
 
 export async function onCallback(q) {
   const [kind, owner, act] = String(q.data || '').split(':');
+  if (kind === 'd') return void await duelAnswer(q);
   if (kind !== 'q') return void await answer(q);
   if (Number(owner) !== q.from.id) return void await answer(q, 'این پنل مال تو نیست.', true);
   let u = await load(q.from);
@@ -100,6 +185,8 @@ export async function onCallback(q) {
     if (n < 1) note = 'هنوز چیزی جمع نشده.';
     else if ((await all('UPDATE users SET money=money+:n,unc=unc-:n WHERE id=:i AND unc>=:n RETURNING id', { n, i: u.id })).length) note = `+${n} پول`;
   } else if (act === 'food') note = await food(u);
+  else if (act === 'daily') note = await daily(u);
+  else if (act === 'work') note = await work(u);
   else if (act?.startsWith('up_') && UP[act.slice(3)]) {
     const k = act.slice(3), p = price(u, k);
     if (await kvGet(`up:${u.id}:${k}`)) note = 'این ارتقا در حال انجام است.';
