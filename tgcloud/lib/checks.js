@@ -244,7 +244,7 @@ function condLine(c) {
   return p.length ? p.join(' · ') : 'بدون شرط';
 }
 function cardText(c) {
-  return [`🧾 <b>چک #${c.id}</b>${c.title ? ' — ' + esc(c.title) : ''}${c.free ? ' · رسمی' : ''}`, '━━━━━━━━━━━━━━━━',
+  return [`🧾 <b>چک</b>${c.title ? ' — ' + esc(c.title) : ''}${c.free ? ' · رسمی' : ''}`, '━━━━━━━━━━━━━━━━',
     c.act ? `🎁 جایزهٔ فعال‌سازی: <b>${money(c.cur, c.act)}</b>` : '', c.ref ? `👥 جایزهٔ دعوت (به دعوت‌کننده): <b>${money(c.cur, c.ref)}</b>` : '',
     `📊 ظرفیت: ${c.used} از ${c.n} (${c.left} باقی)`, `✅ شرط‌ها: ${condLine(c)}`, c.status !== 'active' ? `⛔️ وضعیت: ${c.status === 'done' ? 'تکمیل' : 'لغو شده'}` : ''].filter(Boolean).join('\n');
 }
@@ -260,13 +260,13 @@ async function showCheck(q, id, uid) {
 }
 async function menu(q, uid) {
   const list = await listActive(uid, 10);
-  const rows = list.map(c => [B(`🧾 #${c.id} · ${c.act ? money(c.cur, c.act) : ''}${c.ref ? ' +' + money(c.cur, c.ref) : ''} · ${c.left} باقی${c.claimed ? ' ✅' : ''}`, `ck:v:${c.id}`)]);
+  const rows = list.map(c => [B(`🧾 ${c.title?c.title+' · ':''}${c.act ? money(c.cur, c.act) : ''}${c.ref ? ' +' + money(c.cur, c.ref) : ''} · ${c.left} باقی${c.claimed ? ' ✅' : ''}`, `ck:v:${c.id}`)]);
   rows.push([B('➕ ساخت چک', 'ck:new', 'success'), B('📋 چک‌های من', 'ck:mine')], [B('⬅️ خانه', 'home')]);
   return show(q, `🧾 <b>چک‌ها</b>\nبا فعال‌سازی چک‌های زیر جایزه بگیر، یا چک خودت را بساز.\n${list.length ? '' : '\nهنوز چک فعالی نیست.'}`, kb(rows));
 }
 async function mine(q, uid) {
   const list = await listMine(uid, 12);
-  const rows = list.map(c => [B(`#${c.id} · ${c.used}/${c.n} · ${c.status === 'active' ? 'فعال' : c.status === 'done' ? 'تکمیل' : 'لغو'}`, `ck:v:${c.id}`)]);
+  const rows = list.map(c => [B(`🧾 ${c.title?c.title+' · ':''}${c.used}/${c.n} · ${c.status === 'active' ? 'فعال' : c.status === 'done' ? 'تکمیل' : 'لغو'}`, `ck:v:${c.id}`)]);
   rows.push([B('⬅️ چک‌ها', 'ck:menu')]);
   return show(q, `📋 <b>چک‌های من</b>${list.length ? '' : '\nهنوز چکی نساخته‌ای.'}`, kb(rows));
 }
@@ -282,11 +282,11 @@ async function claimCard(uid, id, { a = null, q = null, chat = null } = {}) {
   if (r.ok) {
     const c = r.check, cv = x => (c.cur === 'ton' ? x / W.NANO : x);
     await ans(`🎉 ${money(c.cur, cv(r.paid.act))} به کیف پولت اضافه شد`);
-    if (r.paid.refUser && r.paid.ref > 0) { try { await html(r.paid.refUser, `🎁 <b>جایزهٔ دعوت چک #${c.id}</b>\nیک نفر با لینک تو چک را فعال کرد؛ <b>${money(c.cur, cv(r.paid.ref))}</b> به کیف پولت اضافه شد.\n<blockquote>${REAL}</blockquote>`); } catch { /* بلاک */ } }
-    return out(`🎉 <b>چک #${c.id} فعال شد</b>\n${r.paid.act ? `${money(c.cur, cv(r.paid.act))} به کیف پولت اضافه شد.` : ''}\n<blockquote>${REAL}</blockquote>`, kb([[B('🔗 لینک دعوت من (جایزهٔ دعوت)', `ck:l:${c.id}`)], [B('⬅️ چک‌ها', 'ck:menu')]]));
+    if (r.paid.refUser && r.paid.ref > 0) { try { await html(r.paid.refUser, `🎁 <b>جایزهٔ دعوت چک</b>\nیک نفر با لینک تو چک را فعال کرد؛ <b>${money(c.cur, cv(r.paid.ref))}</b> به کیف پولت اضافه شد.\n<blockquote>${REAL}</blockquote>`); } catch { /* بلاک */ } }
+    return out(`🎉 <b>چک فعال شد</b>\n${r.paid.act ? `${money(c.cur, cv(r.paid.act))} به کیف پولت اضافه شد.` : ''}\n<blockquote>${REAL}</blockquote>`, kb([[B('🔗 لینک دعوت من (جایزهٔ دعوت)', `ck:l:${c.id}`)], [B('⬅️ چک‌ها', 'ck:menu')]]));
   }
   await ans(r.error || '', !!r.error);
-  const rows = [], lines = [`🧾 <b>فعال‌سازی چک #${r.check.id}</b>`, 'شرط‌ها به ترتیب؛ هر کدام که انجام شد ✅ می‌خورد:', '━━━━━━━━━━━━━━━━'];
+  const rows = [], lines = [`🧾 <b>فعال‌سازی چک</b>`, 'شرط‌ها به ترتیب؛ هر کدام که انجام شد ✅ می‌خورد:', '━━━━━━━━━━━━━━━━'];
   let needMini = false, askPhone = false;
   for (const n of r.items) {
     if (n.k === 'join') { for (const ch of n.channels) { lines.push(`${ch.joined ? '✅' : '⬜'} 📢 عضویت در «${esc(ch.title)}»`); if (!ch.joined && ch.url) rows.push([{ text: `📢 ${String(ch.title).slice(0, 26)}`, url: ch.url, style: 'primary' }]); } }
@@ -328,9 +328,9 @@ export async function ckCallback(q) {
       case 'v': await ans(); await showCheck(q, Number(p[2]), uid); return true;
       case 'c': await claimCard(uid, Number(p[2]), { q }); return true;
       case 'a': await claimCard(uid, Number(p[2]), { q, a: p[3] }); return true;
-      case 'l': { try { const link = await refLink(Number(p[2]), uid); await ans(); await html(uid, `🔗 <b>لینک دعوت تو برای چک #${p[2]}</b>\nهر کسی با این لینک چک را فعال کند، جایزهٔ دعوت به تو می‌رسد (این لینک فقط مخصوص همین چک است):\n${link}`); } catch (e) { if (!(e instanceof CkErr)) throw e; await ans(e.message, true); } return true; }
-      case 'x': await ans(); await show(q, `🗑 چک #${p[2]} لغو شود؟ باقی‌ماندهٔ پول به کیف پولت برمی‌گردد.`, kb([[B('✅ بله، لغو', `ck:xy:${p[2]}`, 'danger'), B('نه', `ck:v:${p[2]}`)]])); return true;
-      case 'xy': { try { const r = await cancelCheck(uid, Number(p[2])); await ans('لغو شد'); await show(q, `🗑 چک #${p[2]} لغو شد.${r.free ? '' : '\nبرگشت به کیف پول: ' + money(r.cur, r.cur === 'ton' ? r.back / W.NANO : r.back)}`, kb([[B('⬅️ چک‌ها', 'ck:menu')]])); } catch (e) { if (!(e instanceof CkErr)) throw e; await ans(e.message, true); } return true; }
+      case 'l': { try { const link = await refLink(Number(p[2]), uid); await ans(); await html(uid, `🔗 <b>لینک دعوت تو برای چک</b>\nهر کسی با این لینک چک را فعال کند، جایزهٔ دعوت به تو می‌رسد (این لینک فقط مخصوص همین چک است):\n${link}`); } catch (e) { if (!(e instanceof CkErr)) throw e; await ans(e.message, true); } return true; }
+      case 'x': await ans(); await show(q, `🗑 چک لغو شود؟ باقی‌ماندهٔ پول به کیف پولت برمی‌گردد.`, kb([[B('✅ بله، لغو', `ck:xy:${p[2]}`, 'danger'), B('نه', `ck:v:${p[2]}`)]])); return true;
+      case 'xy': { try { const r = await cancelCheck(uid, Number(p[2])); await ans('لغو شد'); await show(q, `🗑 چک لغو شد.${r.free ? '' : '\nبرگشت به کیف پول: ' + money(r.cur, r.cur === 'ton' ? r.back / W.NANO : r.back)}`, kb([[B('⬅️ چک‌ها', 'ck:menu')]])); } catch (e) { if (!(e instanceof CkErr)) throw e; await ans(e.message, true); } return true; }
       case 'new': await ans(); await show(q, '🧾 <b>ساخت چک</b>\nپول چک از کیف پول تو بلوکه می‌شود. ارز را انتخاب کن:', kb([[B('💎 تون', 'ck:nc:ton'), B('⭐ استارز', 'ck:nc:stars')], [B('⬅️ چک‌ها', 'ck:menu')]])); return true;
       case 'nc': { const cur = p[2] === 'stars' ? 'stars' : 'ton'; await setState(uid, 'ck_nums', { cur }, 1800); await ans(); await show(q, `🧾 سه عدد را در یک پیام بفرست (با فاصله):\n<b>تعداد نفرات ⎵ جایزهٔ فعال‌سازی ⎵ جایزهٔ دعوت</b>\n\nمثال: <code>${cur === 'ton' ? '100 0.01 0.03' : '100 1 3'}</code>\nجایزهٔ دعوت را ۰ بگذار تا فقط فعال‌سازی داشته باشد.`, kb([[B('❌ انصراف', 'ck:menu')]])); return true; }
       case 't': { const d = await loadDraft(uid); if (!d) { await ans('زمان ساخت تمام شد؛ دوباره شروع کن.', true); return true; } d[p[2]] = !d[p[2]]; await ans(); await showDraft(q, uid, d); return true; }
@@ -341,7 +341,7 @@ export async function ckCallback(q) {
         const d = await loadDraft(uid); if (!d) { await ans('زمان ساخت تمام شد؛ دوباره شروع کن.', true); return true; }
         try {
           const { check, total } = await createCheck(uid, d); await clearState(uid); await ans('✅ ساخته شد');
-          await show(q, `✅ <b>چک #${check.id} ساخته شد</b>\nمبلغ بلوکه‌شده: ${money(check.cur, check.cur === 'ton' ? total / W.NANO : total)}\n\nلینک چک (برای اشتراک):\n${await refLink(check.id, uid)}`, kb([[B('📋 چک‌های من', 'ck:mine')], [B('⬅️ چک‌ها', 'ck:menu')]]));
+          await show(q, `✅ <b>چک ساخته شد</b>\nمبلغ بلوکه‌شده: ${money(check.cur, check.cur === 'ton' ? total / W.NANO : total)}\n\nلینک چک (برای اشتراک):\n${await refLink(check.id, uid)}`, kb([[B('📋 چک‌های من', 'ck:mine')], [B('⬅️ چک‌ها', 'ck:menu')]]));
         } catch (e) { if (!(e instanceof CkErr)) throw e; await ans(e.message.slice(0, 190), true); }
         return true;
       }

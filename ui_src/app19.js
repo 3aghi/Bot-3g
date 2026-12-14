@@ -11,7 +11,7 @@ if(mine.length)h+='<div class="card" style="margin-top:10px"><b>چک‌های ف
 return h}
 function ckFind(id){const k=S.checks||{};return (k.active||[]).concat(k.mine||[]).find(x=>String(x.id)===String(id))}
 function ckSheet(id){const c=ckFind(id);if(!c)return;const k=S.checks||{};
-sheet("چک #"+fa(c.id)+(c.title?" — "+esc(c.title):""),
+sheet("چک"+(c.title?" — "+esc(c.title):""),
 '<div class="row"><span>جایزهٔ فعال‌سازی</span><b>'+(c.act?money(c.cur,c.act):"—")+'</b></div><div class="row"><span>جایزهٔ دعوت</span><b>'+(c.ref?money(c.cur,c.ref):"—")+'</b></div><div class="row"><span>ظرفیت</span><b>'+fa(c.used)+" از "+fa(c.n)+'</b></div><div class="row"><span>شرط‌ها</span><b style="font-size:12px">'+ckCond(c)+'</b></div>'+
 (c.channels.length?c.channels.map(x=>'<div class="row"><span>'+I("link")+esc(x.title||"کانال")+'</span>'+(x.url?'<a data-a="gateOpen" data-v="'+esc(x.url)+'">باز کردن</a>':"")+'</div>').join(""):"")+
 '<div class="flex" style="margin-top:12px">'+(!c.mine&&c.status==="active"&&c.left>0&&!c.claimed?'<button class="btn" data-a="ckClaim" data-v="'+c.id+'">'+I("gift")+'فعال‌سازی</button>':"")+((c.mine||c.claimed)&&c.status==="active"?'<button class="btn ghost" data-a="ckShare" data-v="'+c.id+'">'+I("share")+'لینک دعوت من</button>':"")+(c.mine&&c.status==="active"?'<button class="btn ghost" data-a="ckCancel" data-v="'+c.id+'">لغو و برگشت</button>':"")+'</div>'+
@@ -25,7 +25,7 @@ else if(n.k==="ip")h+='<div class="row">'+gk(n.ok,"تأیید IP (یک شبکه 
 else if(n.k==="dev")h+='<div class="row">'+gk(n.ok,"تأیید دستگاه")+'</div>';
 else if(n.k==="captcha"){h+='<div class="row">'+gk(n.ok,"سؤال ریاضی")+'</div>';if(n.q)h+='<div style="margin:10px 0 6px;font-weight:700;text-align:center" dir="ltr">'+esc(n.q)+'</div><div class="flex" style="gap:8px;justify-content:center">'+n.opts.map(o=>'<button class="btn sm" data-a="ckAns" data-v="'+c.id+":"+o+'">'+o+'</button>').join("")+'</div>';else if(!n.ok)h+='<small class="muted">بعد از انجام شرط‌های بالا سؤال می‌آید.</small>'}});
 h+='<button class="btn full" style="margin-top:12px" data-a="ckClaim" data-v="'+c.id+'">'+I("refresh")+'بررسی دوباره</button>';
-sheet("شرط‌های چک #"+fa(c.id),"<div>"+h+"</div>","هر شرطی که انجام شود ✅ می‌خورد")}
+sheet("شرط‌های چک","<div>"+h+"</div>","هر شرطی که انجام شود ✅ می‌خورد")}
 async function ckNet(){const u=S.checks&&S.checks.ip_url;if(!u)return;const t=await api("/api/mini/checks/ticket",{});let r;try{r=await fetch(u,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ticket:t.ticket})})}catch(e){throw Error("اتصال به سرور تأیید شبکه برقرار نشد؛ فیلترشکن را روشن کن و دوباره امتحان کن.")}if(!r.ok)throw Error("ثبت شبکه ناموفق بود (کد "+r.status+"); مینی‌اپ را ببند و دوباره باز کن.")}
 function bubble(t){const o=$(".bubble");if(o)o.remove();const d=document.createElement("div");d.className="bubble";d.innerHTML='<b>'+I("info")+' پول واقعی</b><div>'+t+'</div>';d.onclick=()=>d.remove();document.body.appendChild(d);setTimeout(()=>{try{d.remove()}catch(e){}},12000)}
 async function ckDo(id,a){const c=ckFind(id);if(!c||c.ipc||c.dev){if(!c||c.ipc)await ckNet();await api("/api/mini/checks/verify",{id:Number(id),dev:devId()})}
@@ -35,7 +35,7 @@ ckNeedSheet(r)}
 async function ckHash(){const m=/(?:^|[?&])ck=(\d+)/.exec(location.search||"");let id=m?Number(m[1]):0,explicit=!!id;
 try{if(!S.checks)S.checks=await api("/api/mini/checks");if(!id){const p=await api("/api/mini/checks/pending");id=p&&p.id||0}if(!id)return;
 await ckNet();await api("/api/mini/checks/verify",{id:id,dev:devId()});
-sheet(I("check-c")+" تأیید شد","<div><p>تأیید IP و دستگاه برای چک #"+fa(id)+" انجام شد.</p><p class=\"muted\">حالا به ربات برگرد و «بررسی دوباره» را بزن (حداکثر ۱۰ دقیقه بعد).</p><button class=\"btn full\" data-a=\"ckClose\">بستن مینی‌اپ و برگشت به ربات</button></div>")}catch(e){if(explicit)sheet(I("x-c")+" تأیید نشد","<div><p>"+esc(e.message)+"</p></div>")}}
+sheet(I("check-c")+" تأیید شد","<div><p>تأیید IP و دستگاه برای این چک انجام شد.</p><p class=\"muted\">حالا به ربات برگرد و «بررسی دوباره» را بزن (حداکثر ۱۰ دقیقه بعد).</p><button class=\"btn full\" data-a=\"ckClose\">بستن مینی‌اپ و برگشت به ربات</button></div>")}catch(e){if(explicit)sheet(I("x-c")+" تأیید نشد","<div><p>"+esc(e.message)+"</p></div>")}}
 function ckNewSheet(cur){cur=cur||(S._ckd&&S._ckd.cur)||"ton";const d=S._ckd||{},k=S.checks||{},b=k.balance||{};
 const chk=(id,t,on)=>'<label class="row" style="cursor:pointer"><span>'+t+'</span><input id="'+id+'" type="checkbox" '+(on?"checked":"")+'></label>';
 sheet(I("gift")+"ساخت چک",curChips("ckcur",cur)+

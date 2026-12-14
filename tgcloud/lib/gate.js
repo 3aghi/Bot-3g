@@ -288,7 +288,7 @@ export async function reportFraud(uid, other, kind, ref = 0) {
     if (await get('SELECT 1 AS x FROM mk_fraud WHERE uid=:u AND kind=:k AND ref=:r', { u: Number(uid), k: kind, r: Number(ref) })) return;
     await run('INSERT INTO mk_fraud(uid,other,kind,ref,ts) VALUES(:u,:o,:k,:r,:t)', { u: Number(uid), o: Number(other) || 0, k: kind, r: Number(ref), t: epoch() });
     const what = kind === 'dev' ? 'همان دستگاه' : 'همان شبکه (IP)';
-    await api.sendMessage({ chat_id: Number(FACTORY_OWNER_ID), parse_mode: 'HTML', text: `⚠️ <b>شک به تقلب</b>\nکاربر <code>${Number(uid)}</code> برای چک #${Number(ref)} با ${what}${other ? ` که قبلاً با کاربر <code>${Number(other)}</code> استفاده شده` : ' با حساب دیگری'} تلاش کرد.`,
+    await api.sendMessage({ chat_id: Number(FACTORY_OWNER_ID), parse_mode: 'HTML', text: `⚠️ <b>شک به تقلب</b>\nکاربر <code>${Number(uid)}</code> برای چک با ${what}${other ? ` که قبلاً با کاربر <code>${Number(other)}</code> استفاده شده` : ' با حساب دیگری'} تلاش کرد.`,
       reply_markup: { inline_keyboard: [[{ text: '🛡 پنل کاربر', callback_data: `fd:u:${Number(uid)}`, style: 'danger' }, ...(other ? [{ text: '🛡 حساب قبلی', callback_data: `fd:u:${Number(other)}` }] : [])]] } });
   } catch { /* گزارش اختیاری است */ }
 }

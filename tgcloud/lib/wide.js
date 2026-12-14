@@ -90,7 +90,7 @@ export async function recordJoin(chatId, joinerId, creatorUid, botId, campaignId
   if (!rows.length) return false;
   const [after] = await ret("UPDATE mk_wd_campaigns SET delivered=delivered+1, status=CASE WHEN target>0 AND delivered+1>=target THEN 'done' ELSE status END WHERE id=:i AND status='active' RETURNING status", { i: k.id });
   if (after?.status === 'done') {
-    await tell(k.owner_uid, `✅ سفارش ممبر گسترده #${k.id} کامل شد (${k.target} ممبر برای ${esc(k.title)}).`);
+    await tell(k.owner_uid, `✅ سفارش ممبر گسترده کامل شد (${k.target} ممبر برای ${esc(k.title)}).`);
     await syncHost();
   }
   return true;
@@ -165,7 +165,7 @@ export async function createOrder(uid, info, n, cur, expected = null) {
         { c: String(info.id), t: info.title, url: info.url, u: uid, n, cur, p: price, ca: nowIso() });
     } catch (e) { await W.refund(uid, cur, used); throw e; }
     await syncHost();
-    await tell(OWNER, `📈 کمپین گسترده #${row.id}: ${n} ممبر برای «${esc(info.title)}» (کاربر <code>${uid}</code>)`);
+    await tell(OWNER, `📈 کمپین گسترده: ${n} ممبر برای «${esc(info.title)}» (کاربر <code>${uid}</code>)`);
     return row.id;
   } finally { await run('DELETE FROM mk_locks WHERE key=:k AND token=:t', { k: key, t: token }); }
 }
@@ -174,8 +174,8 @@ export async function cancelCampaign(id) {
   const [k] = await ret("UPDATE mk_wd_campaigns SET status='cancelled' WHERE id=:i AND status='active' AND owner_uid<>0 RETURNING *", { i: Number(id) });
   if (!k) return null;
   const amt = k.target ? Math.trunc((k.paid * Math.max(0, k.target - k.delivered)) / k.target) : 0;
-  if (amt > 0) await W.wideCredit(k.owner_uid, k.cur, amt, 'refund', `لغو کمپین #${k.id}`, 'wide_refund');
-  await tell(k.owner_uid, `↩️ کمپین گسترده #${k.id} لغو شد${amt ? ` و ${W.human(k.cur, amt)} (سهم تحویل‌نشده) به کیف پولت برگشت` : ''}.`);
+  if (amt > 0) await W.wideCredit(k.owner_uid, k.cur, amt, 'refund', `لغو کمپین`, 'wide_refund');
+  await tell(k.owner_uid, `↩️ کمپین گسترده لغو شد${amt ? ` و ${W.human(k.cur, amt)} (سهم تحویل‌نشده) به کیف پولت برگشت` : ''}.`);
   await syncHost();
   return { campaign: k, refund: amt };
 }

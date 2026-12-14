@@ -102,11 +102,11 @@ export async function marketBuy(ctx, _q, b) {
       err(String(e?.message || 'تحویل ناموفق بود') + ' — هزینه به کیف پولت برگشت.');
     }
     await tell(uid, `✅ <b>خرید انجام شد</b>\n${esc(p.title)}`);
-    await tell(OWNER, `🛒 فروش خودکار #${order.id}: ${esc(p.title)} · ${W.human(cur, price)} · <code>${uid}</code>`);
+    await tell(OWNER, `🛒 فروش خودکار: ${esc(p.title)} · ${W.human(cur, price)} · <code>${uid}</code>`);
     const bal0 = await W.balances(uid);
     return { ok: true, order: orderView(order), wallet: { ton: bal0.ton / W.NANO, stars: bal0.stars } };
   }
-  await tell(OWNER, `🛒 <b>سفارش جدید #${order.id}</b>\n${esc(p.title)}\n👤 ${esc(u.first_name || '')} (<code>${uid}</code>)${field ? `\n📝 ${esc(field)}` : ''}\n💰 ${W.human(cur, price)}\n\nاز مینی‌اپ ← مدیریت ← بازار تحویل بده.`);
+  await tell(OWNER, `🛒 <b>سفارش جدید</b>\n${esc(p.title)}\n👤 ${esc(u.first_name || '')} (<code>${uid}</code>)${field ? `\n📝 ${esc(field)}` : ''}\n💰 ${W.human(cur, price)}\n\nاز مینی‌اپ ← مدیریت ← بازار تحویل بده.`);
   const bal = await W.balances(uid);
   return { ok: true, order: orderView(order), wallet: { ton: bal.ton / W.NANO, stars: bal.stars } };
 }

@@ -44,12 +44,12 @@ async function groupView(g) {
 }
 async function pendingView() {
   const ws = await W.pendingWithdrawals(20);
-  return [`📥 برداشت‌های در انتظار\n${LINE}\n${ws.length ? `تعداد: ${ws.length}` : 'موردی نیست.'}`, kb([...ws.map(w => [b(`#${w.id} · ${w.user_id} · ${W.human(w.cur, w.net)}`, `mk:wdv:${w.id}`, 'danger')]), back()])];
+  return [`📥 برداشت‌های در انتظار\n${LINE}\n${ws.length ? `تعداد: ${ws.length}` : 'موردی نیست.'}`, kb([...ws.map(w => [b(`📥 ${w.user_id} · ${W.human(w.cur, w.net)}`, `mk:wdv:${w.id}`, 'danger')]), back()])];
 }
 async function wdView(id) {
   const w = await W.withdrawal(id);
   if (!w) return ['{warn} پیدا نشد.', kb([back('mk:wd')])];
-  const lines = [`📥 برداشت #${w.id}`, LINE, `کاربر: ${w.user_id}`, `مبلغ: ${W.human(w.cur, w.amount)} | کارمزد: ${W.human(w.cur, w.fee)} | خالص: ${W.human(w.cur, w.net)}`,
+  const lines = [`📥 برداشت`, LINE, `کاربر: ${w.user_id}`, `مبلغ: ${W.human(w.cur, w.amount)} | کارمزد: ${W.human(w.cur, w.fee)} | خالص: ${W.human(w.cur, w.net)}`,
     w.cur === 'ton' ? `👛 آدرس: ${lit(w.address)}` : '🎁 نوع برداشت: گیفت استارز (گیفت را برای کاربر بفرست)', `وضعیت: ${w.status}`];
   return [lines.join('\n'), kb([...(w.status === 'pending' ? [[b('✅ پرداخت شد', `mk:wdok:${w.id}`, 'success'), b('❌ رد و بازگشت', `mk:wdno:${w.id}`, 'danger')]] : []), back('mk:wd')])];
 }

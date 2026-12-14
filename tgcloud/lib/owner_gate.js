@@ -119,7 +119,7 @@ export async function fraudCallback(query) {
   const show = async uid => { const [t, k] = await fdPanel(uid); try { await api.editMessageText({ chat_id: chat, message_id: mid, text: t, parse_mode: 'HTML', reply_markup: k }); } catch { await html(chat, t, k); } };
   if (pre === 'tk') {
     const t = await ticketGet(id); if (!t) { await ack('پیام پیدا نشد.', true); return true; }
-    if (act === 'r') { await fdSet('tkr', id); await ack(); await html(chat, `✉️ پاسخ پیام #${id} را بفرست (به کاربر <code>${t.uid}</code> می‌رسد). برای انصراف /cancel`); return true; }
+    if (act === 'r') { await fdSet('tkr', id); await ack(); await html(chat, `✉️ پاسخ پیام را بفرست (به کاربر <code>${t.uid}</code> می‌رسد). برای انصراف /cancel`); return true; }
     if (act === 'c') { await ticketClose(id, ''); await ack('بسته شد'); try { await api.editMessageReplyMarkup({ chat_id: chat, message_id: mid, reply_markup: { inline_keyboard: [[b('🛡 پنل کاربر', `fd:u:${t.uid}`)]] } }); } catch { /* */ } return true; }
     await ack(); return true;
   }

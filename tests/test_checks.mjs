@@ -123,7 +123,7 @@ const newcomer = 790;
 let nb = sent().length;
 assert.equal(await CC.ckMessage({ from: user(newcomer), chat: { id: newcomer, type: 'private' }, text: `/start c${codeB}` }), true);
 assert.equal((await W.user(newcomer)).ref_by, null); // با لینک چک آمد؛ زیرمجموعهٔ ref_ ربات نیست
-const card = sent().slice(nb).pop(); assert.match(card.text, new RegExp('چک #' + c5));
+const card = sent().slice(nb).pop(); assert.match(card.text, /چک/ );
 assert.ok(card.reply_markup.inline_keyboard.flat().some(b => b.callback_data === `ck:c:${c5}`));
 nb = sent().length; const b0 = await bal(B);
 const cq = (uid, data) => ({ id: 'q' + Math.random(), from: user(uid), data, message: { chat: { id: uid, type: 'private' }, message_id: 5 } });

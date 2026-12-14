@@ -57,7 +57,7 @@ export async function checkClaim(ctx, _q, d) {
     const r = await C.claim(uid, d?.id, { a: d?.a });
     if (!r.ok) return r;
     const cv = x => (r.check.cur === 'ton' ? x / W.NANO : x);
-    if (r.paid.refUser && r.paid.ref > 0) await tell(r.paid.refUser, `🎁 <b>جایزهٔ دعوت چک #${r.check.id}</b>\n${esc(u.first_name || uid)} با لینک تو چک را فعال کرد؛ <b>${C.fmtMoney(r.check.cur, cv(r.paid.ref))}</b> به کیف پولت اضافه شد.\n<blockquote>💡 این پول واقعی است؛ برای برداشت به مینی‌اپ برو.</blockquote>`);
+    if (r.paid.refUser && r.paid.ref > 0) await tell(r.paid.refUser, `🎁 <b>جایزهٔ دعوت چک</b>\n${esc(u.first_name || uid)} با لینک تو چک را فعال کرد؛ <b>${C.fmtMoney(r.check.cur, cv(r.paid.ref))}</b> به کیف پولت اضافه شد.\n<blockquote>💡 این پول واقعی است؛ برای برداشت به مینی‌اپ برو.</blockquote>`);
     return { ok: true, id: r.check.id, got: cv(r.paid.act), cur: r.check.cur, ref_paid: r.paid.refUser ? cv(r.paid.ref) : 0 };
   });
 }
@@ -79,7 +79,7 @@ export async function checkPending(ctx) { const { uid } = await guard(ctx); retu
 export async function ticketSend(ctx, _q, d) {
   const u = ctx?.initData?.user; if (!u?.id) err('احراز هویت تلگرام معتبر نیست؛ مینی‌اپ را دوباره باز کن.', 401);
   let t; try { t = await ticketAdd(u.id, d?.text); } catch (e) { err(e.message); }
-  await notice('info', `پیام کاربر #${t.id}`, `${u.first_name || ''} (${u.id}): ${t.text}`.slice(0, 480));
-  await tell(OWNER, `📨 <b>پیام کاربر #${t.id}</b>\n${esc(u.first_name || '')} <code>${u.id}</code>${u.username ? ' @' + esc(u.username) : ''}\n\n${esc(t.text)}`, { inline_keyboard: [[{ text: '✉️ پاسخ', callback_data: `tk:r:${t.id}`, style: 'success' }, { text: '🗑 بستن', callback_data: `tk:c:${t.id}` }], [{ text: '🛡 پنل کاربر', callback_data: `fd:u:${u.id}`, style: 'danger' }, { text: '✅ رفع محدودیت', callback_data: `fd:free:${u.id}` }]] });
+  await notice('info', `پیام کاربر`, `${u.first_name || ''} (${u.id}): ${t.text}`.slice(0, 480));
+  await tell(OWNER, `📨 <b>پیام کاربر</b>\n${esc(u.first_name || '')} <code>${u.id}</code>${u.username ? ' @' + esc(u.username) : ''}\n\n${esc(t.text)}`, { inline_keyboard: [[{ text: '✉️ پاسخ', callback_data: `tk:r:${t.id}`, style: 'success' }, { text: '🗑 بستن', callback_data: `tk:c:${t.id}` }], [{ text: '🛡 پنل کاربر', callback_data: `fd:u:${u.id}`, style: 'danger' }, { text: '✅ رفع محدودیت', callback_data: `fd:free:${u.id}` }]] });
   return { ok: true, id: t.id };
 }

@@ -456,7 +456,7 @@ export async function stakeCollect(uid, id, minProfit = 1) {
       { p: profit, st: matured ? 'done' : 'active', d: matured ? now : 0, i: id, old: s.claimed });
     if (!ok.length) return none;
     t.undo(() => run("UPDATE mk_stakes SET claimed=:old,status='active',done_at=0 WHERE id=:i", { old: s.claimed, i: id }));
-    if (profit > 0) await credit(t, uid, 'ton', profit, 'stake_profit', 0, `سود استیک #${id}`, `stake${id}`, 'stake_profit');
+    if (profit > 0) await credit(t, uid, 'ton', profit, 'stake_profit', 0, `سود استیک`, `stake${id}`, 'stake_profit');
     if (matured) await restore(t, uid, 'ton', JSON.parse(s.trace || '[]'), 'stake_return', `stake${id}`);
     return { profit, principal: matured ? s.principal : 0 };
   }, `stake_collect ${uid} ${id}`);
@@ -538,7 +538,7 @@ export async function pvpSettle(winner, loser, cur, pot, used, game, mid, pct, t
     t.undo(()=>old?setSetting(key,old.value):run('DELETE FROM mk_settings WHERE key=:k',{k:key}));
     await setSetting(key,String(next));
     await creditSplit(t,winner,cur,prize,partsOf(used),'game',loser,`برد بازی ${game} (جایزهٔ دو ورودی)`,`pvp${mid}`,'game_win');
-    if(tax>0&&OWNER_ID)await credit(t,OWNER_ID,cur,tax,'deposit',0,`مالیات بازی ${game}${taxKey==='link'?' (لینک)':''} #${mid}`,`pvp${mid}`,'commission');
+    if(tax>0&&OWNER_ID)await credit(t,OWNER_ID,cur,tax,'deposit',0,`مالیات بازی ${game}${taxKey==='link'?' (لینک)':''}`,`pvp${mid}`,'commission');
     return result;
   },`pvp settle ${mid} ${cur}`);
 }
@@ -673,17 +673,17 @@ export async function checkPay(creator, free, cur, user, act, refUser, refAmt, c
   act = toInt(act); refAmt = toInt(refAmt);
   await ensureUser(user);
   return withTx('check_pay', async t => {
-    if (act > 0) await credit(t, toInt(user), cur, act, 'check', toInt(creator), `جایزهٔ فعال‌سازی چک #${checkId}`, `check:${checkId}`, 'check');
+    if (act > 0) await credit(t, toInt(user), cur, act, 'check', toInt(creator), `جایزهٔ فعال‌سازی چک`, `check:${checkId}`, 'check');
     if (refAmt > 0) {
-      if (refUser) await credit(t, toInt(refUser), cur, refAmt, 'check', toInt(creator), `جایزهٔ دعوت چک #${checkId}`, `check:${checkId}`, 'check');
-      else if (!free) await credit(t, toInt(creator), cur, refAmt, 'refund', 0, `برگشت سهم دعوت چک #${checkId}`, `check:${checkId}`, 'check_back');
+      if (refUser) await credit(t, toInt(refUser), cur, refAmt, 'check', toInt(creator), `جایزهٔ دعوت چک`, `check:${checkId}`, 'check');
+      else if (!free) await credit(t, toInt(creator), cur, refAmt, 'refund', 0, `برگشت سهم دعوت چک`, `check:${checkId}`, 'check_back');
     }
     return true;
-  }, `check_pay #${checkId}`);
+  }, `check_pay`);
 }
 /** برگشت باقی‌ماندهٔ چک به سازنده (لغو). مالک: چیزی برنمی‌گردد. */
 export async function checkReturn(creator, free, cur, amt, checkId) {
   amt = toInt(amt);
   if (free || !(amt > 0)) return true;
-  return withTx('check_back', async t => { await credit(t, toInt(creator), cur, amt, 'refund', 0, `برگشت چک #${checkId}`, `check:${checkId}`, 'check_back'); return true; }, `check_back #${checkId}`);
+  return withTx('check_back', async t => { await credit(t, toInt(creator), cur, amt, 'refund', 0, `برگشت چک`, `check:${checkId}`, 'check_back'); return true; }, `check_back`);
 }

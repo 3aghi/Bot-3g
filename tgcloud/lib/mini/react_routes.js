@@ -80,7 +80,7 @@ export async function reactOrder(ctx, _q, b) {
   const [order] = await logOrder(uid, `ری‌اکشن ${label} × ${ok}`, cur, paid, `${m[1]}/${m[2]}`, ok === 0 ? 'refunded' : 'delivered', `${ok} از ${count} ری‌اکشن زده شد`);
   await audit(uid, 'mini_react_order', 0, `${mode} ${m[1]}/${m[2]} ${ok}/${count} ${cur} ${paid}`);
   if (ok === 0) err('هیچ ری‌اکشنی زده نشد (پست پیدا نشد یا اکانت‌ها محدودند)؛ کل هزینه برگشت.');
-  await tell(OWNER, `❤️ ری‌اکشن #${order.id}: ${ok}/${count} روی ${esc(m[1])}/${m[2]} · ${W.human(cur, paid)}`);
+  await tell(OWNER, `❤️ ری‌اکشن: ${ok}/${count} روی ${esc(m[1])}/${m[2]} · ${W.human(cur, paid)}`);
   return { id: order.id, done: ok, count };
 }
 
@@ -104,7 +104,7 @@ async function autoOrder(uid, b, cur, base, count) {
     if (!row) throw new Error('not stored');
   } catch { await W.refund(uid, cur, used); err('ثبت سفارش ناموفق بود؛ هزینه برگشت.'); }
   await audit(uid, 'mini_react_auto', 0, `${m[1]} ${posts}x${count} ${cur} ${price}`);
-  await tell(OWNER, `🔁 ری‌اکشن خودکار #${row.id}: @${esc(m[1])} · ${posts} پست × ${count} · ${W.human(cur, price)}`);
+  await tell(OWNER, `🔁 ری‌اکشن خودکار: @${esc(m[1])} · ${posts} پست × ${count} · ${W.human(cur, price)}`);
   return { id: row.id, posts, count };
 }
 
@@ -124,7 +124,7 @@ export async function onChannelPost(post) {
     if (claimed.posts_left <= 0) {
       await ret("UPDATE rx_auto SET status='done' WHERE id=:id RETURNING id", { id: o.id });
       const tot = (claimed.done_reacts || 0) + ok;
-      await tell(o.user_id, `✅ سفارش ری‌اکشن خودکار #${o.id} (@${esc(o.username)}) تمام شد.\n${tot} ری‌اکشن زده شد.`);
+      await tell(o.user_id, `✅ سفارش ری‌اکشن خودکار (@${esc(o.username)}) تمام شد.\n${tot} ری‌اکشن زده شد.`);
     }
   }
 }

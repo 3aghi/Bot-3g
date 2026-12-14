@@ -36,7 +36,7 @@ async function ownView() {
   for (const n of D.PACKS) prices.push(`${n} → ${W.human('ton', await D.orderPrice(n, 'ton'))} / ${W.human('stars', await D.orderPrice(n, 'stars'))}`);
   const rows = [[b((await D.S('wd:on')) === '1' ? '🔴 خاموش کردن' : '🟢 روشن کردن', 'wd:o:tog'), b('📣 ثبت کانال اصلی', 'wd:o:main', 'primary')], KEYS.map(([k, t]) => b(t, `wd:o:set:${k}`))];
   for (const cur of W.CURS) rows.push(D.PACKS.map(n => b(`${W.ICON[cur]} قیمت ${n}`, `wd:o:set:wd:ord:${cur}:${n}`)));
-  for (const k of paid.slice(0, 5)) rows.push([b(`↩️ لغو #${k.id} (${k.delivered}/${k.target})`, `wd:o:cancel:${k.id}`, 'danger')]);
+  for (const k of paid.slice(0, 5)) rows.push([b(`↩️ لغو ${String(k.title||'').slice(0,20)} (${k.delivered}/${k.target})`, `wd:o:cancel:${k.id}`, 'danger')]);
   rows.push(back());
   return [`🌐 مدیریت گسترده\n${LINE}\nوضعیت: ${(await D.S('wd:on')) === '1' ? '🟢 روشن' : '🔴 خاموش'}\nکانال اصلی: ${lit((await D.S('wd:title')) || '—')}\nنرخ ۱۰۰۰: ${await D.rate()} تون | مهلت: ${await D.hold()} ساعت | حداقل: ${await D.unit()}\nقیمت سفارش:\n${prices.join('\n')}\nکمپین‌های سفارشی فعال: ${paid.length}\n\nقیمت سفارش را بالاتر از پرداختی به همکاران بگذار.`, kb(rows)];
 }
@@ -90,7 +90,7 @@ export async function wideCallback(query) {
         const { n, cur, price, info } = st.data;
         const id = await D.createOrder(uid, info, n, cur, price);
         await F.clearState(uid);
-        await show([`✅ کمپین #${id} فعال شد\n${LINE}\n${n} ممبر برای ${lit(info.title)}. وقتی کامل شود خبرت می‌کنم.`, kb([back()])]);
+        await show([`✅ کمپین فعال شد\n${LINE}\n${n} ممبر برای ${lit(info.title)}. وقتی کامل شود خبرت می‌کنم.`, kb([back()])]);
       }
     }
     if (!answered) await ack();

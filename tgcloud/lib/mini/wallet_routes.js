@@ -109,7 +109,7 @@ export async function withdraw(ctx, _q, d) {
   const [ok, msg, wid] = await W.requestWithdraw(uid, cur, amt, addr);
   if (!ok) err(msg);
   const w = await W.withdrawal(wid);
-  const lines = [`💸 <b>درخواست برداشت #${wid}</b> (مینی‌اپ)`, `👤 کاربر: <code>${uid}</code> ${esc(u.first_name || '')}`,
+  const lines = [`💸 <b>درخواست برداشت</b> (مینی‌اپ)`, `👤 کاربر: <code>${uid}</code> ${esc(u.first_name || '')}`,
     `💰 ${W.human(cur, w.amount)} | کمیسیون ${W.human(cur, w.fee)} | <b>پرداخت: ${W.human(cur, w.net)}</b>`];
   lines.push(cur === 'ton' ? `👛 آدرس: <code>${esc(w.address)}</code>` : '🎁 نوع برداشت: <b>گیفت استارز</b> (گیفت را برای کاربر بفرست)');
   lines.push('', '🔎 <b>منشأ این مبلغ:</b>', ...W.traceLines(w.trace, cur));
@@ -143,7 +143,7 @@ export async function decideWithdrawal(uid, wid, approve) {
   const w = await W.decideWithdraw(wid, approve);
   if (!w) return null;
   await tell(w.user_id, (approve ? '✅ <b>برداشت پرداخت شد</b>\n' : '❌ <b>برداشت رد شد</b>\n') +
-    `درخواست #${w.id} — ${W.human(w.cur, approve ? w.net : w.amount)}` + (approve ? '' : '\nمبلغ به کیف پولت برگشت.'));
+    `درخواست — ${W.human(w.cur, approve ? w.net : w.amount)}` + (approve ? '' : '\nمبلغ به کیف پولت برگشت.'));
   await audit(uid, approve ? 'mini_wd_ok' : 'mini_wd_no', null, String(wid));
   return w;
 }

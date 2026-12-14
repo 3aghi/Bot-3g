@@ -21,8 +21,8 @@ async function settle(rows) {
   for (const s of rows) {
     try {
       const r = await W.stakeCollect(s.user_id, s.id);
-      if (r.principal) await tell(s.user_id, `✅ استیک #${s.id} تمام شد.\nاصل پول: <b>${W.human('ton', r.principal)}</b>\nسود باقی‌مانده: <b>${W.human('ton', r.profit)}</b>\nهر دو به کیف پول داخل ربات واریز شد.`);
-    } catch (e) { await notice('error', 'استیک', `تسویهٔ #${s.id}: ${String(e?.message || e).slice(0, 150)}`); }
+      if (r.principal) await tell(s.user_id, `✅ استیک تمام شد.\nاصل پول: <b>${W.human('ton', r.principal)}</b>\nسود باقی‌مانده: <b>${W.human('ton', r.profit)}</b>\nهر دو به کیف پول داخل ربات واریز شد.`);
+    } catch (e) { await notice('error', 'استیک', `تسویهٔ: ${String(e?.message || e).slice(0, 150)}`); }
   }
 }
 const WARN_DAYS = 5;
@@ -34,7 +34,7 @@ async function warnOwner() {
     const claim = await ret('INSERT OR IGNORE INTO mk_settings(key,value) VALUES(:k,:v) RETURNING key', { k: `stake_warn_${s.id}`, v: String(now) });
     if (!claim.length) continue;
     const left = Math.max(0, Math.ceil((s.ends_at - now) / 86400));
-    const msg = `استیک #${s.id} کاربر ${s.user_id}: ${left ? left + ' روز دیگر' : 'همین حالا'} تمام می‌شود. اصل ${W.human('ton', s.principal)} + سود باقی‌مانده ${W.human('ton', W.stakeTotal(s) - s.claimed)} = ${W.human('ton', s.principal + W.stakeTotal(s) - s.claimed)}؛ این مقدار تون را در ولت آماده کن.`;
+    const msg = `استیک کاربر ${s.user_id}: ${left ? left + ' روز دیگر' : 'همین حالا'} تمام می‌شود. اصل ${W.human('ton', s.principal)} + سود باقی‌مانده ${W.human('ton', W.stakeTotal(s) - s.claimed)} = ${W.human('ton', s.principal + W.stakeTotal(s) - s.claimed)}؛ این مقدار تون را در ولت آماده کن.`;
     await notice('warn', 'استیک', msg);
     await tell(OWNER, '⏰ ' + msg);
   }
@@ -72,7 +72,7 @@ export async function stakeOpen(ctx, _q, b) {
   const id = await W.stakeOpen(uid, amt, days, bp);
   if (!id) err('موجودی تون کیف پول کافی نیست.');
   await audit(uid, 'stake_open', id, `${ton(amt)} ton ${days}d ${bp / 100}%`);
-  if (uid !== OWNER) await tell(OWNER, `🔒 استیک تازه #${id}: <b>${W.human('ton', amt)}</b> · ${days} روز · ${bp / 100}٪ · کاربر <code>${uid}</code>`);
+  if (uid !== OWNER) await tell(OWNER, `🔒 استیک تازه: <b>${W.human('ton', amt)}</b> · ${days} روز · ${bp / 100}٪ · کاربر <code>${uid}</code>`);
   return { ok: true, id, state: await state(uid) };
 }
 
