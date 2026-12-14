@@ -47,6 +47,7 @@ $N tests/test_owner_ops.mjs
 $N tests/test_mini_report.mjs
 $N tests/test_restore.mjs
 $N tests/test_pool.mjs
+$N tests/test_pool_farm.mjs
 $N tests/test_ton.mjs
 $N tests/test_probe.mjs
 node scripts/build_bots.mjs all >/dev/null

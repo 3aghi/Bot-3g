@@ -1,5 +1,6 @@
 // ساقی‌پول — فقط هستهٔ اقتصادی: ساقی (درآمد غیرفعال، غذا، ارتقا)، پاداش روزانه، بانک، انتقال، برترین‌ها.
 // پول فقط امتیاز داخل بازی است (نه خریدنی، نه قابل برداشت). بخش‌های بزرگ نسخهٔ ۳۲ (شهر، امپراتوری، لابی بازی‌ها، ماموریت، اتحاد) هنوز منتقل نشده.
+import { farmScreen, farmCallback } from './farm.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
@@ -46,7 +47,7 @@ async function saqiView(u) {
   for (const k of Object.keys(UP)) { const st = await kvGet(`up:${u.id}:${k}`); if (st) active.push(`⏳ ${UP[k][3]}: ${dur(st.at - now())}`); }
   const cb = a => `q:${u.id}:${a}`;
   return [panel(`🧑‍🌾 پنل ${esc(u.saqi || 'ساقی')}`, [`🍗 شکم: ${u.hunger}/${u.belly}٪ (${dur(Math.round(u.hunger * 108))})`, `⚡️ قدرت ${u.power} · 🏃 سرعت ${u.speed} · 🎯 کیفیت ${u.quality}`, `💰 آمادهٔ برداشت: ${Math.floor(u.unc)} / ${cap(u)}`, `💵 کیف پول: ${u.money}`, ...active]),
-    kb([btn('برداشت درآمد', cb('collect'), 'success'), btn('🍗 غذا', cb('food'))], [btn('🎁 روزانه', cb('daily')), btn('💼 کار', cb('work')), btn('🏆 برترین‌ها', cb('top'))], ...Object.keys(UP).map(k => [btn(`ارتقای ${UP[k][3]} — ${price(u, k).cost} (${dur(price(u, k).sec)})`, cb(`up_${k}`))]))];
+    kb([btn('برداشت درآمد', cb('collect'), 'success'), btn('🍗 غذا', cb('food'))], [btn('🎁 روزانه', cb('daily')), btn('💼 کار', cb('work')), btn('🏆 برترین‌ها', cb('top'))], [btn('🏠 منو', cb('menu'), '')], ...Object.keys(UP).map(k => [btn(`ارتقای ${UP[k][3]} — ${price(u, k).cost} (${dur(price(u, k).sec)})`, cb(`up_${k}`))]))];
 }
 async function food(u) {
   if (now() - u.food < FOOD_EVERY) return `⏳ غذای بعدی ${dur(FOOD_EVERY - (now() - u.food))} دیگر.`;
@@ -137,8 +138,27 @@ async function duelAnswer(q) {
   await give(who[0], 'money', win);
   await edit(q, head + `🏆 برنده: <b>${esc(who[1])}</b> — ${win} پول`);
 }
+const STAKES = [10, 50, 100, 500, 1000];
+async function menuView(u) {
+  return [panel(`💰 ساقی‌پول — ${esc(u.name)}`, [`💵 کیف: ${u.money}  ·  🏦 بانک: ${u.bank}`, 'یکی از بخش‌ها را باز کن:']),
+    kb([btn('🧑‍🌾 ساقی', `q:${u.id}:panel`, 'success'), btn('🌾 مزرعه', `q:${u.id}:farm`, 'success')],
+      [btn('🎲 بازی‌ها', `q:${u.id}:games`), btn('🏦 بانک', `q:${u.id}:bank`)],
+      [btn('🎁 روزانه', `q:${u.id}:daily`), btn('💼 کار', `q:${u.id}:work`), btn('🏆 برترین‌ها', `q:${u.id}:top`)])];
+}
+async function gamesView(u, note = '') {
+  const st = Number((await kvGet(`stk:${u.id}`)) || 50), c = a => `q:${u.id}:${a}`;
+  return [panel('🎲 بازی‌ها', [`💵 کیف: ${u.money}  ·  شرط فعلی: <b>${st}</b>`, note || 'شرط را انتخاب کن و بازی کن (بردن = ۱٫۹ برابر).', 'دوئل و دزدی با ریپلای روی حریف: <code>دوئل 100</code> و <code>دزدی</code>']),
+    kb(STAKES.map(n => btn(n === st ? `✔️ ${n}` : String(n), c(`st:${n}`), '')),
+      [btn('🪙 شیر', c('bet:coin:شیر')), btn('🪙 خط', c('bet:coin:خط')), btn('🎲 تاس', c('bet:dice'))], [btn('🏠 منو', c('menu'), '')])];
+}
+async function bankView(u, note = '') {
+  const c = a => `q:${u.id}:${a}`;
+  return [panel('🏦 بانک', [`💵 کیف: ${u.money}  ·  🏦 بانک: ${u.bank}`, 'سود روزانه نیم درصد؛ هر زمان می‌توانی برداری.', note]),
+    kb([btn('➕ ۱۰۰', c('dep:100'), 'success'), btn('➕ ۱۰۰۰', c('dep:1000'), 'success'), btn('➕ همه', c('dep:all'), 'success')],
+      [btn('➖ ۱۰۰', c('wd:100')), btn('➖ ۱۰۰۰', c('wd:1000')), btn('➖ همه', c('wd:all'))], [btn('🏠 منو', c('menu'), '')])];
+}
 const GAMES = new Set(['سکه', 'تاس', 'دزدی', 'دوئل']);
-const HELP = ['ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
+const HELP = ['منو — منوی دکمه‌ای (ساقی، مزرعه، بازی‌ها، بانک)', 'مزرعه — کاشت و برداشت با دکمه', 'ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
 
 export async function onMessage(m) {
   if (!m.from || m.from.is_bot || !m.text) return;
@@ -148,7 +168,7 @@ export async function onMessage(m) {
   const [w, a1] = word.split(' ');
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'help', 'هدیه‌مالک', 'کار', 'پروفایل'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
+  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
   const u = await load(m.from);
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
@@ -156,6 +176,10 @@ export async function onMessage(m) {
   if (word === 'روزانه' || word === 'daily') return void await say(await daily(u));
   if (word.startsWith('برترین') || word === 'top') return void await say(await top());
   if (word === 'راهنما' || word === 'help') return void await say(panel('💰 دستورها', HELP));
+  if (['منو', 'menu'].includes(word)) { const [t, k] = await menuView(u); return void await say(t, k); }
+  if (['مزرعه', 'farm'].includes(word)) { const [t, k] = await farmScreen(u.id, u.name); return void await say(t, k); }
+  if (word === 'بازی‌ها') { const [t, k] = await gamesView(u); return void await say(t, k); }
+  if (word === 'بانک') { const [t, k] = await bankView(u); return void await say(t, k); }
   if (word === 'کار') return void await say(await work(u));
   if (GAMES.has(w) || word === 'پروفایل') return void await gameCmd(u, w, word.split(' ').slice(1), m, say);
   if (rename) { await run('UPDATE users SET saqi=:s WHERE id=:i', { s: rename[1], i: u.id }); return void await say(`اسم ساقی شد: ${esc(rename[1])}`); }
@@ -173,12 +197,33 @@ export async function onMessage(m) {
 }
 
 export async function onCallback(q) {
-  const [kind, owner, act] = String(q.data || '').split(':');
+  const [kind, owner, act, x, y] = String(q.data || '').split(':');
+  if (kind === 'f') return void await farmCallback(q);
   if (kind === 'd') return void await duelAnswer(q);
   if (kind !== 'q') return void await answer(q);
   if (Number(owner) !== q.from.id) return void await answer(q, 'این پنل مال تو نیست.', true);
   let u = await load(q.from);
   if (act === 'top') { await answer(q); return void await edit(q, await top(), kb([btn('پنل ساقی', `q:${u.id}:panel`, 'success')])); }
+  if (['menu', 'farm', 'games', 'bank', 'st', 'bet', 'dep', 'wd'].includes(act)) {
+    let note = '', [t, k] = [];
+    if (act === 'st' && STAKES.includes(Number(x))) await kvSet(`stk:${u.id}`, Number(x), 0);
+    if (act === 'bet') {
+      const stake = Number((await kvGet(`stk:${u.id}`)) || 50);
+      note = await new Promise(async res => { let out = ''; await gameCmd(u, x === 'coin' ? 'سکه' : 'تاس', x === 'coin' ? [y, String(stake)] : [String(stake)], q, t2 => { out = t2; return Promise.resolve(); }); res(out); });
+      u = await load(q.from);
+    }
+    if (act === 'dep' || act === 'wd') {
+      const n = x === 'all' ? (act === 'dep' ? u.money : u.bank) : Number(x), col = act === 'dep' ? 'money' : 'bank';
+      if (n > 0 && await take(u.id, col, n)) { await give(u.id, act === 'dep' ? 'bank' : 'money', n); note = `${act === 'dep' ? '🏦' : '💵'} ${n} منتقل شد.`; } else note = 'موجودی کافی نیست.';
+      u = await load(q.from);
+    }
+    await answer(q);
+    if (act === 'farm') [t, k] = await farmScreen(u.id, u.name);
+    else if (act === 'games' || act === 'st' || act === 'bet') [t, k] = await gamesView(u, note);
+    else if (act === 'bank' || act === 'dep' || act === 'wd') [t, k] = await bankView(u, note);
+    else [t, k] = await menuView(u);
+    return void await edit(q, t, k);
+  }
   let note = '';
   if (act === 'collect') {
     const n = Math.floor(u.unc);
