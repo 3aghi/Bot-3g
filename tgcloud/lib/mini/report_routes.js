@@ -1,7 +1,8 @@
 // گزارش درآمد مالک Mini App؛ فقط از تراکنش‌ها و ربات‌های ثبت‌شدهٔ واقعی گزارش می‌دهد.
-import { guard, ownerOnly } from './guard.js';
+import { guard, ownerOnly, err } from './guard.js';
 import * as W from '../wallet/core.js';
-import { all, get } from '../wallet/sql.js';
+import { all, get, run } from '../wallet/sql.js';
+import { audit } from './guard.js';
 const labels={build:'ساخت ربات',renew:'تمدید اشتراک',tier:'ارتقای سطح',market:'بازار',wide:'ممبر گسترده',other:'سایر'};
 function category(note,ref){const n=String(note||'');if(n.startsWith('build:'))return'build';if(n.startsWith('renew:'))return'renew';if(n.startsWith('tier:'))return'tier';if(n.startsWith('بازار:')||String(ref||'').startsWith('shop:'))return'market';if(String(ref)==='wide'||n.startsWith('سفارش گسترده'))return'wide';return'other';}
 const conv=(cur,n)=>cur==='ton'?Number(n)/W.NANO:Number(n);
@@ -25,4 +26,49 @@ export async function report(ctx,_q,q){
  deposits:{ton:conv('ton',dep.ton),stars:dep.stars},categories:Object.keys(labels).filter(k=>cats[k]).map(k=>({id:k,label:labels[k],ton:conv('ton',cats[k].ton),stars:cats[k].stars})),
  by_kind:Object.entries(kinds).map(([id,v])=>({id,name:id,ton:conv('ton',v.ton),stars:v.stars})),bots_built:built.map(r=>({id:r.kind,name:r.kind,n:Number(r.n)})),
  orders:{},market_available:false,new_users:newUsers,series};
+}
+
+/* وضعیت مالی کل: بدهی به کاربران، شارژ، برداشت، استیک، پول بلوکهٔ چک‌ها، جایزه‌ها. فقط خواندنی. */
+const nz=async(sql,p)=>{try{return await all(sql,p)}catch{return []}};
+export async function finance(ctx){
+ const {uid}=await guard(ctx);ownerOnly(uid);
+ const z=()=>({ton:0,stars:0}),R={owed:z(),deposits:z(),wd_paid:z(),wd_pending:z(),wd_fees:z(),staked:z(),escrow:z(),rewards:z(),users:0,wd_pending_n:0,kinds:[]};
+ const add=(o,cur,v)=>{if(o[cur]!==undefined)o[cur]+=Number(v)||0};
+ for(const r of await nz('SELECT cur,COALESCE(SUM(remaining),0) s FROM mk_lots GROUP BY cur'))add(R.owed,r.cur,r.s);
+ for(const r of await nz('SELECT cur,COALESCE(SUM(amount),0) s FROM mk_deposits GROUP BY cur'))add(R.deposits,r.cur,r.s);
+ for(const r of await nz('SELECT cur,status,COUNT(*) n,COALESCE(SUM(net),0) net,COALESCE(SUM(fee),0) fee FROM mk_withdrawals GROUP BY cur,status')){
+  if(r.status==='paid'||r.status==='done'||r.status==='approved'){add(R.wd_paid,r.cur,r.net);add(R.wd_fees,r.cur,r.fee)}
+  else if(r.status==='pending'){add(R.wd_pending,r.cur,r.net);R.wd_pending_n+=Number(r.n)||0}}
+ R.staked.ton=Number((await nz("SELECT COALESCE(SUM(principal),0) s FROM mk_stakes WHERE status='active'"))[0]?.s)||0;
+ for(const r of await nz("SELECT cur,COALESCE(SUM((n-used)*(act+ref)),0) s FROM mk_checks WHERE status='active' AND free=0 GROUP BY cur"))add(R.escrow,r.cur,r.s);
+ for(const r of await nz("SELECT cur,kind,COALESCE(SUM(amount),0) s FROM mk_tx WHERE amount>0 AND kind IN ('referral','check','task','wheel','bonus','stake_profit','commission') GROUP BY cur,kind")){add(R.rewards,r.cur,r.s);}
+ R.users=Number((await nz('SELECT COUNT(*) n FROM mk_users'))[0]?.n)||0;
+ const cv=o=>({ton:o.ton/W.NANO,stars:o.stars});
+ const out={users:R.users,wd_pending_n:R.wd_pending_n};
+ for(const k of ['owed','deposits','wd_paid','wd_pending','wd_fees','staked','escrow','rewards'])out[k]=cv(R[k]);
+ // موجودی لازم برای پرداخت: بدهی کاربران + برداشت‌های در انتظار؛ مالک باید مقایسه کند با کیف پول واقعی خودش.
+ return out;
+}
+
+/* بازگردانی بکاپ: مینی‌اپ فایل JSON بکاپ را می‌خواند و جدول‌به‌جدول (دسته‌های ≤۳۰۰ ردیف) می‌فرستد. ردیف‌ها با کلید اصلی جایگزین/اضافه می‌شوند؛ چیزی حذف نمی‌شود. */
+const SKIP=/^(sqlite_|_cf_|admin_audit|audit_log)/, KEEP_KEYS=new Set(['bk_lock','bk_day']);
+export async function restoreChunk(ctx,_q,b){
+ const {uid}=await guard(ctx,true);ownerOnly(uid);
+ const t=String(b.table||''),cols=Array.isArray(b.cols)?b.cols.map(String):[],rows=Array.isArray(b.rows)?b.rows:[];
+ if(!/^[A-Za-z0-9_]{1,60}$/.test(t)||SKIP.test(t))err('جدول مجاز نیست');
+ const have=await all("SELECT name FROM sqlite_master WHERE type='table' AND name=:n",{n:t});
+ if(!have.length)return {ok:true,skipped:true,n:0};
+ const real=(await all(`SELECT name FROM pragma_table_info('${t}')`)).map(r=>r.name);
+ const use=cols.map((c,i)=>[c,i]).filter(([c])=>real.includes(c));
+ if(!use.length||rows.length>300)err('داده نامعتبر');
+ const sql=`INSERT OR REPLACE INTO "${t}"(${use.map(([c])=>'"'+c+'"').join(',')}) VALUES(${use.map((_,i)=>':p'+i).join(',')})`;
+ let n=0;
+ for(const r of rows){
+  if(!Array.isArray(r))continue;
+  if(t==='mk_settings'&&KEEP_KEYS.has(String(r[cols.indexOf('key')])))continue;
+  const p={};use.forEach(([,i],j)=>{const v=r[i];p['p'+j]=v&&typeof v==='object'?JSON.stringify(v):v});
+  await run(sql,p);n++;
+ }
+ if(b.last)await audit(uid,'restore',t,`rows=${n}`);
+ return {ok:true,n};
 }

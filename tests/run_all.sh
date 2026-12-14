@@ -45,6 +45,7 @@ $N tests/test_sb_smart.mjs
 $N tests/test_apicreds.mjs
 $N tests/test_owner_ops.mjs
 $N tests/test_mini_report.mjs
+$N tests/test_restore.mjs
 $N tests/test_ton.mjs
 $N tests/test_probe.mjs
 node scripts/build_bots.mjs all >/dev/null
