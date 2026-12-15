@@ -245,3 +245,25 @@ textarea{font:inherit;color:var(--fg);background:rgba(255,255,255,.06);border:1p
 .csend{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:var(--acc);color:#fff;display:grid;place-items:center}.csend svg{width:20px;height:20px}.csend:disabled{opacity:.5}
 
 .bubble{position:fixed;left:12px;right:12px;bottom:84px;z-index:80;background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.35);font-size:13px;line-height:1.7;animation:bub .3s ease}.bubble b{display:flex;gap:6px;align-items:center;margin-bottom:4px}@keyframes bub{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
+/* تم فصل/جشنواره */
+:root[data-season=winter]{--acc:#5fb4ff;--acc2:#a5b4fc}
+:root[data-season=spring]{--acc:#ec6fb0;--acc2:#34c88a}
+:root[data-season=summer]{--acc:#f5a623;--acc2:#ff6b81}
+:root[data-season=autumn]{--acc:#e8871e;--acc2:#b4532a}
+:root[data-season=christmas]{--acc:#e5484d;--acc2:#30a46c}
+:root[data-season=newyear]{--acc:#f5c518;--acc2:#a78bfa}
+:root[data-season=halloween]{--acc:#ff7a1a;--acc2:#8b5cf6}
+:root[data-season=nowruz]{--acc:#2fbf71;--acc2:#f5c518}
+:root[data-season=yalda]{--acc:#e5484d;--acc2:#9b2335}
+:root[data-season=valentine]{--acc:#ee4b94;--acc2:#f43f5e}
+:root[data-season=ramadan]{--acc:#f5c518;--acc2:#16a37f}
+:root[data-season]:not([data-theme=light]) body{background:radial-gradient(1100px 520px at 85% -10%,color-mix(in srgb,var(--acc) 26%,transparent),transparent 62%),radial-gradient(900px 520px at -10% 8%,color-mix(in srgb,var(--acc2) 20%,transparent),transparent 62%),var(--bg)}
+:root[data-season][data-theme=light] body{background:radial-gradient(1100px 520px at 85% -10%,color-mix(in srgb,var(--acc) 18%,transparent),transparent 62%),radial-gradient(900px 520px at -10% 8%,color-mix(in srgb,var(--acc2) 14%,transparent),transparent 62%),var(--bg)}
+#fx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+#fx i{position:absolute;top:-30px;font-style:normal;opacity:.55;animation:fxfall linear infinite;will-change:transform}
+@keyframes fxfall{0%{transform:translate3d(0,-30px,0) rotate(0)}50%{transform:translate3d(18px,55vh,0) rotate(160deg)}100%{transform:translate3d(-12px,110vh,0) rotate(320deg)}}
+@media (prefers-reduced-motion:reduce){#fx{display:none}}
+/* کشیدن تب */
+#app.swl{animation:swl .22s ease-out}#app.swr{animation:swr .22s ease-out}
+@keyframes swl{from{opacity:.2;transform:translateX(-26px)}to{opacity:1;transform:none}}
+@keyframes swr{from{opacity:.2;transform:translateX(26px)}to{opacity:1;transform:none}}

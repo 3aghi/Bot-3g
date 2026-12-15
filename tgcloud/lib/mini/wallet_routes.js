@@ -43,6 +43,7 @@ export async function me(ctx) {
   const ref = await W.referralStats(uid);
   const mu = await motherUsername();
   return {
+    theme: await W.setting('ui_theme', 'default'), lang: String(await W.setting('lang:' + uid, '') || ''),
     id: uid, features: { market: true, wheel: (await W.setting('wheel_on', '0')) === '1' }, first_name: u.first_name || '', username: u.username || '', mother_username: mu,
     is_factory_owner: OWNER === uid, wallet: { ton: st.balances.ton, stars: st.balances.stars, stars_whole: st.balances.stars_whole, history: st.history.slice(0, 8) },
     memo: st.memo, ton_wallet: st.ton_wallet,

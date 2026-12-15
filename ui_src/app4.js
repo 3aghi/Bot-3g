@@ -2,8 +2,8 @@
 /* ───── رندر اصلی ───── */
 LOAD.react=()=>ensure("react","/api/mini/react");
 function tabs(){const t=[["home","خانه","home"],["build","ربات‌سازی","bot"],...((S.me&&S.me.features&&S.me.features.market)?[["market","بازار","store"]]:[]),...(funTabOn()?[["fun","سرگرمی","rocket"]]:[]),["earn","درآمد","gift"]];if(S.me&&S.me.is_factory_owner)t.push(["admin","مدیریت","crown"]);return t}
-function view(){if(S.detail)return vDetail();
-switch(S.tab){case"build":return S.wz?vWizard():S.kind?vKind():vBuild();case"market":return vMarket();case"wallet":return vHome();case"earn":return vEarn();case"fun":return vFunHub();case"admin":return S.me.is_factory_owner?vAdmin():vHome();default:return vHome()}}
+function view(){if(S.detail)return vDetail();return viewTab()+(S.tab!=="admin"&&!S.wz&&!S.kind?ownerGear():"")}
+function viewTab(){switch(S.tab){case"build":return S.wz?vWizard():S.kind?vKind():vBuild();case"market":return vMarket();case"wallet":return vHome();case"earn":return vEarn();case"fun":return vFunHub();case"admin":return S.me.is_factory_owner?vAdmin():vHome();default:return vHome()}}
 function render(){if(window.__importMode)return;const a=$("#app");if(!a||!S.me)return;delete a.dataset.loading;
 const ae=document.activeElement;const fid=ae&&ae.id&&ae.tagName==="INPUT"&&!ae.closest(".sheet")?ae.id:null;let ss=0,se=0;try{if(fid){ss=ae.selectionStart;se=ae.selectionEnd}}catch(e){}const y=window.scrollY;
 let h;try{h=view()}catch(e){h='<div class="error">خطا در نمایش: '+esc(e.message)+'</div>'}
@@ -20,7 +20,7 @@ const ACT={
 tab:v=>{if(v==="wallet")v="home";if(typeof gateBlock==="function"&&gateBlock(v))return;stopAllFun();S.game=null;S.tab=v;S.detail=null;S.win=null;S.prod=null;if(v!=="build"){S.kind=null;S.wz=null}render();window.scrollTo(0,0)},
 bg:()=>closeSheet(),
 resetStats:(v,b)=>ask("همهٔ تراکنش‌ها، موجودی‌ها، سفارش‌ها و چارت‌ها صفر می‌شود و قابل برگشت نیست (بکاپ گرفته می‌شود). ادامه می‌دهی؟",()=>run(b,async()=>{await api("/api/mini/admin/reset",{confirm:true});S.admin=S.market=S.amarket=S.report=S.aorders=S.wallet=S.income=S.wide=S.react=null;await Promise.all([reloadMe(),reloadBots()]);toast("همه‌چیز صفر شد؛ آمار واقعی از حالا شروع می‌شود");render()})),
-notesClear:(v,b)=>run(b,async()=>{S.notes=await api("/api/mini/admin/notices",{action:"clear"});render()}),bsub:v=>{S.bsub=v;render()},msub:v=>{S.msub=v;S.win=null;S.prod=null;render()},bflt:v=>{S.bflt=v;render()},asub:v=>{S.asub=v;if(v==="note")S.notes=null;render()},
+notesClear:(v,b)=>run(b,async()=>{S.notes=await api("/api/mini/admin/notices",{action:"clear"});render()}),bsub:v=>{S.bsub=v;render()},msub:v=>{S.msub=v;S.win=null;S.prod=null;render()},bflt:v=>{S.bflt=v;render()},agrp:v=>{S.asub=({fin:'wd',usr:'usr',mk:'market',grw:'fun',sys:'ai'})[v]||'wd';render()},agoto:v=>adminGo(v),asub:v=>{S.asub=v;if(v==="note")S.notes=null;render()},
 rstGo:(v,b)=>run(b,async()=>{const fs=($('#rst_file')||{}).files||[];if(!fs.length)throw new Error('فایلی انتخاب نشده');let tot=0;for(const f of fs){let j;try{j=JSON.parse(await f.text())}catch(e){throw new Error('فایل JSON معتبر نیست')}if(j.kind!=='mother'||!j.tables)throw new Error('این فایل بکاپ ربات مادر نیست');for(const t of Object.keys(j.tables)){const d=j.tables[t],R=d.rows||[];for(let i=0;i<R.length||i===0;i+=250){toast('بازگردانی '+t+' …');const r=await api('/api/mini/admin/restore',{table:t,cols:d.cols,rows:R.slice(i,i+250),last:i+250>=R.length});tot+=r.n||0;if(!R.length)break}}}toast('انجام شد: '+tot+' ردیف')}),rdays:v=>{S.rdays=Number(v);S.report=null;render()},rcur:v=>{S.rcur=v;render()},
 aoflt:v=>{S.aoflt=v;S.aorders=null;render()},
 openLink:v=>{if(tg&&tg.openTelegramLink)tg.openTelegramLink(v);else window.open(v,"_blank")},

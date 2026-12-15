@@ -14,6 +14,7 @@ import { plusCallback } from '../lib/sb/plus.js';
 import { gateCallback } from '../lib/gate.js';
 import { ckCallback } from '../lib/checks.js';
 import { ldCallback } from '../lib/linkdoni.js';
+import { getLang, setLang, LANGS } from '../lib/ui.js';
 import { dueTick } from '../lib/sb/smart.js';
 import * as WAL from '../lib/wallet/core.js';
 import { decideWithdrawal } from '../lib/mini/wallet_routes.js';
@@ -30,6 +31,11 @@ export default async function(query) {
   try { await dueTick(); } catch(e) { console.error('sb tick', e?.message||e); }
   try { if(await gateCallback(query)) return; } catch(e) { console.error('gate cb', e?.message||e); }
   if(data.startsWith('ck:')) { try { if(await ckCallback(query)) return; } catch(e) { console.error('check cb', e?.message||e); } }
+  if(data.startsWith('lg:')) { try {
+    const l=data.slice(3);
+    if(l==='menu') { await api.answerCallbackQuery({callback_query_id:query.id}); return await api.sendMessage({chat_id:query.message?.chat?.id||uid,text:'🌐 Language · زبان · Язык',reply_markup:{inline_keyboard:[Object.entries(LANGS).map(([k,v])=>({text:v,callback_data:'lg:'+k}))]}}); }
+    if(LANGS[l]) { await setLang(uid,l); await api.answerCallbackQuery({callback_query_id:query.id,text:'✅ '+LANGS[l]}); return await api.sendMessage({chat_id:query.message?.chat?.id||uid,text:l==='en'?'Language changed. Send /start.':l==='ru'?'Язык изменён. Отправьте /start.':'زبان تغییر کرد. /start را بفرست.'}); }
+  } catch(e) { console.error('lang cb', e?.message||e); } }
   if(data.startsWith('ld:')) { try { if(await ldCallback(query)) return; } catch(e) { console.error('ld cb', e?.message||e); } }
   if(data.startsWith('s:ai')) { try { if(await sbAiCallback(query)) return; } catch(e) { console.error('sb ai cb', e?.message||e); } }
   if(data.startsWith('sx:')) { try { if(await plusCallback(query)) return; } catch(e) { console.error('sb plus cb', e?.message||e); } }
@@ -48,7 +54,7 @@ export default async function(query) {
         const jobs=await db.select().from(factoryJobs).where(eq(factoryJobs.state,'awaiting_provisioning')).limit(500).all();
         stats={total:all.length,pending:jobs.length};
       }
-      await edit(query,homeText(query.from,mine.length,stats),homeKeyboard(query.from));
+      { const lg=await getLang(query.from.id); await edit(query,homeText(query.from,mine.length,stats,lg),homeKeyboard(query.from,undefined,lg)); }
     } else if(/^mk:wd(ok|no):\d+$/.test(data)) {
       if(!isOwner(uid)) return api.answerCallbackQuery({callback_query_id:query.id,text:'فقط مالک کارخانه.',show_alert:true});
       const approve=data.startsWith('mk:wdok:');

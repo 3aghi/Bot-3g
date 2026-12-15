@@ -20,6 +20,7 @@ import { plusMessage } from '../lib/sb/plus.js';
 import { gatePm } from '../lib/gate.js';
 import { ckMessage } from '../lib/checks.js';
 import { ldMessage } from '../lib/linkdoni.js';
+import { getLang } from '../lib/ui.js';
 import { dueTick } from '../lib/sb/smart.js';
 import { appUrl, MINI_APP_TITLE } from '../lib/app.js';
 import { backupAll, backupStatus, restoreBot, lastBackupAt } from '../lib/child_backup.js';
@@ -62,7 +63,7 @@ export default async function(message) {
       const jobs=await db.select().from(factoryJobs).where(eq(factoryJobs.state,'awaiting_provisioning')).limit(500).all();
       stats={total:all.length,pending:jobs.length};
     }
-    return send(chatId,homeText(from,mine,stats),homeKeyboard(from));
+    { const lg=await getLang(from.id); return send(chatId,homeText(from,mine,stats,lg),homeKeyboard(from,undefined,lg)); }
   }
   if(command==='/probe') {
     if(!isOwner(telegramId)) return;

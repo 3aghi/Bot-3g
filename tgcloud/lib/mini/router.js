@@ -144,6 +144,8 @@ const ROUTES = [
   ['GET', '/api/mini/admin/report', RR.report],
   ['GET', '/api/mini/admin/finance', RR.finance],
   ['POST', '/api/mini/admin/restore', RR.restoreChunk],
+  ['POST', '/api/mini/lang', RR.langSave],
+  ['POST', '/api/mini/admin/theme', RR.themeSave],
   ['GET', '/api/mini/admin/pricing', PR.pricingGet],
   ['POST', '/api/mini/admin/pricing', PR.pricingPost],
   ['GET', '/api/mini/admin/coupons', BR.couponsGet],

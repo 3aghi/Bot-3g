@@ -72,3 +72,17 @@ export async function restoreChunk(ctx,_q,b){
  if(b.last)await audit(uid,'restore',t,`rows=${n}`);
  return {ok:true,n};
 }
+
+/* زبان کاربر (fa|en|ru) و تم سراسری (فقط مالک) */
+export const LANGS = ['fa', 'en', 'ru'];
+export const THEME_IDS = ['default', 'auto', 'winter', 'spring', 'summer', 'autumn', 'christmas', 'newyear', 'halloween', 'nowruz', 'yalda', 'valentine', 'ramadan'];
+export async function langSave(ctx, _q, b) {
+  const { uid } = await guard(ctx, true); const l = String(b.lang || '');
+  if (!LANGS.includes(l)) err('زبان نامعتبر است');
+  await W.setSetting('lang:' + uid, l); return { ok: true, lang: l };
+}
+export async function themeSave(ctx, _q, b) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid); const t = String(b.theme || '');
+  if (!THEME_IDS.includes(t)) err('تم نامعتبر است');
+  await W.setSetting('ui_theme', t); await audit(uid, 'theme', 0, t); return { ok: true, theme: t };
+}

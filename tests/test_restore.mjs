@@ -17,4 +17,14 @@ assert.equal(Number((await get("SELECT amount a FROM mk_deposits WHERE ref_id='d
 assert.equal(Number((await get("SELECT COUNT(*) n FROM mk_deposits")).n),2);
 await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/restore',{},{table:'x;drop',cols:['a'],rows:[]}),/مجاز/);
 assert.equal((await call(OWNER,'POST','/api/mini/admin/restore',{},{table:'no_such_tbl',cols:['a'],rows:[[1]]})).skipped,true);
+// زبان و تم
+const me0 = await call(USER, 'GET', '/api/mini/me'); assert.equal(me0.lang, ''); assert.equal(me0.theme, 'default');
+await assert.rejects(() => call(USER, 'POST', '/api/mini/lang', {}, { lang: 'de' }), /نامعتبر/);
+await call(USER, 'POST', '/api/mini/lang', {}, { lang: 'ru' }); assert.equal((await call(USER, 'GET', '/api/mini/me')).lang, 'ru');
+await assert.rejects(() => call(USER, 'POST', '/api/mini/admin/theme', {}, { theme: 'winter' }), /فقط مالک/);
+await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/theme', {}, { theme: 'x' }), /نامعتبر/);
+await call(OWNER, 'POST', '/api/mini/admin/theme', {}, { theme: 'christmas' }); assert.equal((await call(USER, 'GET', '/api/mini/me')).theme, 'christmas');
+const UI = await import('../tgcloud/lib/ui.js');
+assert.equal(await UI.getLang(USER), 'ru'); assert.match(UI.tr('کیف پول', 'en'), /Wallet/);
+assert.ok(UI.homeKeyboard({ id: USER }, '', 'ru').inline_keyboard.flat().some(b => b.text === 'Кошелёк'));
 console.log('Backup restore + owner finance report OK');
