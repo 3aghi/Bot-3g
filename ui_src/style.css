@@ -245,25 +245,111 @@ textarea{font:inherit;color:var(--fg);background:rgba(255,255,255,.06);border:1p
 .csend{flex:none;width:42px;height:42px;border-radius:50%;border:0;background:var(--acc);color:#fff;display:grid;place-items:center}.csend svg{width:20px;height:20px}.csend:disabled{opacity:.5}
 
 .bubble{position:fixed;left:12px;right:12px;bottom:84px;z-index:80;background:var(--card2);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 8px 28px rgba(0,0,0,.35);font-size:13px;line-height:1.7;animation:bub .3s ease}.bubble b{display:flex;gap:6px;align-items:center;margin-bottom:4px}@keyframes bub{from{transform:translateY(20px);opacity:0}to{transform:none;opacity:1}}
-/* تم فصل/جشنواره */
-:root[data-season=winter]{--acc:#5fb4ff;--acc2:#a5b4fc}
-:root[data-season=spring]{--acc:#ec6fb0;--acc2:#34c88a}
-:root[data-season=summer]{--acc:#f5a623;--acc2:#ff6b81}
-:root[data-season=autumn]{--acc:#e8871e;--acc2:#b4532a}
-:root[data-season=christmas]{--acc:#e5484d;--acc2:#30a46c}
-:root[data-season=newyear]{--acc:#f5c518;--acc2:#a78bfa}
-:root[data-season=halloween]{--acc:#ff7a1a;--acc2:#8b5cf6}
-:root[data-season=nowruz]{--acc:#2fbf71;--acc2:#f5c518}
-:root[data-season=yalda]{--acc:#e5484d;--acc2:#9b2335}
-:root[data-season=valentine]{--acc:#ee4b94;--acc2:#f43f5e}
-:root[data-season=ramadan]{--acc:#f5c518;--acc2:#16a37f}
-:root[data-season]:not([data-theme=light]) body{background:radial-gradient(1100px 520px at 85% -10%,color-mix(in srgb,var(--acc) 26%,transparent),transparent 62%),radial-gradient(900px 520px at -10% 8%,color-mix(in srgb,var(--acc2) 20%,transparent),transparent 62%),var(--bg)}
-:root[data-season][data-theme=light] body{background:radial-gradient(1100px 520px at 85% -10%,color-mix(in srgb,var(--acc) 18%,transparent),transparent 62%),radial-gradient(900px 520px at -10% 8%,color-mix(in srgb,var(--acc2) 14%,transparent),transparent 62%),var(--bg)}
+/* تم فصل/جشنواره — هر تم: پالت، قهرمان، گلو، ذرات و تزئین اختصاصی */
+:root[data-season=winter]{--bg:#06111e;--bg2:#0d2238;--acc:#6cc4ff;--acc2:#b4c5ff;--hero:linear-gradient(135deg,#123d6b,#4f9fd8 55%,#10294a)}
+:root[data-season=winter][data-theme=light]{--bg:#eaf5ff;--bg2:#fff;--card:#fff;--acc:#6cc4ff;--acc2:#b4c5ff}
+:root[data-season=spring]{--bg:#0b1a13;--bg2:#12291d;--acc:#ff7eb6;--acc2:#6fdc9e;--hero:linear-gradient(135deg,#8a2f63,#3f9a6a 60%,#17402b)}
+:root[data-season=spring][data-theme=light]{--bg:#fff2f7;--bg2:#fff;--card:#fff;--acc:#ff7eb6;--acc2:#6fdc9e}
+:root[data-season=summer]{--bg:#08192a;--bg2:#10304a;--acc:#ffb02e;--acc2:#ff5d8f;--hero:linear-gradient(135deg,#ff8a3d,#ff4f81 55%,#5a2b9c)}
+:root[data-season=summer][data-theme=light]{--bg:#fff7e1;--bg2:#fff;--card:#fff;--acc:#ffb02e;--acc2:#ff5d8f}
+:root[data-season=autumn]{--bg:#190f08;--bg2:#2a1a0e;--acc:#f08a24;--acc2:#c8552b;--hero:linear-gradient(135deg,#7d3a0f,#c0601c 55%,#3a1d0c)}
+:root[data-season=autumn][data-theme=light]{--bg:#fff2e3;--bg2:#fff;--card:#fff;--acc:#f08a24;--acc2:#c8552b}
+:root[data-season=christmas]{--bg:#07170f;--bg2:#0f2a1c;--acc:#ff4d4f;--acc2:#34c77b;--hero:linear-gradient(135deg,#9b1c1f,#1f7a46 62%,#0d3321)}
+:root[data-season=christmas][data-theme=light]{--bg:#fff3f3;--bg2:#fff;--card:#fff;--acc:#ff4d4f;--acc2:#34c77b}
+:root[data-season=newyear]{--bg:#09081b;--bg2:#14123a;--acc:#ffd23f;--acc2:#9b6dff;--hero:linear-gradient(135deg,#2a1a78,#7b3fe4 55%,#0e0b33)}
+:root[data-season=newyear][data-theme=light]{--bg:#fff9e0;--bg2:#fff;--card:#fff;--acc:#ffd23f;--acc2:#9b6dff}
+:root[data-season=halloween]{--bg:#0d0813;--bg2:#1b1026;--acc:#ff7a1a;--acc2:#a066ff;--hero:linear-gradient(135deg,#3b1260,#7a2fb0 45%,#ff7a1a)}
+:root[data-season=halloween][data-theme=light]{--bg:#fff1e6;--bg2:#fff;--card:#fff;--acc:#ff7a1a;--acc2:#a066ff}
+:root[data-season=nowruz]{--bg:#08180e;--bg2:#10301b;--acc:#35d07f;--acc2:#ffd23f;--hero:linear-gradient(135deg,#1b6b3a,#4fb86a 55%,#c9a21b)}
+:root[data-season=nowruz][data-theme=light]{--bg:#f0fff4;--bg2:#fff;--card:#fff;--acc:#35d07f;--acc2:#ffd23f}
+:root[data-season=yalda]{--bg:#190608;--bg2:#2e0c12;--acc:#ff4a5a;--acc2:#c21f5b;--hero:linear-gradient(135deg,#8a0f22,#c21f4b 55%,#2a0a18)}
+:root[data-season=yalda][data-theme=light]{--bg:#fff0f2;--bg2:#fff;--card:#fff;--acc:#ff4a5a;--acc2:#c21f5b}
+:root[data-season=valentine]{--bg:#19070f;--bg2:#2e0e1d;--acc:#ff5fa2;--acc2:#ff3d6e;--hero:linear-gradient(135deg,#8c1247,#e84a85 55%,#4a0f2c)}
+:root[data-season=valentine][data-theme=light]{--bg:#fff0f6;--bg2:#fff;--card:#fff;--acc:#ff5fa2;--acc2:#ff3d6e}
+:root[data-season=ramadan]{--bg:#06131a;--bg2:#0d2733;--acc:#f7c948;--acc2:#1fb58f;--hero:linear-gradient(135deg,#0d4f48,#1b3a78 60%,#0b1740)}
+:root[data-season=ramadan][data-theme=light]{--bg:#fff9e5;--bg2:#fff;--card:#fff;--acc:#f7c948;--acc2:#1fb58f}
+[data-season] body{background:radial-gradient(1100px 540px at 85% -10%,color-mix(in srgb,var(--acc) 30%,transparent),transparent 62%),radial-gradient(900px 540px at -10% 8%,color-mix(in srgb,var(--acc2) 24%,transparent),transparent 62%),linear-gradient(180deg,var(--bg),var(--bg2) 140%);background-attachment:fixed}
+[data-season] .hero{background:var(--hero);box-shadow:0 18px 50px color-mix(in srgb,var(--acc) 35%,transparent)}
+[data-season] .stat,[data-season] .card{border-color:color-mix(in srgb,var(--acc) 24%,var(--line));box-shadow:0 8px 28px color-mix(in srgb,var(--acc) 11%,transparent);backdrop-filter:blur(6px)}
+[data-season] .btn:not(.ghost){background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;box-shadow:0 8px 22px color-mix(in srgb,var(--acc) 38%,transparent)}
+[data-season] .chip.on{background:linear-gradient(135deg,var(--acc),var(--acc2))}
 #fx{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5}
-#fx i{position:absolute;top:-30px;font-style:normal;opacity:.55;animation:fxfall linear infinite;will-change:transform}
-@keyframes fxfall{0%{transform:translate3d(0,-30px,0) rotate(0)}50%{transform:translate3d(18px,55vh,0) rotate(160deg)}100%{transform:translate3d(-12px,110vh,0) rotate(320deg)}}
-@media (prefers-reduced-motion:reduce){#fx{display:none}}
+#fx i{position:absolute;font-style:normal;opacity:.7;will-change:transform,opacity;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--acc) 55%,transparent))}
+#fx.fall i{top:-40px;animation:fxfall linear infinite}
+#fx.drift i{top:-40px;animation:fxdrift ease-in-out infinite}
+#fx.sway i{top:-40px;animation:fxsway ease-in-out infinite}
+#fx.rise i{bottom:-40px;animation:fxrise ease-in infinite}
+#fx.fly i{animation:fxfly linear infinite;top:var(--y)}
+#fx.twinkle i{animation:fxtw ease-in-out infinite;top:var(--y)}
+@keyframes fxfall{0%{transform:translate3d(0,-40px,0) rotate(0)}50%{transform:translate3d(20px,55vh,0) rotate(160deg)}100%{transform:translate3d(-14px,112vh,0) rotate(320deg)}}
+@keyframes fxdrift{0%{transform:translate3d(0,-40px,0) rotate(0) scale(.9)}25%{transform:translate3d(40px,28vh,0) rotate(80deg)}50%{transform:translate3d(-20px,56vh,0) rotate(170deg) scale(1.1)}75%{transform:translate3d(38px,84vh,0) rotate(250deg)}100%{transform:translate3d(0,112vh,0) rotate(340deg) scale(.9)}}
+@keyframes fxsway{0%{transform:translate3d(0,-40px,0) rotate(-30deg)}20%{transform:translate3d(50px,22vh,0) rotate(40deg)}40%{transform:translate3d(-30px,45vh,0) rotate(-40deg)}60%{transform:translate3d(45px,66vh,0) rotate(50deg)}80%{transform:translate3d(-20px,90vh,0) rotate(-30deg)}100%{transform:translate3d(10px,112vh,0) rotate(20deg)}}
+@keyframes fxrise{0%{transform:translate3d(0,0,0) scale(.6);opacity:0}15%{opacity:.8}70%{opacity:.7}100%{transform:translate3d(22px,-112vh,0) scale(1.15);opacity:0}}
+@keyframes fxfly{0%{transform:translate3d(-12vw,0,0) scaleX(1)}49%{transform:translate3d(60vw,-30px,0)}50%{transform:translate3d(112vw,12px,0)}100%{transform:translate3d(112vw,12px,0)}}
+@keyframes fxtw{0%,100%{opacity:.15;transform:scale(.7)}50%{opacity:1;transform:scale(1.25)}}
+#fxd{position:fixed;inset:0;pointer-events:none;z-index:4;overflow:hidden}
+#fxd b{position:absolute;font-weight:400;line-height:1}
+/* تزئین‌های ثابت هر تم */
+[data-season=christmas] #fxd:before{content:"";position:absolute;left:0;right:0;top:0;height:14px;background:radial-gradient(circle at 10px 8px,#ff4d4f 0 4px,transparent 5px) 0 0/40px 14px,radial-gradient(circle at 30px 8px,#ffd23f 0 4px,transparent 5px) 0 0/40px 14px,radial-gradient(circle at 20px 8px,#34c77b 0 4px,transparent 5px) 0 0/40px 14px;animation:blink 1.6s steps(2) infinite;filter:drop-shadow(0 0 5px #fff6)}
+@keyframes blink{50%{opacity:.45}}
+[data-season=christmas] #fxd b:nth-child(1){content:"";right:8px;top:18px;font-size:34px;animation:swing 3.4s ease-in-out infinite;transform-origin:top center}
+[data-season=christmas] #fxd b:nth-child(1):before{content:"🔔"}
+[data-season=halloween] #fxd b:nth-child(1):before{content:"🕸️"}[data-season=halloween] #fxd b:nth-child(1){left:-4px;top:-4px;font-size:64px;opacity:.55}
+[data-season=halloween] #fxd b:nth-child(2):before{content:"🌕"}[data-season=halloween] #fxd b:nth-child(2){right:14px;top:14px;font-size:44px;filter:drop-shadow(0 0 18px #ffb347)}
+[data-season=ramadan] #fxd b:nth-child(1):before{content:"🌙"}[data-season=ramadan] #fxd b:nth-child(1){left:14px;top:10px;font-size:46px;filter:drop-shadow(0 0 16px #f7c948)}
+[data-season=ramadan] #fxd b:nth-child(2):before{content:"🏮"}[data-season=ramadan] #fxd b:nth-child(2){right:22px;top:-6px;font-size:40px;transform-origin:top center;animation:swing 3.2s ease-in-out infinite}
+[data-season=ramadan] #fxd b:nth-child(3):before{content:"🏮"}[data-season=ramadan] #fxd b:nth-child(3){right:78px;top:-14px;font-size:30px;transform-origin:top center;animation:swing 2.6s ease-in-out infinite reverse}
+@keyframes swing{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(9deg)}}
+[data-season=summer] #fxd:before{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,#ffe27a 0,#ffb02e 38%,transparent 70%);animation:pulse 4s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.14);opacity:.8}}
+[data-season=winter] #fxd:before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 70px rgba(150,210,255,.28),inset 0 0 140px rgba(150,210,255,.12)}
+[data-season=spring] #fxd b:nth-child(1):before{content:"🌸🌿🌷🌿🌼"}[data-season=spring] #fxd b:nth-child(1){left:6px;top:-6px;font-size:26px;letter-spacing:2px;opacity:.9}
+[data-season=autumn] #fxd:before{content:"";position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(0deg,rgba(192,96,28,.25),transparent)}
+[data-season=nowruz] #fxd:before{content:"";position:absolute;left:0;right:0;bottom:0;height:70px;background:linear-gradient(0deg,rgba(53,208,127,.34),transparent)}
+[data-season=nowruz] #fxd b:nth-child(1):before{content:"🌱🌷🌱🥚🌱🌷🌱"}[data-season=nowruz] #fxd b:nth-child(1){left:8px;bottom:62px;font-size:24px;letter-spacing:6px;opacity:.9}
+[data-season=yalda] #fxd:before{content:"";position:absolute;left:50%;bottom:-120px;width:380px;height:380px;margin-left:-190px;border-radius:50%;background:radial-gradient(circle,rgba(255,74,90,.35),transparent 65%);animation:pulse 4.5s ease-in-out infinite}
+[data-season=yalda] #fxd b:nth-child(1):before{content:"🕯️"}[data-season=yalda] #fxd b:nth-child(1){right:14px;top:10px;font-size:36px;filter:drop-shadow(0 0 14px #ffb347)}
+[data-season=valentine] #fxd:before{content:"";position:absolute;inset:0;box-shadow:inset 0 0 80px rgba(255,95,162,.25)}
+[data-season=newyear] #fxd:before{content:"";position:absolute;left:12%;top:14%;width:6px;height:6px;border-radius:50%;box-shadow:0 0 0 0 #ffd23f;animation:burst 3.2s ease-out infinite}
+[data-season=newyear] #fxd:after{content:"";position:absolute;right:16%;top:26%;width:6px;height:6px;border-radius:50%;box-shadow:0 0 0 0 #9b6dff;animation:burst 3.2s ease-out 1.5s infinite}
+@keyframes burst{0%{box-shadow:0 0 0 0 #ffd23f,0 0 0 0 #ff5d8f,0 0 0 0 #6cc4ff;opacity:1}70%{opacity:1}100%{box-shadow:-46px -30px 0 2px #ffd23f,46px -30px 0 2px #ff5d8f,0 -56px 0 2px #6cc4ff,-56px 14px 0 2px #34c77b,56px 14px 0 2px #ffd23f,-30px 50px 0 2px #ff5d8f,30px 50px 0 2px #9b6dff,0 56px 0 2px #6cc4ff;opacity:0}}
+@media (prefers-reduced-motion:reduce){#fx,#fxd{display:none}}
 /* کشیدن تب */
 #app.swl{animation:swl .22s ease-out}#app.swr{animation:swr .22s ease-out}
 @keyframes swl{from{opacity:.2;transform:translateX(-26px)}to{opacity:1;transform:none}}
 @keyframes swr{from{opacity:.2;transform:translateX(26px)}to{opacity:1;transform:none}}
+/* صحنهٔ کارتونی پس‌زمینه */
+#scene{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+#scene svg{width:100%;height:100%;display:block}
+[data-theme=light] #scene .sky{opacity:.3}
+:root[data-season]:not([data-theme=light]) #scene:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.28),transparent 38%,transparent 70%,rgba(0,0,0,.1))}
+#app{position:relative;z-index:1}
+#scene .tw{animation:tw 3s ease-in-out infinite}
+@keyframes tw{0%,100%{opacity:.25}50%{opacity:1}}
+#scene .cl{animation:cldrift 70s ease-in-out infinite alternate}
+@keyframes cldrift{from{transform:translateX(-40px)}to{transform:translateX(70px)}}
+#scene .bob{animation:bob 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
+@keyframes bob{0%,100%{transform:translateY(0) scaleY(1)}45%{transform:translateY(-7px) scaleY(1.03)}70%{transform:translateY(0) scaleY(.96)}}
+#scene .eye{animation:blink 4.2s infinite;transform-box:fill-box;transform-origin:center}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}96%{transform:scaleY(.1)}}
+#scene .arm{animation:wave 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:20% 90%}
+@keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-28deg)}}
+#scene .fl{animation:fl 1.8s ease-in-out infinite}
+@keyframes fl{0%,100%{opacity:.45}50%{opacity:1}}
+#scene .fl2{animation:fl2 3.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes fl2{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-14px) scale(1.12)}}
+#scene .spin{animation:spin 24s linear infinite;transform-box:fill-box;transform-origin:center}
+@keyframes spin{to{transform:rotate(360deg)}}
+#scene .fw{animation:fwb 3.6s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes fwb{0%{transform:scale(.05);opacity:0}12%{opacity:1}70%{opacity:1}100%{transform:scale(1.25);opacity:0}}
+#scene .wv{animation:wvx 7s linear infinite}
+@keyframes wvx{to{transform:translateX(100px)}}
+#scene .h1{animation:hsw 14s ease-in-out infinite alternate}#scene .h2{animation:hsw 10s ease-in-out infinite alternate-reverse}
+@keyframes hsw{to{transform:translateX(24px)}}
+#scene .boat{animation:boat 26s ease-in-out infinite alternate}
+@keyframes boat{from{transform:translateX(-60px)}to{transform:translateX(150px)}}
+#scene .bat{animation:batf 16s linear infinite}
+@keyframes batf{0%{transform:translateX(-80px)}100%{transform:translateX(440px)}}
+#scene .sw2{animation:swing 3.4s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 0}
+#scene .aur{animation:aur 9s ease-in-out infinite alternate}
+@keyframes aur{from{transform:translateX(-30px);opacity:.7}to{transform:translateX(30px);opacity:1}}
