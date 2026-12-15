@@ -277,3 +277,72 @@ export async function emojiTest(ownerId) {
   }
   const t = out.join(' | '); await notice('info', 'تست ایموجی', t); return t;
 }
+
+/* ───────── ثبت لینک از داخل ربات (PM) — بدون نیاز به مینی‌اپ؛ در حالت خصوصی ربات مادر هم کار می‌کند ───────── */
+const hesc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const ldB = (text, data, style) => ({ text, callback_data: data, ...(style ? { style } : {}) });
+const ldSet = (u, o) => W.setSetting(`ldst:${u}`, o ? JSON.stringify({ ...o, exp: Math.floor(Date.now() / 1000) + 1800 }) : '');
+async function ldGetState(u) { try { const v = JSON.parse(await W.setting(`ldst:${u}`, '') || 'null'); return v && v.exp >= Math.floor(Date.now() / 1000) ? v : null; } catch { return null; } }
+const ldSend = (chat, text, rows) => api.sendMessage({ chat_id: chat, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: rows || [] } });
+async function ldPrices(c) {
+  const out = [];
+  for (const cur of W.CURS) { const u = (await W.toUnits(cur, c[cur] || '0')) || 0; if (u > 0) out.push([cur, u]); }
+  return out;
+}
+export async function ldMenu(uid, chat) {
+  const c = await cfg();
+  if (c.on !== '1' || !(c.chats || []).length) return void await ldSend(chat, '🔗 لینکدونی فعلاً فعال نیست.', [[ldB('🏠 منو', 'home')]]);
+  const known = await knownOf(uid).catch(() => []);
+  await ldSet(uid, { step: 'menu', cands: known.map(k => String(k.chat_id)) });
+  const pr = await ldPrices(c);
+  const rows = known.slice(0, 8).map((k, i) => [ldB(`${k.type === 'channel' ? '📢' : '👥'} ${String(k.title || k.chat_id).slice(0, 40)}`, `ld:p:${i}`)]);
+  rows.push([ldB('✍️ ارسال لینک یا آیدی', 'ld:t', 'primary')], [ldB('📜 ثبت‌های من', 'ld:mine')], [ldB('🏠 منو', 'home')]);
+  const bot = (await api.getMe().catch(() => ({}))).username || '';
+  await ldSend(chat, `🔗 <b>ثبت در ${hesc(c.name)}</b>\n\nگروه یا کانالت را آگهی کن تا بقیه ببینند.\n${pr.length ? 'هزینه: ' + pr.map(([cur, u]) => W.human(cur, u)).join(' یا ') : 'ثبت رایگان است.'}\n\n` +
+    (known.length ? 'یکی از چت‌هایی که ربات را در آن‌ها ادمین کرده‌ای را بزن، یا لینک/آیدی را بفرست.' : `اول ${bot ? '@' + bot : 'ربات'} را در گروه/کانالت ادمین کن، بعد لینک (t.me/…) یا @آیدی را بفرست.`), rows);
+}
+async function ldPreview(uid, chat, ref) {
+  const c = await cfg();
+  let info; try { info = await readTarget(ref, uid); } catch (e) { if (e instanceof LdError) return void await ldSend(chat, '❗️ ' + hesc(e.message), [[ldB('⬅️ برگشت', 'ld:menu')]]); throw e; }
+  const pr = await ldPrices(c);
+  const un = /t\.me\/([A-Za-z0-9_]{4,})\/?$/.exec(info.link || '');
+  await ldSet(uid, { step: 'confirm', ref: un ? '@' + un[1] : String(info.id) });
+  const rows = (pr.length ? pr : [['ton', 0]]).map(([cur, u]) => [ldB(u ? `${cur === 'ton' ? '💎' : '⭐'} ثبت با ${W.human(cur, u)}` : '✅ ثبت رایگان', `ld:b:${cur}`, 'success')]);
+  rows.push([ldB('❌ لغو', 'ld:menu')]);
+  await ldSend(chat, `🔗 <b>${hesc(info.title)}</b>\n${info.type === 'channel' ? '📢 کانال' : '👥 گروه'} · ${info.members} عضو\n\nثبت شود؟ (پست خودکار در ${hesc(c.name)} گذاشته می‌شود)`, rows);
+}
+export async function ldCallback(q) {
+  const uid = q.from.id, chat = q.message?.chat?.id || uid, d = String(q.data || '').split(':'), act = d[1] || 'menu';
+  await api.answerCallbackQuery({ callback_query_id: q.id }).catch(() => {});
+  if (act === 'menu') { await ldMenu(uid, chat); return true; }
+  if (act === 't') { await ldSet(uid, { step: 'wait' }); await ldSend(chat, '✍️ لینک (t.me/…)، @آیدی یا آیدی عددی گروه/کانال را بفرست.\nربات باید در آن ادمین باشد.', [[ldB('⬅️ برگشت', 'ld:menu')]]); return true; }
+  if (act === 'p') { const st = await ldGetState(uid), ref = st?.cands?.[Number(d[2])]; if (!ref) return await ldMenu(uid, chat), true; await ldPreview(uid, chat, ref); return true; }
+  if (act === 'mine') {
+    const rows = await mine(uid);
+    await ldSend(chat, rows.length ? '📜 <b>ثبت‌های تو</b>\n\n' + rows.map(r => `• ${hesc(r.title)} — ${r.members} عضو`).join('\n') : 'هنوز چیزی ثبت نکرده‌ای.', [[ldB('⬅️ برگشت', 'ld:menu')]]); return true;
+  }
+  if (act === 'b') {
+    const st = await ldGetState(uid), cur = d[2] === 'stars' ? 'stars' : 'ton';
+    if (!st || st.step !== 'confirm') { await ldMenu(uid, chat); return true; }
+    await ldSet(uid, null);
+    try {
+      const r = await register(uid, st.ref, cur);
+      try { await run("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at,done_at) VALUES(:u,0,0,:t,:c,:a,:f,'delivered','پست در لینکدونی منتشر شد','[]',:at,:at)", { u: uid, t: 'لینکدونی: ' + r.title, c: cur, a: r.paid, f: String(r.chat_id), at: nowIso() }); } catch { /* فقط تاریخچه */ }
+      try { await api.sendMessage({ chat_id: OWNER_ID, parse_mode: 'HTML', text: `🔗 ثبت جدید در لینکدونی: <b>${hesc(r.title)}</b> (${r.members} عضو) توسط <code>${uid}</code>` }); } catch { /* اختیاری */ }
+      await ldSend(chat, `✅ <b>${hesc(r.title)}</b> در لینکدونی ثبت شد.${r.paid ? '\n' + W.human(cur, r.paid) + ' کسر شد.' : ''}`, [[ldB('🔗 ثبت یکی دیگر', 'ld:menu')], [ldB('🏠 منو', 'home')]]);
+    } catch (e) { await ldSend(chat, '❗️ ' + hesc(e instanceof LdError ? e.message : 'ثبت انجام نشد؛ کمی بعد دوباره تلاش کن.'), [[ldB('⬅️ برگشت', 'ld:menu')]]); if (!(e instanceof LdError)) console.error('ld pm', e?.message || e); }
+    return true;
+  }
+  return false;
+}
+/** /start ld و پیام متنی وقتی کاربر منتظر لینک است. true = مصرف شد. */
+export async function ldMessage(message) {
+  const from = message.from, chat = message.chat?.id;
+  if (!from || message.chat?.type !== 'private') return false;
+  const text = String(message.text || '').trim(), parts = text.split(/\s+/);
+  if (parts[0].split('@')[0] === '/start' && parts[1] === 'ld') { await W.ensureUser(from.id); await ldMenu(from.id, chat); return true; }
+  if (!text || text.startsWith('/')) return false;
+  if (/^\d{6,}:[\w-]{25,}$/.test(text)) return false; // توکن ربات برای ساخت ربات است
+  const st = await ldGetState(from.id); if (!st || st.step !== 'wait') return false;
+  await ldPreview(from.id, chat, text); return true;
+}
