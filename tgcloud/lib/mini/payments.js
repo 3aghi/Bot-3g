@@ -2,6 +2,7 @@
 import { api } from 'sdk';
 import * as W from '../wallet/core.js';
 import { OWNER, tell } from './guard.js';
+import { ldAfterDeposit } from '../linkdoni.js';
 
 export async function handleSuccessfulPayment(message) {
   const sp = message?.successful_payment;
@@ -25,6 +26,7 @@ export async function handleSuccessfulPayment(message) {
     text: `✅ <b>شارژ موفق</b>\n➕ <b>${amt}</b> ⭐ به کیف پولت اضافه شد.\nموجودی: ${await W.header(uid)}`,
     reply_markup: { inline_keyboard: [[{ text: '💰 کیف پول', callback_data: 'w:menu', style: 'success' }, { text: '🏠 خانه', callback_data: 'home', style: 'danger' }]] } });
   if (res.bonus) { const [rid, b] = res.bonus; await tell(rid, `🎁 <b>پاداش زیرمجموعه</b>\nیکی از دوستانت کیف پولش را شارژ کرد.\n➕ <b>${W.human('stars', b)}</b> به حساب تو اضافه شد.`); }
+  try { await ldAfterDeposit(uid, message.chat.id); } catch (e) { console.error('ld after deposit', e?.message || e); }
   await tell(OWNER, `💰 شارژ: کاربر <code>${uid}</code> — ${W.human('stars', amt)}`);
   return true;
 }

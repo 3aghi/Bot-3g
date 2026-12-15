@@ -197,13 +197,13 @@ async function publishOne(c, info, target) {
 /** پست را در همهٔ مقصدهای لینکدونی (تا ۱۰) می‌گذارد؛ اگر دست‌کم یکی موفق شد، شناسهٔ اولین پیام را برمی‌گرداند. */
 export async function publish(c, info) {
   const targets = c.chats && c.chats.length ? c.chats : [{ id: c.chat, title: '', link: c.link }];
-  let first = 0, last;
+  let first = 0, last, ok = 0;
   for (const t of targets) {
-    try { const id = await publishOne(c, info, t); if (!first) first = id; }
+    try { const id = await publishOne(c, info, t); ok++; if (!first) first = id; }
     catch (e) { last = e; }
   }
   if (!first) throw last || new PublishError('unknown');
-  return first;
+  return { id: first, ok, total: targets.length };
 }
 
 export async function mine(uid) { return all('SELECT chat_id,title,members,link,created_at FROM ld_posts WHERE user_id=:u ORDER BY id DESC LIMIT 30', { u: uid }); }
@@ -218,9 +218,9 @@ export async function register(uid, ref, cur) {
   let used = null;
   if (price > 0) { used = await W.spend(uid, cur, price, `لینکدونی: ${info.title}`, `ld:${info.id}`); if (!used) bad(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`); }
   try {
-    const msgId = await publish(c, info);
+    const pub = await publish(c, info), msgId = pub.id;
     await run('INSERT INTO ld_posts(chat_id,user_id,title,members,link,msg_id,created_at) VALUES(:c,:u,:t,:m,:l,:id,:at)', { c: info.id, u: uid, t: info.title.slice(0, 120), m: info.members, l: info.link, id: msgId, at: nowIso() });
-    return { chat_id: info.id, title: info.title, members: info.members, paid: price };
+    return { chat_id: info.id, title: info.title, members: info.members, paid: price, posted: pub.ok, total: pub.total };
   } catch (e) {
     if (used) { try { await W.refund(uid, cur, used); } catch { /* مالک دستی */ } }
     if (e instanceof LdError) throw e;
@@ -283,6 +283,11 @@ const hesc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '
 const ldB = (text, data, style) => ({ text, callback_data: data, ...(style ? { style } : {}) });
 const ldSet = (u, o) => W.setSetting(`ldst:${u}`, o ? JSON.stringify({ ...o, exp: Math.floor(Date.now() / 1000) + 1800 }) : '');
 async function ldGetState(u) { try { const v = JSON.parse(await W.setting(`ldst:${u}`, '') || 'null'); return v && v.exp >= Math.floor(Date.now() / 1000) ? v : null; } catch { return null; } }
+/** «پست در چند جا می‌رود» — کاربر باید بداند پولش فقط برای یک کانال نیست. */
+export function whereText(c) {
+  const n = (c.chats || []).length;
+  return n > 1 ? `پستت همزمان در <b>${n} گروه/کانال ${hesc(c.name)}</b> گذاشته می‌شود (هزینه یکی است، نمایش در همهٔ آن‌ها).` : `پستت در ${hesc(c.name)} گذاشته می‌شود.`;
+}
 const ldSend = (chat, text, rows) => api.sendMessage({ chat_id: chat, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: rows || [] } });
 async function ldPrices(c) {
   const out = [];
@@ -298,7 +303,7 @@ export async function ldMenu(uid, chat) {
   const rows = known.slice(0, 8).map((k, i) => [ldB(`${k.type === 'channel' ? '📢' : '👥'} ${String(k.title || k.chat_id).slice(0, 40)}`, `ld:p:${i}`)]);
   rows.push([ldB('✍️ ارسال لینک یا آیدی', 'ld:t', 'primary')], [ldB('📜 ثبت‌های من', 'ld:mine')], [ldB('🏠 منو', 'home')]);
   const bot = (await api.getMe().catch(() => ({}))).username || '';
-  await ldSend(chat, `🔗 <b>ثبت در ${hesc(c.name)}</b>\n\nگروه یا کانالت را آگهی کن تا بقیه ببینند.\n${pr.length ? 'هزینه: ' + pr.map(([cur, u]) => W.human(cur, u)).join(' یا ') : 'ثبت رایگان است.'}\n\n` +
+  await ldSend(chat, `🔗 <b>ثبت در ${hesc(c.name)}</b>\n\nگروه یا کانالت را آگهی کن تا بقیه ببینند.\n${whereText(c)}\n${pr.length ? 'هزینه: ' + pr.map(([cur, u]) => W.human(cur, u)).join(' یا ') : 'ثبت رایگان است.'}\n\n` +
     (known.length ? 'یکی از چت‌هایی که ربات را در آن‌ها ادمین کرده‌ای را بزن، یا لینک/آیدی را بفرست.' : `اول ${bot ? '@' + bot : 'ربات'} را در گروه/کانالت ادمین کن، بعد لینک (t.me/…) یا @آیدی را بفرست.`), rows);
 }
 async function ldPreview(uid, chat, ref) {
@@ -309,7 +314,35 @@ async function ldPreview(uid, chat, ref) {
   await ldSet(uid, { step: 'confirm', ref: un ? '@' + un[1] : String(info.id) });
   const rows = (pr.length ? pr : [['ton', 0]]).map(([cur, u]) => [ldB(u ? `${cur === 'ton' ? '💎' : '⭐'} ثبت با ${W.human(cur, u)}` : '✅ ثبت رایگان', `ld:b:${cur}`, 'success')]);
   rows.push([ldB('❌ لغو', 'ld:menu')]);
-  await ldSend(chat, `🔗 <b>${hesc(info.title)}</b>\n${info.type === 'channel' ? '📢 کانال' : '👥 گروه'} · ${info.members} عضو\n\nثبت شود؟ (پست خودکار در ${hesc(c.name)} گذاشته می‌شود)`, rows);
+  await ldSend(chat, `🔗 <b>${hesc(info.title)}</b>\n${info.type === 'channel' ? '📢 کانال' : '👥 گروه'} · ${info.members} عضو\n\nثبت شود؟\n${whereText(c)}`, rows);
+}
+async function doRegister(uid, chat, ref, cur) {
+  const c = await cfg(), price = (await W.toUnits(cur, c[cur] || '0')) || 0;
+  // استارز کم است ← مستقیم فاکتور استارز (پرداخت از خود اکانت تلگرام)؛ بعد از پرداخت، ثبت خودکار ادامه می‌یابد.
+  if (cur === 'stars' && price > 0) {
+    const have = (await W.balance?.(uid, 'stars')) ?? (await W.user(uid))?.stars ?? 0;
+    if (have < price) {
+      const need = price - have;
+      await ldSet(uid, { step: 'pay', ref, cur });
+      try {
+        await api.sendInvoice({ chat_id: chat, title: 'شارژ سریع برای لینکدونی ⭐', description: `${need} ⭐ کم داری؛ با زدن «پرداخت» همین الان از اکانت تلگرامت کم می‌شود و پستت خودکار منتشر می‌شود.`, payload: `dep:${uid}:${need}`, currency: 'XTR', prices: [{ label: 'شارژ', amount: need }], provider_token: '' });
+        await ldSend(chat, `😅 موجودی ⭐ کیف پولت کم بود (${have} از ${price}).\nنگران نباش! فاکتور بالا فقط <b>${need} ⭐</b> است؛ بزن «پرداخت»، تلگرام از اکانتت کم می‌کند و پستت خودش در لینکدونی می‌پرد 🚀`, [[ldB('❌ لغو', 'ld:menu')]]);
+      } catch (e) { await ldSet(uid, null); await ldSend(chat, '❗️ ساخت فاکتور استارز ممکن نشد؛ از کیف پول شارژ کن و دوباره بزن.', [[ldB('⬅️ برگشت', 'ld:menu')]]); }
+      return;
+    }
+  }
+  await ldSet(uid, null);
+  try {
+    const r = await register(uid, ref, cur);
+    try { await run("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at,done_at) VALUES(:u,0,0,:t,:c,:a,:f,'delivered','پست در لینکدونی منتشر شد','[]',:at,:at)", { u: uid, t: 'لینکدونی: ' + r.title, c: cur, a: r.paid, f: String(r.chat_id), at: nowIso() }); } catch { /* فقط تاریخچه */ }
+    try { await api.sendMessage({ chat_id: OWNER_ID, parse_mode: 'HTML', text: `🔗 ثبت جدید در لینکدونی: <b>${hesc(r.title)}</b> (${r.members} عضو) توسط <code>${uid}</code> — ${r.posted}/${r.total} مقصد` }); } catch { /* اختیاری */ }
+    await ldSend(chat, `✅ <b>${hesc(r.title)}</b> ثبت شد${r.total > 1 ? ` و در <b>${r.posted} از ${r.total}</b> گروه/کانال لینکدونی منتشر شد` : ''}.${r.paid ? '\n' + W.human(cur, r.paid) + ' از کیف پولت کم شد.' : ''}`, [[ldB('🔗 ثبت یکی دیگر', 'ld:menu')], [ldB('🏠 منو', 'home')]]);
+  } catch (e) { await ldSend(chat, '❗️ ' + hesc(e instanceof LdError ? e.message : 'ثبت انجام نشد؛ کمی بعد دوباره تلاش کن.'), [[ldB('⬅️ برگشت', 'ld:menu')]]); if (!(e instanceof LdError)) console.error('ld pm', e?.message || e); }
+}
+/** بعد از شارژ موفق استارز: اگر کاربر وسط ثبت لینکدونی بود، ثبت ادامه پیدا می‌کند. */
+export async function ldAfterDeposit(uid, chat) {
+  const st = await ldGetState(uid); if (!st || st.step !== 'pay') return false;
+  await doRegister(uid, chat, st.ref, st.cur === 'stars' ? 'stars' : 'ton'); return true;
 }
 export async function ldCallback(q) {
   const uid = q.from.id, chat = q.message?.chat?.id || uid, d = String(q.data || '').split(':'), act = d[1] || 'menu';
@@ -324,14 +357,7 @@ export async function ldCallback(q) {
   if (act === 'b') {
     const st = await ldGetState(uid), cur = d[2] === 'stars' ? 'stars' : 'ton';
     if (!st || st.step !== 'confirm') { await ldMenu(uid, chat); return true; }
-    await ldSet(uid, null);
-    try {
-      const r = await register(uid, st.ref, cur);
-      try { await run("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at,done_at) VALUES(:u,0,0,:t,:c,:a,:f,'delivered','پست در لینکدونی منتشر شد','[]',:at,:at)", { u: uid, t: 'لینکدونی: ' + r.title, c: cur, a: r.paid, f: String(r.chat_id), at: nowIso() }); } catch { /* فقط تاریخچه */ }
-      try { await api.sendMessage({ chat_id: OWNER_ID, parse_mode: 'HTML', text: `🔗 ثبت جدید در لینکدونی: <b>${hesc(r.title)}</b> (${r.members} عضو) توسط <code>${uid}</code>` }); } catch { /* اختیاری */ }
-      await ldSend(chat, `✅ <b>${hesc(r.title)}</b> در لینکدونی ثبت شد.${r.paid ? '\n' + W.human(cur, r.paid) + ' کسر شد.' : ''}`, [[ldB('🔗 ثبت یکی دیگر', 'ld:menu')], [ldB('🏠 منو', 'home')]]);
-    } catch (e) { await ldSend(chat, '❗️ ' + hesc(e instanceof LdError ? e.message : 'ثبت انجام نشد؛ کمی بعد دوباره تلاش کن.'), [[ldB('⬅️ برگشت', 'ld:menu')]]); if (!(e instanceof LdError)) console.error('ld pm', e?.message || e); }
-    return true;
+    await doRegister(uid, chat, st.ref, cur); return true;
   }
   return false;
 }

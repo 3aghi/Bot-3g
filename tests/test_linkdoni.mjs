@@ -115,4 +115,12 @@ assert.equal(Number((await W.balances(U)).stars), bef2 - 10);
 await ldCallback(cbq('ld:b:stars')); assert.match(lastMsg().text, /ثبت در/, 'double confirm returns to menu');
 assert.equal(Number((await W.balances(U)).stars), bef2 - 10, 'no double charge');
 await ldCallback(cbq('ld:mine')); assert.match(lastMsg().text, /گروه دو/);
+// موجودی استارز کم ← فاکتور مستقیم؛ بعد از پرداخت ثبت خودکار
+await W.spend(U, 'stars', Number((await W.balances(U)).stars) - 4, 'drain', 'x');
+await ldCallback(cbq('ld:t')); await ldMessage(msg('@mygroup'));
+const nb = calls.length; await ldCallback(cbq('ld:b:stars'));
+const inv = calls.slice(nb).find(c => c.m === 'sendInvoice'); assert.ok(inv, 'invoice sent'); assert.equal(inv.p.currency, 'XTR'); assert.equal(inv.p.prices[0].amount, 6);
+const { handleSuccessfulPayment } = await import('../tgcloud/lib/mini/payments.js');
+await handleSuccessfulPayment({ from: { id: U }, chat: { id: U }, successful_payment: { currency: 'XTR', total_amount: 6, invoice_payload: `dep:${U}:6`, telegram_payment_charge_id: 'chg1' } });
+assert.ok(calls.some(c => c.m === 'sendMessage' && /ثبت شد/.test(c.p.text || '') && /گروه من/.test(c.p.text || '')), 'auto registered after pay');
 console.log('Linkdoni private OK');
