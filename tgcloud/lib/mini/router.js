@@ -22,6 +22,7 @@ import * as AP from './apicreds_routes.js';
 import * as AIR from './ai_routes.js';
 import * as SK from './stake_routes.js';
 import * as GT from './gate_routes.js';
+import * as AS from './admin_settings_routes.js';
 
 // [method, pattern, handler]. بخش‌های منتقل‌نشده صریحاً NOT_PORTED برمی‌گردانند (نه داده‌ی جعلی).
 const ROUTES = [
@@ -85,6 +86,12 @@ const ROUTES = [
   ['GET', '/api/mini/admin/market', SH.adminMarketGet],
   ['POST', '/api/mini/admin/market/product', SH.adminProduct],
   ['POST', '/api/mini/admin/market/selfgrid', SH.adminSelfGrid],
+  ['POST', '/api/mini/admin/market/selfon', SH.adminSelfOn],
+  ['GET', '/api/mini/admin/settings', AS.settingsGet],
+  ['POST', '/api/mini/admin/settings', AS.settingsSet],
+  ['GET', '/api/mini/admin/gate', AS.gateAdmGet],
+  ['POST', '/api/mini/admin/gate', AS.gateAdmSet],
+  ['POST', '/api/mini/admin/gate/channel', AS.gateAdmChannel],
   ['POST', '/api/mini/admin/market/daysgrid', SH.adminDaysGrid],
   ['POST', '/api/mini/admin/market/seed', SH.adminSeed],
   ['POST', '/api/mini/admin/market/order/:oid', SH.adminOrderDecide],

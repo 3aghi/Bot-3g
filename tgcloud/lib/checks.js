@@ -15,6 +15,9 @@ import { HOST_KEY } from './host_remote.js';
 export class CkErr extends Error {}
 const bad = m => { throw new CkErr(m); };
 export const MAX_CH = 10, MAX_N = 100000;
+/** سقف‌های قابل‌تنظیم مالک (مینی‌اپ ← مدیریت ← درآمد ← تنظیمات)؛ هرگز از سقف سخت بالاتر نمی‌رود. */
+const lim = async (k, hard) => { const v = Math.trunc(Number(await W.setting(k, String(hard)))); return v >= 1 && v <= hard ? v : hard; };
+export const chLimit = () => lim('ck:max_ch', MAX_CH), nLimit = () => lim('ck:max_n', MAX_N);
 const isOwnerId = id => String(id) === String(FACTORY_OWNER_ID);
 const cleanDev = d => (/^[A-Za-z0-9_-]{8,64}$/.test(String(d || '')) ? String(d) : '');
 
@@ -44,11 +47,11 @@ export async function getCheck(id) { await ensure(); return await get('SELECT * 
 const chanRef = c => { const r = String(c || '').trim().replace(/^https?:\/\/t\.me\//i, '@').replace(/^t\.me\//i, '@').replace(/\/$/, '').split(/\s+/)[0]; return r.startsWith('@') && /^@[A-Za-z0-9_]{4,64}$/.test(r) ? r : (/^-100\d{5,}$/.test(r) ? r : ''); };
 /** کانال‌ها را می‌سنجد (ربات باید در کانال ادمین باشد تا عضویت قابل بررسی باشد). */
 async function resolveChannels(list) {
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(), maxCh = await chLimit();
   for (const raw of list.slice(0, 40)) {
     const ref = chanRef(raw); if (!ref) bad(`کانال «${String(raw).slice(0, 40)}» معتبر نیست (@نام یا لینک t.me).`);
     if (seen.has(ref.toLowerCase())) continue; seen.add(ref.toLowerCase());
-    if (out.length >= MAX_CH) bad(`حداکثر ${MAX_CH} کانال.`);
+    if (out.length >= maxCh) bad(`حداکثر ${maxCh} کانال.`);
     let chat; try { chat = await api.getChat({ chat_id: /^-/.test(ref) ? Number(ref) : ref }); } catch { bad(`کانال ${ref} پیدا نشد.`); }
     try {
       const me = await api.getMe(), m = await api.getChatMember({ chat_id: chat.id, user_id: me.id });
@@ -63,7 +66,8 @@ async function resolveChannels(list) {
 export async function createCheck(uid, d) {
   await ensure(); uid = Number(uid);
   const cur = d.cur; if (!W.CURS.includes(cur)) bad('ارز نامعتبر است.');
-  const n = Math.trunc(Number(d.n)); if (!(n >= 1 && n <= MAX_N)) bad(`تعداد نفرات باید بین ۱ تا ${MAX_N} باشد.`);
+  if (!isOwnerId(uid) && (await W.setting('ck:on', '1')) !== '1') bad('ساخت چک فعلاً توسط مدیریت غیرفعال است.');
+  const maxN = await nLimit(), n = Math.trunc(Number(d.n)); if (!(n >= 1 && n <= maxN)) bad(`تعداد نفرات باید بین ۱ تا ${maxN} باشد.`);
   const toU = (x, what) => { const v = (x === '' || x == null) ? 0 : W.toUnits(cur, x); if (v === null) bad(`${what} نامعتبر است.${cur === 'stars' ? ' (استارز باید عدد صحیح باشد)' : ''}`); return v; };
   const act = toU(d.act, 'جایزهٔ فعال‌سازی'), ref = toU(d.ref, 'جایزهٔ دعوت');
   if (!(act + ref > 0)) bad('حداقل یکی از دو جایزه (فعال‌سازی یا دعوت) باید بیشتر از صفر باشد.');

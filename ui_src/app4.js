@@ -97,7 +97,7 @@ wdok:(v,b)=>ask("پرداخت این برداشت را تأیید می‌کنی�
 wdno:(v,b)=>ask("رد شود و مبلغ به کاربر برگردد؟",()=>run(b,async()=>{await api("/api/mini/admin/withdraw/"+v,{approve:false});toast("رد شد");S.admin=null;LOAD.admin()})),
 ordok:(v,b)=>ask("سفارش تحویل داده شد؟ (خریدار پیام می‌گیرد)",()=>run(b,async()=>{const r=await api("/api/mini/admin/market/order/"+v,{done:true});S.amarket=r.state;S.aorders=null;toast("ثبت شد");render()})),
 ordno:(v,b)=>ask("سفارش رد شود و پول به خریدار برگردد؟",()=>run(b,async()=>{const r=await api("/api/mini/admin/market/order/"+v,{done:false});S.amarket=r.state;S.aorders=null;toast("برگشت خورد");render()})),
-gridEdit:v=>gridSheet(v),
+gridEdit:v=>gridSheet(v),selfOn:(v,b)=>run(b,async()=>{const r=await api('/api/mini/admin/market/selfon',{on:v==='1'});S.amarket=r.state;S.market=null;toast(v==='1'?'سلف هوشمند در بازار فعال شد':'سلف هوشمند خاموش شد');render()}),
 saveGrid:(v,b)=>run(b,async()=>{const A=S.amarket,grid={};A.tiers.forEach(t=>A.days.forEach(d=>{const p="g_"+t+"_"+d;grid[t+":"+d]={ton:fv(p+"_t"),stars:fv(p+"_s"),snow:fv(p+"_n")}}));const r=await api("/api/mini/admin/market/selfgrid",{bot_id:v,grid});S.amarket=r.state;S.market=null;closeSheet();toast("قیمت‌ها ذخیره شد");render()}),
 gmEdit:v=>gmSheet(v),
 seedMarket:(v,b)=>run(b,async()=>{const r=await api("/api/mini/admin/market/seed",{});S.amarket=r.state;S.market=null;toast(r.added?r.added+" محصول به بازار اضافه شد":"چیز تازه‌ای برای افزودن نبود");render()}),

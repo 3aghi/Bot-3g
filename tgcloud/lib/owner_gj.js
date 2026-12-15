@@ -17,7 +17,7 @@ export async function loadGj() {
   return { on: !!d.on, ch: Array.isArray(d.ch) ? d.ch.slice(0, MAX) : [], ad: d.ad && d.ad.text ? d.ad : null };
 }
 // اول به میزبان ربات‌ها فرستاده می‌شود؛ اگر نرسد، ذخیره هم نمی‌شود تا پنل چیزی غیر از واقعیت نشان ندهد.
-async function saveGj(cfg, actor, action) {
+export async function saveGj(cfg, actor, action) {
   const h = F.host();
   if (!h?.setGlobalJoin) throw new F.FactoryError('میزبان ربات‌ها در دسترس نیست.');
   try { await h.setGlobalJoin({ ...cfg, g: childPayload(await loadGate()) }); } catch (e) { throw new F.FactoryError('میزبان ربات‌ها پاسخ نداد (شاید هنوز به‌روز نشده): ' + String(e?.message || e).slice(0, 100)); }
