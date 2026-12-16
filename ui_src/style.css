@@ -353,3 +353,15 @@ textarea{font:inherit;color:var(--fg);background:rgba(255,255,255,.06);border:1p
 #scene .sw2{animation:swing 3.4s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 0}
 #scene .aur{animation:aur 9s ease-in-out infinite alternate}
 @keyframes aur{from{transform:translateX(-30px);opacity:.7}to{transform:translateX(30px);opacity:1}}
+
+#fx i svg{width:100%;height:100%;display:block;overflow:visible}
+.sw3{transform-box:fill-box;transform-origin:50% 100%;animation:sw3 5s ease-in-out infinite}
+@keyframes sw3{50%{transform:rotate(1.6deg)}}
+.hr{transform-box:fill-box;transform-origin:50% 0;animation:hr 3.5s ease-in-out infinite}
+@keyframes hr{50%{transform:rotate(-2.5deg)}}
+.wing{transform-box:fill-box;transform-origin:100% 50%;animation:wing .5s ease-in-out infinite alternate}
+@keyframes wing{to{transform:scaleY(.55)}}
+.ss{animation:ss 7s linear infinite;opacity:0}
+@keyframes ss{0%{transform:translate(0,0);opacity:0}4%{opacity:1}14%{transform:translate(-160px,90px);opacity:0}100%{opacity:0}}
+.ff{animation:ff 6s ease-in-out infinite}
+@keyframes ff{50%{transform:translate(8px,-12px);opacity:.3}}
