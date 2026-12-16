@@ -161,7 +161,7 @@ export async function datingHome(c) {
   const p = await prof(c.uid);
   if (needed(p, 'dating').length) return show(c, '💘 <b>دوست‌یابی</b>\n\nبا آدم‌هایی هم‌سلیقه با خودت آشنا شو و ناشناس چت کن.\nاول اطلاعاتت رو کامل می‌کنیم: مشخصات، یه <b>تست گرایش</b> کوتاه و علاقه‌ها.\n' + ADULT, K([B('📝 شروع', 'd:reg')], [HOME_BTN()]));
   if (!p.dpaid) return show(c, `💘 پروفایلت آماده است.\nبرای فعال‌سازی${await ptag('pr_dreg')} بزن:`, K([B('✅ فعال‌سازی', 'd:act', 'success')], [HOME_BTN()]));
-  return show(c, '💘 <b>دوست‌یابی</b>\n\n' + card(p, '👤') + '\n\nچی می‌خوای؟', K([B(`🔎 جستجو${await ptag('pr_dview')}`, 'd:s')], [B('👤 پروفایل من', 'pf:v:1'), B(p.dating ? '🟢 فعال' : '🔴 غیرفعال', 'd:t')], [HOME_BTN()]));
+  return show(c, '💘 <b>دوست‌یابی</b>\n\n' + card(p, '👤') + '\n\n<b>دکمه‌ها:</b>\n🔎 <b>جستجو</b> — پروفایل‌های مناسب رو یکی‌یکی ببین و درخواست چت بده\n👤 <b>پروفایل من</b> — ویرایش مشخصات\n🟢/🔴 — پروفایلت برای بقیه نمایش داده بشه یا نه\n\nچی می‌خوای؟', K([B(`🔎 جستجو${await ptag('pr_dview')}`, 'd:s')], [B('👤 پروفایل من', 'pf:v:1'), B(p.dating ? '🟢 فعال' : '🔴 غیرفعال', 'd:t')], [HOME_BTN()]));
 }
 const candidate = (me, mep) => get(`SELECT p.* FROM profiles p JOIN users u ON u.id=p.uid
   WHERE p.dating=1 AND u.banned=0 AND p.uid>:cur AND p.uid!=:uid AND p.age BETWEEN :amin AND :amax
@@ -230,7 +230,7 @@ export async function benefitHome(c) {
   const qin = await get('SELECT 1 AS x FROM bqueue WHERE uid=:u', { u: c.uid });
   const rows = qin ? [[B('❌ لغو انتظار', 'b:x', 'danger')]] : [[B(`🔥 پیدا کن${await ptag('pr_bjoin')}`, 'b:go')]];
   rows.push([B('🧪 تست و علاقه‌ها از نو', 'b:re'), HOME_BTN()]);
-  return show(c, '🔥 <b>بنفیت</b>\n\n' + `🧪 گرایش‌هات: ${mtxt(p.ori, ORI)}\nوصل می‌شی به: ${SEEK[p.bseek]}\n\n` + (qin ? '⏳ توی صف انتظاری...' : 'آماده‌ای؟') + '\n\n' + ADULT, K(...rows));
+  return show(c, '🔥 <b>بنفیت</b>\n\n' + `🧪 گرایش‌هات: ${mtxt(p.ori, ORI)}\nوصل می‌شی به: ${SEEK[p.bseek]}\n\n` + (qin ? '⏳ توی صف انتظاری...' : 'آماده‌ای؟') + '\n\n<b>دکمه‌ها:</b>\n🔥 <b>پیدا کن</b> — وصل می‌شی به یه نفر هم‌گرایش؛ چت ناشناس و یک‌بارمصرف\n🧪 <b>تست و علاقه‌ها از نو</b> — گرایش و علاقه‌هات رو عوض کن\n\n' + ADULT, K(...rows));
 }
 function bcard(o, shared) {
   const lines = ['🔥 <b>همدم پیدا شد!</b>\n', `${GEN[o.gender] || ''} · 🎂 ${o.age}`];

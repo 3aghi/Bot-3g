@@ -228,8 +228,8 @@ async function ownerView() {
   const rows = await all('SELECT uid,name,until,tier FROM sb_users WHERE allowed=1 ORDER BY ts DESC LIMIT 20');
   const connected = (await get("SELECT COUNT(*) AS n FROM sb_selfs WHERE conn<>''")).n;
   return [panel('👑 سلف روی ربات کارخانه', [`اکانت‌های متصل: ${connected}`, `فروش/استفاده برای سلف‌سازها: ${open ? 'روشن' : 'خاموش'}`, `دسترسی: ${pub ? 'برای همه باز' : 'فقط افراد مجاز'}`,
-    ...rows.map(r => `• <code>${r.uid}</code> ${esc(r.name)} — ${TIER_NAME[r.tier] || TIER_NAME.normal}${r.until ? ' تا ' + new Date(r.until * 1000).toISOString().slice(0, 10) : ''}`)]),
-  kb([btn(open ? '🟢 سلف روی ربات کارخانه: روشن' : '⚪️ سلف روی ربات کارخانه: خاموش', 'sb:on')], [btn(pub ? 'فقط افراد مجاز' : 'باز برای همه', 'sb:pub')],
+    '', '<b>دکمه‌ها:</b>', '🟢/⚪️ <b>روشن/خاموش</b> — سلف روی ربات کارخانه برای خریداران باز یا بسته شود', '🔒/🌐 <b>دسترسی</b> — فقط افراد مجاز یا همه بتوانند استفاده کنند', '➕ <b>دادن دسترسی</b> / ➖ <b>گرفتن دسترسی</b> — با آیدی عددی کاربر', '', ...rows.map(r => `• <code>${r.uid}</code> ${esc(r.name)} — ${TIER_NAME[r.tier] || TIER_NAME.normal}${r.until ? ' تا ' + new Date(r.until * 1000).toISOString().slice(0, 10) : ''}`)]),
+  kb([btn(open ? '🟢 روشن' : '⚪️ خاموش', 'sb:on')], [btn(pub ? '🔒 فقط افراد مجاز' : '🌐 باز برای همه', 'sb:pub')],
     [btn('➕ دادن دسترسی', 'sb:grant', 'success'), btn('➖ گرفتن دسترسی', 'sb:revoke', 'danger')], [btn('بازگشت', 'sb:home')])];
 }
 

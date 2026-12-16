@@ -18,7 +18,7 @@ export async function homeKb(uid) {
 export async function home(c, note = '') {
   const r = await user(c.uid);
   if (r && r.state !== 'chat') await setst(c.uid);
-  return show(c, (note ? note + '\n\n' : '') + `🎭 <b>به ربات چت ناشناس خوش اومدی!</b>\n\n🔗 لینک اختصاصی بگیر و پیام ناشناس دریافت کن\n💘 دوست‌یابی با پروفایل\n🔥 بنفیت (هم‌گرایش‌یابی)\n🤫 نجوا در گروه و کانال\n\nموجودی: <b>${await bal(c.uid)}</b> ${COIN}`, await homeKb(c.uid));
+  return show(c, (note ? note + '\n\n' : '') + `🎭 <b>به ربات چت ناشناس خوش اومدی!</b>\n\n<b>دکمه‌ها:</b>\n🔗 <b>لینک ناشناس من</b> — لینک اختصاصی بگیر؛ بقیه ناشناس بهت پیام می‌دن و جواب می‌دی\n💘 <b>دوست‌یابی</b> — با پروفایل و جستجو با آدم‌های هم‌سلیقه آشنا شو\n🔥 <b>بنفیت</b> — هم‌گرایش پیدا کن و یک‌بارمصرف ناشناس چت کن\n🤫 <b>نجوا</b> — پیام مخفی در گروه و کانال (فقط مخاطب می‌بیند)\n👤 <b>پروفایل من</b> — مشخصات و عکس خودت\n${COIN} <b>کیف پول و خرید</b> — موجودی و خرید سکه\n\nموجودی: <b>${await bal(c.uid)}</b> ${COIN}`, await homeKb(c.uid));
 }
 
 // ── لینک ناشناس ──
@@ -74,7 +74,7 @@ async function anonCb(c, r, parts) {
 }
 async function myLink(c) {
   const r = await user(c.uid), link = await linkOf(r.code), nb = Number((await get('SELECT COUNT(*) AS n FROM blocks WHERE owner=:o', { o: c.uid })).n);
-  return show(c, `🔗 <b>لینک ناشناس تو</b>\n\n<code>${link}</code>\n\nاین لینک رو توی بیو، چنل یا استوری بذار تا بقیه ناشناس بهت پیام بدن و بتونی جوابشون رو بدی.`,
+  return show(c, `🔗 <b>لینک ناشناس تو</b>\n\n<code>${link}</code>\n\nاین لینک رو توی بیو، چنل یا استوری بذار تا بقیه ناشناس بهت پیام بدن و بتونی جوابشون رو بدی.\n\n<b>دکمه‌ها:</b>\n📤 <b>اشتراک‌گذاری</b> — لینک رو برای دوستات بفرست\n🔄 <b>لینک جدید</b> — لینک قبلی باطل می‌شه و یکی تازه می‌گیری\n🚫 <b>بلاک‌شده‌ها</b> — کسانی که بلاک کردی؛ از اینجا آزادشون کن\n✏️ <b>متن خوشامد لینک</b> — پیامی که فرستنده بالای صفحهٔ نوشتن می‌بینه`,
     K([B('📤 اشتراک‌گذاری لینک', null, 'primary', `https://t.me/share/url?url=${encodeURIComponent(link)}`)], [B('🔄 لینک جدید', 'm:rl'), B(`🚫 بلاک‌شده‌ها (${nb})`, 'm:ub')], [B('✏️ متن خوشامد لینک', 'm:gr')], [HOME_BTN()]));
 }
 async function whisperInfo(c) {
