@@ -20,7 +20,7 @@ export async function createStarAd(owner, t, msgId, link, desc, stars, reward, b
 }
 export function starText(a) {
   const st = { open: '🟢 <b>فعال</b>', done: '✅ <b>تکمیل شد</b>', cancelled: '⛔ <b>بسته شد</b>' }[a.status] || a.status;
-  return P(`⭐ آگهی دونیت استارز #${a.id}`, `📣 کانال: <b>${esc(a.chat_title)}</b>`, `⭐ استارز موردنیاز: <b>${a.claimed}/${a.stars}</b>`, C.bar(a.claimed, a.stars), `🦄 پاداش هر ⭐: <b>${money(a.reward)}🦄</b>`, ...(a.description ? [`📝 ${esc(a.description)}`] : []), st);
+  return P(`⭐ آگهی دونیت استارز #${a.id}`, `📣 کانال: <b>${esc(a.chat_title)}</b>`, `⭐ استارز موردنیاز: <b>${a.claimed}/${a.stars}</b>`, C.bar(a.claimed, a.stars), `💎 پاداش هر ⭐: <b>${money(a.reward)}💎</b>`, ...(a.description ? [`📝 ${esc(a.description)}`] : []), st);
 }
 export async function starKb(a, inBot = false) {
   if (a.status !== 'open') return null; const un = (await C.me()).username, rows = [];
@@ -65,7 +65,7 @@ export async function closeStarAd(aid, status, reason, refundAllowed = true) {
 }
 export async function cancelStarAd(aid, reason, extra = '', refundAllowed = true) {
   const r = await closeStarAd(aid, 'cancelled', reason, refundAllowed); if (!r) return null;
-  let note = `⛔ آگهی استارز <b>#${aid}</b> برای «${esc(r.ad.chat_title)}» بسته شد.`; if (r.refund > 0) note += `\n💸 ${money(r.refund)}🦄 به موجودی شما برگشت.`; if (r.burned > 0) note += `\n🔥 ${money(r.burned)}🦄 باقی‌مانده طبق قوانین سوخت و برنگشت.`;
+  let note = `⛔ آگهی استارز <b>#${aid}</b> برای «${esc(r.ad.chat_title)}» بسته شد.`; if (r.refund > 0) note += `\n💸 ${money(r.refund)}💎 به موجودی شما برگشت.`; if (r.burned > 0) note += `\n🔥 ${money(r.burned)}💎 باقی‌مانده طبق قوانین سوخت و برنگشت.`;
   await pushStarCard(aid); await send(r.ad.owner_id, note + (extra ? '\n' + extra : '')); return r.refund;
 }
 /** از tick: بستن آگهی‌های منقضی (بازگشت باقی‌مانده). */
@@ -83,8 +83,8 @@ const CANCEL = () => K([B('❌ انصراف', 'order:new', 'danger')]);
 async function ensureOn(c) { if ((await F('stars_enabled')) && (await loggedIn())) return true; await answer(c.q, 'آگهی‌های استارز فعلاً غیرفعال است.', true); return false; }
 async function info(c) {
   if (!(await ensureOn(c))) return; await answer(c.q);
-  return show(c, P('⭐ دونیت استارز', '<b>📋 شرایط و قوانین</b>', '• شما آگهی ثبت می‌کنید؛ کاربران ربات روی پست کانال شما به‌دلخواه ⭐ می‌دهند و از موجودی آگهی 🦄 می‌گیرند.', '• کانال باید یوزرنیم عمومی داشته باشد و ربات هم ادمین آن باشد.',
-    `• تعداد ⭐ و پاداش هر ⭐ را خودتان تعیین می‌کنید (حداقل پاداش هر ⭐: <b>${money(await Sf('stars_min_reward'))}🦄</b>).`, '• هزینه موقع ثبت از یونی شما کم می‌شود؛ باقی‌ماندهٔ آگهی ناتمام طبق قانون ربات برمی‌گردد.', '• ربات با اکانت خودش می‌بیند چه کسی ⭐ داده؛ دونیت‌های «ناشناس» دیده نمی‌شوند.'),
+  return show(c, P('⭐ دونیت استارز', '<b>📋 شرایط و قوانین</b>', '• شما آگهی ثبت می‌کنید؛ کاربران ربات روی پست کانال شما به‌دلخواه ⭐ می‌دهند و از موجودی آگهی 💎 می‌گیرند.', '• کانال باید یوزرنیم عمومی داشته باشد و ربات هم ادمین آن باشد.',
+    `• تعداد ⭐ و پاداش هر ⭐ را خودتان تعیین می‌کنید (حداقل پاداش هر ⭐: <b>${money(await Sf('stars_min_reward'))}💎</b>).`, '• هزینه موقع ثبت از 💎 شما کم می‌شود؛ باقی‌ماندهٔ آگهی ناتمام طبق قانون ربات برمی‌گردد.', '• ربات با اکانت خودش می‌بیند چه کسی ⭐ داده؛ دونیت‌های «ناشناس» دیده نمی‌شوند.'),
     K([B('✅ ادامه و ثبت آگهی', 'star:new', 'success')], [B('🔙 بازگشت', 'order:new', 'danger')]));
 }
 async function newAd(c) {
@@ -105,14 +105,14 @@ async function prepare(uid, linkText) {
 export async function starText_(c, m) { // ورودی‌های متنی FSM؛ true اگر مصرف شد
   const s = await st(c.uid), text = (m.text || '').trim(); if (!s?.s?.startsWith('star_')) return false;
   if (s.s === 'star_link') { const [err, d] = await prepare(c.uid, text); if (err) return send(c.chat, err, CANCEL()); await stSet(c.uid, 'star_qty', d); const mn = Math.round(await Sf('stars_min_qty')), mx = Math.round(await Sf('stars_max_qty'));
-    return send(c.chat, P('🔢 تعداد استارز', `📣 کانال: <b>${esc(d.t.title)}</b>`, `🦄 موجودی شما: <b>${money(await C.bal(c.uid))}🦄</b>`, `حداقل: <b>${mn}</b> | حداکثر: <b>${mx}</b>`, { hint: 'چند ⭐ می‌خواهید روی این پست بگیرید؟ (عدد)' }), CANCEL()); }
+    return send(c.chat, P('🔢 تعداد استارز', `📣 کانال: <b>${esc(d.t.title)}</b>`, `💎 موجودی شما: <b>${money(await C.bal(c.uid))}💎</b>`, `حداقل: <b>${mn}</b> | حداکثر: <b>${mx}</b>`, { hint: 'چند ⭐ می‌خواهید روی این پست بگیرید؟ (عدد)' }), CANCEL()); }
   if (s.s === 'star_qty') { const q = fint(text), mn = Math.round(await Sf('stars_min_qty')), mx = Math.round(await Sf('stars_max_qty')); if (q === null || q < mn || q > mx) return send(c.chat, `❌ تعداد باید عدد صحیح بین ${mn} و ${mx} باشد.`);
-    await stSet(c.uid, 'star_price', { ...s.d, qty: q }); const mr = await Sf('stars_min_reward'); return send(c.chat, P('🦄 پاداش هر ⭐', `حداقل مجاز: <b>${money(mr)}🦄</b> برای هر ⭐`, await C.cancelNotice() || null, { hint: 'هر کاربر برای هر ⭐ چند 🦄 بگیرد؟' }), CANCEL()); }
-  if (s.s === 'star_price') { const p = fnum(text), mr = await Sf('stars_min_reward'); if (p === null || p < mr - 1e-9 || p > 100000) return send(c.chat, `❌ پاداش هر ⭐ باید حداقل ${money(mr)}🦄 باشد.`);
+    await stSet(c.uid, 'star_price', { ...s.d, qty: q }); const mr = await Sf('stars_min_reward'); return send(c.chat, P('💎 پاداش هر ⭐', `حداقل مجاز: <b>${money(mr)}💎</b> برای هر ⭐`, await C.cancelNotice() || null, { hint: 'هر کاربر برای هر ⭐ چند 💎 بگیرد؟' }), CANCEL()); }
+  if (s.s === 'star_price') { const p = fnum(text), mr = await Sf('stars_min_reward'); if (p === null || p < mr - 1e-9 || p > 100000) return send(c.chat, `❌ پاداش هر ⭐ باید حداقل ${money(mr)}💎 باشد.`);
     await stSet(c.uid, 'star_desc', { ...s.d, price: p }); return send(c.chat, P('📝 توضیحات', { hint: 'توضیح کوتاه بنویسید یا «-» بفرستید.' }), CANCEL()); }
   if (s.s === 'star_desc') { const d = { ...s.d, desc: text === '-' ? '' : text.slice(0, 200) }; await stSet(c.uid, 'star_confirm', d); const total = Math.round(d.qty * d.price * 1e6) / 1e6, have = await C.bal(c.uid), enough = have + 1e-9 >= total;
-    return send(c.chat, P('🧾 تأیید آگهی استارز', `📣 کانال: <b>${esc(d.t.title)}</b>`, `📎 پست: ${esc(d.link)}`, `⭐ تعداد: <b>${d.qty}</b>`, `🦄 پاداش هر ⭐: <b>${money(d.price)}🦄</b>`, `🧾 هزینهٔ کل: <b>${money(total)}🦄</b>`, `🦄 موجودی شما: <b>${money(have)}🦄</b>`, ...(d.desc ? [`📝 ${esc(d.desc)}`] : []),
-      '⚠️ ⭐هایی که از قبل روی پست هست هم حساب می‌شود؛ بهتر است پست تازه باشد.', await C.cancelNotice(), { hint: enough ? 'با تأیید، هزینه از موجودی کم می‌شود.' : `❌ موجودی کافی نیست؛ ${money(total - have)}🦄 کم دارید.` }), enough ? K([B('🟢 تأیید و انتشار', 'star:ok', 'success'), B('🔴 لغو', 'home', 'danger')]) : CANCEL()); }
+    return send(c.chat, P('🧾 تأیید آگهی استارز', `📣 کانال: <b>${esc(d.t.title)}</b>`, `📎 پست: ${esc(d.link)}`, `⭐ تعداد: <b>${d.qty}</b>`, `💎 پاداش هر ⭐: <b>${money(d.price)}💎</b>`, `🧾 هزینهٔ کل: <b>${money(total)}💎</b>`, `💎 موجودی شما: <b>${money(have)}💎</b>`, ...(d.desc ? [`📝 ${esc(d.desc)}`] : []),
+      '⚠️ ⭐هایی که از قبل روی پست هست هم حساب می‌شود؛ بهتر است پست تازه باشد.', await C.cancelNotice(), { hint: enough ? 'با تأیید، هزینه از موجودی کم می‌شود.' : `❌ موجودی کافی نیست؛ ${money(total - have)}💎 کم دارید.` }), enough ? K([B('🟢 تأیید و انتشار', 'star:ok', 'success'), B('🔴 لغو', 'home', 'danger')]) : CANCEL()); }
   return false;
 }
 async function confirm(c) {
@@ -121,7 +121,7 @@ async function confirm(c) {
   const [ok, why] = await C.botAdminState(d.t.id); if (!ok) return answer(c.q, '❌ ' + why, true);
   const aid = await createStarAd(c.uid, d.t, d.msg, d.link, d.desc, d.qty, d.price, 0); if (!aid) return answer(c.q, '❌ موجودی کافی نیست.', true);
   await kvDel(`st:${c.uid}`); const posted = await postStarReceipt(aid); await C.audit(c.uid, 'star_ad_create', `${aid}:${d.t.id}/${d.msg} ${d.qty}x${d.price}`);
-  await answer(c.q, '✅ آگهی منتشر شد'); await show(c, P('✅ آگهی استارز ثبت شد', `شمارهٔ آگهی: <b>#${aid}</b>`, `🧾 ${money(d.qty * d.price)}🦄 از موجودی کسر شد`, posted ? '📢 در کانال آگهی‌ها منتشر شد' : '⚠️ کانال آگهی‌ها تنظیم نشده؛ آگهی فقط در بخش «⭐ آگهی‌های استارز» ربات دیده می‌شود.'), K([B('⭐ مشاهدهٔ آگهی', `star:mview:${aid}`)], [C.HOME()]));
+  await answer(c.q, '✅ آگهی منتشر شد'); await show(c, P('✅ آگهی استارز ثبت شد', `شمارهٔ آگهی: <b>#${aid}</b>`, `🧾 ${money(d.qty * d.price)}💎 از موجودی کسر شد`, posted ? '📢 در کانال آگهی‌ها منتشر شد' : '⚠️ کانال آگهی‌ها تنظیم نشده؛ آگهی فقط در بخش «⭐ آگهی‌های استارز» ربات دیده می‌شود.'), K([B('⭐ مشاهدهٔ آگهی', `star:mview:${aid}`)], [C.HOME()]));
   await C.announceLevel(c.uid);
 }
 async function list(c, page) {
@@ -129,7 +129,7 @@ async function list(c, page) {
   const cond = "a.status='open' AND a.owner_id!=:u AND a.id NOT IN (SELECT ad_id FROM star_claims WHERE user_id=:u AND status='paid')";
   const tot = Number((await get(`SELECT COUNT(*) AS n FROM star_ads a WHERE ${cond}`, { u: uid })).n), rows = await all(`SELECT * FROM star_ads a WHERE ${cond} ORDER BY a.id DESC LIMIT :l OFFSET :o`, { u: uid, l: PP, o: page * PP });
   const nav = [page > 0 ? B('◀️', `star:list:${page - 1}`) : null, (page + 1) * PP < tot ? B('▶️', `star:list:${page + 1}`) : null].filter(Boolean);
-  return show(c, P(`⭐ آگهی‌های استارز (${tot})`, rows.length ? 'روی آگهی بزنید، بعد «ثبت دونیت» و روی پست ⭐ بدهید تا 🦄 بگیرید.' : 'فعلاً آگهی باز نیست.'), K(...rows.map(a => [B(`⭐ #${a.id} · ${a.claimed}/${a.stars} · ${money(a.reward)}🦄/⭐ · ${a.chat_title.slice(0, 14)}`, `star:open:${a.id}`)]), ...(nav.length ? [nav] : []), [B('🔙 بازگشت', 'free:menu', 'danger')]));
+  return show(c, P(`⭐ آگهی‌های استارز (${tot})`, rows.length ? 'روی آگهی بزنید، بعد «ثبت دونیت» و روی پست ⭐ بدهید تا 💎 بگیرید.' : 'فعلاً آگهی باز نیست.'), K(...rows.map(a => [B(`⭐ #${a.id} · ${a.claimed}/${a.stars} · ${money(a.reward)}💎/⭐ · ${a.chat_title.slice(0, 14)}`, `star:open:${a.id}`)]), ...(nav.length ? [nav] : []), [B('🔙 بازگشت', 'free:menu', 'danger')]));
 }
 async function openAd(c, aid) {
   const a = await starRow(aid); if (!a) return answer(c.q, 'آگهی پیدا نشد.', true); await answer(c.q);
@@ -146,8 +146,8 @@ async function check(c, aid) {
   if (!(await ensureOn(c))) return; if (!(await C.user(c.uid))) await C.upsert(c.q.from); const r = await starCheckPay(aid, c.uid);
   if (r.code === 'already') return answer(c.q, `✅ پاداش ${r.paid_stars}⭐ قبلاً به شما داده شده.`, true);
   if (r.code !== 'paid') return answer(c.q, CHK[r.code] || 'خطا', true);
-  await answer(c.q, `🎉 +${money(r.amount)}🦄`);
-  await send(c.chat, P('✅ پاداش دونیت', `⭐ ${r.give} استارز برای «${esc(r.ad.chat_title)}» تأیید شد.`, `🦄 <b>+${money(r.amount)}🦄</b>${r.bonus > 0 ? ` (+${money(r.bonus)}🦄 بونوس سطح)` : ''}`), K([C.HOME()]));
+  await answer(c.q, `🎉 +${money(r.amount)}💎`);
+  await send(c.chat, P('✅ پاداش دونیت', `⭐ ${r.give} استارز برای «${esc(r.ad.chat_title)}» تأیید شد.`, `💎 <b>+${money(r.amount)}💎</b>${r.bonus > 0 ? ` (+${money(r.bonus)}💎 بونوس سطح)` : ''}`), K([C.HOME()]));
   await C.announceLevel(c.uid);
 }
 async function mine(c) {

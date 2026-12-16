@@ -32,7 +32,7 @@ export const enabled = async () => (await F('ref_traits_enabled')) && (await rul
 export async function rulesText() {
   const rs = await rules(); if (!rs.length) return '';
   const lines = [];
-  for (const [k, l] of Object.entries(KINDS)) { const x = rs.filter(r => r.kind === k); if (x.length) { lines.push(`<b>${l}</b>`); for (const r of x) lines.push(`├ ${rangeTxt(r)} ← <b>${money(r.reward)}🦄</b>`); } }
+  for (const [k, l] of Object.entries(KINDS)) { const x = rs.filter(r => r.kind === k); if (x.length) { lines.push(`<b>${l}</b>`); for (const r of x) lines.push(`├ ${rangeTxt(r)} ← <b>${money(r.reward)}💎</b>`); } }
   return lines.join('\n');
 }
 export async function hint() { return (await enabled()) ? '🎁 اگر دوستتان گیفت (NFT یا معمولی) یا لول تلگرامی بالا داشته باشد پاداش ویژه هم می‌گیرید.' : ''; }
@@ -68,8 +68,8 @@ export async function settle(uid) {
   if ([...need].some(k => t[k] === null) && row.tries + 1 < MAX_TRIES) return 0;
   const r = await payTraits(uid, t); if (!r || r[1] <= 0) return 0;
   const [ref, total, ms, bonus] = r;
-  const lines = [`🎁 دوستتان <a href="tg://user?id=${uid}">${esc(u.first_name || uid)}</a> ویژگی‌های ارزشمندی دارد و پاداش ویژه گرفتید:`, ...ms.map(([x, rw]) => `• ${KINDS[x.kind]} (${rangeTxt(x)}): <b>+${money(rw)}🦄</b>`)];
-  if (bonus > 0) lines.push(`🏅 بونوس سطح: <b>+${money(bonus)}🦄</b>`);
+  const lines = [`🎁 دوستتان <a href="tg://user?id=${uid}">${esc(u.first_name || uid)}</a> ویژگی‌های ارزشمندی دارد و پاداش ویژه گرفتید:`, ...ms.map(([x, rw]) => `• ${KINDS[x.kind]} (${rangeTxt(x)}): <b>+${money(rw)}💎</b>`)];
+  if (bonus > 0) lines.push(`🏅 بونوس سطح: <b>+${money(bonus)}💎</b>`);
   await send(ref, lines.join('\n')); await C.announceLevel(ref);
   return total;
 }
@@ -99,7 +99,7 @@ export async function rulesCb(c, a, V) {
   else if (a[2] === 'del') { await delRule(Number(a[3])); await C.audit(uid, 'rule_del', a[3]); }
   else if (a[2] === 'add' && KINDS[a[3]]) {
     await kvSet(`st:${uid}`, { s: 'arule', d: { kind: a[3] } }, 7200);
-    const ex = a[3] === 'level' ? 'مثال: <code>10 0 5</code> یعنی لول ۱۰ به بالا ۵🦄' : 'مثال: <code>3 0 4</code> یعنی ۳ گیفت یا بیشتر ۴🦄';
+    const ex = a[3] === 'level' ? 'مثال: <code>10 0 5</code> یعنی لول ۱۰ به بالا ۵💎' : 'مثال: <code>3 0 4</code> یعنی ۳ گیفت یا بیشتر ۴💎';
     return V(P('➕ قانون ' + KINDS[a[3]], 'سه عدد بفرستید: <b>از  تا  پاداش</b> (تا=۰ یعنی بدون سقف)', ex), K([B('🔙', 'admin:rules', 'danger')]));
   }
   const [t, k] = await rulesView(); return V(t, k);

@@ -1,4 +1,4 @@
-// هستهٔ ممبرگیر (پورت member13_db/core/levels): کاربر، یونی، سطح، شرایط ورود، آگهی و پاداش.
+// هستهٔ ممبرگیر (پورت member13_db/core/levels): کاربر، 💎، سطح، شرایط ورود، آگهی و پاداش.
 import { all, get, run, now, esc, btn, kb, panel as kpanel, send, edit, answer, tg, getS, putS, flag as kflag, kvGet, kvSet, kvDel, botUsername, ownerId, randomChars, planTier } from './kit.js';
 import { GJ_URL, GJ_SECRET, FACTORY_BOT_ID } from '../config.js';
 import { fetch } from 'sdk';
@@ -123,8 +123,8 @@ export async function announceLevel(uid) {
   let res; try { res = await refreshLevel(uid); } catch { return null; }
   if (res.new.length) {
     const total = res.new.reduce((a, [, g]) => a + g, 0), pct = await pctEff(res.level), lines = [`🏅 تبریک! به <b>سطح ${res.level}</b> رسیدید.`];
-    if (total > 0) lines.push(`🎁 هدیهٔ سطح: <b>${money(total)}🦄</b> به موجودی شما اضافه شد.`);
-    if (pct > 0) lines.push(`✨ از حالا روی هر یونیِ رایگان <b>${money(pct)}٪</b> بونوس می‌گیرید.`);
+    if (total > 0) lines.push(`🎁 هدیهٔ سطح: <b>${money(total)}💎</b> به موجودی شما اضافه شد.`);
+    if (pct > 0) lines.push(`✨ از حالا روی هر 💎 رایگان <b>${money(pct)}٪</b> بونوس می‌گیرید.`);
     await send(uid, P('🏅 ارتقای سطح', ...lines), K([B('🏅 سطح من', 'lvl:me', 'success')], [HOME()]));
   }
   return res;
@@ -264,7 +264,7 @@ export const orderRow = id => get('SELECT * FROM orders WHERE id=:i', { i: id })
 export const filled = o => o.quantity - o.remaining;
 const STATUS = { open: '🟢 <b>فعال</b>', done: '✅ <b>تکمیل شد</b> — لینک این آگهی غیرفعال شد', cancelled: '⛔ <b>بسته شد</b> — لینک این آگهی غیرفعال شد' };
 export function orderText(o, steps = true) {
-  const f = filled(o), lines = [`🎯 ${o.target_type === 'channel' ? 'کانال' : 'گروه'}: <b>${esc(o.target_title)}</b>`, `🦄 پاداش هر عضو: <b>${money(o.price_per_member)}🦄</b>`, `👥 پیشرفت: <b>${f}/${o.quantity}</b>`, bar(f, o.quantity)];
+  const f = filled(o), lines = [`🎯 ${o.target_type === 'channel' ? 'کانال' : 'گروه'}: <b>${esc(o.target_title)}</b>`, `💎 پاداش هر عضو: <b>${money(o.price_per_member)}💎</b>`, `👥 پیشرفت: <b>${f}/${o.quantity}</b>`, bar(f, o.quantity)];
   if (o.description) lines.push(`📝 ${esc(o.description)}`);
   lines.push(STATUS[o.status] || o.status);
   return P(`📢 آگهی عضویت #${o.id}`, ...lines, steps && o.status === 'open' ? { hint: '① روی «عضویت» بزنید و جوین شوید\n② برگردید و «دریافت پاداش» را بزنید' } : {});
@@ -272,7 +272,7 @@ export function orderText(o, steps = true) {
 export function orderKb(o, uname, inBot = false, back = null) {
   const rows = [];
   if (o.status === 'open') {
-    const top = []; if (o.invite_link) top.push(B('🟢 عضویت در ' + (o.target_type === 'channel' ? 'کانال' : 'گروه'), null, 'success', o.invite_link)); top.push(B('🦄 دریافت پاداش', `claim:${o.id}`));
+    const top = []; if (o.invite_link) top.push(B('🟢 عضویت در ' + (o.target_type === 'channel' ? 'کانال' : 'گروه'), null, 'success', o.invite_link)); top.push(B('💎 دریافت پاداش', `claim:${o.id}`));
     rows.push(top); const sec = [];
     if (!inBot && uname) { sec.push(B('🤖 ورود به ربات', null, 'primary', `https://t.me/${uname}?start=ad_${o.id}`)); sec.push(B('🚩 گزارش', null, 'danger', `https://t.me/${uname}?start=rep_${o.id}`)); }
     if (inBot) { sec.push(B('🚩 گزارش', `ad:report:${o.id}`, 'danger')); if (back) sec.push(B('🔙 بازگشت', back, 'danger')); }
@@ -337,7 +337,7 @@ export async function finishOrder(oid, extra = '') {
 }
 export async function cancelOrder(oid, reason, extra = '', refundAllowed = true) {
   const r = await closeOrder(oid, 'cancelled', reason, refundAllowed); if (!r) return null;
-  let note = r.refund > 0 ? `💸 ${money(r.refund)}🦄 به موجودی شما برگشت.` : ''; if (r.burned > 0) note += `🔥 ${money(r.burned)}🦄 باقی‌مانده طبق قوانین سوخت و برنگشت.`;
+  let note = r.refund > 0 ? `💸 ${money(r.refund)}💎 به موجودی شما برگشت.` : ''; if (r.burned > 0) note += `🔥 ${money(r.burned)}💎 باقی‌مانده طبق قوانین سوخت و برنگشت.`;
   await finishOrder(oid, (note + (extra ? '\n' + extra : '')).trim()); return r.refund;
 }
 export async function blockChatAndClose(chat, title = '') {
@@ -346,7 +346,7 @@ export async function blockChatAndClose(chat, title = '') {
   try { await (await import('./mg_star.js')).closeStarForChat(chat, 'chat_blocked', 'این کانال توسط مدیریت مسدود شد.'); } catch {}
   return n;
 }
-export const cancelNotice = async () => ((await F('user_cancel_refund')) ? '💸 اگر خودتان آگهی را لغو کنید، یونیِ باقی‌ماندهٔ آگهی به موجودی‌تان برمی‌گردد.' : '🔥 اگر خودتان آگهی را لغو کنید، یونیِ باقی‌مانده <b>برنمی‌گردد</b>.');
+export const cancelNotice = async () => ((await F('user_cancel_refund')) ? '💸 اگر خودتان آگهی را لغو کنید، 💎 باقی‌ماندهٔ آگهی به موجودی‌تان برمی‌گردد.' : '🔥 اگر خودتان آگهی را لغو کنید، 💎 باقی‌مانده <b>برنمی‌گردد</b>.');
 export const cancelRefundOk = async (actor, owner) => (actor !== owner ? true : await F('user_cancel_refund'));
 export { OWNER } from './kit.js'; // مقدار ثابت config؛ در کد از ownerId() استفاده شود
 

@@ -5,17 +5,17 @@ import * as T from './mg_traits.js';
 import { show, stGet, stSet, stClear, sendBanner } from './mg_user.js';
 const { all, get, run, now, esc, send, answer, tg, getS, putS, kvGet, kvSet, kvDel, ownerId, money, B, K, P, HOME, S, Sf, F, user, isAdmin } = C;
 
-const NUM = [['referral_reward', '👥 پاداش هر دعوت (🦄)'], ['referral_premium_bonus', '⭐ پاداش اضافهٔ دعوت پرمیوم (🦄)'], ['first_login_reward', '🎁 پاداش ورود (🦄)'], ['daily_reward_amount', '🎁 مقدار جایزهٔ روزانه (🦄)'], ['level_bonus_mult', '🏅 ضریب بونوس سطح‌ها'],
-  ['transfer_fee_pct', '💸 کارمزد انتقال (٪)'], ['transfer_min', '🔄 حداقل انتقال (🦄)'], ['member_min_price', '📉 حداقل قیمت هر عضو'], ['member_max_price', '📈 حداکثر قیمت هر عضو'], ['member_min_qty', '🔻 حداقل تعداد آگهی'], ['member_max_qty', '🔺 حداکثر تعداد آگهی'],
-  ['tax_pct', '🏛 مالیات سفارش (٪، سوخت)'], ['order_expiry_minutes', '⏳ مهلت آگهی (دقیقه؛ ۰=ندارد)'], ['reaction_price_10', '👍 قیمت ری‌اکشن معمولی (هر ۱۰ تا)'], ['reaction_premium_price_10', '👑 قیمت ری‌اکشن پرمیوم (هر ۱۰ تا)'], ['reaction_max_quantity', '❤️ حداکثر تعداد ری‌اکشن هر سفارش'], ['reaction_tax_pct', '❤️ مالیات ری‌اکشن (٪)'], ['qm_price', '⚡ قیمت هر عضو در سفارش سریع'], ['qm_tax_pct', '⚡ مالیات سفارش سریع (٪)'], ['ton_rate', '💱 نرخ: هر 1 TON چند 🦄'], ['ton_min', '📉 حداقل واریز TON'], ['stars_min_reward', '⭐ حداقل پاداش هر ⭐ (🦄)'], ['stars_min_qty', '⭐ حداقل تعداد ⭐ آگهی'], ['stars_max_qty', '⭐ حداکثر تعداد ⭐ آگهی'], ['stars_claim_minutes', '⭐ مهلت دونیت پس از ثبت‌نام (دقیقه)']];
-const FLAGS = [['reaction_orders_enabled', '❤️ سفارش ری‌اکشن'], ['stars_enabled', '⭐ آگهی دونیت استارز (نیازمند اکانت)'], ['levels_enabled', '🏅 سطح‌ها و بونوس (نیازمند اکانت)'], ['strict_join', '🛡 پاداش فقط برای عضو جدید از لینک آگهی'], ['daily_reward_enabled', '🎁 جایزهٔ روزانه'], ['daily_auto_enabled', '📨 ارسال خودکار جایزهٔ روزانه (ساعت ۰۰:۰۵ تهران)'], ['transfer_enabled', '🔄 انتقال بین کاربران'], ['user_cancel_refund', '💸 بازگشت یونی با لغو توسط خود کاربر'], ['order_expire_refund', '↩️ بازگشت یونی آگهی منقضی'], ['levels_enabled', '🏅 سطح‌ها'],
-  ['join_required_enabled', '📢 جوین اجباری'], ['captcha_enabled', '🧩 کپچا'], ['phone_enabled', '📱 تأیید شماره'], ['ton_enabled', '🦄 شارژ با TON']];
+const NUM = [['referral_reward', '👥 پاداش هر دعوت (💎)'], ['referral_premium_bonus', '⭐ پاداش اضافهٔ دعوت پرمیوم (💎)'], ['first_login_reward', '🎁 پاداش ورود (💎)'], ['daily_reward_amount', '🎁 مقدار جایزهٔ روزانه (💎)'], ['level_bonus_mult', '🏅 ضریب بونوس سطح‌ها'],
+  ['transfer_fee_pct', '💸 کارمزد انتقال (٪)'], ['transfer_min', '🔄 حداقل انتقال (💎)'], ['member_min_price', '📉 حداقل قیمت هر عضو'], ['member_max_price', '📈 حداکثر قیمت هر عضو'], ['member_min_qty', '🔻 حداقل تعداد آگهی'], ['member_max_qty', '🔺 حداکثر تعداد آگهی'],
+  ['tax_pct', '🏛 مالیات سفارش (٪، سوخت)'], ['order_expiry_minutes', '⏳ مهلت آگهی (دقیقه؛ ۰=ندارد)'], ['reaction_price_10', '👍 قیمت ری‌اکشن معمولی (هر ۱۰ تا)'], ['reaction_premium_price_10', '👑 قیمت ری‌اکشن پرمیوم (هر ۱۰ تا)'], ['reaction_max_quantity', '❤️ حداکثر تعداد ری‌اکشن هر سفارش'], ['reaction_tax_pct', '❤️ مالیات ری‌اکشن (٪)'], ['qm_price', '⚡ قیمت هر عضو در سفارش سریع'], ['qm_tax_pct', '⚡ مالیات سفارش سریع (٪)'], ['ton_rate', '💱 نرخ: هر 1 TON چند 💎'], ['ton_min', '📉 حداقل واریز TON'], ['stars_min_reward', '⭐ حداقل پاداش هر ⭐ (💎)'], ['stars_min_qty', '⭐ حداقل تعداد ⭐ آگهی'], ['stars_max_qty', '⭐ حداکثر تعداد ⭐ آگهی'], ['stars_claim_minutes', '⭐ مهلت دونیت پس از ثبت‌نام (دقیقه)']];
+const FLAGS = [['reaction_orders_enabled', '❤️ سفارش ری‌اکشن'], ['stars_enabled', '⭐ آگهی دونیت استارز (نیازمند اکانت)'], ['levels_enabled', '🏅 سطح‌ها و بونوس (نیازمند اکانت)'], ['strict_join', '🛡 پاداش فقط برای عضو جدید از لینک آگهی'], ['daily_reward_enabled', '🎁 جایزهٔ روزانه'], ['daily_auto_enabled', '📨 ارسال خودکار جایزهٔ روزانه (ساعت ۰۰:۰۵ تهران)'], ['transfer_enabled', '🔄 انتقال بین کاربران'], ['user_cancel_refund', '💸 بازگشت 💎 با لغو توسط خود کاربر'], ['order_expire_refund', '↩️ بازگشت 💎 آگهی منقضی'], ['levels_enabled', '🏅 سطح‌ها'],
+  ['join_required_enabled', '📢 جوین اجباری'], ['captcha_enabled', '🧩 کپچا'], ['phone_enabled', '📱 تأیید شماره'], ['ton_enabled', '💎 شارژ با TON']];
 const TXT = { daily_reward_text: '📝 متن جایزهٔ روزانه', ton_address: '👛 آدرس کیف پول TON', toncenter_key: '🔑 کلید toncenter (اختیاری)', support_target: '🆘 پشتیبانی (@یوزرنیم/لینک/آیدی)', qm_packs: '⚡ بسته‌های سفارش سریع (مثل 10,25,100)' };
 // تنظیم پیشنهادی: نقطهٔ شروع است، نه نتیجهٔ آزمایش روی کاربر واقعی.
 const PRESET = [['referral_reward', 2], ['referral_premium_bonus', 2], ['first_login_reward', 1], ['daily_reward_amount', 0.5], ['member_min_price', 0.5], ['qm_price', 1], ['qm_tax_pct', 15]];
 async function adviceView(note = null) {
   const lines = []; for (const [k, v] of PRESET) { const cur = await Sf(k); lines.push(`${Math.abs(cur - v) < 1e-9 ? '✅' : '➜'} ${NUM.find(n => n[0] === k)[1]}: الان <b>${money(cur)}</b> ← پیشنهاد <b>${money(v)}</b>`); }
-  return [P('💡 تنظیم پیشنهادی', note, ...lines, { hint: 'این اعداد نقطهٔ شروع‌اند (با فرض هر ۱ TON = ۱۰۰۰ 🦄). دکمهٔ اعمال فقط همین مقدارها را عوض می‌کند.' }), K([B('✅ اعمال تنظیمات پیشنهادی', 'admin:advice:ok', 'success')], [B('🔙 بازگشت', 'admin:money', 'danger')])];
+  return [P('💡 تنظیم پیشنهادی', note, ...lines, { hint: 'این اعداد نقطهٔ شروع‌اند (با فرض هر ۱ TON = ۱۰۰۰ 💎). دکمهٔ اعمال فقط همین مقدارها را عوض می‌کند.' }), K([B('✅ اعمال تنظیمات پیشنهادی', 'admin:advice:ok', 'success')], [B('🔙 بازگشت', 'admin:money', 'danger')])];
 }
 async function bannerView(note = null) {
   return [P('🖼 بنر دعوت', note, `متن: ${(await getS('banner_text', '')) ? 'دلخواه ✓' : 'پیش‌فرض'}`, `عکس: ${(await getS('banner_photo', '')) ? 'دارد ✓' : 'ندارد'}`, { hint: 'لینک دعوت هر کاربر خودکار زیر متن اضافه می‌شود.' }),
@@ -27,7 +27,7 @@ async function homeView() {
   const n = async (q, p) => Number((await get(q, p)).n || 0), t24 = now() - 86400;
   const st = { users: await n('SELECT COUNT(*) AS n FROM users'), a24: await n('SELECT COUNT(*) AS n FROM users WHERE last_seen>:t', { t: t24 }), open: await n("SELECT COUNT(*) AS n FROM orders WHERE status='open'"), done: await n("SELECT COUNT(*) AS n FROM orders WHERE status='done'"),
     joins: await n('SELECT COUNT(*) AS n FROM order_claims'), paid: await n("SELECT COALESCE(SUM(amount),0) AS n FROM transactions WHERE kind='member_earning'"), bal: await n('SELECT COALESCE(SUM(balance),0) AS n FROM users'), ton: await n("SELECT COALESCE(SUM(usd),0) AS n FROM ton_tx WHERE status='paid'"), ban: await n('SELECT COUNT(*) AS n FROM users WHERE banned=1'), bl: await n('SELECT COUNT(*) AS n FROM blocked_chats') };
-  return [P('⚙️ پنل مالک ممبرگیری', `👥 کاربران: <b>${st.users}</b> | فعال ۲۴ساعت: <b>${st.a24}</b>`, `📦 آگهی باز: <b>${st.open}</b> | تکمیل‌شده: <b>${st.done}</b>`, `✅ عضویت‌های تأییدشده: <b>${st.joins}</b> | پرداختی به اعضا: <b>${money(st.paid)}🦄</b>`, `💳 مجموع موجودی کاربران: <b>${money(st.bal)}🦄</b> | شارژ TON: <b>${money(st.ton)}🦄</b>`, `🚫 کاربر مسدود: <b>${st.ban}</b> | چت مسدود: <b>${st.bl}</b>`),
+  return [P('⚙️ پنل مالک ممبرگیری', `👥 کاربران: <b>${st.users}</b> | فعال ۲۴ساعت: <b>${st.a24}</b>`, `📦 آگهی باز: <b>${st.open}</b> | تکمیل‌شده: <b>${st.done}</b>`, `✅ عضویت‌های تأییدشده: <b>${st.joins}</b> | پرداختی به اعضا: <b>${money(st.paid)}💎</b>`, `💳 مجموع موجودی کاربران: <b>${money(st.bal)}💎</b> | شارژ TON: <b>${money(st.ton)}💎</b>`, `🚫 کاربر مسدود: <b>${st.ban}</b> | چت مسدود: <b>${st.bl}</b>`),
     K([B('👤 کاربران', 'admin:user'), B('📦 آگهی‌ها', 'admin:orders')], [B('🎁 اعداد و پاداش‌ها', 'admin:money', 'success'), B('⚙️ تنظیمات', 'admin:settings', 'success')], [B('🖼 بنر دعوت', 'admin:banner'), ...((await hasCreds()) ? [B('🎁 پاداش گیفت/لول', 'admin:rules')] : []), B('🏷 مقایسهٔ نسخه‌ها', 'admin:plans')], [B('📢 جوین اجباری', 'admin:gates'), B('🧾 کانال آگهی‌ها', 'admin:receipt')], [B('🚫 چت‌های مسدود', 'admin:blocks'), B('🧾 لاگ', 'admin:audit')], [B('📣 پیام همگانی', 'admin:bc'), ...(ownerId() ? [B('🛡 ادمین‌ها', 'admin:admins')] : [])], ...(ownerId() === 0 || !(await hasCreds()) ? [] : [[B('👤 اکانت (نسخهٔ حرفه‌ای)', 'admin:acct')]]), [B('🏠 منوی کاربری', 'home', 'danger')])];
 }
 async function moneyView() { const rows = []; for (const [k, l] of NUM) rows.push([B(`${l}: ${money(await Sf(k))}`.slice(0, 60), `admin:set:${k}`)]); rows.push([B('📋 مدیریت سطح‌ها (هدیه و درصد)', 'admin:lvl:0', 'primary')], [B('💡 تنظیم پیشنهادی', 'admin:advice', 'success')], [B('🔙 پنل', 'admin:home', 'danger')]); return [P('🎁 اعداد و پاداش‌ها', 'روی هر مورد بزنید و عدد جدید را بفرستید.'), K(...rows)]; }
@@ -39,8 +39,8 @@ async function settingsView() {
 async function userCard(id) {
   const u = await user(id); if (!u) return ['❌ کاربر پیدا نشد.', K([B('🔙', 'admin:user', 'danger')])];
   const s = await C.summary(id);
-  return [P('👤 کاربر', `🆔 <code>${u.id}</code> ${u.username ? '@' + u.username : ''}\nنام: ${esc(u.first_name)}`, `🦄 موجودی: <b>${money(u.balance)}🦄</b> • 🏅 سطح ${u.level}`, `📢 عضویت: ${s.joined} • 👥 دوستان: ${s.refs}/${s.refs_all}`, `وضعیت: ${u.banned ? '🚫 مسدود' : '🟢 عادی'}`),
-    K([B('➕ افزودن یونی', `admin:bal:${id}:a`, 'success'), B('➖ کسر یونی', `admin:bal:${id}:s`, 'danger')], [B(u.banned ? '✅ رفع مسدودی' : '🚫 مسدود کردن', `admin:ban:${id}`, u.banned ? 'success' : 'danger')], [B('🔙 کاربران', 'admin:user', 'danger')])];
+  return [P('👤 کاربر', `🆔 <code>${u.id}</code> ${u.username ? '@' + u.username : ''}\nنام: ${esc(u.first_name)}`, `💎 موجودی: <b>${money(u.balance)}💎</b> • 🏅 سطح ${u.level}`, `📢 عضویت: ${s.joined} • 👥 دوستان: ${s.refs}/${s.refs_all}`, `وضعیت: ${u.banned ? '🚫 مسدود' : '🟢 عادی'}`),
+    K([B('➕ افزودن 💎', `admin:bal:${id}:a`, 'success'), B('➖ کسر 💎', `admin:bal:${id}:s`, 'danger')], [B(u.banned ? '✅ رفع مسدودی' : '🚫 مسدود کردن', `admin:ban:${id}`, u.banned ? 'success' : 'danger')], [B('🔙 کاربران', 'admin:user', 'danger')])];
 }
 
 export async function adminCb(c) {
@@ -78,7 +78,7 @@ export async function adminCb(c) {
   if (x === 'txt') { const k = a[2]; if (!TXT[k]) return true; await stSet(uid, 'atxt', { k }); return V(P('✏️ ' + TXT[k], `فعلی: <code>${esc((await getS(k, '')) || '—')}</code>`, { hint: 'مقدار جدید را بفرستید (برای پاک کردن «-»):' }), K([B('❌ انصراف', 'admin:settings', 'danger')])); }
   if (x === 'user') { await stSet(uid, 'auser'); return V(P('👤 کاربران', { hint: 'آیدی عددی یا @username کاربر را بفرستید:' }), K([B('🔙 پنل', 'admin:home', 'danger')])); }
   if (x === 'ucard') { const [t, k] = await userCard(Number(a[2])); return V(t, k); }
-  if (x === 'bal') { await stSet(uid, 'abal', { id: Number(a[2]), sign: a[3] }); return V(P(a[3] === 'a' ? '➕ افزودن یونی' : '➖ کسر یونی', `کاربر <code>${a[2]}</code>`, { hint: 'مقدار را بفرستید:' }), K([B('❌ انصراف', `admin:ucard:${a[2]}`, 'danger')])); }
+  if (x === 'bal') { await stSet(uid, 'abal', { id: Number(a[2]), sign: a[3] }); return V(P(a[3] === 'a' ? '➕ افزودن 💎' : '➖ کسر 💎', `کاربر <code>${a[2]}</code>`, { hint: 'مقدار را بفرستید:' }), K([B('❌ انصراف', `admin:ucard:${a[2]}`, 'danger')])); }
   if (x === 'ban') { const id = Number(a[2]), u = await user(id); if (u) { await run('UPDATE users SET banned=:b WHERE id=:i', { b: u.banned ? 0 : 1, i: id }); await C.audit(uid, 'ban', `${id}:${u.banned ? 0 : 1}`); } const [t, k] = await userCard(id); return V(t, k); }
   if (x === 'orders') { const rows = await all('SELECT * FROM orders ORDER BY id DESC LIMIT 10'); return V(P('📦 آخرین آگهی‌ها', rows.length ? 'برای مدیریت یکی را بزنید:' : 'آگهی‌ای نیست.'), K(...rows.map(o => [B(`${{ open: '🟢', done: '✅', cancelled: '⛔' }[o.status]} #${o.id} · ${C.filled(o)}/${o.quantity} · ${o.target_title.slice(0, 14)}`, `order:view:${o.id}`)]), [B('🔙 پنل', 'admin:home', 'danger')])); }
   if (x === 'blockchat') { const o = await C.orderRow(Number(a[2])); if (!o) return true; const n = await C.blockChatAndClose(o.target_chat_id, o.target_title); await C.audit(uid, 'blockchat', o.target_chat_id); return V(P('🚫 چت مسدود شد', `«${esc(o.target_title)}» بلاک و ${n} آگهی بازش با بازگشت وجه بسته شد.`), K([B('🔙 پنل', 'admin:home', 'danger')])); }
@@ -111,14 +111,14 @@ const LVK = /^lvl_(gift|pct)_(\d+)$/;
 async function lvlView(page) {
   const per = 10, start = 2 + page * per, ns = []; for (let n = start; n < Math.min(start + per, C.MAX_LEVEL + 1); n++) ns.push(n);
   const mult = await Sf('level_bonus_mult'), lines = [];
-  for (const n of ns) { const pc = await C.pctOf(n); lines.push(`<b>L${n}</b> 🎁 ${money(await C.giftOf(n))}🦄 | ✨ ${money(pc)}٪` + (mult !== 1 ? ` (×${money(mult)} = ${money(pc * mult)}٪)` : '')); }
+  for (const n of ns) { const pc = await C.pctOf(n); lines.push(`<b>L${n}</b> 🎁 ${money(await C.giftOf(n))}💎 | ✨ ${money(pc)}٪` + (mult !== 1 ? ` (×${money(mult)} = ${money(pc * mult)}٪)` : '')); }
   const btns = ns.map(n => B(`✏️ سطح ${n}`, `admin:lvl:e:${n}`, 'primary')), rows = []; for (let i = 0; i < btns.length; i += 5) rows.push(btns.slice(i, i + 5));
   const nav = []; if (page > 0) nav.push(B('◀️ قبلی', `admin:lvl:${page - 1}`, 'primary')); if (start + per <= C.MAX_LEVEL) nav.push(B('بعدی ▶️', `admin:lvl:${page + 1}`, 'primary'));
   return [P('📋 مدیریت سطح‌ها', ...lines, { hint: 'شرط‌های سطح ثابت است؛ فقط هدیه و درصد بونوس هر سطح قابل تغییر است.' }), K(...rows, ...(nav.length ? [nav] : []), [B('🔙 بازگشت', 'admin:money', 'danger')])];
 }
 async function lvlEditView(n) {
   const need = C.METRICS.filter(m => C.REQ[n][m]).map(m => `${C.LABELS[m]} ${C.REQ[n][m]}`).join(' • ');
-  return [P(`✏️ سطح ${n}`, `شرط‌ها: ${need}`, `🎁 هدیه: <b>${money(await C.giftOf(n))}🦄</b>`, `✨ درصد بونوس: <b>${money(await C.pctOf(n))}٪</b>`),
+  return [P(`✏️ سطح ${n}`, `شرط‌ها: ${need}`, `🎁 هدیه: <b>${money(await C.giftOf(n))}💎</b>`, `✨ درصد بونوس: <b>${money(await C.pctOf(n))}٪</b>`),
     K([B('🎁 تغییر هدیه', `admin:set:lvl_gift_${n}`, 'success'), B('✨ تغییر درصد', `admin:set:lvl_pct_${n}`, 'success')], [B('🔙 بازگشت', `admin:lvl:${Math.floor((n - 2) / 10)}`, 'danger')])];
 }
 /** ارسال خودکار جایزهٔ روزانه (ساعت ۰۰:۰۵ تهران به بعد، هر بار ۲۵ نفر از tick؛ مستقل از جایزهٔ دستی). */
@@ -131,7 +131,7 @@ export async function dailyAuto() {
   const amount = Math.max(0.1, Math.round((await Sf('daily_reward_amount')) * 100) / 100), head = (await getS('daily_reward_text', '')) || '🎁 جایزهٔ روزانه';
   for (const u of ids) {
     const ins = await all('INSERT OR IGNORE INTO kv(k,v,until) VALUES(:k,:v,:u) RETURNING k', { k: `dad:${day}:${u.id}`, v: '1', u: now() + 3 * 86400 });
-    if (ins.length) { await C.addBal(u.id, amount, 'daily_auto_reward', day); await C.applyBonus(u.id, amount, `daily_auto:${day}`); await send(u.id, `${head}\n\n🦄 ${money(amount)} یونی به موجودی شما اضافه شد.`).catch(() => {}); }
+    if (ins.length) { await C.addBal(u.id, amount, 'daily_auto_reward', day); await C.applyBonus(u.id, amount, `daily_auto:${day}`); await send(u.id, `${head}\n\n💎 ${money(amount)} 💎 به موجودی شما اضافه شد.`).catch(() => {}); }
     cur = u.id;
   }
   await putS('dad_cur', String(cur)); return true;
