@@ -26,7 +26,6 @@ export async function homeScreen(uid) {
   const u = await user(uid), s = await C.summary(uid), b = u.balance;
   const next = s.orders_open ? '📊 سفارش فعال داری؛ پیشرفتش را از «حساب من ← سفارش‌ها» ببین.' : b <= 0 ? '👉 قدم اول: دکمهٔ «🎁 یونی بگیر» را بزن و چند یونی رایگان جمع کن.' : '👉 قدم بعدی: با یونی‌هایت «🚀 سفارش» را بزن و ممبر بگیر.';
   const rows = [[B('🚀 سفارش', 'order:new', 'success'), B('🎁 یونی بگیر', 'free:menu', 'success')], [await supportBtn(), B('📘 راهنما', 'help')], [B('👤 حساب من', 'acct')]];
-  if (await rxOn()) rows.splice(2, 0, [B('❤️ ری‌اکشن', 'rx:menu')]);
   if (await isAdmin(uid)) rows[rows.length - 1].push(B('⚙️ پنل مدیریت', 'admin:home'));
   return [P('🦄 ممبرگیر', `👋 سلام <b>${esc(u.first_name || 'دوست من')}</b>`, `🦄 یونی تو: <b>${money(b)}</b>   🏅 سطح <b>${u.level}</b>`, '', next, '', 'ساده است: <b>یونی بگیر</b> ← <b>یونی خرج کن</b> ← کانالت رشد می‌کند 🚀', { hint: '🤔 گیج شدی؟ «📘 راهنما» را بزن.' }), K(...rows)];
 }
@@ -197,13 +196,24 @@ async function refBanner(c) {
 }
 
 // ── ثبت سفارش ──
+/** «🚀 سفارش»: انتخاب نوع؛ هر دکمه صفحهٔ خودش را دارد (مثل نسخهٔ پایتون). */
+async function orderType(c) {
+  if (!(await requireGate(c))) return answer(c.q);
+  await stClear(c.uid); await answer(c.q);
+  const rxOk = (await rxOn()) || (await F('stars_enabled')), paid = C.plan() !== 'free';
+  const lines = ['👥 <b>خرید ممبر</b> — بسته‌های آماده (۱۰ / ۲۵ / ۱۰۰)؛ فقط آیدی کانالت را بده'];
+  if (rxOk) lines.push('❤️ <b>خرید ری‌اکشن</b> — معمولی، پرمیوم یا دونیت استارز');
+  if (paid) lines.push('✍️ <b>ثبت آگهی دلخواه</b> — تعداد و قیمت را خودت تعیین کن');
+  return show(c, P('🚀 سفارش', 'چه چیزی می‌خواهی؟', '', ...lines, { hint: 'بسته‌های آماده کم‌دکمه‌ترین راه‌اند.' }),
+    K([B('👥 خرید ممبر', 'qm:menu', 'success'), ...(rxOk ? [B('❤️ خرید ری‌اکشن', 'rx:menu', 'success')] : [])], ...(paid ? [[B('✍️ دلخواه', 'order:custom', 'primary')]] : []), [B('🔙 بازگشت', 'home', 'danger')]));
+}
 async function orderStart(c) {
   if (!(await requireGate(c))) return;
   await stSet(c.uid, 'order_target'); const un = (await C.me()).username;
   await answer(c.q);
   return show(c, P('👥 خرید ممبر', 'کانال یا گروهی که می‌خواهید ممبر بگیرد را بفرستید:', '• <code>@username</code> یا لینک عمومی', '• آیدی عددی (مثل <code>-1001234567890</code>)', '• یا یک پیام از کانالتان را همین‌جا <b>فوروارد</b> کنید', '',
     '<b>📋 سیستم چطور کار می‌کند؟</b>', '1️⃣ ربات باید <b>ادمین</b> آن کانال/گروه باشد (دسترسی «دعوت کاربران») و شما هم ادمین آن باشید.', '2️⃣ تعداد ممبر و پاداش هر عضو را تعیین می‌کنید؛ هزینهٔ کل همان لحظه کم می‌شود.', '3️⃣ آگهی با لینک اختصاصی در کانال آگهی‌ها و ربات نمایش داده می‌شود.', '4️⃣ با تکمیل ظرفیت، آگهی و لینکش بسته می‌شود.'),
-    K([B('➕ افزودن به کانال', null, 'success', `https://t.me/${un}?startchannel=true&admin=invite_users+post_messages`), B('➕ افزودن به گروه', null, 'success', `https://t.me/${un}?startgroup=true&admin=invite_users`)], [B('⚡ سفارش سریع با بستهٔ آماده', 'qm:menu', 'success')], ...((await F('stars_enabled')) ? [[B('⭐ ثبت آگهی دونیت استارز', 'star:info', 'primary')]] : []), [B('🔙 بازگشت', 'home', 'danger')]));
+    K([B('➕ افزودن به کانال', null, 'success', `https://t.me/${un}?startchannel=true&admin=invite_users+post_messages`), B('➕ افزودن به گروه', null, 'success', `https://t.me/${un}?startgroup=true&admin=invite_users`)], [B('⚡ سفارش سریع با بستهٔ آماده', 'qm:menu', 'success')], ...((await F('stars_enabled')) ? [[B('⭐ ثبت آگهی دونیت استارز', 'star:info', 'primary')]] : []), [B('🔙 بازگشت', 'order:new', 'danger')]));
 }
 // ── سفارش سریع ممبر (بستهٔ آماده) ──
 async function quickMenu(c) {
@@ -414,7 +424,7 @@ export async function onCb(c) {
   if (d === 'home') { await answer(c.q); await home(c); return true; }
   if (a[0] === 'gate') { await gateCb(c, a.slice(1).join(':')); return true; }
   if (await C.isBanned(c.uid)) { await answer(c.q, '⛔ حساب شما مسدود است.', true); return true; }
-  const need = ['order:new', 'free:menu'].includes(d); if (need && !(await requireGate(c))) { await answer(c.q); return true; }
+  const need = ['order:new', 'order:custom', 'free:menu'].includes(d); if (need && !(await requireGate(c))) { await answer(c.q); return true; }
   if (d === 'free:menu') { await stClear(c.uid); await C.upsert(c.q.from); await answer(c.q); await freeHub(c); return true; }
   if (d === 'daily:claim') { await dailyClaim(c); return true; }
   if (a[0] === 'ads') { await answer(c.q); await adsList(c, Number(a[1]) || 0); return true; }
@@ -426,7 +436,7 @@ export async function onCb(c) {
   if (d === 'qm:menu') { await quickMenu(c); return true; } if (a[0] === 'qm' && a[1] === 'p') { await quickPick(c, Number(a[2])); return true; }
   if (d === 'ref:banner') { await refBanner(c); return true; }
   if (d === 'fr:top') { await topInviters(c); return true; } if (a[0] === 'fr' && /^\d+$/.test(a[1] || '')) { await friends(c, Number(a[1])); return true; }
-  if (d === 'order:new') { await orderStart(c); return true; } if (d === 'order:recheck') { await orderRecheck(c); return true; } if (d === 'order:ok') { await orderConfirm(c); return true; }
+  if (d === 'order:new') { await orderType(c); return true; } if (d === 'order:custom') { await orderStart(c); return true; } if (d === 'order:recheck') { await orderRecheck(c); return true; } if (d === 'order:ok') { await orderConfirm(c); return true; }
   if (d === 'order:mine') { await orderMine(c); return true; } if (d.startsWith('order:view:')) { await orderView(c); return true; } if (d.startsWith('order:cancel:')) { await orderCancelAsk(c); return true; } if (d.startsWith('order:cancelok:')) { await orderCancel(c); return true; }
   if (d === 'xfer:new') { await xferNew(c); return true; } if (d === 'xfer:ok') { await xferOk(c); return true; }
   if (d === 'ton:info') { await tonInfo(c); return true; } if (d === 'ton:check') { await tonCheck(c); return true; } if (d === 'dep:hist') { await depHist(c); return true; }

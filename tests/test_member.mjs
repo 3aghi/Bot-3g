@@ -50,12 +50,12 @@ await cb(OWNER, 'admin:user'); await pm(OWNER, String(A)); take(); await cb(OWNE
 assert.equal(await bal(A), 101); await cb(OWNER, `admin:bal:${A}:s`); await pm(OWNER, '500'); c = take(); assert.equal(await bal(A), 101, 'کسر بیش از موجودی رد شد'); ok('تنظیم کانال آگهی‌ها و شارژ/کسر مدیر');
 
 // ۴) ثبت سفارش
-await cb(A, 'order:new'); take(); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /تعداد ممبر/.test(p.text)));
+await cb(A, 'order:custom'); take(); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /تعداد ممبر/.test(p.text)));
 await pm(A, '2'); c = take(); assert.ok(has(c, 'sendMessage', p => /تعداد باید/.test(p.text)));
 await pm(A, '5'); await pm(A, '2'); await pm(A, '-'); c = take(); assert.ok(has(c, 'sendMessage', p => /تأیید آگهی/.test(p.text)));
 await cb(A, 'order:ok'); c = take(); const o = await db.get('SELECT * FROM orders'); assert.equal(o.quantity, 5); assert.equal(o.price_per_member, 2); assert.equal(await bal(A), 91);
 assert.ok(o.invite_link.startsWith('https://t.me/+AAA') && o.receipt_msg > 0); assert.ok(has(c, 'sendMessage', p => String(p.chat_id) === o.receipt_chat)); ok('ثبت سفارش، کسر هزینه، لینک و کارت');
-admin = false; await cb(A, 'order:new'); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /ادمین نیست/.test(p.text))); admin = true;
+admin = false; await cb(A, 'order:custom'); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /ادمین نیست/.test(p.text))); admin = true;
 
 // ۵) دریافت پاداش
 await cb(W1, `claim:${o.id}`); c = take(); assert.match(lastAlert(c), /عضو نشده/); assert.ok(Math.abs(await bal(W1) - 0.1) < 1e-9);
@@ -73,11 +73,11 @@ const paid = Number((await db.get("SELECT COUNT(*) AS n FROM transactions WHERE 
 
 // ۷) لغو و بازگشت وجه
 await pb(); async function pb() { await db.run("UPDATE users SET balance=50 WHERE id=:i", { ':i': A }); }
-await cb(A, 'order:new'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take(); assert.equal(await bal(A), 40);
+await cb(A, 'order:custom'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take(); assert.equal(await bal(A), 40);
 const o3 = await db.get("SELECT * FROM orders WHERE status='open'");
 await cb(A, `order:cancelok:${o3.id}`); c = take(); assert.equal(await bal(A), 40, 'پیش‌فرض: لغو توسط خود کاربر بازگشت ندارد (سوخت)');
 await C.putS('user_cancel_refund', '1'); await db.run("UPDATE users SET balance=50 WHERE id=:i", { ':i': A });
-await cb(A, 'order:new'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take();
+await cb(A, 'order:custom'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take();
 const o4 = await db.get("SELECT * FROM orders WHERE status='open'"); await cb(A, `order:cancelok:${o4.id}`); take(); assert.equal(await bal(A), 50); ok('لغو آگهی با/بدون بازگشت طبق تنظیم');
 
 // ۸) انتقال
@@ -113,7 +113,7 @@ await cb(OWNER, `admin:ban:310`); take(); await pm(310, '/start'); c = take(); a
 
 // ۱۲) انقضای آگهی (janitor) و پیام همگانی
 await db.run("UPDATE users SET balance=30 WHERE id=:i", { ':i': A }); await C.putS('order_expiry_minutes', '1'); await C.putS('order_expire_refund', '1');
-await cb(A, 'order:new'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take();
+await cb(A, 'order:custom'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take();
 await db.run("UPDATE orders SET expires_at=1 WHERE status='open'"); await db.run("DELETE FROM settings WHERE key='_jan_at'"); await pm(W4, 'سلام'); take();
 assert.equal((await db.get("SELECT status FROM orders ORDER BY id DESC LIMIT 1")).status, 'cancelled'); assert.equal(await bal(A), 30 + 0, 'بازگشت وجه آگهی منقضی');
 await cb(OWNER, 'admin:bc'); await pm(OWNER, 'اعلان'); take(); await cb(OWNER, 'admin:bcgo'); c = take(); assert.ok(c.filter(x => x.m === 'copyMessage').length >= 5); ok('انقضای آگهی و پیام همگانی');
@@ -153,7 +153,7 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطن�
   globalThis.__saghiTier = () => 'pro';
   globalThis.__saghiRx = () => ({ pool: async () => Array.from({ length: ready }, (_, i) => ({ id: 's' + i })), run: async (id, r) => { if (id === 's2') throw new Error('x'); done.push([id, r]); } });
   await pm(W6, '/start'); take(); await C.addBal(W6, 5, 'test');
-  await cb(W6, 'rx:menu'); take(); await pm(W6, 't.me/chan_x/12'); await pm(W6, '3'); take();
+  await cb(W6, 'rx:start:normal'); take(); await pm(W6, 't.me/chan_x/12'); await pm(W6, '3'); take();
   await cb(W6, 'rx:e:1'); c = take(); assert.ok(has(c, 'editMessageText', p => /تأیید/.test(p.text)));
   const before = await C.bal(W6); await cb(W6, 'rx:go'); c = take();
   assert.equal(done.length, 2); assert.deepEqual(done[0][1], { chat: 'chan_x', msg: 12, emoji: '❤️' });
@@ -222,6 +222,20 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطن�
   await A_.dailyAuto(); const mid1 = Number((await C.user(W1)).balance); assert.ok(mid1 > before, 'auto daily paid');
   await A_.dailyAuto(); assert.equal(Number((await C.user(W1)).balance), mid1, 'not paid twice');
   delete globalThis.__saghiTier; ok('مدیریت سطح‌ها و جایزهٔ روزانهٔ خودکار');
+}
+
+// منوی سفارش: انتخاب نوع؛ ری‌اکشن روی صفحهٔ اصلی نیست
+{
+  globalThis.__saghiTier = () => 'pro'; take();
+  let c = (await cb(A, 'order:new'), take()); const j = JSON.stringify(c);
+  assert.ok(j.includes('qm:menu') && j.includes('order:custom'), 'chooser');
+  const home = await (await import('../bots/member/tgcloud/lib/mg_user.js')).homeScreen(A); assert.ok(!JSON.stringify(home).includes('rx:menu'), 'no rx on home');
+  globalThis.__saghiRx = () => ({ pool: async () => [{ id: 'a', premium: true }, { id: 'b', premium: false }], run: async () => 1 });
+  await db.run("INSERT OR REPLACE INTO settings(key,value) VALUES('reaction_orders_enabled','1')");
+  await cb(A, 'order:new'); c = take(); assert.ok(JSON.stringify(c).includes('rx:menu'));
+  await cb(A, 'rx:menu'); c = take(); assert.ok(JSON.stringify(c).includes('rx:info:premium') && JSON.stringify(c).includes('rx:info:normal'));
+  await cb(A, 'rx:info:premium'); c = take(); assert.ok(JSON.stringify(c).includes('rx:start:premium') && /پرمیوم/.test(JSON.stringify(c)));
+  delete globalThis.__saghiRx; delete globalThis.__saghiTier; ok('منوی سفارش: نوع‌ها، ری‌اکشن معمولی/پرمیوم، بدون دکمه روی خانه');
 }
 
 console.log(`\nmember: ${pass} tests passed`);
