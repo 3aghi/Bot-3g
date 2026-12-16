@@ -246,6 +246,7 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/حرفه�
   globalThis.__saghiTier = () => 'pro';
   await cb(OWNER, 'admin:sec:rew'); c = take(); assert.ok(JSON.stringify(c).includes('admin:set:referral_reward') && JSON.stringify(c).includes('admin:lvl:0') && !JSON.stringify(c).includes('admin:set:ton_rate'));
   await cb(OWNER, 'admin:set:referral_reward'); take(); await pm(OWNER, '3'); c = take(); assert.ok(JSON.stringify(c).includes('admin:set:referral_reward'), 'returns to its section');
+  await cb(OWNER, 'admin:sec:rew'); c = take(); { const j2 = JSON.stringify(c); assert.ok(/پاداش دعوت‌کننده برای هر عضو/.test(j2) && /کانال‌هایی|هدیه و درصد/.test(j2), 'button guide in text'); }
   delete globalThis.__saghiTier; ok('پنل مالک: بخش‌بندی و بازگشت به همان بخش');
 }
 

@@ -24,6 +24,17 @@ async function bannerView(note = null) {
 const onoff = v => (v ? '✅' : '⛔');
 
 // ── بخش‌بندی پنل: هر دکمهٔ صفحهٔ اصلی یک بخش است و فقط چیزهای مربوط به خودش را دارد ──
+const DESC = {
+  referral_reward: 'پاداش دعوت‌کننده برای هر عضو جدیدی که با لینکش بیاید', referral_premium_bonus: 'پاداش اضافه وقتی دعوت‌شده تلگرام پرمیوم دارد', first_login_reward: 'هدیهٔ ورود اول به هر کاربر', daily_reward_amount: 'مقدار جایزهٔ هر روز', level_bonus_mult: 'ضریب بونوس همهٔ سطح‌ها (۱ = عادی)',
+  daily_reward_enabled: 'کاربر هر روز یک‌بار دکمهٔ جایزه را می‌زند', daily_auto_enabled: 'جایزه خودش هر شب ۰۰:۰۵ برای همه فرستاده می‌شود', levels_enabled: 'سطح‌بندی کاربران و بونوس هر سطح (نیازمند اکانت)', strict_join: 'پاداش دعوت فقط وقتی داده می‌شود که فرد تازه از لینک آگهی عضو شده باشد', daily_reward_text: 'پیامی که همراه جایزهٔ روزانه می‌رود',
+  member_min_price: 'کمترین قیمتی که برای هر عضو می‌شود گذاشت', member_max_price: 'بیشترین قیمت هر عضو', member_min_qty: 'کمترین تعداد عضو در یک آگهی', member_max_qty: 'بیشترین تعداد عضو در یک آگهی', tax_pct: 'درصدی که از هر سفارش کم و سوخت می‌شود', order_expiry_minutes: 'بعد از این مدت آگهی بسته می‌شود (۰ = بدون مهلت)', qm_price: 'قیمت هر عضو در بسته‌های آمادهٔ ۱۰/۲۵/۱۰۰', qm_tax_pct: 'مالیات بسته‌های آماده', qm_packs: 'تعدادهای بسته‌های آماده، مثل 10,25,100',
+  order_expire_refund: 'اگر آگهی منقضی شد باقی‌ماندهٔ 💎 به سازنده برمی‌گردد', user_cancel_refund: 'اگر کاربر خودش آگهی را لغو کرد 💎 باقی‌مانده برمی‌گردد',
+  transfer_fee_pct: 'کارمزدی که از هر انتقال کم می‌شود', transfer_min: 'کمترین مقدار قابل انتقال', transfer_enabled: 'کاربران بتوانند 💎 به هم بدهند',
+  reaction_price_10: 'قیمت هر ۱۰ ری‌اکشن معمولی', reaction_premium_price_10: 'قیمت هر ۱۰ ری‌اکشن پرمیوم', reaction_max_quantity: 'بیشترین ری‌اکشن در یک سفارش', reaction_tax_pct: 'مالیات سفارش ری‌اکشن', reaction_orders_enabled: 'فروش ری‌اکشن به کاربران', stars_enabled: 'آگهی دونیت ⭐ (نیازمند اکانت)', stars_min_reward: 'کمترین پاداش هر ⭐ برای دونیت‌کننده', stars_min_qty: 'کمترین ⭐ یک آگهی', stars_max_qty: 'بیشترین ⭐ یک آگهی', stars_claim_minutes: 'مهلت دونیت بعد از ثبت‌نام',
+  ton_rate: 'هر ۱ TON چند 💎 می‌شود', ton_min: 'کمترین واریز TON', ton_enabled: 'شارژ خودکار با واریز TON', ton_address: 'آدرس کیف پولی که واریزها به آن می‌آید', toncenter_key: 'کلید اختیاری برای سرعت بررسی واریز',
+  join_required_enabled: 'کاربر باید عضو کانال‌های زیر باشد', captcha_enabled: 'سؤال ساده برای تشخیص ربات', phone_enabled: 'کاربر شمارهٔ خودش را تأیید می‌کند', support_target: 'یوزرنیم/لینک پشتیبانی که کاربر می‌بیند',
+  'admin:gates': 'کانال‌هایی که کاربر باید عضو شود', 'admin:receipt': 'کانالی که آگهی‌ها آنجا ارسال می‌شود', 'admin:bc': 'یک پیام برای همهٔ کاربران', 'admin:banner': 'عکس و متن دعوت', 'admin:admins': 'کسانی که به پنل دسترسی دارند', 'admin:lvl:0': 'هدیه و درصد بونوس هر سطح', 'admin:rules': 'پاداش دعوت دوستان گیفت‌دار/لول‌دار', 'admin:advice': 'عددهای پیشنهادی شروع',
+};
 const SEC = {
   rew: { t: '💎 پاداش‌ها', d: 'هر چیزی که کاربر 💎 رایگان می‌گیرد.', nums: ['referral_reward', 'referral_premium_bonus', 'first_login_reward', 'daily_reward_amount', 'level_bonus_mult'], flags: ['daily_reward_enabled', 'daily_auto_enabled', 'levels_enabled', 'strict_join'], txts: ['daily_reward_text'],
     extra: async () => [[B('📋 مدیریت سطح‌ها (هدیه و درصد)', 'admin:lvl:0', 'primary')], ...((await hasCreds()) ? [[B('🎁 پاداش گیفت/لول دوستان', 'admin:rules')]] : []), [B('💡 تنظیم پیشنهادی', 'admin:advice', 'success')]] },
@@ -37,21 +48,22 @@ const SEC = {
     extra: async () => [[B('📣 پیام همگانی', 'admin:bc'), B('🖼 بنر دعوت', 'admin:banner')], ...(ownerId() ? [[B('🛡 ادمین‌ها', 'admin:admins')]] : [])] },
 };
 const secOf = k => Object.keys(SEC).find(g => SEC[g].nums.includes(k) || SEC[g].flags.includes(k) || SEC[g].txts.includes(k)) || 'rew';
+const shortName = l => l.replace(/\s*[(（][^)）]*[)）]/g, '').replace(/\s*\(.*$/, '').trim();
 async function secView(g) {
   const S_ = SEC[g]; if (!S_) return homeView();
-  const rows = [];
-  for (const k of S_.flags) { const f = FLAGS.find(x => x[0] === k); if (f) rows.push([B(`${onoff(await F(k))} ${f[1]}`.slice(0, 60), `admin:flag:${k}`)]); }
-  for (const k of S_.nums) { const n = NUM.find(x => x[0] === k); if (n) rows.push([B(`${n[1]}: ${money(await Sf(k))}`.slice(0, 60), `admin:set:${k}`)]); }
-  for (const k of S_.txts) rows.push([B(`${TXT[k]}${(await getS(k, '')) ? ' ✓' : ''}`.slice(0, 60), `admin:txt:${k}`)]);
-  if (S_.extra) rows.push(...(await S_.extra()));
+  const rows = [], lines = [];
+  for (const k of S_.flags) { const f = FLAGS.find(x => x[0] === k); if (f) { const on = await F(k); rows.push([B(`${onoff(on)} ${shortName(f[1])}`.slice(0, 40), `admin:flag:${k}`)]); lines.push(`${onoff(on)} <b>${esc(shortName(f[1]))}</b> — ${esc(DESC[k] || f[1])}`); } }
+  for (const k of S_.nums) { const n = NUM.find(x => x[0] === k); if (n) { rows.push([B(shortName(n[1]).slice(0, 40), `admin:set:${k}`)]); lines.push(`✏️ <b>${esc(shortName(n[1]))}</b> — ${esc(DESC[k] || '')} (الان: <b>${money(await Sf(k))}</b>)`); } }
+  for (const k of S_.txts) { rows.push([B(shortName(TXT[k]).slice(0, 40), `admin:txt:${k}`)]); lines.push(`📝 <b>${esc(shortName(TXT[k]))}</b> — ${esc(DESC[k] || '')}${(await getS(k, '')) ? ' (تنظیم شده ✓)' : ''}`); }
+  if (S_.extra) { const ex = await S_.extra(); rows.push(...ex); for (const r of ex) for (const b of r) if (DESC[b.callback_data]) lines.push(`${b.text} — ${DESC[b.callback_data]}`); }
   rows.push([B('🔙 پنل', 'admin:home', 'danger')]);
-  return [P(S_.t, S_.d, { hint: 'روی هر مورد بزن: کلیدها روشن/خاموش می‌شوند و عددها را بعدش می‌فرستی.' }), K(...rows)];
+  return [P(S_.t, S_.d, '', ...lines, { hint: 'روی دکمه بزن؛ توضیح هر دکمه همین‌جا بالاست.' }), K(...rows)];
 }
 async function homeView() {
   const n = async (q, p) => Number((await get(q, p)).n || 0), t24 = now() - 86400;
   const st = { users: await n('SELECT COUNT(*) AS n FROM users'), a24: await n('SELECT COUNT(*) AS n FROM users WHERE last_seen>:t', { t: t24 }), open: await n("SELECT COUNT(*) AS n FROM orders WHERE status='open'"), done: await n("SELECT COUNT(*) AS n FROM orders WHERE status='done'"),
     joins: await n('SELECT COUNT(*) AS n FROM order_claims'), paid: await n("SELECT COALESCE(SUM(amount),0) AS n FROM transactions WHERE kind='member_earning'"), bal: await n('SELECT COALESCE(SUM(balance),0) AS n FROM users'), ton: await n("SELECT COALESCE(SUM(usd),0) AS n FROM ton_tx WHERE status='paid'"), ban: await n('SELECT COUNT(*) AS n FROM users WHERE banned=1'), bl: await n('SELECT COUNT(*) AS n FROM blocked_chats') };
-  return [P('⚙️ پنل مالک ممبرگیری', `👥 کاربران: <b>${st.users}</b> | فعال ۲۴ساعت: <b>${st.a24}</b>`, `📦 آگهی باز: <b>${st.open}</b> | تکمیل‌شده: <b>${st.done}</b>`, `✅ عضویت‌های تأییدشده: <b>${st.joins}</b> | پرداختی به اعضا: <b>${money(st.paid)}💎</b>`, `💳 مجموع موجودی کاربران: <b>${money(st.bal)}💎</b> | شارژ TON: <b>${money(st.ton)}💎</b>`, `🚫 کاربر مسدود: <b>${st.ban}</b> | چت مسدود: <b>${st.bl}</b>`),
+  return [P('⚙️ پنل مالک ممبرگیری', `👥 کاربران: <b>${st.users}</b> | فعال ۲۴ساعت: <b>${st.a24}</b>`, `📦 آگهی باز: <b>${st.open}</b> | تکمیل‌شده: <b>${st.done}</b>`, `✅ عضویت‌های تأییدشده: <b>${st.joins}</b> | پرداختی به اعضا: <b>${money(st.paid)}💎</b>`, `💳 مجموع موجودی کاربران: <b>${money(st.bal)}💎</b> | شارژ TON: <b>${money(st.ton)}💎</b>`, `🚫 کاربر مسدود: <b>${st.ban}</b> | چت مسدود: <b>${st.bl}</b>`, '', '<b>دکمه‌ها:</b>', '👤 <b>کاربران</b> — جستجو، موجودی، مسدود کردن', '📦 <b>آگهی‌ها</b> — آگهی‌های باز و بسته', '💎 <b>پاداش‌ها</b> — دعوت، ورود، جایزهٔ روزانه، سطح‌ها', '🛒 <b>قیمت و سفارش</b> — قیمت و تعداد عضو، مالیات، مهلت', '❤️ <b>ری‌اکشن و ⭐ استارز</b> — فروش ری‌اکشن و دونیت', '💳 <b>شارژ با TON</b> — واریز و نرخ', '🛡 <b>شرایط ورود</b> — جوین اجباری، کپچا، شماره', '🔄 <b>انتقال</b> — 💎 دادن بین کاربران', '📣 <b>ارتباط</b> — پیام همگانی، بنر، پشتیبانی، ادمین‌ها', '🚫 <b>چت‌های مسدود</b> / 🧾 <b>لاگ</b> / 🏷 <b>نسخه‌ها</b> — ابزارهای جانبی'),
     K([B('👤 کاربران', 'admin:user'), B('📦 آگهی‌ها', 'admin:orders')], [B('💎 پاداش‌ها', 'admin:sec:rew', 'success'), B('🛒 قیمت و سفارش', 'admin:sec:ord', 'success')], [B('❤️ ری‌اکشن و ⭐ استارز', 'admin:sec:rx', 'success'), B('💳 شارژ با TON', 'admin:sec:ton', 'success')], [B('🛡 شرایط ورود', 'admin:sec:lock', 'primary'), B('🔄 انتقال', 'admin:sec:xfer', 'primary')], [B('📣 ارتباط با کاربران', 'admin:sec:talk', 'primary'), B('🚫 چت‌های مسدود', 'admin:blocks')], [B('🧾 لاگ', 'admin:audit'), B('🏷 نسخه‌ها', 'admin:plans')], ...(ownerId() === 0 || !(await hasCreds()) ? [] : [[B('👤 اکانت (نسخهٔ حرفه‌ای)', 'admin:acct')]]), [B('🏠 منوی کاربری', 'home', 'danger')])];
 }
 async function userCard(id) {
