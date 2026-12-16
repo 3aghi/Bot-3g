@@ -138,16 +138,16 @@ await cb(OWNER, 'admin:banner:photo'); await pm(OWNER, undefined, { photo: [{ fi
 await cb(A, 'ref:banner'); c = take(); assert.ok(has(c, 'sendPhoto', p => p.photo === 'BIG' && p.caption.includes('&lt;عضو&gt;') && p.caption.includes('start=ref_' + A)));
 await cb(OWNER, 'admin:banner:delphoto'); take(); await cb(A, 'ref:banner'); c = take(); assert.ok(!has(c, 'sendPhoto') && has(c, 'sendMessage', p => p.text.includes('start=ref_' + A))); ok('بنر دعوت با متن و عکس');
 
-// ۱۶) قفل پلن: رایگان/پولی/سلطنتی
+// ۱۶) قفل پلن: رایگان/پولی/حرفه‌ای
 globalThis.__saghiTier = () => 'normal';
 assert.equal(C.plan(), 'free'); assert.equal(await C.F('levels_enabled'), false); assert.equal(await C.Sf('qm_tax_pct'), 20); assert.equal(await C.S('qm_packs'), '10,25,100');
-assert.match(C.planDenied('admin:orderset'), /رایگان/); assert.match(C.planDenied('lvl:edit:3'), /سلطنتی/); assert.equal(C.planDenied('order:new'), null);
+assert.match(C.planDenied('admin:orderset'), /رایگان/); assert.match(C.planDenied('lvl:edit:3'), /حرفه‌ای/); assert.equal(C.planDenied('order:new'), null);
 await cb(OWNER, 'admin:settings'); c = take(); assert.ok(has(c, 'answerCallbackQuery', p => /رایگان/.test(p.text || '')));
 globalThis.__saghiTier = () => 'silver';
-assert.equal(C.plan(), 'paid'); assert.equal(C.planDenied('admin:orderset'), null); assert.match(C.planDenied('admin:fake'), /سلطنتی/); assert.equal(await C.F('levels_enabled'), false);
+assert.equal(C.plan(), 'paid'); assert.equal(C.planDenied('admin:orderset'), null); assert.match(C.planDenied('admin:fake'), /حرفه‌ای/); assert.equal(await C.F('levels_enabled'), false);
 globalThis.__saghiTier = () => 'pro'; assert.equal(C.plan(), 'royal'); assert.equal(C.planDenied('admin:fake'), null); assert.equal(await C.F('levels_enabled'), true);
-delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطنتی');
-// ۱۷) پل ری‌اکشن (سلطنتی)
+delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/حرفه‌ای');
+// ۱۷) پل ری‌اکشن (حرفه‌ای)
 {
   const done = []; let ready = 3;
   globalThis.__saghiTier = () => 'pro';
@@ -158,8 +158,8 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطن�
   const before = await C.bal(W6); await cb(W6, 'rx:go'); c = take();
   assert.equal(done.length, 2); assert.deepEqual(done[0][1], { chat: 'chan_x', msg: 12, emoji: '❤️' });
   const after = await C.bal(W6); assert.ok(Math.abs(before - after - 0.2) < 1e-6, 'spent 0.3, refund 0.1 → net 0.2: ' + (before - after));
-  globalThis.__saghiTier = () => 'silver'; await cb(W6, 'rx:menu'); c = take(); assert.ok(has(c, 'answerCallbackQuery', p => /سلطنتی/.test(p.text || '')));
-  delete globalThis.__saghiTier; delete globalThis.__saghiRx; ok('پل ری‌اکشن سلطنتی: اجرا/بازگشت پول/قفل');
+  globalThis.__saghiTier = () => 'silver'; await cb(W6, 'rx:menu'); c = take(); assert.ok(has(c, 'answerCallbackQuery', p => /حرفه‌ای/.test(p.text || '')));
+  delete globalThis.__saghiTier; delete globalThis.__saghiRx; ok('پل ری‌اکشن حرفه‌ای: اجرا/بازگشت پول/قفل');
 }
 
 // strict_join + خروج ربات از ادمینی
@@ -236,6 +236,17 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطن�
   await cb(A, 'rx:menu'); c = take(); assert.ok(JSON.stringify(c).includes('rx:info:premium') && JSON.stringify(c).includes('rx:info:normal'));
   await cb(A, 'rx:info:premium'); c = take(); assert.ok(JSON.stringify(c).includes('rx:start:premium') && /پرمیوم/.test(JSON.stringify(c)));
   delete globalThis.__saghiRx; delete globalThis.__saghiTier; ok('منوی سفارش: نوع‌ها، ری‌اکشن معمولی/پرمیوم، بدون دکمه روی خانه');
+}
+
+// پنل مالک بخش‌بندی‌شده
+{
+  take(); await cb(OWNER, 'admin:home'); let c = take(); const j = JSON.stringify(c);
+  for (const g of ['rew', 'ord', 'rx', 'ton', 'lock', 'talk']) assert.ok(j.includes('admin:sec:' + g), g);
+  assert.ok(!j.includes('admin:money') && !j.includes('admin:settings'), 'old giant lists gone');
+  globalThis.__saghiTier = () => 'pro';
+  await cb(OWNER, 'admin:sec:rew'); c = take(); assert.ok(JSON.stringify(c).includes('admin:set:referral_reward') && JSON.stringify(c).includes('admin:lvl:0') && !JSON.stringify(c).includes('admin:set:ton_rate'));
+  await cb(OWNER, 'admin:set:referral_reward'); take(); await pm(OWNER, '3'); c = take(); assert.ok(JSON.stringify(c).includes('admin:set:referral_reward'), 'returns to its section');
+  delete globalThis.__saghiTier; ok('پنل مالک: بخش‌بندی و بازگشت به همان بخش');
 }
 
 console.log(`\nmember: ${pass} tests passed`);

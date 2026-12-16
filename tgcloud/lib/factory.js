@@ -98,6 +98,8 @@ export async function renewBot(userId, id, days, cur) {
 
 // ── ارتقای سطح (normal → silver → pro) ──
 export const TIER_NAME = { normal: 'عادی', silver: 'نقره‌ای', pro: 'حرفه‌ای' };
+/** نام پلن به‌تفکیک نوع ربات: ممبرگیر = رایگان / پولی / حرفه‌ای. */
+export const tierLabel = (kind, t) => (kind === 'member13' ? { normal: 'رایگان', silver: 'پولی', pro: 'حرفه‌ای' }[t] : null) || TIER_NAME[t] || t;
 export const tierOf = row => subscription(row).tier || 'normal';
 export function upgradeTargets(row) {
   if (!W.PRO_KINDS.includes(row.kind)) return [];

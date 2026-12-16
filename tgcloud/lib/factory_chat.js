@@ -46,7 +46,7 @@ function expLine(row) {
 }
 function botView(row) {
   const running = row.status === 'running', kind = findBotKind(row.kind);
-  return [`{bot} ${lit(row.displayName)}\n${LINE}\n@${lit(row.botUsername)}\nنوع: ${kind?.name || row.kind} · سطح: ${F.TIER_NAME[F.tierOf(row)] || F.tierOf(row)}\nوضعیت: ${ON[row.status] || row.status}${expLine(row)}\n\n{warn} برای دیدن پنل مدیریت، داخل خود ربات /start بزن${row.kind === 'member13' ? ' و بعد «⚙️ پنل مدیریت»' : ''}.`,
+  return [`{bot} ${lit(row.displayName)}\n${LINE}\n@${lit(row.botUsername)}\nنوع: ${kind?.name || row.kind} · سطح: ${F.tierLabel(row.kind, F.tierOf(row))}\nوضعیت: ${ON[row.status] || row.status}${expLine(row)}\n\n{warn} برای دیدن پنل مدیریت، داخل خود ربات /start بزن${row.kind === 'member13' ? ' و بعد «⚙️ پنل مدیریت»' : ''}.`,
     kb([[{ text: '↗️ باز کردن ربات', url: `https://t.me/${row.botUsername}` }],
       [running ? b('خاموش کردن', `bt:stop:${row.id}`, 'danger') : b('روشن کردن', `bt:start:${row.id}`, 'success'), b('{repeat} راه‌اندازی دوباره', `bt:restart:${row.id}`)],
       [b('{coin} تمدید', `bt:ren:${row.id}`, 'success'), b('{chart} آمار', `bt:stats:${row.id}`)],
@@ -229,5 +229,5 @@ export async function upgradeView(uid, id) {
   const rows = [];
   for (const o of opts) for (const c of W.CURS) if (o[c]) rows.push([b(`${F.TIER_NAME[o.tier] || o.tier}${o.days ? ' · ' + o.days + ' روز' : ''} — ${W.human(c, o[c])}`, `bt:upok:${row.id}:${o.tier}-${o.days}-${c}`, 'success')]);
   rows.push([b('{back} بازگشت', `bt:view:${row.id}`)]);
-  return [`{diamond} ارتقای سطح @${lit(row.botUsername)}\n${LINE}\nسطح فعلی: ${F.TIER_NAME[F.tierOf(row)] || F.tierOf(row)}\nموجودی: TON ${W.human('ton', bal.ton)} · Stars ${W.human('stars', bal.stars)}\n${opts.length ? 'گزینه را انتخاب کن:' : 'قیمت ارتقا هنوز توسط مالک تعیین نشده.'}`, kb(rows)];
+  return [`{diamond} ارتقای سطح @${lit(row.botUsername)}\n${LINE}\nسطح فعلی: ${F.tierLabel(row.kind, F.tierOf(row))}\nموجودی: TON ${W.human('ton', bal.ton)} · Stars ${W.human('stars', bal.stars)}\n${opts.length ? 'گزینه را انتخاب کن:' : 'قیمت ارتقا هنوز توسط مالک تعیین نشده.'}`, kb(rows)];
 }

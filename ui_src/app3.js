@@ -137,7 +137,7 @@ return h+'<div class="card">'+(a.orders.map(o=>{const st=ORD_ST[o.status]||[o.st
 function pv(x){return x?esc(x):""}
 function vAdminPricing(){LOAD.pricing();const p=S.pricing;let h=hero("قیمت‌گذاری ربات‌سازی","هر ربات و هر نسخه‌اش مدت و قیمت جدا دارد؛ با دکمه‌های ربات کارخانه یکی است",false,"tag");if(!p)return h+skel(4);
 const cell=(o)=>[o.ton?tonF(o.ton)+" تون":"",o.stars?starF(o.stars)+" استارز":""].filter(Boolean).join(" / ")||"—";
-h+=note("برای هر نسخه (رایگان / کاری / سلطنتی …) مدت‌ها و قیمت‌های دلخواه بنویس. قیمت عمومی مشترک بین ربات‌ها دیگر وجود ندارد.",0,"info")+
+h+=note("برای هر نسخه (رایگان / پولی / حرفه‌ای …) مدت‌ها و قیمت‌های دلخواه بنویس. قیمت عمومی مشترک بین ربات‌ها دیگر وجود ندارد.",0,"info")+
  '<div class="card" style="margin-bottom:10px"><div class="row" style="padding-top:0"><b>'+I("heart")+' ری‌اکشن (برای ۱۰۰ ری‌اکشن)</b><button class="btn sm" data-a="priceRx">'+I("edit")+'ویرایش</button></div>'+["normal","premium","auto"].map(m=>'<div class="row"><span>'+RX_N[m]+'</span><b class="rtl">'+cell(p.react[m])+'</b></div>').join("")+'</div>';
 h+=p.kinds.map(k=>'<div class="card th-'+k.id+'" style="margin-bottom:10px"><div class="row" style="padding-top:0"><b class="rtl">'+kI(k.id)+" "+esc(k.name)+'</b><button class="btn sm" data-a="priceKind" data-v="'+k.id+'">'+I("edit")+'ویرایش</button></div><div class="row"><span>هزینه‌ی ساخت</span><b class="rtl">'+cell(k.build)+'</b></div>'+k.tiers.map(t=>'<div class="row"><span>'+esc(t.name)+'</span><b class="rtl">'+(t.free?(t.free_days?"رایگان "+fa(t.free_days)+" روز":"رایگان دائمی"):t.rows.length?fa(t.rows.length)+" مدت":"تعیین نشده")+'</b></div>').join("")+'</div>').join("");
 return h}

@@ -1,5 +1,6 @@
 // کاتالوگ ساخت ربات و قیمت قطعی — انتقال منطق kind_catalog/make_quote از factory_minibuild.py v32.
 import { remoteEnabled } from '../host_remote.js';
+import * as F from '../factory.js';
 import { guard, ownerOnly, err, audit } from './guard.js';
 import * as W from '../wallet/core.js';
 import { BOT_CATALOG } from '../catalog.js';
@@ -37,7 +38,7 @@ export async function catalog(uid,kind){
   const free=W.FREE_TIER_KINDS.includes(kind)&&t==='normal';
   const options=free?[]:(await W.planOptions(kind,t)).map(o=>({days:o.days,ton:unit('ton',o.ton),stars:unit('stars',o.stars)}));
   const surcharge={ton:unit('ton',await W.tierSurcharge(kind,t,'ton')),stars:unit('stars',await W.tierSurcharge(kind,t,'stars'))};
-  tiers.push({id:t,needs_api:W.accountNeed(kind,t)&&!shared,name:TIER_NAME[t]||t,info:(TIER_INFO[kind]||{})[t]||'',free,free_days:free?await W.freeDays(kind):0,surcharge,options});
+  tiers.push({id:t,needs_api:W.accountNeed(kind,t)&&!shared,name:F.tierLabel(kind,t),info:(TIER_INFO[kind]||{})[t]||'',free,free_days:free?await W.freeDays(kind):0,surcharge,options});
  }
  const paid=tiers.filter(t=>!t.free);
  const priced=!!(build.ton||build.stars||paid.some(t=>t.options.length||t.surcharge.ton||t.surcharge.stars));

@@ -37,7 +37,7 @@ async function accountFlags(row) {
 async function upgradeGroups(row) {
   const g = new Map(), shared = !!(await W.sharedApi());
   for (const o of await F.upgradeOptions(row)) {
-    if (!g.has(o.tier)) g.set(o.tier, { tier: o.tier, name: F.TIER_NAME[o.tier] || o.tier, info: '', needs_api: W.accountNeed(row.kind, o.tier) && !shared, options: [] });
+    if (!g.has(o.tier)) g.set(o.tier, { tier: o.tier, name: F.tierLabel(row.kind, o.tier), info: '', needs_api: W.accountNeed(row.kind, o.tier) && !shared, options: [] });
     g.get(o.tier).options.push({ days: o.days, ton: o.ton / W.NANO, stars: Math.trunc(o.stars) });
   }
   return [...g.values()];
@@ -49,7 +49,7 @@ export async function botDetail(ctx, q, d, p) {
     const row = await F.ownedBot(uid, (p.bot_id ?? p.id)), s = await statsOf(row), sub = F.subscription(row);
     const plans = sub.expiresAt ? (await W.planOptions(row.kind, 'normal', true)).map(o => ({ days: o.days, ton: o.ton / W.NANO, stars: Math.trunc(o.stars) })) : [];
     return { ...view(row), status_label: row.status === 'running' ? 'روشن' : 'خاموش', stats: { users: s.users || 0, groups: s.groups || 0, channels: 0, members: 0, activity: s.activity || 0, items: s.items || [], groups_list: [], members_label: 'اعضای چت‌ها' },
-      plans, tier: F.tierOf(row), tier_label: F.TIER_NAME[F.tierOf(row)] || F.tierOf(row), upgrades: await upgradeGroups(row), ...(await accountFlags(row)), free: !sub.expiresAt || (W.FREE_TIER_KINDS.includes(row.kind) && F.tierOf(row) === 'normal'), free_days: sub.expiresAt ? Math.max(0, Math.ceil((sub.expiresAt - Date.now() / 1000) / 86400)) : 0, left_days: sub.expiresAt ? Math.max(0, Math.ceil((sub.expiresAt - Date.now() / 1000) / 86400)) : 0, expired: Boolean(sub.expiresAt) && sub.expiresAt < Date.now() / 1000, can_delete: true };
+      plans, tier: F.tierOf(row), tier_label: F.tierLabel(row.kind, F.tierOf(row)), upgrades: await upgradeGroups(row), ...(await accountFlags(row)), free: !sub.expiresAt || (W.FREE_TIER_KINDS.includes(row.kind) && F.tierOf(row) === 'normal'), free_days: sub.expiresAt ? Math.max(0, Math.ceil((sub.expiresAt - Date.now() / 1000) / 86400)) : 0, left_days: sub.expiresAt ? Math.max(0, Math.ceil((sub.expiresAt - Date.now() / 1000) / 86400)) : 0, expired: Boolean(sub.expiresAt) && sub.expiresAt < Date.now() / 1000, can_delete: true };
   });
 }
 export async function botRenew(ctx, q, d, p) {

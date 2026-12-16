@@ -14,7 +14,7 @@ const LINE = '━━━━━━━━━━━━━━━━';
 const kb = rows => ({ inline_keyboard: rows });
 const back = (to = 'mk:menu', t = '{back} بازگشت') => [b(t, to)];
 const kindName = k => findBotKind(k)?.name || k;
-const PRO_ITEMS = [['pro:selfbot_s', '🥈 سلف‌ساز نقره'], ['pro:selfbot', '🥇 سلف‌ساز طلایی'], ['pro:member13_s', '💼 ممبرگیر کاری'], ['pro:member13', '👑 ممبرگیر سلطنتی'], ['pro:uploader', '💳 آپلودر پولی'], ['pro:gamebot', '🎮 ربات بازی پولی']];
+const PRO_ITEMS = [['pro:selfbot_s', '🥈 سلف‌ساز نقره'], ['pro:selfbot', '🥇 سلف‌ساز طلایی'], ['pro:member13_s', '💼 ممبرگیر پولی'], ['pro:member13', '👑 ممبرگیر حرفه‌ای'], ['pro:uploader', '💳 آپلودر پولی'], ['pro:gamebot', '🎮 ربات بازی پولی']];
 const GROUPS = {
   build: ['🏗 قیمت ساخت ربات', () => W.KINDS.map(k => [`build:${k}`, kindName(k)])],
   pro: ['👑 قیمت سطح‌ها (افزون بر قیمت ساخت)', () => PRO_ITEMS],

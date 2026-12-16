@@ -1,4 +1,4 @@
-// پل ری‌اکشن (فقط پلن سلطنتی): سفارش ری‌اکشن با 💎؛ اجرا با اکانت‌های سلف روشن (استخر DO سراسری).
+// پل ری‌اکشن (فقط پلن حرفه‌ای): سفارش ری‌اکشن با 💎؛ اجرا با اکانت‌های سلف روشن (استخر DO سراسری).
 import * as C from './mg_core.js';
 const { send, answer, esc, money, B, K, P, spend, addBal, getS, kvGet, kvSet, kvDel, F, S } = C;
 const LINK = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/(\d+)(?:\?.*)?$/;
@@ -51,7 +51,7 @@ export async function rxText(c, m) {
 export async function rxCb(c) {
   const d = c.q.data; if (!d.startsWith('rx:')) return false;
   if (d === 'rx:menu') { await rxTypeMenu(c); return true; }
-  if (!(await rxOn())) { await answer(c.q, 'این بخش فقط در نسخهٔ سلطنتی فعال است.', true); return true; }
+  if (!(await rxOn())) { await answer(c.q, 'این بخش فقط در نسخهٔ حرفه‌ای فعال است.', true); return true; }
   { const m = /^rx:(info|start):(normal|premium)$/.exec(d); if (m) { await (m[1] === 'info' ? rxInfo(c, m[2]) : rxMenu(c, m[2])); return true; } }
   const s = await st(c.uid), a = d.split(':');
   if (a[1] === 'e' && s?.s === 'emoji' && EMOJI[Number(a[2])]) {

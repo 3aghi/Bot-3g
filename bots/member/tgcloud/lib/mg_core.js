@@ -23,7 +23,7 @@ export const DEF = {
   reaction_orders_enabled: '1', reaction_price_10: '1', reaction_premium_price_10: '3', reaction_max_quantity: '50', reaction_tax_pct: '0',
   strict_join: '0', stars_enabled: '0', stars_min_reward: '1', stars_min_qty: '1', stars_max_qty: '1000', stars_claim_minutes: '15', qm_price: '1', qm_tax_pct: '15', qm_packs: '10,25,100', banner_text: '', banner_photo: ''
 };
-// ── پلن (معادل member13_db.py): normal=رایگان، silver=پولی، pro/خالی=سلطنتی (ربات‌های قدیمی). میزبان tier را می‌دهد.
+// ── پلن (معادل member13_db.py): normal=رایگان، silver=پولی، pro/خالی=حرفه‌ای (ربات‌های قدیمی). میزبان tier را می‌دهد.
 export const tier = () => planTier() || 'pro';
 export const plan = () => ({ normal: 'free', silver: 'paid' })[tier()] || 'royal';
 export const FREE_TAX_PCT = 20, PRO_ONLY_FLAGS = new Set(['stars_enabled', 'reaction_orders_enabled', 'ref_traits_enabled', 'daily_auto_enabled', 'levels_enabled', 'fake_enabled']);
@@ -31,13 +31,13 @@ export const S = async k => (k === 'qm_packs' && tier() === 'normal' ? '10,25,10
 export const Sf = async k => { if (k === 'qm_tax_pct' && tier() === 'normal') return FREE_TAX_PCT; const v = parseFloat(await S(k)); return Number.isFinite(v) ? v : parseFloat(DEF[k] ?? '0') || 0; };
 export const ACCT_FLAGS = new Set(['stars_enabled', 'levels_enabled', 'ref_traits_enabled']); // بدون اکانت واردشده کار نمی‌کنند
 export const F = async k => (PRO_ONLY_FLAGS.has(k) && tier() !== 'pro' ? false : ACCT_FLAGS.has(k) && !(await loggedIn()) ? false : (await S(k)) === '1');
-const ROYAL_ONLY = /^(qr:|qs:|rx:|star:|fk:|order:rx$|acct:|admin:(fake|lvl:|set:lvl_|set:reaction_|flag:reaction_|rules|os:(rx|rxp|stars))|lvl:edit|rule:)/;
-const FREE_DENY = /^(order:(custom|member)|admin:(orderset|advice|settings|gates|join|joindel|joinadd|fin|admins|adminadd|admindel|expiry|broadcast|blocks|blockadd|unblock|blockchat)|fin:|gt:|support:|expiry:|flag:(strict|daily|ref)|money:daily|money:set:(level|daily|referral_premium))/;
+const ROYAL_ONLY = /^(qr:|qs:|rx:|star:|fk:|order:rx$|acct:|admin:(fake|sec:rx|lvl:|set:lvl_|set:reaction_|flag:reaction_|rules|os:(rx|rxp|stars))|lvl:edit|rule:)/;
+const FREE_DENY = /^(order:(custom|member)|admin:(orderset|advice|settings|sec:(lock|ton|talk|xfer)|gates|join|joindel|joinadd|fin|admins|adminadd|admindel|expiry|broadcast|blocks|blockadd|unblock|blockchat)|fin:|gt:|support:|expiry:|flag:(strict|daily|ref)|money:daily|money:set:(level|daily|referral_premium))/;
 /** پیام «در این پلن نیست» برای دکمه‌ای که پلن فعلی اجازه نمی‌دهد؛ null = آزاد. */
 export const planDenied = data => {
   const pl = plan(); if (pl === 'royal') return null;
-  if (ROYAL_ONLY.test(data)) return '👑 این امکان فقط در پلن «سلطنتی» فعال است.';
-  if (pl === 'free' && FREE_DENY.test(data)) return '🆓 این بخش در پلن «رایگان» فعال نیست؛ برای دسترسی کامل ربات را «پولی» یا «سلطنتی» کنید.';
+  if (ROYAL_ONLY.test(data)) return '👑 این امکان فقط در پلن «حرفه‌ای» فعال است.';
+  if (pl === 'free' && FREE_DENY.test(data)) return '🆓 این بخش در پلن «رایگان» فعال نیست؛ برای دسترسی کامل ربات را «پولی» یا «حرفه‌ای» کنید.';
   return null;
 };
 export const isAdmin = async uid => uid === ownerId() || !!(await get('SELECT 1 AS x FROM admins WHERE user_id=:u', { u: uid }));
