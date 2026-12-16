@@ -18,6 +18,7 @@ export async function tick() {
   try { await janitor(); } catch {}
   try { await U.tonPoll(); } catch {}
   try { await A.bcAuto(); } catch {}
+  try { await A.dailyAuto(); } catch {}
   try { await S.starTick(); } catch {}
   return true;
 }

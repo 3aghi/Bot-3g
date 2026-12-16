@@ -211,4 +211,17 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/سلطن�
   await db.run('UPDATE account SET ready=1 WHERE id=1'); delete globalThis.__saghiTier; ok('آگهی دونیت استارز با اکانت: بررسی، پاداش یک‌باره، سقف، لغو؛ قفل بدون اکانت');
 }
 
+// سطح‌ها در پنل + جایزهٔ روزانهٔ خودکار
+{
+  globalThis.__saghiTier = () => 'pro'; take();
+  await cb(OWNER, 'admin:lvl:0'); let c = take(); assert.ok(has(c, 'editMessageText', p => /مدیریت سطح‌ها/.test(p.text) && /L2/.test(p.text)) || has(c, 'sendMessage', p => /L2/.test(p.text)));
+  await cb(OWNER, 'admin:lvl:e:3'); c = take(); assert.ok(JSON.stringify(c).includes('admin:set:lvl_gift_3'));
+  await cb(OWNER, 'admin:set:lvl_gift_3'); take(); await pm(OWNER, '77'); take(); assert.equal(await C.giftOf(3), 77);
+  await db.run("INSERT OR REPLACE INTO settings(key,value) VALUES('daily_auto_enabled','1')");
+  const before = Number((await C.user(W1)).balance), A_ = await import('../bots/member/tgcloud/lib/mg_admin.js');
+  await A_.dailyAuto(); const mid1 = Number((await C.user(W1)).balance); assert.ok(mid1 > before, 'auto daily paid');
+  await A_.dailyAuto(); assert.equal(Number((await C.user(W1)).balance), mid1, 'not paid twice');
+  delete globalThis.__saghiTier; ok('مدیریت سطح‌ها و جایزهٔ روزانهٔ خودکار');
+}
+
 console.log(`\nmember: ${pass} tests passed`);

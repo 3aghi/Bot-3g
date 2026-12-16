@@ -31,7 +31,7 @@ export const S = async k => (k === 'qm_packs' && tier() === 'normal' ? '10,25,10
 export const Sf = async k => { if (k === 'qm_tax_pct' && tier() === 'normal') return FREE_TAX_PCT; const v = parseFloat(await S(k)); return Number.isFinite(v) ? v : parseFloat(DEF[k] ?? '0') || 0; };
 export const ACCT_FLAGS = new Set(['stars_enabled', 'levels_enabled', 'ref_traits_enabled']); // بدون اکانت واردشده کار نمی‌کنند
 export const F = async k => (PRO_ONLY_FLAGS.has(k) && tier() !== 'pro' ? false : ACCT_FLAGS.has(k) && !(await loggedIn()) ? false : (await S(k)) === '1');
-const ROYAL_ONLY = /^(qr:|qs:|rx:|star:|fk:|order:rx$|acct:|admin:(fake|lvl:|rules|os:(rx|rxp|stars))|lvl:edit|rule:)/;
+const ROYAL_ONLY = /^(qr:|qs:|rx:|star:|fk:|order:rx$|acct:|admin:(fake|lvl:|set:lvl_|rules|os:(rx|rxp|stars))|lvl:edit|rule:)/;
 const FREE_DENY = /^(order:(custom|member)|admin:(orderset|advice|settings|gates|join|joindel|joinadd|fin|admins|adminadd|admindel|expiry|broadcast|blocks|blockadd|unblock|blockchat)|fin:|gt:|support:|expiry:|flag:(strict|daily|ref)|money:daily|money:set:(level|daily|referral_premium))/;
 /** پیام «در این پلن نیست» برای دکمه‌ای که پلن فعلی اجازه نمی‌دهد؛ null = آزاد. */
 export const planDenied = data => {
