@@ -41,6 +41,21 @@ async function setLang(l){if(!LANGS.some(x=>x[0]===l))return;try{localStorage.se
 function langSheet(first){sheet(first?"Language · زبان · Язык":"زبان",'<div style="display:grid;gap:10px">'+LANGS.map(x=>'<button class="btn '+(lang()===x[0]?"":"ghost")+' full" data-a="setLang" data-v="'+x[0]+'">'+x[2]+" "+x[1]+"</button>").join("")+"</div>")}
 /* ───── تم‌ها: فصل‌ها و جشنواره‌ها؛ مالک یکی را برای همه انتخاب می‌کند ───── */
 const THEMES=[["default","پیش‌فرض","🌐"],["auto","خودکار (فصل جاری)","🗓️"],["winter","زمستان","❄️"],["spring","بهار","🌸"],["summer","تابستان","☀️"],["autumn","پاییز","🍂"],["christmas","کریسمس","🎄"],["newyear","سال نو","🎆"],["halloween","هالووین","🎃"],["nowruz","نوروز","🌱"],["yalda","شب یلدا","🍉"],["valentine","ولنتاین","💝"],["ramadan","رمضان و عید","🌙"]];
+const THEME_META={
+default:["#5b8cff","#8b5cf6","ظاهر ساده و اصلی"],
+auto:["#58b8ff","#ff8fc7","هماهنگ با فصل جاری"],
+winter:["#6cc4ff","#b4c5ff","برف و هوای زمستانی"],
+spring:["#ff7eb6","#6fdc9e","شکوفه و سبزی بهار"],
+summer:["#ffb02e","#ff5d8f","آفتاب و ساحل"],
+autumn:["#f08a24","#c8552b","رنگ‌های گرم پاییزی"],
+christmas:["#ff4d4f","#34c77b","چراغ و حال‌وهوای کریسمس"],
+newyear:["#ffd23f","#9b6dff","نور و آتش‌بازی"],
+halloween:["#ff7a1a","#a066ff","شب ترسناک و بنفش"],
+nowruz:["#35d07f","#ffd23f","سبزه و جشن نوروز"],
+yalda:["#ff4a5a","#c21f5b","انار و شب یلدا"],
+valentine:["#ff5fa2","#ff3d6e","قلب و رنگ عشق"],
+ramadan:["#f7c948","#1fb58f","ماه و فانوس رمضان"]
+};
 /* ذرات: [شکل‌ها، تعداد، نوع حرکت، کمینه/بیشینهٔ اندازه] */
 const FX={winter:[[["flake","#fff"],["flake","#bfe3ff"],["spark","#e8f6ff"],["flake","#fff"],["star","#bfe3ff"]],20,"fall",[14,24]],spring:[[["petal","#ff9ec7"],["bfly","#ff8fc7"],["petal","#fff"],["bfly","#8fd0ff"],["petal","#ffc2dc"]],16,"drift",[16,26]],summer:[[["bubble","#e8fbff"],["fish","#ffb02e"],["spark","#fff7b0"],["bubble","#9fe3f2"],["fish","#ff5d8f"]],14,"rise",[16,26]],autumn:[[["leaf","#e8871e"],["leaf","#c0502a"],["leaf","#f0b030"],["leaf","#a64a1c"]],18,"sway",[18,28]],christmas:[[["flake","#fff"],["gift","#e5484d"],["star","#ffd23f"],["bell","#ffd23f"],["flake","#bfe3ff"],["gift","#2fae5c"]],18,"fall",[14,24]],newyear:[[["conf","#ffd23f"],["conf","#ff5d8f"],["spark","#fff"],["balloon","#6cc4ff"],["conf","#9b6dff"],["balloon","#ff5d8f"],["star","#ffd23f"]],24,"rise",[14,26]],halloween:[[["bat","#1a0a2e"],["ghost","#fff"],["candy","#ff7a1a"],["pumpkin","#ff8a1a"],["bat","#2a1450"]],12,"fly",[22,34]],nowruz:[[["petal","#ff8fc7"],["bfly","#ffd23f"],["petal","#fff"],["fish","#ff8a1a"],["petal","#ffd23f"]],16,"drift",[16,26]],yalda:[[["melon","#ff3d5a"],["spark","#ffd9b0"],["star","#ffb347"],["melon","#ff3d5a"]],14,"rise",[18,28]],valentine:[[["heart","#ff5fa2"],["heart","#fff"],["heart","#ff3d6e"],["spark","#ffd0e6"],["heart","#ff8fc7"],["note","#fff"]],20,"rise",[16,28]],ramadan:[[["star","#ffd86b"],["spark","#fff7d0"],["lantern","#ffb347"],["star","#fff7d0"]],14,"twinkle",[12,24]]};
 const DEC={};
@@ -51,7 +66,17 @@ if(!fx){fx=document.createElement("div");fx.id="fx";document.body.appendChild(fx
 if(fx.dataset.t===t)return;fx.dataset.t=t;fx.className=cf[2];fd.innerHTML=Array.from({length:DEC[t]||0},()=>"<b></b>").join("");
 const [lo,hi]=cf[3],n=cf[1],rnd=(i,m)=>((i*7919+m*104729)%1000)/1000;
 fx.innerHTML=Array.from({length:n},(_,i)=>{const sz=Math.round(lo+rnd(i,3)*(hi-lo)),dur=cf[2]==="twinkle"?2+rnd(i,5)*4:(cf[2]==="fly"?9+rnd(i,5)*9:8+rnd(i,5)*10);const it=cf[0][i%cf[0].length];return '<i style="width:'+sz+'px;height:'+sz+'px;left:'+Math.round(rnd(i,1)*96)+'%;--y:'+Math.round(6+rnd(i,2)*80)+'%;font-size:'+sz+'px;animation-duration:'+dur.toFixed(1)+'s;animation-delay:-'+(rnd(i,4)*dur).toFixed(1)+'s">'+_sp(it[0],it[1])+"</i>"}).join("")}
-function vTheme(){const cur=(S.me&&S.me.theme)||"default";return hero("ظاهر و تم","تمی که اینجا انتخاب کنی برای همهٔ کاربران اعمال می‌شود.")+'<div class="chips" style="margin-bottom:14px">'+THEMES.map(t=>'<button class="chip '+(cur===t[0]?"on":"")+'" data-a="setTheme" data-v="'+t[0]+'">'+t[2]+" "+t[1]+"</button>").join("")+"</div>"}
+function vTheme(){
+const cur=(S.me&&S.me.theme)||"default";
+return hero("ظاهر و تم","تمی که اینجا انتخاب کنی برای همهٔ کاربران اعمال می‌شود.")+
+'<div class="theme-grid" style="margin-bottom:14px">'+THEMES.map(t=>{
+const m=THEME_META[t[0]]||THEME_META.default,on=cur===t[0];
+return '<button class="theme-card '+(on?"on":"")+'" type="button" aria-pressed="'+(on?"true":"false")+'" data-a="setTheme" data-v="'+t[0]+'" style="--theme-a:'+m[0]+';--theme-b:'+m[1]+'">'+
+'<span class="theme-card__art" aria-hidden="true"><i>'+t[2]+'</i><b></b><b></b><b></b></span>'+
+'<span class="theme-card__copy"><strong>'+t[1]+'</strong><small>'+m[2]+'</small></span>'+
+'<span class="theme-card__mark" aria-hidden="true">✓</span></button>';
+}).join("")+'</div>';
+}
 /* ───── کشیدن چپ/راست برای عوض کردن تب ───── */
 (function(){let x0=0,y0=0,t0=0,ok=false;const skip=e=>e.closest&&e.closest(".sheet,.sheet-bg,input,textarea,select,canvas,.chips.scroll,.no-swipe,table,[data-noswipe]");
 document.addEventListener("touchstart",e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY;t0=Date.now();ok=e.touches.length===1&&!skip(e.target)},{passive:true});
