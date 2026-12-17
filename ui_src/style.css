@@ -409,3 +409,29 @@ textarea{font:inherit;color:var(--fg);background:rgba(255,255,255,.06);border:1p
 #scene .arm{stroke-linecap:round}
 #scene .eye{transform-box:fill-box;transform-origin:center}
 @media(prefers-reduced-motion:reduce){.theme-card__orb,.theme-card__cloud,.theme-card__spark{animation:none!important}}
+
+/* امضای تصویری مخصوص هر مناسبت؛ همه با همان شناسه‌های موجود */
+.theme-card[data-v="winter"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff 0 18%,#e8f6ff 20% 65%,#a8d7f5 100%);box-shadow:0 0 0 5px rgba(220,244,255,.12),0 0 28px #d8f3ff}
+.theme-card[data-v="winter"] .theme-card__ridge--front{background:linear-gradient(180deg,#d9f1ff,#8cbad8)}
+.theme-card[data-v="spring"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff9e8,#ffd5e8 55%,#f69bc4);box-shadow:0 0 24px #ffc7e2}
+.theme-card[data-v="spring"] .theme-card__ridge--front{background:linear-gradient(180deg,#9de6a8,#3f9f70)}
+.theme-card[data-v="summer"] .theme-card__orb{width:37px;height:37px;top:9px;background:radial-gradient(circle at 35% 30%,#fffbd0,#ffe16a 45%,#ff9e38);box-shadow:0 0 0 6px rgba(255,230,130,.13),0 0 32px #ffcf65}
+.theme-card[data-v="summer"] .theme-card__ridge--front{background:linear-gradient(180deg,#57c6c4,#167fa0)}
+.theme-card[data-v="autumn"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff0c8,#f5b45e 55%,#bb5a27);box-shadow:0 0 26px #eaa04d}
+.theme-card[data-v="autumn"] .theme-card__ridge--front{background:linear-gradient(180deg,#d98736,#71391f)}
+.theme-card[data-v="christmas"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff9cf,#ffdf68 50%,#e65b47);box-shadow:0 0 25px #ffe58a}
+.theme-card[data-v="christmas"] .theme-card__art:after{content:"";position:absolute;z-index:2;left:8%;right:8%;top:7px;height:12px;border-top:1px solid rgba(255,255,255,.65);border-radius:50%;background:radial-gradient(circle at 12% 100%,#ff6472 0 3px,transparent 4px),radial-gradient(circle at 38% 100%,#ffe47a 0 3px,transparent 4px),radial-gradient(circle at 64% 100%,#75e4a4 0 3px,transparent 4px),radial-gradient(circle at 90% 100%,#ff6472 0 3px,transparent 4px)}
+.theme-card[data-v="newyear"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff,#ffe47a 45%,#ff9e42);box-shadow:0 0 0 7px rgba(255,222,110,.12),0 0 32px #ffd45e}
+.theme-card[data-v="newyear"] .theme-card__spark{font-size:17px}
+.theme-card[data-v="halloween"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff5d5,#e5c7a2 60%,#a98cbb);box-shadow:0 0 0 5px rgba(245,220,255,.08),0 0 27px #d4a9ed}
+.theme-card[data-v="halloween"] .theme-card__ridge--front{background:linear-gradient(180deg,#56316f,#21142f)}
+.theme-card[data-v="nowruz"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fffbd6,#ffe36b 55%,#f0a638);box-shadow:0 0 26px #ffe58a}
+.theme-card[data-v="nowruz"] .theme-card__ridge--front{background:linear-gradient(180deg,#a4e77b,#26985d)}
+.theme-card[data-v="yalda"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#ffe8d9,#ff8290 48%,#a91542);box-shadow:0 0 26px #ff617c}
+.theme-card[data-v="yalda"] .theme-card__ridge--front{background:linear-gradient(180deg,#a91f4b,#42132e)}
+.theme-card[data-v="valentine"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff0f8,#ffb4d7 55%,#e94d91);box-shadow:0 0 26px #ff9fca}
+.theme-card[data-v="valentine"] .theme-card__ridge--front{background:linear-gradient(180deg,#f58ab9,#a72d72)}
+.theme-card[data-v="ramadan"] .theme-card__orb{width:32px;height:32px;background:radial-gradient(circle at 35% 30%,#fff8d8,#ffdc70 58%,#c88a37);box-shadow:0 0 0 5px rgba(255,220,112,.12),0 0 28px #f7d36b}
+.theme-card[data-v="ramadan"] .theme-card__ridge--front{background:linear-gradient(180deg,#267f79,#123c55)}
+.theme-card[data-v="default"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff,#bcd6ff 48%,#6b8cff);box-shadow:0 0 26px #91b6ff}
+.theme-card[data-v="auto"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff,#ffd8ed 48%,#83c8ff);box-shadow:0 0 26px #ffc8e6}
