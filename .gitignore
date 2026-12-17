@@ -7,3 +7,5 @@ __pycache__/
 .tgcloud/*
 cloudflare/.wrangler/
 cloudflare/.dev.vars
+node-host/.build/
+node-host/data/

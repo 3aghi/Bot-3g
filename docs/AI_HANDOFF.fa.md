@@ -544,3 +544,10 @@
 - worker.js: `countReq/reqKey` (شمارش در حافظه، هر ۲۵ درخواست یا ۶۰ ثانیه یک نوشتن در DO سراسری `reqAdd`)، `/host/reqstats`. فقط خودِ Cloudflare؛ روز = UTC؛ ۸ روز نگه داشته می‌شود.
 - مسیر مینی‌اپ `GET /api/mini/admin/reqstats` (report_routes.js، فقط مالک)، UI در app3.js `vReqs`.
 - آمار دقیق نیست (چند شمارش آخر isolate ممکن است گم شود). سرور سوم (fadehost) هنوز ساخته نشده؛ فقط تحلیل شد: همین worker روی ۲۵۶MB اجرا نمی‌شود (≈۴۵۰MB)، باید پورت بومی Node باشد.
+
+## سرور سوم (node-host، fadehost)
+- `node-host/run.mjs`: همان `cloudflare/src/worker.js` را با esbuild می‌سازد و با **workerd** (موتور رسمی Cloudflare) روی هر هاست Node اجرا می‌کند؛ دیتابیس هر ربات = فایل SQLite در `DATA_DIR` (روی fadehost: `/data/saghi`). تایمر نگهبان: هر ۱۴ دقیقه `POST /host/cron`.
+- محیط لازم: `MASTER_KEY` (دقیقاً همان Cloudflare؛ اگر روی Cloudflare تنظیم نشده، `BOT_TOKEN` ربات مادر)، `PUBLIC_URL`، `PORT`. اندازه‌گیری: workerd ≈۱۰۸MB + اجراکننده ≈۵۷MB.
+- شروع: `cd node-host && npm install && node run.mjs` (یا `npm --prefix node-host install && node node-host/run.mjs`).
+- هنوز انجام نشده: انتخاب سرور برای هر ربات در `tgcloud/lib/host_remote.js` (الان فقط یک HOST_URL ثابت).
+- fadehost رایگان: یک اپ، ۲۵۶MB، خواب بعد از بیکاری، سقف ترافیک ۱GB/روز؛ Starter ($3) همیشه روشن و ۱GB است. اتصال MCP: https://api.fadehost.com/mcp.

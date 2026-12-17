@@ -598,16 +598,15 @@ async function setup(env, origin) {
   return { ok: true, bot: me.username, managedBots: Boolean(me.can_manage_bots) };
 }
 
+async function keeperRun(env, ctx) {
+  try {
+    const ids = await env.BOTS.get(env.BOTS.idFromName('global')).poolList();
+    countReq(env, ctx, 'cron'); for (const id of ids) countReq(env, ctx, 'keeper:' + id);
+    await Promise.all(ids.map(id => env.BOTS.get(env.BOTS.idFromName('bot:' + id)).keeper().catch(e => console.error('keeper', id, e?.message || e))));
+  } catch (e) { console.error('scheduled', e?.message || e); }
+}
 export default {
-  async scheduled(_ev, env, ctx) {
-    ctx.waitUntil((async () => {
-      try {
-        const ids = await env.BOTS.get(env.BOTS.idFromName('global')).poolList();
-        countReq(env, ctx, 'cron'); for (const id of ids) countReq(env, ctx, 'keeper:' + id);
-        await Promise.all(ids.map(id => env.BOTS.get(env.BOTS.idFromName('bot:' + id)).keeper().catch(e => console.error('keeper', id, e?.message || e))));
-      } catch (e) { console.error('scheduled', e?.message || e); }
-    })());
-  },
+  async scheduled(_ev, env, ctx) { ctx.waitUntil(keeperRun(env, ctx)); },
   async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname, origin = env.PUBLIC_URL || url.origin;
     { const k = reqKey(request.method, path); if (k) countReq(env, ctx, k); }
@@ -663,6 +662,10 @@ export default {
         const b = await readJson(request) || {};
         try { return json({ ok: true, result: b.a?.step === 'send' ? await AC.sendCode(b.a.phone) : b.a?.step === 'create' ? await AC.createApp(b.a) : await AC.verify(b.a || {}) }); }
         catch (e) { return json({ ok: false, error: e instanceof AC.ApiCredsError ? e.message : 'خطای غیرمنتظره؛ دوباره امتحان کن.', debug: e?.debug || String(e?.message || e).slice(0, 120) }, 200); }
+      }
+      if (path === '/host/cron') { // سرور سوم (workerd) تایمر ندارد؛ اجراکننده هر ۱۴ دقیقه این را صدا می‌زند
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        ctx.waitUntil(keeperRun(env, ctx)); return json({ ok: true });
       }
       if (path === '/host/reqstats') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
