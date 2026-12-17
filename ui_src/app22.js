@@ -97,6 +97,7 @@ ramadan:()=>_chibi(112,716,1.5,{h:"#2a1a3a",h2:"#14091f",e:"#ffd23f",t:"#1fb58f"
 };
 
 function applyScene(){const t0=(S.me&&S.me.theme)||"default",t=t0==="auto"?seasonNow():t0;let el=document.getElementById("scene");const f=SCENES[t];if(!f){if(el)el.remove();return}
-if(!el){el=document.createElement("div");el.id="scene";document.body.insertBefore(el,document.body.firstChild)}if(el.dataset.t===t)return;el.dataset.t=t;
-_D=_ssdef;for(const k in _gid)delete _gid[k];_cid=0;const body=f()+(AMB[t]?AMB[t]():"")+(CHR[t]?CHR[t]():"");
-el.innerHTML='<svg viewBox="0 0 400 800" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg"><defs>'+_D+'</defs><g transform="translate(0 -58)">'+body+"</g></svg>"}
+if(!el){el=document.createElement("div");el.id="scene";el.setAttribute("aria-hidden","true");document.body.insertBefore(el,document.body.firstChild)}if(el.dataset.t===t)return;
+_D=_ssdef;for(const k in _gid)delete _gid[k];_cid=0;const body=f()+(AMB[t]?AMB[t](): "")+(CHR[t]?CHR[t](): "");
+el.innerHTML='<svg viewBox="0 0 400 800" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><defs>'+_D+'</defs><g transform="translate(0 -58)">'+body+"</g></svg>";
+el.dataset.t=t}
