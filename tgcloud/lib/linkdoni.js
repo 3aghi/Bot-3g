@@ -90,6 +90,12 @@ export async function checkChannel(ref) {
 
 // ---- ایموجی پرمیوم ----
 const SLOT = { star: ['🌟', '⭐️', '✨'], name: ['📛', '🏷', '📝', '💬'], member: ['👥', '👤', '🫂'], link: ['🔗', '📎', '🌐'], join: ['🚪', '➡️', '✅'], add: ['➕', '📌'] };
+// ایموجی معمولی هر تم (وقتی پرمیوم نباشد یا کاربر پرمیوم نداشته باشد). ایموجی‌های پرمیوم بسته دست‌نخورده می‌مانند.
+export const THEME_EMO = {
+  f: { star: '💫', name: '🎀', member: '💖', link: '🦋', about: '🌷' },
+  m: { star: '💎', name: '🤠', member: '💪', link: '🔥', about: '🗞️' },
+};
+const themeEmo = (theme, slot) => (THEME_EMO[theme] || THEME_EMO.f)[slot] || SLOT[slot][0];
 async function emojiMap(theme) {
   const key = 'ld:emo:' + theme;
   const cached = String(await W.setting(key, '')).trim();
@@ -118,27 +124,27 @@ function pick(list, slot, i) {
   return list.length ? list[i % list.length] : null;
 }
 /** قطعه‌ها: رشته یا { slot } ← { text, entities } با offset بر حسب UTF-16. */
-export function build(parts, list) {
+export function build(parts, list, theme = 'f') {
   let text = '', entities = [], i = 0;
   for (const p of parts) {
     if (typeof p === 'string') { text += p; continue; }
     if (p.bold !== undefined) { if (p.bold) entities.push({ type: 'bold', offset: text.length, length: p.bold.length }); text += p.bold; continue; }
-    const f = pick(list, p.slot, i++), ch = f && f.e ? (firstEmoji(f.e) || SLOT[p.slot][0]) : SLOT[p.slot][0];
+    const f = pick(list, p.slot, i++), ch = f && f.e ? (firstEmoji(f.e) || themeEmo(theme, p.slot)) : themeEmo(theme, p.slot);
     if (f) entities.push({ type: 'custom_emoji', offset: text.length, length: ch.length, custom_emoji_id: f.id });
     text += ch;
   }
-  return { text, entities, plain: parts.map(p => (typeof p === 'string' ? p : p.bold !== undefined ? p.bold : SLOT[p.slot][0])).join('') };
+  return { text, entities, plain: parts.map(p => (typeof p === 'string' ? p : p.bold !== undefined ? p.bold : themeEmo(theme, p.slot))).join('') };
 }
 
-export function caption(c, info, list, target) {
+export function caption(c, info, list, target, theme = 'f') {
   const about = String(info.description || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   const parts = [{ slot: 'star' }, ' ', { bold: (target && target.title) || c.name }, ' ', { slot: 'star' }, '\n\n',
     { slot: 'name' }, ' 𝗡𝗔𝗠𝗘  ► ', info.title, '\n\n',
     { slot: 'member' }, ' 𝗠𝗘𝗠𝗕𝗘𝗥  ► ', String(info.members), '\n\n',
     { slot: 'link' }, ' 𝗟𝗜𝗡𝗞  ► ', info.link];
-  if (about) parts.push('\n\n', '📜 𝗔𝗕𝗢𝗨𝗧  ► ', about);
+  if (about) parts.push('\n\n', themeEmo(theme, 'about') + ' 𝗔𝗕𝗢𝗨𝗧  ► ', about);
   const dl = (target && target.link) || c.link; if (dl) parts.push('\n\n', dl);
-  return build(parts, list);
+  return build(parts, list, theme);
 }
 
 async function motherLink() { const me = await api.getMe(); return `https://t.me/${me.username}?start=ld`; }
@@ -167,9 +173,10 @@ export async function readTarget(refRaw, uid = 0) {
 
 /** پست را در کانال لینکدونی می‌گذارد؛ شناسهٔ پیام را برمی‌گرداند. */
 async function publishOne(c, info, target) {
-  const list = await emojiMap(target.theme === 'm' ? 'm' : target.theme === 'f' ? 'f' : c.theme);
+  const theme = target.theme === 'm' ? 'm' : target.theme === 'f' ? 'f' : c.theme;
+  const list = await emojiMap(theme);
   if (!target.title || !target.link) { try { const ch = await api.getChat({ chat_id: target.id }); target = { ...target, title: target.title || ch.title || '', type: ch.type, link: target.link || await targetLink(ch) }; } catch { /* با نام پیش‌فرض */ } }
-  const cap = caption(c, info, list, target);
+  const cap = caption(c, info, list, target, theme);
   const mk = (styled) => ({ inline_keyboard: [[{ text: info.type === 'channel' ? 'ورود به کانال' : 'ورود به گروه', url: info.link, ...(styled ? { style: 'success' } : {}) }], [{ text: 'ثبت لینک', url: mkLink, ...(styled ? { style: 'primary' } : {}) }]] });
   const mkLink = await motherLink();
   let kb = mk(true);
@@ -288,6 +295,13 @@ export function whereText(c) {
   const n = (c.chats || []).length;
   return n > 1 ? `پستت همزمان در <b>${n} گروه/کانال ${hesc(c.name)}</b> گذاشته می‌شود (هزینه یکی است، نمایش در همهٔ آن‌ها).` : `پستت در ${hesc(c.name)} گذاشته می‌شود.`;
 }
+/** فهرست کانال‌های لینکدونی در یک نقل‌قول کوچک (۱ تا ۱۰)؛ بیش از ۳ مورد جمع‌شونده است. */
+export function whereList(c) {
+  const t = (c.chats || []).slice(0, MAX_TARGETS); if (!t.length) return '';
+  const un = x => { const m = /t\.me\/([A-Za-z0-9_]{4,})\/?$/.exec(x.link || ''); return m ? '@' + m[1] : /^@/.test(String(x.id)) ? String(x.id) : ''; };
+  const lines = t.map((x, i) => `${i + 1}. ${un(x) ? hesc(un(x)) : (x.link ? `<a href="${hesc(x.link)}">${hesc(x.title || 'کانال')}</a>` : hesc(x.title || x.id))}`);
+  return `<blockquote${t.length > 3 ? ' expandable' : ''}>${lines.join('\n')}</blockquote>`;
+}
 const ldSend = (chat, text, rows) => api.sendMessage({ chat_id: chat, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: rows || [] } });
 async function ldPrices(c) {
   const out = [];
@@ -303,7 +317,7 @@ export async function ldMenu(uid, chat) {
   const rows = known.slice(0, 8).map((k, i) => [ldB(`${k.type === 'channel' ? '📢' : '👥'} ${String(k.title || k.chat_id).slice(0, 40)}`, `ld:p:${i}`)]);
   rows.push([ldB('✍️ ارسال لینک یا آیدی', 'ld:t', 'primary')], [ldB('📜 ثبت‌های من', 'ld:mine')], [ldB('🏠 منو', 'home')]);
   const bot = (await api.getMe().catch(() => ({}))).username || '';
-  await ldSend(chat, `🔗 <b>ثبت در ${hesc(c.name)}</b>\n\nگروه یا کانالت را آگهی کن تا بقیه ببینند.\n${whereText(c)}\n${pr.length ? 'هزینه: ' + pr.map(([cur, u]) => W.human(cur, u)).join(' یا ') : 'ثبت رایگان است.'}\n\n` +
+  await ldSend(chat, `🔗 <b>ثبت در ${hesc(c.name)}</b>\n\nگروه یا کانالت را آگهی کن تا بقیه ببینند.\n${whereText(c)}\n${whereList(c)}\n${pr.length ? 'هزینه: ' + pr.map(([cur, u]) => W.human(cur, u)).join(' یا ') : 'ثبت رایگان است.'}\n\n` +
     (known.length ? 'یکی از چت‌هایی که ربات را در آن‌ها ادمین کرده‌ای را بزن، یا لینک/آیدی را بفرست.' : `اول ${bot ? '@' + bot : 'ربات'} را در گروه/کانالت ادمین کن، بعد لینک (t.me/…) یا @آیدی را بفرست.`), rows);
 }
 async function ldPreview(uid, chat, ref) {

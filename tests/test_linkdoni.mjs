@@ -62,7 +62,7 @@ assert.equal((await call(U, 'GET', '/api/mini/linkdoni')).mine.length, 2);
 photo = false; premiumReject = true; calls.length = 0;
 await call(U, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup2', cur: 'stars' });
 const sent = calls.filter(x => x.m === 'sendMessage' && String(x.p.chat_id) === '-1009');
-assert.equal(sent.length, 2); assert.ok(sent[0].p.entities && !sent[1].p.entities && sent[1].p.text.includes('گروه دو') && sent[1].p.text.includes('🌟'));
+assert.equal(sent.length, 2); assert.ok(sent[0].p.entities && !sent[1].p.entities && sent[1].p.text.includes('گروه دو') && sent[1].p.text.includes('💎'));
 const r3 = await call(U, 'POST', '/api/mini/linkdoni/register', { ref: -100200002, cur: 'stars' }); assert.equal(r3.title, 'خصوصی');
 assert.ok(calls.some(x => x.m === 'createChatInviteLink'));
 // چند مقصد: پست در هر مقصد با نام پررنگ و لینک خودش
@@ -124,3 +124,21 @@ const { handleSuccessfulPayment } = await import('../tgcloud/lib/mini/payments.j
 await handleSuccessfulPayment({ from: { id: U }, chat: { id: U }, successful_payment: { currency: 'XTR', total_amount: 6, invoice_payload: `dep:${U}:6`, telegram_payment_charge_id: 'chg1' } });
 assert.ok(calls.some(c => c.m === 'sendMessage' && /ثبت شد/.test(c.p.text || '') && /گروه من/.test(c.p.text || '')), 'auto registered after pay');
 console.log('Linkdoni private OK');
+
+// ── ایموجی تم و فهرست کانال‌ها ──
+{
+  const LDm = await import('../tgcloud/lib/linkdoni.js');
+  const info = { title: 'T', members: 5, link: 'https://t.me/x1', description: 'd', type: 'channel' };
+  const f = LDm.caption({ name: 'ل', link: '' }, info, [], { title: 'T', link: 'https://t.me/x1' }, 'f');
+  const m = LDm.caption({ name: 'ل', link: '' }, info, [], { title: 'T', link: 'https://t.me/x1' }, 'm');
+  if (!f.plain.includes('🎀') || f.plain.includes('📛')) throw new Error('تم دخترانه');
+  if (!m.plain.includes('💎') || !m.plain.includes('🗞️')) throw new Error('تم پسرانه');
+  // پرمیوم دست‌نخورده: entity با آیدی بسته
+  const p = LDm.caption({ name: 'ل', link: '' }, info, [{ e: '🌟', id: '999' }], { title: 'T', link: 'https://t.me/x1' }, 'f');
+  if (!p.entities.some(x => x.type === 'custom_emoji' && x.custom_emoji_id === '999')) throw new Error('پرمیوم خراب شد');
+  const w = LDm.whereList({ chats: [{ id: 1, link: 'https://t.me/a_chan' }, { id: 2, title: 'پ', link: 'https://t.me/+abc' }] });
+  if (!w.includes('1. @a_chan') || !w.includes('2. <a href') || w.includes('expandable')) throw new Error('فهرست کانال‌ها');
+  const w5 = LDm.whereList({ chats: [1, 2, 3, 4].map(i => ({ id: i, link: 'https://t.me/ch' + i + 'xx' })) });
+  if (!w5.includes('<blockquote expandable>')) throw new Error('جمع‌شونده');
+  console.log('linkdoni theme emoji + list OK');
+}
