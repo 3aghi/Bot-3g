@@ -42,7 +42,8 @@ const config :Workerd.Config = (
         (name = "ASSETS", service = "assets"),
         (name = "MASTER_KEY", text = ${q(MASTER)}),
         (name = "BOT_TOKEN", text = ${q(process.env.BOT_TOKEN || 'node-host')}),
-        (name = "PUBLIC_URL", text = ${q(PUBLIC)})
+        (name = "PUBLIC_URL", text = ${q(PUBLIC)})${process.env.HOST_KEY ? `,
+        (name = "HOST_KEY", text = ${q(process.env.HOST_KEY)})` : ''}
       ])),
     (name = "assets", worker = (serviceWorkerScript = "addEventListener('fetch', e => e.respondWith(new Response('not found', {status: 404})))", compatibilityDate = "2026-09-01")),
     (name = "disk", disk = (path = ${q(DATA)}, writable = true))
@@ -59,7 +60,7 @@ child.on('exit', c => { console.error('[host] workerd خارج شد', c); proces
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill(s));
 
 // ۴) نگهبان هر ۱۴ دقیقه (همان کار cron) — کلید میزبان = sha256(MASTER_KEY + ':host')
-const hostKey = createHash('sha256').update(MASTER + ':host').digest('hex');
+const hostKey = process.env.HOST_KEY || createHash('sha256').update(MASTER + ':host').digest('hex');
 const tick = () => fetch(`http://127.0.0.1:${PORT}/host/cron`, { method: 'POST', headers: { authorization: 'Bearer ' + hostKey, 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
 setTimeout(tick, 8000); setInterval(tick, 14 * 60 * 1000);
 console.log(`[host] گوش می‌دهد روی :${PORT}؛ دیتا: ${DATA}`);

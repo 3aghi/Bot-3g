@@ -11,6 +11,8 @@ import { hmac, sha256, safeEqual, seal, open, verifyInitData } from './secure.js
 import { accountOp } from './mt.js';
 import { aiGenerate, aiList } from './ai.js';
 const master = env => env.MASTER_KEY || env.BOT_TOKEN;
+// کلید فرمان میزبان: روی Cloudflare = sha256(MASTER_KEY+':host'). سرور سوم می‌تواند HOST_KEY جدا داشته باشد (بیرون از مخزن).
+const hostKey = async env => env.HOST_KEY || await sha256(master(env) + ':host');
 const apiBase = env => env.TELEGRAM_API_BASE || 'https://api.telegram.org';
 const hookSecret = (env, id) => hmac(master(env), 'hook:' + id);
 
@@ -646,7 +648,7 @@ export default {
         return json({ ok: status === 200 }, status);
       }
       if (path === '/host/mtcheck') { // مسیر واقعی MTProto بدون هیچ اکانتی: اتصال، استفادهٔ دوباره از نشست، و خطای تلگرام
-        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
         const t = Date.now(), key = master(env), creds = { apiId: 1, apiHash: '0'.repeat(32) }, out = { ok: true, reached: false };
         try {
           const a = await accountOp(env, key, 'ping', creds); out.reached = true; out.dc = a.dc;
@@ -658,21 +660,21 @@ export default {
         return json(out);
       }
       if (path === '/host/apicreds') { // دریافت API از my.telegram.org؛ بی‌حالت و بدون ذخیرهٔ شماره/کد
-        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
         try { return json({ ok: true, result: b.a?.step === 'send' ? await AC.sendCode(b.a.phone) : b.a?.step === 'create' ? await AC.createApp(b.a) : await AC.verify(b.a || {}) }); }
         catch (e) { return json({ ok: false, error: e instanceof AC.ApiCredsError ? e.message : 'خطای غیرمنتظره؛ دوباره امتحان کن.', debug: e?.debug || String(e?.message || e).slice(0, 120) }, 200); }
       }
       if (path === '/host/cron') { // سرور سوم (workerd) تایمر ندارد؛ اجراکننده هر ۱۴ دقیقه این را صدا می‌زند
-        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
         ctx.waitUntil(keeperRun(env, ctx)); return json({ ok: true });
       }
       if (path === '/host/reqstats') {
-        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
         return json({ ok: true, result: await env.BOTS.get(env.BOTS.idFromName('global')).reqGet() });
       }
       if (path === '/host/gj' || path === '/host/wd' || path === '/host/ai' || path === '/host/aichat' || path === '/host/ipclaim' || path === '/host/iprelease') {
-        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
         const g = env.BOTS.get(env.BOTS.idFromName('global'));
         if (path === '/host/ipclaim') return json({ ok: true, result: await g.ipClaim(String(b.task), Number(b.uid)) });
@@ -682,7 +684,7 @@ export default {
       }
       const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver|setTier|setAccount|accountState|accountLogin)$/.exec(path);
       if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host')
-        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
         if (!/^\d{5,15}$/.test(String(b.id || ''))) return json({ ok: false, error: 'bad id' }, 400);
         const c = env.BOTS.get(env.BOTS.idFromName('bot:' + b.id));
