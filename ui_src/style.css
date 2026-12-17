@@ -366,32 +366,46 @@ textarea{font:inherit;color:var(--fg);background:rgba(255,255,255,.06);border:1p
 .ff{animation:ff 6s ease-in-out infinite}
 @keyframes ff{50%{transform:translate(8px,-12px);opacity:.3}}
 
-/* کارت‌های انتخاب تم — پیش‌نمایش پالت هر مناسبت */
-.theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;direction:rtl}
-.theme-card{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:7px;border-radius:18px;border:1px solid var(--line);background:var(--card);text-align:right;overflow:hidden;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
-.theme-card:active{transform:scale(.985)}
+/* Theme Atelier — کارت‌های منظره‌ای، شیشه‌ای و واکنش‌گرا */
+.theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;direction:rtl;perspective:900px}
+.theme-card{--theme-a:#5b8cff;--theme-b:#8b5cf6;position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:7px;border:1px solid color-mix(in srgb,var(--theme-a) 20%,var(--line));border-radius:21px;background:linear-gradient(155deg,color-mix(in srgb,var(--card) 96%,var(--theme-a) 4%),var(--card));color:var(--fg);text-align:right;overflow:hidden;isolation:isolate;box-shadow:0 5px 16px rgba(0,0,0,.07),inset 0 1px 0 rgba(255,255,255,.5);transform:translateZ(0);transition:transform .28s cubic-bezier(.2,.8,.2,1),border-color .28s,box-shadow .28s}
+.theme-card:before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(140deg,color-mix(in srgb,var(--theme-a) 55%,transparent),transparent 42%,color-mix(in srgb,var(--theme-b) 50%,transparent));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.5;pointer-events:none}
+.theme-card:active{transform:scale(.975)}
 .theme-card:focus-visible{outline:2px solid var(--theme-a);outline-offset:3px}
-.theme-card.on{border-color:var(--theme-a);box-shadow:0 0 0 1px color-mix(in srgb,var(--theme-a) 30%,transparent),0 10px 24px color-mix(in srgb,var(--theme-a) 18%,transparent)}
-.theme-card__art{position:relative;display:flex;align-items:center;justify-content:center;height:64px;border-radius:12px;overflow:hidden;background:linear-gradient(125deg,var(--theme-a),var(--theme-b));isolation:isolate}
-.theme-card__art:before{content:"";position:absolute;inset:-40% -15% auto;height:110%;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.32),transparent 58%);transform:rotate(-12deg);z-index:-1}
-.theme-card__art:after{content:"";position:absolute;width:100px;height:100px;border:1px solid rgba(255,255,255,.2);border-radius:50%;right:-30px;bottom:-70px;box-shadow:0 0 0 12px rgba(255,255,255,.06),0 0 0 25px rgba(255,255,255,.04)}
-.theme-card__art i{font-style:normal;font-size:27px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.2));z-index:1;transform:translateY(-1px)}
-.theme-card__art b{position:absolute;width:5px;height:5px;border-radius:50%;background:#fff;opacity:.72}
-.theme-card__art b:nth-of-type(1){left:18%;top:20%}
-.theme-card__art b:nth-of-type(2){right:22%;top:26%;width:3px;height:3px}
-.theme-card__art b:nth-of-type(3){left:30%;bottom:18%;width:4px;height:4px}
-.theme-card__copy{display:flex;flex-direction:column;gap:1px;padding:8px 3px 2px;min-width:0}
-.theme-card__copy strong{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.theme-card__copy small{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.theme-card__mark{position:absolute;top:11px;left:11px;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.22);color:#fff;font-size:12px;opacity:0;transform:scale(.7);transition:opacity .18s ease,transform .18s ease}
-.theme-card.on .theme-card__mark{opacity:1;transform:scale(1)}
-@media(min-width:560px){.theme-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(prefers-reduced-motion:reduce){.theme-card,.theme-card__mark{transition:none!important}}
-/* صحنه‌ها روی گوشی سبک‌تر و با حرکت نرم‌تر اجرا می‌شوند. */
-#scene .bob{animation-duration:3.1s;animation-timing-function:cubic-bezier(.45,0,.55,1);filter:drop-shadow(0 3px 4px rgba(0,0,0,.12))}
-#scene .arm{animation-duration:1.9s;animation-timing-function:ease-in-out}
-#scene .wing{animation-duration:.72s}
-@media(prefers-reduced-motion:reduce){
-  #fx,#fxd{display:none!important}
-  #scene *,#scene *:before,#scene *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
-}
+.theme-card:hover{transform:translateY(-3px);box-shadow:0 13px 28px color-mix(in srgb,var(--theme-a) 16%,transparent),0 5px 14px rgba(0,0,0,.08)}
+.theme-card.on{border-color:var(--theme-a);box-shadow:0 0 0 1px color-mix(in srgb,var(--theme-a) 42%,transparent),0 12px 30px color-mix(in srgb,var(--theme-a) 22%,transparent),inset 0 1px 0 rgba(255,255,255,.6)}
+.theme-card__art{position:relative;display:block;height:91px;border-radius:15px;overflow:hidden;isolation:isolate;background:linear-gradient(150deg,var(--theme-a),var(--theme-b));box-shadow:inset 0 1px 0 rgba(255,255,255,.36),inset 0 -18px 30px rgba(0,0,0,.12)}
+.theme-card__sky{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 0,rgba(255,255,255,.32),transparent 58%),linear-gradient(180deg,rgba(255,255,255,.09),transparent 65%)}
+.theme-card__orb{position:absolute;top:13px;right:22%;width:29px;height:29px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff 0 4%,#fff5cf 18%,#ffe58a 48%,#ffb64a 100%);box-shadow:0 0 12px rgba(255,235,163,.6),0 0 30px color-mix(in srgb,var(--theme-a) 65%,transparent);animation:theme-orb 6s ease-in-out infinite alternate}
+.theme-card__cloud{position:absolute;z-index:1;width:31px;height:8px;border-radius:20px;background:rgba(255,255,255,.48);filter:blur(.2px)}
+.theme-card__cloud:before,.theme-card__cloud:after{content:"";position:absolute;bottom:2px;border-radius:50%;background:inherit}
+.theme-card__cloud:before{left:6px;width:13px;height:13px}.theme-card__cloud:after{right:5px;width:10px;height:10px}
+.theme-card__cloud--a{top:29px;left:9%;transform:scale(.8);animation:theme-cloud 9s ease-in-out infinite alternate}
+.theme-card__cloud--b{top:16px;right:7%;transform:scale(.55);opacity:.7;animation:theme-cloud 12s ease-in-out -4s infinite alternate-reverse}
+.theme-card__ridge{position:absolute;left:-5%;right:-5%;bottom:-1px;height:48%;clip-path:polygon(0 70%,13% 36%,24% 61%,38% 18%,51% 58%,65% 30%,80% 65%,91% 35%,100% 58%,100% 100%,0 100%)}
+.theme-card__ridge--back{height:57%;background:color-mix(in srgb,var(--theme-b) 62%,#263d63);opacity:.72;transform:translateY(3px) scaleX(1.08)}
+.theme-card__ridge--front{height:43%;background:linear-gradient(180deg,color-mix(in srgb,var(--theme-a) 30%,#163d46),color-mix(in srgb,var(--theme-b) 60%,#102b35));clip-path:polygon(0 58%,14% 25%,29% 62%,45% 35%,60% 70%,76% 30%,89% 61%,100% 38%,100% 100%,0 100%)}
+.theme-card__art>i{position:absolute;z-index:3;left:50%;top:16px;display:grid;place-items:center;width:39px;height:39px;border:1px solid rgba(255,255,255,.42);border-radius:14px;background:linear-gradient(145deg,rgba(255,255,255,.38),rgba(255,255,255,.1));box-shadow:0 5px 16px rgba(0,0,0,.15),inset 0 1px 0 rgba(255,255,255,.5);font-style:normal;font-size:23px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.22));transform:translateX(-50%);backdrop-filter:blur(7px)}
+.theme-card__spark{position:absolute;z-index:2;color:#fff9d8;text-shadow:0 0 9px #fff;animation:theme-spark 2.8s ease-in-out infinite}
+.theme-card__spark--a{left:18%;top:15px;font-size:13px}.theme-card__spark--b{right:16%;top:48px;font-size:10px;animation-delay:-1.3s}
+.theme-card__shine{position:absolute;z-index:4;inset:-80% auto -80% -45%;width:35%;transform:rotate(24deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.2),transparent);transition:left .7s ease}
+.theme-card:hover .theme-card__shine{left:125%}
+.theme-card__copy{display:flex;flex-direction:column;gap:3px;padding:9px 5px 5px;min-width:0}
+.theme-card__copy strong{font-size:13px;font-weight:850;letter-spacing:-.15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.theme-card__copy small{font-size:10px;line-height:1.55;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.theme-card__mark{position:absolute;z-index:5;top:12px;left:12px;display:flex;align-items:center;gap:4px;padding:4px 7px;border:1px solid rgba(255,255,255,.48);border-radius:999px;background:rgba(11,20,35,.48);color:#fff;font-size:9px;font-weight:800;opacity:0;transform:translateY(-5px) scale(.92);backdrop-filter:blur(8px);transition:opacity .2s,transform .2s}
+.theme-card__mark span{display:grid;place-items:center;width:15px;height:15px;border-radius:50%;background:#fff;color:#16865a;font-size:10px}
+.theme-card__mark em{font-style:normal}
+.theme-card.on .theme-card__mark{opacity:1;transform:none}
+.theme-card.on .theme-card__art{box-shadow:inset 0 0 0 1px rgba(255,255,255,.36),inset 0 -20px 34px rgba(0,0,0,.14)}
+@keyframes theme-orb{from{transform:translateY(2px);filter:saturate(.9)}to{transform:translateY(-3px);filter:saturate(1.2)}}
+@keyframes theme-cloud{from{translate:-4px 0}to{translate:8px -2px}}
+@keyframes theme-spark{0%,100%{opacity:.35;transform:scale(.8) rotate(0)}50%{opacity:1;transform:scale(1.2) rotate(24deg)}}
+@media(min-width:560px){.theme-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.theme-card__art{height:105px}.theme-card__copy{padding:10px 6px 6px}}
+@media(hover:none){.theme-card:hover{transform:none;box-shadow:0 5px 16px rgba(0,0,0,.07)}.theme-card:hover .theme-card__shine{left:-45%}}
+@media(prefers-reduced-motion:reduce){.theme-card,.theme-card__mark,.theme-card__shine{transition:none!important}.theme-card__orb,.theme-card__cloud,.theme-card__spark{animation:none!important}}
+/* ریزه‌کاری‌های کاراکترهای SVG */
+#scene .bob{filter:drop-shadow(0 4px 5px rgba(0,0,0,.16))}
+#scene .arm{stroke-linecap:round}
+#scene .eye{transform-box:fill-box;transform-origin:center}
+@media(prefers-reduced-motion:reduce){.theme-card__orb,.theme-card__cloud,.theme-card__spark{animation:none!important}}
