@@ -435,3 +435,32 @@ textarea{font:inherit;color:var(--fg);background:rgba(255,255,255,.06);border:1p
 .theme-card[data-v="ramadan"] .theme-card__ridge--front{background:linear-gradient(180deg,#267f79,#123c55)}
 .theme-card[data-v="default"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff,#bcd6ff 48%,#6b8cff);box-shadow:0 0 26px #91b6ff}
 .theme-card[data-v="auto"] .theme-card__orb{background:radial-gradient(circle at 35% 30%,#fff,#ffd8ed 48%,#83c8ff);box-shadow:0 0 26px #ffc8e6}
+
+
+/* Seasonal companion choreography — subtle motion, distinct silhouettes */
+#scene .companion{transform-box:fill-box;transform-origin:center;filter:drop-shadow(0 5px 5px rgba(0,0,0,.2))}
+#scene .frost{animation:companion-bob 3.8s ease-in-out infinite}
+#scene .flutter{animation:companion-hover 3.1s ease-in-out infinite}
+#scene .wings{transform-box:fill-box;transform-origin:center;animation:companion-flap .42s ease-in-out infinite alternate}
+#scene .glide{animation:companion-glide 5.5s ease-in-out infinite}
+#scene .drift-leaf{animation:companion-leaf 5s ease-in-out infinite}
+#scene .hop{animation:companion-hop 2.8s ease-in-out infinite}
+#scene .orbit{animation:companion-orbit 8s ease-in-out infinite}
+#scene .haunt{animation:companion-haunt 4.2s ease-in-out infinite}
+#scene .swim{animation:companion-swim 3.8s ease-in-out infinite}
+#scene .pulse-fruit{animation:companion-pulse 3.2s ease-in-out infinite}
+#scene .float-heart{animation:companion-heart 3.4s ease-in-out infinite}
+#scene .lantern-float{animation:companion-lantern 3.6s ease-in-out infinite}
+@keyframes companion-bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-8px) rotate(3deg)}}
+@keyframes companion-hover{0%,100%{transform:translateY(2px) rotate(-4deg)}50%{transform:translateY(-9px) rotate(4deg)}}
+@keyframes companion-flap{to{transform:scaleX(.78) scaleY(.88)}}
+@keyframes companion-glide{0%,100%{transform:translate(0,0) rotate(-4deg)}50%{transform:translate(-9px,-7px) rotate(5deg)}}
+@keyframes companion-leaf{0%,100%{transform:translateY(0) rotate(-12deg)}50%{transform:translate(8px,-11px) rotate(18deg)}}
+@keyframes companion-hop{0%,100%{transform:translateY(0)}45%{transform:translateY(-12px)}60%{transform:translateY(-12px)}}
+@keyframes companion-orbit{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-9px) rotate(18deg)}}
+@keyframes companion-haunt{0%,100%{transform:translate(0,0) rotate(-3deg);opacity:.92}50%{transform:translate(-8px,-12px) rotate(5deg);opacity:1}}
+@keyframes companion-swim{0%,100%{transform:translate(0,0) rotate(-3deg)}50%{transform:translate(-10px,4px) rotate(4deg)}}
+@keyframes companion-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+@keyframes companion-heart{0%,100%{transform:translateY(0) rotate(-5deg) scale(1)}50%{transform:translateY(-10px) rotate(5deg) scale(1.06)}}
+@keyframes companion-lantern{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-8px) rotate(4deg)}}
+@media(prefers-reduced-motion:reduce){#scene .companion,#scene .wings{animation:none!important}}
