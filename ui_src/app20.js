@@ -72,9 +72,9 @@ return hero("ظاهر و تم","تمی که اینجا انتخاب کنی بر�
 '<div class="theme-grid" style="margin-bottom:14px">'+THEMES.map(t=>{
 const m=THEME_META[t[0]]||THEME_META.default,on=cur===t[0];
 return '<button class="theme-card '+(on?"on":"")+'" type="button" aria-pressed="'+(on?"true":"false")+'" data-a="setTheme" data-v="'+t[0]+'" style="--theme-a:'+m[0]+';--theme-b:'+m[1]+'">'+
-'<span class="theme-card__art" aria-hidden="true"><i>'+t[2]+'</i><b></b><b></b><b></b></span>'+
+'<span class="theme-card__art" aria-hidden="true"><span class="theme-card__sky"></span><span class="theme-card__orb"></span><span class="theme-card__cloud theme-card__cloud--a"></span><span class="theme-card__cloud theme-card__cloud--b"></span><span class="theme-card__ridge theme-card__ridge--back"></span><span class="theme-card__ridge theme-card__ridge--front"></span><span class="theme-card__spark theme-card__spark--a">✦</span><span class="theme-card__spark theme-card__spark--b">✧</span><i>'+t[2]+'</i><span class="theme-card__shine"></span></span>'+
 '<span class="theme-card__copy"><strong>'+t[1]+'</strong><small>'+m[2]+'</small></span>'+
-'<span class="theme-card__mark" aria-hidden="true">✓</span></button>';
+'<span class="theme-card__mark" aria-hidden="true"><span>✓</span><em>فعال</em></span></button>';
 }).join("")+'</div>';
 }
 /* ───── کشیدن چپ/راست برای عوض کردن تب ───── */
