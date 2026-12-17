@@ -365,3 +365,33 @@ textarea{font:inherit;color:var(--fg);background:rgba(255,255,255,.06);border:1p
 @keyframes ss{0%{transform:translate(0,0);opacity:0}4%{opacity:1}14%{transform:translate(-160px,90px);opacity:0}100%{opacity:0}}
 .ff{animation:ff 6s ease-in-out infinite}
 @keyframes ff{50%{transform:translate(8px,-12px);opacity:.3}}
+
+/* کارت‌های انتخاب تم — پیش‌نمایش پالت هر مناسبت */
+.theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;direction:rtl}
+.theme-card{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:7px;border-radius:18px;border:1px solid var(--line);background:var(--card);text-align:right;overflow:hidden;transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.theme-card:active{transform:scale(.985)}
+.theme-card:focus-visible{outline:2px solid var(--theme-a);outline-offset:3px}
+.theme-card.on{border-color:var(--theme-a);box-shadow:0 0 0 1px color-mix(in srgb,var(--theme-a) 30%,transparent),0 10px 24px color-mix(in srgb,var(--theme-a) 18%,transparent)}
+.theme-card__art{position:relative;display:flex;align-items:center;justify-content:center;height:64px;border-radius:12px;overflow:hidden;background:linear-gradient(125deg,var(--theme-a),var(--theme-b));isolation:isolate}
+.theme-card__art:before{content:"";position:absolute;inset:-40% -15% auto;height:110%;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.32),transparent 58%);transform:rotate(-12deg);z-index:-1}
+.theme-card__art:after{content:"";position:absolute;width:100px;height:100px;border:1px solid rgba(255,255,255,.2);border-radius:50%;right:-30px;bottom:-70px;box-shadow:0 0 0 12px rgba(255,255,255,.06),0 0 0 25px rgba(255,255,255,.04)}
+.theme-card__art i{font-style:normal;font-size:27px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.2));z-index:1;transform:translateY(-1px)}
+.theme-card__art b{position:absolute;width:5px;height:5px;border-radius:50%;background:#fff;opacity:.72}
+.theme-card__art b:nth-of-type(1){left:18%;top:20%}
+.theme-card__art b:nth-of-type(2){right:22%;top:26%;width:3px;height:3px}
+.theme-card__art b:nth-of-type(3){left:30%;bottom:18%;width:4px;height:4px}
+.theme-card__copy{display:flex;flex-direction:column;gap:1px;padding:8px 3px 2px;min-width:0}
+.theme-card__copy strong{font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.theme-card__copy small{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.theme-card__mark{position:absolute;top:11px;left:11px;width:20px;height:20px;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.22);color:#fff;font-size:12px;opacity:0;transform:scale(.7);transition:opacity .18s ease,transform .18s ease}
+.theme-card.on .theme-card__mark{opacity:1;transform:scale(1)}
+@media(min-width:560px){.theme-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.theme-card,.theme-card__mark{transition:none!important}}
+/* صحنه‌ها روی گوشی سبک‌تر و با حرکت نرم‌تر اجرا می‌شوند. */
+#scene .bob{animation-duration:3.1s;animation-timing-function:cubic-bezier(.45,0,.55,1);filter:drop-shadow(0 3px 4px rgba(0,0,0,.12))}
+#scene .arm{animation-duration:1.9s;animation-timing-function:ease-in-out}
+#scene .wing{animation-duration:.72s}
+@media(prefers-reduced-motion:reduce){
+  #fx,#fxd{display:none!important}
+  #scene *,#scene *:before,#scene *:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
