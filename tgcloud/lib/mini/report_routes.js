@@ -3,6 +3,7 @@ import { guard, ownerOnly, err } from './guard.js';
 import * as W from '../wallet/core.js';
 import { all, get, run } from '../wallet/sql.js';
 import { audit } from './guard.js';
+import { host } from '../factory.js';
 const labels={build:'ساخت ربات',renew:'تمدید اشتراک',tier:'ارتقای سطح',market:'بازار',wide:'ممبر گسترده',other:'سایر'};
 function category(note,ref){const n=String(note||'');if(n.startsWith('build:'))return'build';if(n.startsWith('renew:'))return'renew';if(n.startsWith('tier:'))return'tier';if(n.startsWith('بازار:')||String(ref||'').startsWith('shop:'))return'market';if(String(ref)==='wide'||n.startsWith('سفارش گسترده'))return'wide';return'other';}
 const conv=(cur,n)=>cur==='ton'?Number(n)/W.NANO:Number(n);
@@ -30,6 +31,22 @@ export async function report(ctx,_q,q){
 
 /* وضعیت مالی کل: بدهی به کاربران، شارژ، برداشت، استیک، پول بلوکهٔ چک‌ها، جایزه‌ها. فقط خواندنی. */
 const nz=async(sql,p)=>{try{return await all(sql,p)}catch{return []}};
+/** آمار درخواست‌های Cloudflare (فقط همین میزبان؛ نه سرور تلگرام و نه سرور جدید). */
+export async function reqStats(ctx){
+ const {uid}=await guard(ctx);ownerOnly(uid);
+ const h=host();
+ if(!h||!h.reqStats)err('میزبان Cloudflare در دسترس نیست.');
+ let raw;try{raw=await h.reqStats()}catch(e){err('آمار از Cloudflare گرفته نشد؛ کمی بعد دوباره تلاش کن.')}
+ const days=Object.keys(raw||{}).sort().reverse();
+ const bots={};for(const r of await all('SELECT deploymentRef,displayName,botUsername,kind FROM child_bots WHERE deploymentRef IS NOT NULL')){bots[String(r.deploymentRef)]={name:r.displayName||'',user:r.botUsername||'',kind:r.kind||''}}
+ const sum=o=>Object.values(o||{}).reduce((a,b)=>a+(Number(b)||0),0);
+ const dayRow=d=>({day:d,total:sum(raw[d])});
+ const today=days[0]||null,t=today?raw[today]:{};
+ const per={};for(const [k,n] of Object.entries(t)){const m=/^(bot|keeper):(\d+)$/.exec(k);if(!m)continue;const id=m[2],o=per[id]||(per[id]={id,hooks:0,keeper:0,...(bots[id]||{name:'ربات حذف‌شده',user:'',kind:''})});o[m[1]==='bot'?'hooks':'keeper']+=n}
+ const botsOut=Object.values(per).map(o=>({...o,total:o.hooks+o.keeper})).sort((a,b)=>b.total-a.total).slice(0,30);
+ const other={};for(const k of ['mother','mini','host','ipcheck','static','other','cron'])if(t[k])other[k]=t[k];
+ return {today,total:sum(t),limit:100000,bots:botsOut,other,days:days.map(dayRow)};
+}
 export async function finance(ctx){
  const {uid}=await guard(ctx);ownerOnly(uid);
  const z=()=>({ton:0,stars:0}),R={owed:z(),deposits:z(),wd_paid:z(),wd_pending:z(),wd_fees:z(),staked:z(),escrow:z(),rewards:z(),users:0,wd_pending_n:0,kinds:[]};

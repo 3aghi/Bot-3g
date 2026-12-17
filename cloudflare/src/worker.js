@@ -44,6 +44,7 @@ export class Bot extends DurableObject {
         stop: id => child(id).stop(),
         destroy: id => child(id).destroy(),
         stats: id => child(id).stats(),
+        reqStats: () => this.env.BOTS.get(this.env.BOTS.idFromName('global')).reqGet(),
         setExpiry: (id, at) => child(id).setExpiry(at),
         setGlobalJoin: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setGlobalJoin(cfg),
         setWide: cfg => this.env.BOTS.get(this.env.BOTS.idFromName('global')).setWide(cfg),
@@ -99,6 +100,14 @@ export class Bot extends DurableObject {
     await this.ctx.storage.put('wd', { on: !!v?.on, main: v?.main ? row(v.main) : null, queue: (Array.isArray(v?.queue) ? v.queue : []).slice(0, 20).map(row) });
     return true;
   }
+  // ── شمارندهٔ درخواست‌های Cloudflare (روزانه، به‌تفکیک ربات) ── فقط همین میزبان؛ روز = UTC (مثل سهمیهٔ Cloudflare)
+  async reqAdd(day, map) {
+    const all = (await this.ctx.storage.get('rq')) || {}, d = all[day] || (all[day] = {});
+    for (const [k, n] of Object.entries(map || {})) d[k] = (d[k] || 0) + (Number(n) || 0);
+    for (const k of Object.keys(all).sort().slice(0, -8)) delete all[k];
+    await this.ctx.storage.put('rq', all); return true;
+  }
+  async reqGet() { return (await this.ctx.storage.get('rq')) || {}; }
   async getWide() { return (await this.ctx.storage.get('wd')) || { on: false, main: null, queue: [] }; }
   /** API ID/HASH را (از ربات مادر) در جدول account همین ربات می‌گذارد؛ ورود با شماره بعداً توسط مالک ربات انجام می‌شود. */
   async setAccount(creds) {
@@ -561,6 +570,21 @@ export class Bot extends DurableObject {
   }
 }
 
+// شمارش بدون نوشتن در هر درخواست: در حافظهٔ isolate جمع می‌شود و هر ۲۵ درخواست یا ۶۰ ثانیه یک‌بار ذخیره می‌شود.
+const RQ = { map: {}, n: 0, t: Date.now() };
+const utcDay = () => new Date().toISOString().slice(0, 10);
+function countReq(env, ctx, key, by = 1) {
+  RQ.map[key] = (RQ.map[key] || 0) + by; RQ.n += by;
+  if (RQ.n < 25 && Date.now() - RQ.t < 60000) return;
+  const m = RQ.map, day = utcDay(); RQ.map = {}; RQ.n = 0; RQ.t = Date.now();
+  try { ctx?.waitUntil(env.BOTS.get(env.BOTS.idFromName('global')).reqAdd(day, m).catch(() => {})); } catch { /* شمارش اختیاری است */ }
+}
+const reqKey = (method, path) => {
+  const h = /^\/hook\/(mother|\d{5,15})$/.exec(path); if (h) return h[1] === 'mother' ? 'mother' : 'bot:' + h[1];
+  if (path === '/api/mini') return 'mini'; if (path === '/host/reqstats') return '';
+  if (path.startsWith('/host/')) return 'host'; if (path === '/ipcheck') return 'ipcheck'; if (path === '/setup') return 'host';
+  return method === 'GET' ? 'static' : 'other';
+};
 const mother = env => env.BOTS.get(env.BOTS.idFromName('mother'));
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const readJson = async req => { try { return await req.json(); } catch { return null; } };
@@ -579,12 +603,14 @@ export default {
     ctx.waitUntil((async () => {
       try {
         const ids = await env.BOTS.get(env.BOTS.idFromName('global')).poolList();
+        countReq(env, ctx, 'cron'); for (const id of ids) countReq(env, ctx, 'keeper:' + id);
         await Promise.all(ids.map(id => env.BOTS.get(env.BOTS.idFromName('bot:' + id)).keeper().catch(e => console.error('keeper', id, e?.message || e))));
       } catch (e) { console.error('scheduled', e?.message || e); }
     })());
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname, origin = env.PUBLIC_URL || url.origin;
+    { const k = reqKey(request.method, path); if (k) countReq(env, ctx, k); }
     if (!env.BOT_TOKEN) return json({ ok: false, error: 'BOT_TOKEN secret is not set' }, 500);
 
     const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
@@ -637,6 +663,10 @@ export default {
         const b = await readJson(request) || {};
         try { return json({ ok: true, result: b.a?.step === 'send' ? await AC.sendCode(b.a.phone) : b.a?.step === 'create' ? await AC.createApp(b.a) : await AC.verify(b.a || {}) }); }
         catch (e) { return json({ ok: false, error: e instanceof AC.ApiCredsError ? e.message : 'خطای غیرمنتظره؛ دوباره امتحان کن.', debug: e?.debug || String(e?.message || e).slice(0, 120) }, 200); }
+      }
+      if (path === '/host/reqstats') {
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);
+        return json({ ok: true, result: await env.BOTS.get(env.BOTS.idFromName('global')).reqGet() });
       }
       if (path === '/host/gj' || path === '/host/wd' || path === '/host/ai' || path === '/host/aichat' || path === '/host/ipclaim' || path === '/host/iprelease') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':host'))) return json({ ok: false, error: 'forbidden' }, 403);

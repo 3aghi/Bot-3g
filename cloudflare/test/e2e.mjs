@@ -185,6 +185,13 @@ ok('حذف ربات');
   assert.equal((await post('/hook/' + BID, {}, { 'x-telegram-bot-api-secret-token': 'x' })).status, 404);
   assert.equal((await H('provision', { id: 'abc', cfg: {} })).s, 400);
   ok('/host/*: ساخت، خاموش/روشن، آمار، انقضا، حذف با کلید میزبان');
+  // شمارندهٔ درخواست‌ها: با ۳۰ درخواست به وب‌هوک، شمارش ربات در آمار روزانه می‌آید و کلید غلط ردّ می‌شود
+  for (let i = 0; i < 30; i++) await post('/hook/' + BID, {}, { 'x-telegram-bot-api-secret-token': 'x' });
+  await new Promise(r => setTimeout(r, 400));
+  r = await H('reqstats', {}); const day = Object.values(r.result || {}).pop() || {};
+  assert.ok(r.ok && day['bot:' + BID] >= 20, 'شمارندهٔ درخواست ربات: ' + JSON.stringify(day));
+  assert.equal((await H('reqstats', {}, 'bad')).s, 403);
+  ok('آمار درخواست‌های Cloudflare به‌تفکیک ربات');
 }
 // سلف‌ساز: اتصال رسمی به اکانت (Business)
 {
