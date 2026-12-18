@@ -11,6 +11,7 @@
  */
 import { all,get,now,esc,btn,kb,panel } from './kit.js';
 import { recordActivity } from './progression.js';
+import { auditLedger } from './economy.js';
 
 export const PETS={
  'سگ':{emoji:'🐕',sound:'هاپ',coin:'pet_dog_coin',base:2,trait:'قدرت و وفاداری',phrase:'هاپ هاپ! 🐕 وقت کبابه رفیق؛ سگ گرسنه حوصله دردسر نداره!'},
@@ -145,7 +146,8 @@ export async function petAction(uid,action,name,id=''){
   if(Number(u[PETS[name].coin])<coins)return {ok:false,message:`برای ارتقا ${coins} کوین ${name} لازم داری.`};
   p.xp-=need;p.upgrade_state={building:true,started_at:now(),ready_at:now()+time,target:level+1};
   const rows=await all(`UPDATE users SET pets_state=:v,money=money-:cost,${PETS[name].coin}=${PETS[name].coin}-:coins WHERE id=:i AND pets_state=:old AND money>=:cost AND ${PETS[name].coin}>=:coins RETURNING id`,{v:JSON.stringify(st),cost,coins,i:uid,old:String(u.pets_state||'{}')});
-  return rows.length?{ok:true,message:`🏗 ارتقای ${name} شروع شد؛ ${duration(time)} زمان می‌برد. هزینه: ${cost} پول و ${coins} کوین اختصاصی.`}:{ok:false,message:'شرایط ارتقا هم‌زمان تغییر کرد؛ دوباره بررسی کن.'};
+  if(rows.length){await auditLedger(uid,'money',-cost,`pet_upgrade_${name}`);await auditLedger(uid,col,-coins,`pet_upgrade_${name}`);}
+   return rows.length?{ok:true,message:`🏗 ارتقای ${name} شروع شد؛ ${duration(time)} زمان می‌برد. هزینه: ${cost} پول و ${coins} کوین اختصاصی.`}:{ok:false,message:'شرایط ارتقا هم‌زمان تغییر کرد؛ دوباره بررسی کن.'};
  }
  if(action==='finish'){
   const r=await mutate(uid,st=>{const p=st.pets[name],up=p.upgrade_state;if(!up.building)return {error:'none',message:'ارتقایی در جریان نیست.'};if(up.ready_at>now())return {error:'wait',message:`⏳ هنوز ${duration(up.ready_at-now())} باقی مانده.`};p.level=up.target;p.variant=Math.max(p.variant,Math.min(8,Math.floor((p.level-1)/5)+1));p.upgrade_state={building:false,ready_at:0,target:p.level};return {level:p.level};});
@@ -163,12 +165,14 @@ export async function petAction(uid,action,name,id=''){
    if(Number(u[col])<cost)return {ok:false,message:`برای پخت ${cost} کوین ${name} لازم داری.`};
    item.cook_started=true;item.cook_until=t+secs;
    const rows=await all(`UPDATE users SET pets_state=:v,${col}=${col}-:cost WHERE id=:i AND pets_state=:old AND ${col}>=:cost RETURNING id`,{v:JSON.stringify(st),cost,i:uid,old});
-   return rows.length?{ok:true,message:`🍳 پخت شروع شد؛ ${secs} ثانیه زمان می‌برد و ${cost} کوین هزینه داشت.`}:{ok:false,message:'موجودی یا وضعیت غذا تغییر کرده است.'};
+   if(rows.length)await auditLedger(uid,col,-cost,`pet_food_cook_${name}`);
+    return rows.length?{ok:true,message:`🍳 پخت شروع شد؛ ${secs} ثانیه زمان می‌برد و ${cost} کوین هزینه داشت.`}:{ok:false,message:'موجودی یا وضعیت غذا تغییر کرده است.'};
   }
  }else if(action==='sell'){
   const value=item.prepared?item.cooked_value:item.raw_value;p.foods.splice(i,1);
   const rows=await all(`UPDATE users SET pets_state=:v,${col}=${col}+:value WHERE id=:i AND pets_state=:old RETURNING id`,{v:JSON.stringify(st),value,i:uid,old});
-  return rows.length?{ok:true,message:`💰 غذا فروخته شد؛ +${value} کوین ${name}.`}:{ok:false,message:'فروش هم‌زمان ناموفق بود.'};
+  if(rows.length)await auditLedger(uid,col,value,`pet_food_sell_${name}`);
+   return rows.length?{ok:true,message:`💰 غذا فروخته شد؛ +${value} کوین ${name}.`}:{ok:false,message:'فروش هم‌زمان ناموفق بود.'};
  }else if(action==='feed'){
   if(!item.prepared)return {ok:false,message:'اول غذا را بپز؛ غذای خام برای خوردن در دسترس نیست.'};
   p.hunger=Math.min(100,p.hunger+item.energy);p.last_feed_time=t;p.bond=Math.min(100,p.bond+3);p.xp+=2;p.foods.splice(i,1);
