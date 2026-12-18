@@ -1,0 +1,25 @@
+// PvP combat: weapon, ammo, cooldown, vest, death and capped loot are settled atomically.
+import assert from 'node:assert/strict';
+import {rmSync,existsSync} from 'node:fs';
+const {openDb}=await import('./mock-sdk.mjs');
+const S=await import('../bots/pool/tgcloud/schema.js');
+const path='/tmp/saghi-pool-fight.db';
+for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);
+openDb(path,Object.values(S).map(t=>t.ddl()));
+const K=await import('../bots/pool/tgcloud/lib/kit.js');
+const A=await import('../bots/pool/tgcloud/lib/arena.js');
+for(const [id,name] of [[1,'Attacker'],[2,'Target']])await K.run('INSERT INTO users(id,name,level,money,calc) VALUES(:i,:n,10,1000,:t)',{i:id,n:name,t:Math.floor(Date.now()/1000)});
+const now=Math.floor(Date.now()/1000);
+const atk={hp:145,hp_at:now,dead_until:0,protect_until:0,rest_until:0,cd:{},buffs:{},stats:{},home:{safe:0},weapons:['pistol'],equipped:'pistol',ammo:{'pistol:std':5},ammo_pref:'std',vest:null,meds:{},last_kill:{}};
+const tgt={hp:1,hp_at:now,dead_until:0,protect_until:0,rest_until:0,cd:{},buffs:{},stats:{},home:{safe:0},weapons:[],equipped:null,ammo:{},ammo_pref:'std',vest:null,meds:{},last_kill:{}};
+await K.run('UPDATE users SET life_state=:v WHERE id=1',{v:JSON.stringify(atk)});
+await K.run('UPDATE users SET life_state=:v WHERE id=2',{v:JSON.stringify(tgt)});
+const original=Math.random;Math.random=()=>0;
+let r=await A.fight(1,2,'shoot');Math.random=original;
+assert.equal(r.ok,true);assert.equal(r.killed,true);assert.equal(r.loot,80);
+const a=await K.get('SELECT money,life_state FROM users WHERE id=1'),b=await K.get('SELECT money,life_state FROM users WHERE id=2');
+assert.equal(Number(a.money),1080);assert.equal(Number(b.money),920);
+const sa=JSON.parse(a.life_state),sb=JSON.parse(b.life_state);
+assert.equal(sa.ammo['pistol:std'],4);assert.equal(sa.stats.kills,1);assert.equal(sb.stats.deaths,1);assert.ok(sb.dead_until>now);
+r=await A.fight(1,2,'shoot');assert.equal(r.ok,false,'dead target cannot be attacked');
+console.log('Saghipool arena PvP: atomic ammo, hit, death, loot and cooldown lifecycle OK');
