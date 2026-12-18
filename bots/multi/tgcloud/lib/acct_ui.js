@@ -153,7 +153,7 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
     await edit(q, panel(mode === 'fwd' ? '🔁 سندر فوروارد' : '📨 سندر ارسال', [`${users.length} نفر رضایت‌داده انتخاب شدند.`, mode === 'fwd' ? 'همین‌جا (در همین چت) پیامی را که می‌خواهی فوروارد شود بفرست یا روی آن ریپلای کن و «همین» بنویس.' : 'همین‌جا (در همین چت) پیام یا بنر را بفرست؛ برای کپی پیام قبلی روی آن ریپلای کن و «همین» بنویس.', '«لغو» = انصراف (۱۰ دقیقه فرصت داری).']), kb([btn('❌ لغو', 's:bcx', 'danger')]));
     return true;
   }
-  await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, users, scan, turbo, ts: Date.now() });
+  await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, users, scan, turbo: false, ts: Date.now() });
   await answer(q);
   await send(q.message.chat.id, mode === 'fwd'
     ? '🔁 پیام موردنظر را همین‌جا فوروارد کن یا روی پیام ریپلای کن و «همین» بفرست. «لغو» = انصراف.'
