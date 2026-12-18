@@ -44,7 +44,7 @@ async function mutate(uid,fn){
 const cdFor=level=>Math.max(2,Math.round(30-28*(Math.max(1,Math.min(30,level))-1)/29));
 const xpNeed=level=>10+(level-1)*8;
 const upgradeCost=level=>Math.round(120*1.55**(Math.max(1,level)-1));
-const upgradeTime=level=>Math.round(10*1.2**Math.max(0,level-1))*60;
+const upgradeTime=level=>Math.round(10*1.2**Math.max(0,level-1)*60);
 const coinReward=(name,p)=>PETS[name].base+Math.max(0,Math.floor((p.level-1)/3))+Number(p.skills?.coin_mastery||0);
 const duration=s=>s>=3600?`${Math.floor(s/3600)} ساعت و ${Math.floor(s%3600/60)} دقیقه`:s>=60?`${Math.ceil(s/60)} دقیقه`:`${Math.max(1,s)} ثانیه`;
 const rarity=(level)=>{
@@ -135,8 +135,10 @@ export async function petAction(uid,action,name,id=''){
  if(!PETS[name])return {ok:false,message:'حیوان نامعتبر است.'};
  if(action==='upgrade'){
   const u=await userRow(uid);if(!u)return {ok:false,message:'بازیکن پیدا نشد.'};
-  const st=stateOf(u.pets_state),p=st.pets[name],level=p.level,need=xpNeed(level),cost=upgradeCost(level),coins=Math.max(3,level*2),time=upgradeTime(level);
+  const st=stateOf(u.pets_state),p=st.pets[name];
   if(p.upgrade_state.building&&p.upgrade_state.ready_at>now())return {ok:false,message:`⏳ ارتقا در حال انجام است؛ ${duration(p.upgrade_state.ready_at-now())} باقی مانده.`};
+  if(p.upgrade_state.building&&p.upgrade_state.ready_at<=now()){p.level=Number(p.upgrade_state.target)||p.level+1;p.variant=Math.max(p.variant,Math.min(8,Math.floor((p.level-1)/5)+1));p.upgrade_state={building:false,ready_at:0,target:p.level};}
+  const level=p.level,need=xpNeed(level),cost=upgradeCost(level),coins=Math.max(3,level*2),time=upgradeTime(level);
   if(p.xp<need)return {ok:false,message:`برای ارتقا ${need} تجربه لازم داری؛ فعلاً ${p.xp} داری.`};
   if(u.money<cost)return {ok:false,message:`برای ارتقا ${cost} پول لازم داری.`};
   if(Number(u[PETS[name].coin])<coins)return {ok:false,message:`برای ارتقا ${coins} کوین ${name} لازم داری.`};
