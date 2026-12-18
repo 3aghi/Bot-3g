@@ -3,6 +3,7 @@ import { ownerId, all, get, run, now, esc, btn, kb, panel, answer, edit, send, f
 import { useAccount } from './account.js';
 import { hasTier } from './acct_ui.js';
 import { accountRow } from './account.js';
+import { reportHome } from './report.js';
 
 const NAME = { normal: 'Normal', pro: 'Pro', promax: 'Pro Max', vip: '⭐ VIP' };
 const CAP = { normal: '۳۰ در ساعت', pro: '۵۰ در ساعت', promax: '۲۰۰ در ساعت', vip: 'نامحدود' };
@@ -33,7 +34,8 @@ export async function pyHome() {
   return [txt, kb(
     [B(lk(tr, 'promax') + '🃏Auto AD | تبچی🃏', 's:tabchi'), B(lk(tr, 'vip') + '🎁Auto Nft | خرید🎁', 's:gf')],
     [B('💬Auto chat | چت💬', 's:chat'), B('💥Story | وضعیت💥', 's:clk')],
-    [B('🧰 ابزار ها | Tools 🧰', 's:tools'), B('📚 Halp | راهنما 📚', 's:help')])];
+    [B('🧰 ابزار ها | Tools 🧰', 's:tools'), B('📚 Halp | راهنما 📚', 's:help')],
+    [B('🛡 گزارش تخلف و پیگیری', 's:report')])];
 }
 export async function pyChat() {
   const n = async q => Number((await get(q)).n || 0);
@@ -99,7 +101,7 @@ export async function pyRx() {
   return ['🥰 <b>ری‌اکشن خودکار</b>\nروی پیام کاربر ریپلای کن: <code>ری اکشن 🥰</code>\nحذف: ریپلای + <code>حذف ری اکشن</code>\n\n' + (items.length ? items.map((i, k) => `• ${esc(short(names[k]))} → ${esc(i.emoji)}`).join('\n') : 'لیست خالی است.'),
     kb(...items.map((i, k) => [B(`🗑 ${short(names[k], 20)} ${i.emoji}`, `s:rxdel:${i.target}`)]), back('chat'))];
 }
-const VIEWS = { chat: pyChat, tabchi: pyTabchi, tools: pyTools, clk: pyStory, prel: pyRel, prx: pyRx };
+const VIEWS = { chat: pyChat, tabchi: pyTabchi, tools: pyTools, clk: pyStory, prel: pyRel, prx: pyRx, report: reportHome };
 /** callbackهای پنل پایتونی؛ فقط مالک. true اگر مصرف شد. */
 export async function pyCallback(q) {
   const [, act, a1, a2] = String(q.data || '').split(':');
