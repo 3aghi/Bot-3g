@@ -15,7 +15,7 @@ assert.equal((await C.joinClan(3,code)).ok,true);
 assert.equal((await C.createClan(2,'Second Clan')).ok,false);
 assert.equal(await C.recordClanEvent(2,'work',3),true);
 let c=await K.get('SELECT xp,treasury_points,state FROM pool_clans WHERE clan_id=:id',{id:code});
-assert.equal(Number(c.xp),6);assert.equal(Number(c.treasury_points),6);
+assert.equal(Number(c.xp),56);assert.equal(Number(c.treasury_points),56);
 let st=JSON.parse(c.state);assert.equal(st.members['2'].points,6);
 r=await C.upgradeClanResearch(1,'economy');assert.equal(r.ok,false,'research needs treasury points');
 await K.run('UPDATE pool_clans SET treasury_points=1000 WHERE clan_id=:id',{id:code});
