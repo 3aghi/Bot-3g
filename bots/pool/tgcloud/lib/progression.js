@@ -74,7 +74,7 @@ export async function recordActivity(uid,event,amount=1,xp=0){
   const n=Math.max(0,Math.min(100000,Math.trunc(Number(amount)||0)));
   const gain=Math.max(0,Math.min(1000000,Math.trunc(Number(xp)||0)));
   const today=String(tehranDay());
-  const cases=LEVEL_XP.slice(1).map((v,i)=>`WHEN xp+:x >= ${v} THEN ${i+2}`).join(' ');
+  const cases=LEVEL_XP.slice(1).map((v,i)=>({v,level:i+2})).reverse().map(({v,level})=>`WHEN xp+:x >= ${v} THEN ${level}`).join(' ');
   const sql=`UPDATE users SET
     xp=xp+:x,
     level=MAX(level,CASE ${cases} ELSE level END),
