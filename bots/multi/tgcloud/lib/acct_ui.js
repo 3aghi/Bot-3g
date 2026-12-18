@@ -237,12 +237,12 @@ export async function acctCallback(q, deps) {
 export async function consentMessage(m) {
   if (m.chat?.type !== 'private' || !m.from) return false;
   const text = String(m.text || '').trim();
-  if (/^\\/(?:consent|startdm)(?:@\\w+)?$/i.test(text) || text === 'رضایت پیام خصوصی') {
+  if (/^\/(?:consent|startdm)(?:@\w+)?$/i.test(text) || text === 'رضایت پیام خصوصی') {
     await run('INSERT INTO dm_consents(uid,enabled,ts) VALUES(:u,1,:t) ON CONFLICT(uid) DO UPDATE SET enabled=1,ts=:t', { u: m.from.id, t: Math.floor(Date.now() / 1000) });
     await send(m.chat.id, '✅ رضایتت برای دریافت پیام‌های محدود و مرتبط ثبت شد. هر زمان خواستی با /stopdm لغوش کن.');
     return true;
   }
-  if (/^\\/(?:stopdm|unsubscribe)(?:@\\w+)?$/i.test(text) || text === 'لغو رضایت پیام خصوصی') {
+  if (/^\/(?:stopdm|unsubscribe)(?:@\w+)?$/i.test(text) || text === 'لغو رضایت پیام خصوصی') {
     await run('UPDATE dm_consents SET enabled=0,ts=:t WHERE uid=:u', { u: m.from.id, t: Math.floor(Date.now() / 1000) });
     await send(m.chat.id, '✅ رضایت پیام خصوصی لغو شد؛ از این پس در سندر خصوصی انتخاب نمی‌شوی.');
     return true;
