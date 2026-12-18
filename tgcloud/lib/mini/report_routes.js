@@ -4,6 +4,8 @@ import * as W from '../wallet/core.js';
 import { all, get, run } from '../wallet/sql.js';
 import { audit } from './guard.js';
 import { host } from '../factory.js';
+import { nodeStatus, nodeSet, nodeOff, nodeSetCap, moveBot, onNode } from '../host_remote.js';
+import { FACTORY_OWNER_ID } from '../access.js';
 const labels={build:'ساخت ربات',renew:'تمدید اشتراک',tier:'ارتقای سطح',market:'بازار',wide:'ممبر گسترده',other:'سایر'};
 function category(note,ref){const n=String(note||'');if(n.startsWith('build:'))return'build';if(n.startsWith('renew:'))return'renew';if(n.startsWith('tier:'))return'tier';if(n.startsWith('بازار:')||String(ref||'').startsWith('shop:'))return'market';if(String(ref)==='wide'||n.startsWith('سفارش گسترده'))return'wide';return'other';}
 const conv=(cur,n)=>cur==='ton'?Number(n)/W.NANO:Number(n);
@@ -31,6 +33,25 @@ export async function report(ctx,_q,q){
 
 /* وضعیت مالی کل: بدهی به کاربران، شارژ، برداشت، استیک، پول بلوکهٔ چک‌ها، جایزه‌ها. فقط خواندنی. */
 const nz=async(sql,p)=>{try{return await all(sql,p)}catch{return []}};
+const ownerMovable=async()=>{const out=[];for(const r of await all("SELECT deploymentRef FROM child_bots WHERE ownerTelegramId=:o AND kind!='selfbot' AND deploymentRef IS NOT NULL AND deploymentRef!=''",{o:String(FACTORY_OWNER_ID)}))if(!(await onNode(r.deploymentRef)))out.push(String(r.deploymentRef));return out};
+/** سرور سوم (مینی‌اپ ← مدیریت ← سایر): وضعیت. کلید هرگز برگردانده نمی‌شود. */
+export async function nodeInfo(ctx){
+ const {uid}=await guard(ctx);ownerOnly(uid);
+ return {...(await nodeStatus()),movable:(await ownerMovable()).length};
+}
+export async function nodeAct(ctx,_q,body){
+ const {uid}=await guard(ctx,true);ownerOnly(uid);body=body||{};
+ const a=String(body.a||'');
+ try{
+  if(a==='set')await nodeSet(String(body.url||'').trim(),String(body.key||'').trim());
+  else if(a==='off')await nodeOff();
+  else if(a==='cap')await nodeSetCap(body.n);
+  else if(a==='move'){const ids=(await ownerMovable()).slice(0,3),out=[];for(const id of ids){try{const r=await moveBot(id);out.push({id,rows:r.rows})}catch(e){out.push({id,error:String(e?.message||e).slice(0,120)})}}await audit(uid,'node.move',null,{n:out.length});return {moved:out,left:(await ownerMovable()).length}}
+  else err('عمل نامعتبر.');
+ }catch(e){if(e&&e.status)throw e;err(String(e?.message||e).slice(0,200))}
+ await audit(uid,'node.'+a,null,{});
+ return {ok:true,...(await nodeStatus())};
+}
 /** آمار درخواست‌های Cloudflare (فقط همین میزبان؛ نه سرور تلگرام و نه سرور جدید). */
 export async function reqStats(ctx){
  const {uid}=await guard(ctx);ownerOnly(uid);
