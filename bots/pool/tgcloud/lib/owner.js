@@ -6,7 +6,7 @@
 import { all,get,run,ownerId,esc,panel,btn,kb } from './kit.js';
 const setting=async key=>{const r=await get('SELECT value FROM settings WHERE key=:k',{k:`pool_owner:${key}`});return r?.value??null;};
 const put=async(key,value)=>run('INSERT INTO settings(key,value) VALUES(:k,:v) ON CONFLICT(key) DO UPDATE SET value=:v',{k:`pool_owner:${key}`,v:String(value)});
-export const getBankRate=async()=>{const n=Number(await setting('bank_rate'));return Number.isFinite(n)?Math.max(0,Math.min(.05,n)):.005;};
+export const getBankRate=async()=>{const raw=await setting('bank_rate');if(raw===null)return .005;const n=Number(raw);return Number.isFinite(n)?Math.max(0,Math.min(.05,n)):.005;};
 export const isEconomyFrozen=async()=>String(await setting('economy_frozen')||'0')==='1';
 export async function admins(){try{const x=JSON.parse(await setting('admins')||'[]');return Array.isArray(x)?x.map(Number).filter(Number.isSafeInteger):[];}catch{return [];}}
 export async function isAdmin(uid){return Number(uid)===Number(ownerId())||(await admins()).includes(Number(uid));}
