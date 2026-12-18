@@ -603,7 +603,7 @@ export async function deliver(p) {
   if (p.panel) { initPy({ tierOf, fx, fxToggle, fonts: FONTS }); const [t, k] = await pyHome(); await send(Number(p.panel), t, k); return { ok: true }; }
   if (p.acct) { const out = await useAccount(String(p.acct.op), p.acct.args || {}); return out.ok ? { ok: true, r: out.r } : { ok: false, error: out.error }; }
   if (p.pool) {
-    const n = Number((await get("SELECT COUNT(*) AS n FROM accs WHERE ready=1 AND session<>''", {}))?.n || 0);
+    const n = Number((await get("SELECT COUNT(*) AS n FROM accs WHERE ready=1 AND session<>'' AND (until=0 OR until>:t)", { t: now() }))?.n || 0);
     return { ready: (await loggedIn()) || n > 0, share: (await getS('rx_pool', '1')) !== '0' };
   }
   if (p.probe) {
