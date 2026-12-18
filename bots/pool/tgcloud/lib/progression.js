@@ -85,7 +85,7 @@ export async function recordActivity(uid,event,amount=1,xp=0){
   const rows=await all(sql,{x:gain,n,d:today,i:uid});
   if(!rows.length)return null;
   // Event names are stored as counters to support mission progress and analytics.
-  const tracked=[event,...(['daily_login','work','saqi_collect','farm_sell','factory_collect'].includes(event)?['money']:[])];
+  const tracked=[event,...(['daily_login','work','saqi_collect','farm_sell','factory_collect'].includes(event)?['money']:[]),...(event==='social'?['girlfriend']:[])];
   for(const name of new Set(tracked)){
     const key=`activity:${uid}:${String(name).replace(/[^a-zA-Z0-9_.-]/g,'_').slice(0,60)}`;
     await all('INSERT INTO kv(k,v,until) VALUES(:k,:v,0) ON CONFLICT(k) DO UPDATE SET v=CAST(CAST(kv.v AS INTEGER)+:n AS TEXT),until=0',{k:key,v:String(n),n});
