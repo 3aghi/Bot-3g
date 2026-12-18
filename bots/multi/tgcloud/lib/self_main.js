@@ -17,6 +17,7 @@ import { pyHome, pyCallback, initPy } from './py_panel.js';
 import { userHome, userCallback, bizPlans, BIZ_MIN } from './user_ui.js';
 import { REL_TEXTS } from './rel_texts.js';
 import { accountView, accountCallback, accountMessage, useAccount, loggedIn, accountPurge, accountRow, hasCreds } from './account.js';
+import { reportCallback, reportMessage } from './report.js';
 
 // پلن‌ها مثل self_help.py نسخهٔ ۳۲؛ سقف پاسخ خودکار در ساعت: Normal ۳۰ · Pro ۵۰ · Pro Max ۲۰۰ · VIP نامحدود
 export const TIERS = ['normal', 'pro', 'promax', 'vip'];
@@ -488,6 +489,7 @@ export async function onMessage(m) {
   }
   if (await tbMessage(m, state)) return;
   if (await aiMessage(m, state)) return;
+  if (await reportMessage(m, state)) return;
   if (await pyMessage(m, state)) return;
   if (await acctMessage(m, state)) return;
   if (await gfMessage(m, state)) return;
@@ -517,6 +519,7 @@ export async function onCallback(q) {
   if (q.data === 'ac:logout' && isOwner(q.from.id)) { await fxStop(); await run('UPDATE acfx SET name_on=0,bio_on=0 WHERE id=1'); }
   if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await ownerMenu(); await edit(q, t, k); return; }
   if (await accountCallback(q)) return;
+  if (await reportCallback(q)) return;
   initPy({ tierOf, fx, fxToggle, fonts: FONTS });
   if (await pyCallback(q)) return;
   if (await helpCallback(q, { tierOf })) return;
