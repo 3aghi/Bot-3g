@@ -12,7 +12,7 @@ import { cityView } from './city.js';
 import { relationshipView, propose, acceptProposal, rejectProposal, relationshipCallback } from './relationships.js';
 import { ownerView, ownerCallback, ownerCommand, isAdmin, isEconomyFrozen, getBankRate } from './owner.js';
 import { homeView, homeCallback } from './life.js';
-import { shopMain, pharmacyView, bagView, arenaCallback, useMedicine } from './arena.js';
+import { shopMain, pharmacyView, bagView, arenaCallback, useMedicine, MED_ALIASES } from './arena.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
@@ -188,7 +188,7 @@ export async function onMessage(m) {
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
   if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'خانه', 'اسلحه‌فروشی', 'اسلحه فروشی', 'داروخانه', 'کیف', 'سلامت', 'استفاده', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1)) return;
   const u = await load(m.from);
-  if (await isEconomyFrozen() && !(await isAdmin(u.id)) && (money || GAMES.has(w) || ['کار','روزانه','daily','هاپ','میو','پو','قور','کباب','شیر','گندم','ملخ'].includes(w))) return void await say('⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است؛ مشاهده راهنما و پنل‌ها همچنان فعال است.');
+  if (await isEconomyFrozen() && !(await isAdmin(u.id)) && (money || GAMES.has(w) || ['کار','روزانه','daily','هاپ','میو','پو','قور','کباب','شیر','گندم','ملخ','استفاده'].includes(w))) return void await say('⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است؛ مشاهده راهنما و پنل‌ها همچنان فعال است.');
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
   if (word === 'پول' || word === 'موجودی') return void await say(panel(`💰 ${esc(u.name)}`, [`کیف پول: ${u.money}`, `بانک: ${u.bank}`, `آمادهٔ برداشت ساقی: ${Math.floor(u.unc)}`]));
@@ -206,7 +206,7 @@ export async function onMessage(m) {
   if(word==='داروخانه'){const [t,k]=await pharmacyView(u.id);return void await say(t,k);}
   if(word==='کیف'){const [t,k]=await bagView(u.id);return void await say(t,k);}
   if(word==='سلامت'){const [t,k]=await homeView(u.id,u.name);return void await say(t,k);}
-  if(w==='استفاده'&&a1){const med=ALIASES_PLACEHOLDER;}
+  if(w==='استفاده'&&a1){const med=MED_ALIASES[word.slice('استفاده'.length).trim()]||word.slice('استفاده'.length).trim();const r=await useMedicine(u.id,med);return void await say(r.message);}
   if(word==='پنل'||word==='panel'){const [t,k]=await ownerView(u.id);return void await say(t,k);}
   if(word.startsWith('ادمین ')){const r=await ownerCommand(u.id,word);return void await say(r.message||'فرمت: ادمین + شناسه یا ادمین - شناسه');}
   if(word==='خواستگاری'){const target=m.reply_to_message?.from;if(!target||target.is_bot)return void await say('روی پیام یک بازیکن ریپلای کن و بنویس: خواستگاری');const r=await propose(u.id,target.id);return void await say(r.message);}
@@ -245,7 +245,7 @@ export async function onCallback(q) {
   const frozenMutation =
     (kind==='m' && act==='claim') ||
     (kind==='h' && ['rest','chore','upgrade'].includes(act)) ||
-    (kind==='arm' && !(['main','cat'].includes(act) && false)) ||
+    (kind==='arm' && ['bw','ba','bv','buy','use'].includes(act)) ||
     (kind==='fc' && ['build','collect','skip','finish'].includes(act)) ||
     (kind==='p' && ['sound','food','upgrade','finish'].includes(act)) ||
     (kind==='pf' && ['cook','finish','sell','feed'].includes(act)) ||
