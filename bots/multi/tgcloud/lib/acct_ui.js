@@ -254,7 +254,7 @@ export async function consentMessage(m) {
   if (/^\/(?:stopdm|unsubscribe)(?:@\w+)?$/i.test(text) || text === 'لغو رضایت پیام خصوصی') {
     const ts = Math.floor(Date.now() / 1000);
     await run('UPDATE dm_consents SET enabled=0,ts=:t WHERE uid=:u', { u: m.from.id, t: ts });
-    await send(m.chat.id, '✅ رضایت پیام خصوصی لغو شد؛ از این پس در سندر خصوصی انتخاب نمی‌شوی.');
+    await send(m.chat.id, '✅ رضایت پیام خصوصی لغو شد؛ از این پس در انتخاب‌های جدید سندر خصوصی قرار نمی‌گیری.');
     return true;
   }
   return false;
