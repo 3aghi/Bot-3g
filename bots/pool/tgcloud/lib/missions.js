@@ -109,5 +109,6 @@ export async function claimMission(uid,index){
     WHERE id=:i AND mission_state=:old RETURNING money,diamonds,xp,level,tickets,common_chests`;
   const rows=await all(sql,{v:value,i:uid,old});
   if(!rows.length)return {ok:false,message:'وضعیت مأموریت هم‌زمان تغییر کرد؛ دوباره امتحان کن.'};
+  await auditLedger(uid,'money',20,'daily_mission_reward');await auditLedger(uid,'diamonds',1,'daily_mission_reward');
   return {ok:true,message:'🎉 مأموریت کامل شد! 💎 +1 · 💰 +20 · ⭐ +5 XP · 🎟️ +1'+(allDone?' · 📦 صندوق معمولی +1':'')};
 }
