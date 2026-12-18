@@ -1,0 +1,21 @@
+// Multi-category leaderboards: users, pets/combat JSON, groups and clans.
+import assert from 'node:assert/strict';
+import {rmSync,existsSync} from 'node:fs';
+const {openDb}=await import('./mock-sdk.mjs');
+const S=await import('../bots/pool/tgcloud/schema.js');
+const path='/tmp/saghi-pool-leaderboards.db';
+for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);
+openDb(path,Object.values(S).map(t=>t.ddl()));
+const K=await import('../bots/pool/tgcloud/lib/kit.js');
+const L=await import('../bots/pool/tgcloud/lib/leaderboard.js');
+for(const [id,name,money,level,xp] of [[1,'One',100,2,20],[2,'Two',500,5,50]])await K.run('INSERT INTO users(id,name,money,bank,level,xp,activity_total,calc) VALUES(:i,:n,:m,0,:l,:x,:a,:t)',{i:id,n:name,m:money,l:level,x:xp,a:id*10,t:Math.floor(Date.now()/1000)});
+await K.run("UPDATE users SET life_state=:v,pets_state=:p WHERE id=2",{v:JSON.stringify({stats:{kills:3}}),p:JSON.stringify({pets:{'سگ':{xp:40},'پیشی':{xp:10}}})});
+await K.run("INSERT INTO pool_groups(chat_id,title,owner_id,state,points,weekly_points,week_key,created_at) VALUES(-100,'G',1,'{}',700,50,'x',1)");
+await K.run("INSERT INTO pool_clans(clan_id,name,leader_id,state,xp,treasury_points,created_at) VALUES('ABCD2345','C',1,'{}',900,10,1)");
+let [view,kb]=await L.leaderboardView(1,'wealth');assert.match(view,/Two/);assert.ok(kb.inline_keyboard.length);
+[view,kb]=await L.leaderboardView(1,'level');assert.match(view,/Two/);
+[view]=await L.leaderboardView(1,'petxp');assert.match(view,/Two/);
+[view]=await L.leaderboardView(1,'combat');assert.match(view,/Two/);
+[view]=await L.leaderboardView(1,'groups');assert.match(view,/G/);
+[view]=await L.leaderboardView(1,'clans');assert.match(view,/C/);
+console.log('Saghipool leaderboards: wealth, level, pet XP, combat, group and clan rankings OK');
