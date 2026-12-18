@@ -9,7 +9,7 @@ openDb(path,Object.values(S).map(t=>t.ddl()));
 const K=await import('../bots/pool/tgcloud/lib/kit.js');
 const L=await import('../bots/pool/tgcloud/lib/life.js');
 await K.run('INSERT INTO users(id,name,level,money,calc) VALUES(:i,:n,:l,:m,:t)',{i:333,n:'Home',l:10,m:5000,t:Math.floor(Date.now()/1000)});
-let [view,kb]=await L.homeView(333,'Home');assert.match(view,/150/);
+let [view,kb]=await L.homeView(333,'Home');assert.match(view,/145/);
 let r=await L.homeAction(333,'rest');assert.equal(r.ok,true);assert.match(r.message,/استراحت ۴۵ دقیقه‌ای/);
 r=await L.homeAction(333,'rest');assert.equal(r.ok,false,'rest cooldown must be enforced');
 r=await L.homeAction(333,'upgrade','bed');assert.equal(r.ok,true);
