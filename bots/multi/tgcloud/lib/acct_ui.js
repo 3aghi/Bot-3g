@@ -282,7 +282,7 @@ export async function acctMessage(m, state) {
       if (!stashed.ok) { await send(m.chat.id, `ذخیره پیام ناموفق بود: ${esc(String(stashed.error).slice(0,100))}`); return true; }
       ref = { chat_id: stashed.r.chat_id, message_id: stashed.r.message_id };
     }
-    const consentRows = await all('SELECT uid FROM dm_consents WHERE enabled=1', {});
+    const consentRows = await currentConsentRows();
     const consented = new Set(consentRows.map(x => Number(x.uid)));
     const users = (state.users || []).filter(u => consented.has(Number(u.uid)) && u.hash && u.hash !== '0');
     if (!users.length) { await kvDel(`st:${m.from.id}`); await send(m.chat.id, 'ارسال انجام نشد؛ رضایت مخاطبان لغو شده یا کسی در فهرست باقی نمانده است.'); return true; }
