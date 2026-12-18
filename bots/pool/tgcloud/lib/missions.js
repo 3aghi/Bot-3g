@@ -5,7 +5,7 @@
  * فقط مأموریت فعال پیشرفت می‌کند و Claim با یک UPDATE شرطی، پاداش را دقیقاً یک‌بار می‌دهد.
  */
 import { all, get, now, tehranDay, esc, panel, btn, kb } from './kit.js';
-import { LEVEL_XP } from './progression.js';
+import { LEVEL_XP } from './progression_rules.js';
 import { LEVEL_XP } from './progression.js';
 
 const BASE = [["💰 ۳ بار پول بگیر","money",3,1],["💰 ۵ بار پول بگیر","money",5,1],["💰 ۸ بار پول بگیر","money",8,1],["💰 ۱۲ بار پول بگیر","money",12,1],["💰 ۱۵ بار پول بگیر","money",15,1],["💰 ۲۰ بار پول بگیر","money",20,1],["🎮 ۱ بازی را کامل کن","game_finish",1,1],["🎮 ۲ بازی را کامل کن","game_finish",2,1],["🎮 ۳ بازی را کامل کن","game_finish",3,1],["🎮 ۵ بازی را کامل کن","game_finish",5,1],["🎮 ۸ بازی را کامل کن","game_finish",8,1],["🎲 ۳ بار تاس بازی کن","dice_play",3,1],["🎲 ۵ بار تاس بازی کن","dice_play",5,1],["🎲 ۸ بار تاس بازی کن","dice_play",8,1],["🎲 ۱۲ بار تاس بازی کن","dice_play",12,1],["🍔 ۱ غذای کافه بخور","food_eat",1,1],["🍔 ۲ غذای کافه بخور","food_eat",2,1],["🍔 ۳ غذای کافه بخور","food_eat",3,1],["🍔 ۵ غذای کافه بخور","food_eat",5,1],["🏙️ ۱ بار شهر من را باز کن","city_open",1,1],["🏙️ ۲ بار شهر من را باز کن","city_open",2,1],["🐾 ۲ بار با حیوانات تعامل کن","pet_action",2,1],["🐾 ۳ بار با حیوانات تعامل کن","pet_action",3,1],["🐾 ۵ بار با حیوانات تعامل کن","pet_action",5,1],["🐾 ۸ بار با حیوانات تعامل کن","pet_action",8,1],["💸 ۱ انتقال پول موفق انجام بده","transfer",1,1],["💸 ۲ انتقال پول موفق انجام بده","transfer",2,1],["💎 ۱ انتقال الماس موفق انجام بده","diamond_transfer",1,1],["📈 ۱ معامله Trade کامل کن","trade",1,1],["📈 ۲ معامله Trade کامل کن","trade",2,1],["📈 ۳ معامله Trade کامل کن","trade",3,1],["📈 ۵ معامله Trade کامل کن","trade",5,1],["👥 ۱ بازیکن را وارد لابی کن","lobby_join",1,1],["👥 ۲ بازیکن را وارد لابی کن","lobby_join",2,1],["🏆 ۱ برد چندنفره بگیر","multiplayer_win",1,1],["🏆 ۲ برد چندنفره بگیر","multiplayer_win",2,1],["🏆 ۳ برد چندنفره بگیر","multiplayer_win",3,1],["🔥 ۱ زنجیره برد تاس کامل کن","dice_chain",1,1],["💖 ۱ تعامل دوست‌دختر انجام بده","girlfriend",1,1],["💖 ۲ تعامل دوست‌دختر انجام بده","girlfriend",2,1],["🏪 ۱ خرید از مغازه انجام بده","buy",1,1],["🏪 ۲ خرید از مغازه انجام بده","buy",2,1],["🏪 ۱ فروش در مغازه انجام بده","sell",1,1],["🏪 ۲ فروش در مغازه انجام بده","sell",2,1],["🎫 ۱ رویداد را کامل کن","event",1,1],["🎫 ۲ فعالیت رویداد انجام بده","event",2,1],["🤝 ۱ تعامل اجتماعی انجام بده","social",1,1],["🤝 ۲ تعامل اجتماعی انجام بده","social",2,1],["⭐ ۱۵ XP کسب کن","xp",15,1],["⭐ ۳۰ XP کسب کن","xp",30,1],["⭐ ۵۰ XP کسب کن","xp",50,1],["🎟️ ۱ بلیت به دست بیاور","ticket",1,1],["🎟️ ۲ بلیت به دست بیاور","ticket",2,1]];
@@ -54,7 +54,7 @@ export async function ensureDailyMissions(uid){
 export async function progressMissions(uid,event,amount=1){
   const n=Math.max(0,Math.min(100000,Math.trunc(Number(amount)||0)));if(!n)return false;
   const aliases=['daily_login','work','saqi_collect','farm_sell'].includes(event)?['money']:[];
-  const events=[event,...aliases];
+  const events=[event,...aliases,...(event==='farm_sell'?['sell']:[])];
   for(let attempt=0;attempt<5;attempt++){
     const u=await readUser(uid);if(!u)return false;
     const state=parseState(u.mission_state),date=tehranDate();
