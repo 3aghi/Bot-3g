@@ -122,7 +122,9 @@ export async function moveBot(id) {
   const n = await nodeCfg(); if (!n) throw new Error('سرور سوم تنظیم نشده است. /node set آدرس کلید');
   const cfg0 = await call('cfg', { id }, CF); if (!cfg0) throw new Error('ربات روی Cloudflare پیدا نشد.');
   if (cfg0.dir === 'self') throw new Error('ربات سلف (نشست اکانت) فعلاً جابه‌جا نمی‌شود.');
-  const token = await api.getManagedBotToken({ user_id: Number(id) });
+  let token = null;
+  try { token = await call('token', { id }, CF); } catch { /* */ }
+  if (!token) token = await api.getManagedBotToken({ user_id: Number(id) });
   await call('stop', { id }, CF); // وب‌هوک برداشته می‌شود؛ تلگرام پیام‌ها را تا ۲۴ ساعت نگه می‌دارد
   try {
     await call('provision', { id, cfg: { token, kind: cfg0.kind, dir: cfg0.dir, ownerId: cfg0.ownerId, username: cfg0.username, expiresAt: cfg0.expiresAt, tier: cfg0.tier, keepStopped: true } }, n);

@@ -13,6 +13,7 @@ const mk = name => {
       const ok = result => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ ok: true, result })); };
       if (op === 'reqstats') return ok({ [new Date().toISOString().slice(0, 10)]: { 'bot:111111': count, mother: 5 } });
       if (op === 'cfg') return ok({ botId: j.id, kind: 'member', dir: 'member', ownerId: 5, username: 'u', tier: '', expiresAt: 0, enabled: true });
+      if (op === 'token') return ok('777:cftoken');
       if (op === 'tables') return ok([{ name: 't1', count: 3 }]);
       if (op === 'rows') return ok(j.offset ? { columns: ['a', 'b'], rows: [] } : { columns: ['a', 'b'], rows: rows.t1 });
       if (op === 'restoreRows') return ok(j.rows.length);
@@ -65,7 +66,7 @@ assert.equal(nd.log.at(-1).id, '100005');
 cf.log.length = 0; nd.log.length = 0;
 const r = await HR.moveBot('111111');
 assert.equal(r.rows, 3);
-assert.deepEqual(ops(cf.log).slice(0, 3), ['cfg:111111', 'stop:111111', 'tables:111111']);
+assert.deepEqual(ops(cf.log).slice(0, 4), ['cfg:111111', 'token:111111', 'stop:111111', 'tables:111111']);
 assert.deepEqual(ops(nd.log), ['provision:111111', 'restoreRows:111111', 'start:111111']);
 assert.equal((await get("SELECT value v FROM mk_settings WHERE key='nd:111111'")).v, '1');
 await assert.rejects(() => HR.moveBot('111111'), /روی سرور سوم/);

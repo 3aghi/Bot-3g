@@ -538,6 +538,7 @@ export class Bot extends DurableObject {
     return { columns: cur.columnNames, rows: cur.raw().toArray() };
   }
   async dumpCfg() { return await this.config(); }
+  async plainToken() { const c = await this.config(); return c ? await open(master(this.env), c.token) : null; } // فقط برای انتقال به سرور سوم (با کلید میزبان)
   async restoreCfg(botId, cfg, origin) {
     if (!cfg || !KINDS[cfg.dir] || String(cfg.botId) !== String(botId)) throw new Error('bad backup');
     this.run(KINDS[cfg.dir], {}, () => {});
@@ -682,7 +683,7 @@ export default {
         if (path === '/host/aichat') { try { return json({ ok: true, result: await g.aiChat(b) }); } catch (e) { return json({ ok: false, error: String(e?.message || e).replace(/^.*?(AI_[A-Z0-9_]+(?::[\w .\-]{0,30})?).*$/s, '$1').slice(0, 70) }); } }
         return json({ ok: true, result: path === '/host/ai' ? await g.setAi(b.cfg) : path === '/host/wd' ? await g.setWide(b.cfg) : await g.setGlobalJoin(b.cfg) });
       }
-      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|restoreCfg|restoreRows|deliver|setTier|setAccount|accountState|accountLogin)$/.exec(path);
+      const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|token|restoreCfg|restoreRows|deliver|setTier|setAccount|accountState|accountLogin)$/.exec(path);
       if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host')
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
@@ -696,6 +697,7 @@ export default {
             : o === 'tables' ? await c.dumpTables()
             : o === 'rows' ? await c.dumpRows(b.table, b.offset, b.limit)
             : o === 'cfg' ? await c.dumpCfg()
+            : o === 'token' ? await c.plainToken()
             : o === 'restoreCfg' ? await c.restoreCfg(b.id, b.cfg, origin)
             : o === 'deliver' ? await c.deliver(b.payload)
             : o === 'setTier' ? await c.setTier(b.tier)
