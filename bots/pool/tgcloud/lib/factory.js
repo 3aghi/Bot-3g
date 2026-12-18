@@ -92,6 +92,6 @@ export async function factoryCallback(q){
  const [kind,owner,action]=String(q.data||'').split(':');
  if(kind!=='fc')return {handled:false};
  if(Number(owner)!==q.from.id)return {handled:true,message:'این پنل کارخانه برای تو نیست.',alert:true};
- const r=await factoryAction(q.from.id,action),[t,k]=await factoryView(q.from.id,q.from.first_name||'بازیکن');
+ const r=action==='view'?{ok:true,message:''}:await factoryAction(q.from.id,action),[t,k]=await factoryView(q.from.id,q.from.first_name||'بازیکن');
  return {handled:true,message:r.message,alert:!r.ok,text:t,keyboard:k};
 }
