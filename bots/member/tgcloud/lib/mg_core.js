@@ -18,7 +18,7 @@ export const bar = (d, t, w = 10) => { t = Math.max(+t, 1); const n = Math.round
 export const DEF = {
   referral_reward: '1', referral_premium_bonus: '0', first_login_reward: '0', daily_reward_enabled: '1', daily_reward_amount: '0.1', level_bonus_mult: '1', levels_enabled: '1',
   transfer_enabled: '1', transfer_fee_pct: '10', transfer_min: '1', member_min_price: '0.1', member_max_price: '100', member_min_qty: '5', member_max_qty: '100000',
-  tax_pct: '0', user_cancel_refund: '0', ton_enabled: '0', ton_rate: '1000', ton_min: '0.01', order_expiry_minutes: '0', order_expire_refund: '1',
+  tax_pct: '0', user_cancel_refund: '0', ton_enabled: '0', ton_rate: '1000', ton_min: '0.01', order_expiry_minutes: '10080', order_expire_refund: '1',
   join_required_enabled: '0', captcha_enabled: '0', phone_enabled: '0',
   reaction_orders_enabled: '1', reaction_price_10: '1', reaction_premium_price_10: '3', reaction_max_quantity: '50', reaction_tax_pct: '0',
   strict_join: '0', stars_enabled: '0', stars_min_reward: '1', stars_min_qty: '1', stars_max_qty: '1000', stars_claim_minutes: '15', qm_price: '1', qm_tax_pct: '15', qm_packs: '10,25,100', banner_text: '', banner_photo: ''

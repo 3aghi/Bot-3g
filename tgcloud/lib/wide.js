@@ -174,7 +174,7 @@ export async function cancelCampaign(id) {
   const [k] = await ret("UPDATE mk_wd_campaigns SET status='cancelled' WHERE id=:i AND status='active' AND owner_uid<>0 RETURNING *", { i: Number(id) });
   if (!k) return null;
   const amt = k.target ? Math.trunc((k.paid * Math.max(0, k.target - k.delivered)) / k.target) : 0;
-  if (amt > 0) await W.wideCredit(k.owner_uid, k.cur, amt, 'refund', `لغو کمپین`, 'wide_refund');
+  if (amt > 0) await W.wideCredit(k.owner_uid, k.cur, amt, 'refund', `لغو کمپین`, 'wide_refund', true);
   await tell(k.owner_uid, `↩️ کمپین گسترده لغو شد${amt ? ` و ${W.human(k.cur, amt)} (سهم تحویل‌نشده) به کیف پولت برگشت` : ''}.`);
   await syncHost();
   return { campaign: k, refund: amt };

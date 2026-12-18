@@ -44,7 +44,7 @@ const breakSlot = async (slot, o) => {
   if (ord && ord.status !== 'open') { // سفارش قبلاً بسته شده: سهم همین جا به خریدار برمی‌گردد
     await run('UPDATE mk_boost_orders SET refunded=refunded+1 WHERE id=:o', { o: o.id });
     const amt = Math.floor(Number(ord.paid) / Number(ord.qty));
-    if (amt > 0) await W.wideCredit(Number(ord.user_id), ord.cur, amt, 'boost', 'بازگشت وجه بوست برداشته‌شده', 'boost_refund');
+    if (amt > 0) await W.wideCredit(Number(ord.user_id), ord.cur, amt, 'boost', 'بازگشت وجه بوست برداشته‌شده', 'boost_refund', true);
   }
 };
 
@@ -88,7 +88,7 @@ export async function refundOpen(order) {
   const got = await ret("UPDATE mk_boost_orders SET refunded=refunded+:n,status='closed' WHERE id=:i AND status='open' AND filled=:f AND refunded=:r RETURNING id", { n: open, i: o.id, f: Number(o.filled), r: Number(o.refunded) });
   if (!got.length) return 0;
   const amt = Math.floor((Number(o.paid) * open) / Number(o.qty));
-  if (amt > 0) await W.wideCredit(Number(o.user_id), o.cur, amt, 'boost', 'بازگشت وجه بوست پرنشده', 'boost_refund');
+  if (amt > 0) await W.wideCredit(Number(o.user_id), o.cur, amt, 'boost', 'بازگشت وجه بوست پرنشده', 'boost_refund', true);
   return amt;
 }
 export const expireOrders = async uid => {

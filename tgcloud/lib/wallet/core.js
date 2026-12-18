@@ -388,7 +388,8 @@ export async function marketPay(uid, owner, cur, amt, note = '') {
   }, `market ${uid}->${owner} ${cur} ${amt}`);
 }
 /** واریز درآمد/برگشتِ «ممبر گسترده». */
-export async function wideCredit(uid, cur, amt, source, note, kind) { await ensureUser(uid); return withTx(kind, async t => { await credit(t, toInt(uid), cur, toInt(amt), source, 0, note, 'wide', kind); return true; }); }
+/** lock=true: برای بازگشت وجه سفارش‌ها؛ استارز دوباره با همان قفل واریز (۲۱ روز) برمی‌گردد تا قفل دور زده نشود. */
+export async function wideCredit(uid, cur, amt, source, note, kind, lock = false) { await ensureUser(uid); const hd = lock && cur === 'stars' ? await holdDays() : 0; return withTx(kind, async t => { await credit(t, toInt(uid), cur, toInt(amt), source, 0, note, 'wide', kind, hd ? epoch() + hd * 86400 : 0); return true; }); }
 export async function refund(uid, cur, used) { return withTx('refund', t => restore(t, toInt(uid), cur, used, 'refund'), `refund ${uid} ${cur}`); }
 
 /** انتقال با کمیسیون مالک. خروجی: [ok, پیام, net, fee]. */
