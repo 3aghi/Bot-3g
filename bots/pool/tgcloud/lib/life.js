@@ -120,3 +120,6 @@ export async function homeCallback(q){
  const r=await homeAction(q.from.id,action,key);
  return {handled:true,message:r.message||'',alert:!r.ok,text:r.text,keyboard:r.keyboard};
 }
+
+// Exported synchronization boundary for arena and other health-aware systems.
+export async function syncLifeState(uid){const r=await persistRegen(uid);return r?.s||null;}
