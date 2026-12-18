@@ -1,0 +1,48 @@
+name: Verify Saghi Pool JS migration
+
+on:
+  push:
+    branches: [saghigameJS]
+    paths:
+      - 'bots/pool/**'
+      - 'tests/test_pool_*.mjs'
+      - 'tests/run_all.sh'
+      - 'tests/run_parity.sh'
+      - 'scripts/build_bots.mjs'
+      - 'scripts/check.mjs'
+      - '.github/workflows/saghipool-js-verify.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'bots/pool/**'
+      - 'tests/test_pool_*.mjs'
+      - 'tests/run_all.sh'
+      - 'tests/run_parity.sh'
+      - 'scripts/build_bots.mjs'
+      - 'scripts/check.mjs'
+      - '.github/workflows/saghipool-js-verify.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saghipool-js-verify-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: npm install
+      - name: JavaScript syntax and import checks
+        run: npm run check
+      - name: Full offline regression suite
+        run: npm run test:all
