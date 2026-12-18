@@ -209,6 +209,7 @@ export async function onCallback(q) {
   if (Number(owner) !== q.from.id) return void await answer(q, 'این پنل مال تو نیست.', true);
   let u = await load(q.from);
   if (act === 'top') { await answer(q); return void await edit(q, await top(), kb([btn('پنل ساقی', `q:${u.id}:panel`, 'success')])); }
+  if (act === 'progress') { await answer(q); const [pt,pk] = await progressView(u.id,u.name); return void await edit(q,pt,pk); }
   if (['menu', 'farm', 'games', 'bank', 'st', 'bet', 'dep', 'wd'].includes(act)) {
     let note = '', [t, k] = [];
     if (act === 'st' && STAKES.includes(Number(x))) await kvSet(`stk:${u.id}`, Number(x), 0);
