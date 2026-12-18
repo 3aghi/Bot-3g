@@ -234,16 +234,29 @@ export async function acctCallback(q, deps) {
   await send(q.message.chat.id, act === 'pvgc' ? 'یوزرنیم کانال را بفرست (مثل @mychannel).' : 'متن پیام «اول عضو شو» را بفرست (برای پیش‌فرض بنویس: پیش‌فرض).');
   return true;
 }
+async function syncConsentToAccounts(uid, enabled, ts) {
+  const api = globalThis.__saghiSubApi?.();
+  if (!api) return;
+  const rows = await all("SELECT aid FROM accs WHERE ready=1 AND session<>'' ORDER BY aid", {});
+  for (const row of rows) {
+    try { await api.deliver(row.aid, { consent: { uid: Number(uid), enabled: enabled ? 1 : 0, ts: Number(ts) || Math.floor(Date.now() / 1000) } }); } catch { /* حساب بعدی؛ parent consent همچنان منبع اصلی است */ }
+  }
+}
+
 export async function consentMessage(m) {
   if (m.chat?.type !== 'private' || !m.from) return false;
   const text = String(m.text || '').trim();
   if (/^\/(?:consent|startdm)(?:@\w+)?$/i.test(text) || text === 'رضایت پیام خصوصی') {
-    await run('INSERT INTO dm_consents(uid,enabled,ts) VALUES(:u,1,:t) ON CONFLICT(uid) DO UPDATE SET enabled=1,ts=:t', { u: m.from.id, t: Math.floor(Date.now() / 1000) });
+    const ts = Math.floor(Date.now() / 1000);
+    await run('INSERT INTO dm_consents(uid,enabled,ts) VALUES(:u,1,:t) ON CONFLICT(uid) DO UPDATE SET enabled=1,ts=:t', { u: m.from.id, t: ts });
+    await syncConsentToAccounts(m.from.id, true, ts);
     await send(m.chat.id, '✅ رضایتت برای دریافت پیام‌های محدود و مرتبط ثبت شد. هر زمان خواستی با /stopdm لغوش کن.');
     return true;
   }
   if (/^\/(?:stopdm|unsubscribe)(?:@\w+)?$/i.test(text) || text === 'لغو رضایت پیام خصوصی') {
-    await run('UPDATE dm_consents SET enabled=0,ts=:t WHERE uid=:u', { u: m.from.id, t: Math.floor(Date.now() / 1000) });
+    const ts = Math.floor(Date.now() / 1000);
+    await run('UPDATE dm_consents SET enabled=0,ts=:t WHERE uid=:u', { u: m.from.id, t: ts });
+    await syncConsentToAccounts(m.from.id, false, ts);
     await send(m.chat.id, '✅ رضایت پیام خصوصی لغو شد؛ از این پس در سندر خصوصی انتخاب نمی‌شوی.');
     return true;
   }
