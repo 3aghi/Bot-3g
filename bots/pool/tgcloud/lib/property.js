@@ -40,7 +40,7 @@ async function sync(uid){
   if(!s.last_rent_at)s.last_rent_at=t;
   const v=JSON.stringify(s);if(v===old)return {u,s};
   const rows=await all('UPDATE users SET property_state=:v WHERE id=:i AND property_state=:old RETURNING id',{v,i:uid,old});
-  if(rows.length)return {u,s};
+  if(rows.length)return {u:{...u,property_state:v},s};
  }
  return null;
 }
