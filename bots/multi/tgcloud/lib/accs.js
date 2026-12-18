@@ -112,7 +112,7 @@ export async function cardView(aid, note = null) {
   if (!a) return [panel('❌ پیدا نشد', []), kb([btn('🔙', 's:ol:0')])];
   return [panel(`${icon(a)} اکانت ${a.aid}`, [...(note ? [note, ''] : []), `🏷 نام: <b>${esc(a.label || 'بدون نام')}</b>`, `📞 شماره: <code>${esc(a.phone)}</code>`, `🏷 پلن: <b>${NAME[a.tier] || NAME.normal}</b> · ⏳ <b>${left(a)}</b>`,
     `👤 صاحب: <code>${a.uid}</code>${a.by_owner ? ' · اضافه‌شده توسط مالک (رایگان)' : ''}`, `🔌 وضعیت: <b>${a.ready ? 'متصل' : 'قطع (دوباره اضافه کن)'}</b>`]),
-    kb([btn('🎛 پنل اکانت', `s:acpn:${aid}`, 'success'), btn('🔑 کد ورود', `s:acode:${aid}`)], [btn('✏️ تغییر نام اکانت', `s:aclabel:${aid}`)], [btn('➕ ۳۰ روز', `s:acx:${aid}:30`), btn('➕ ۹۰ روز', `s:acx:${aid}:90`)], [btn('🗑 حذف', `s:acdel:${aid}`, 'danger'), btn('🔙 فهرست', 's:ol:0')])];
+    kb([btn('🎛 پنل اکانت · Sender', `s:acpn:${aid}`, 'success'), btn('🔑 کد ورود', `s:acode:${aid}`)], [btn('✏️ تغییر نام اکانت', `s:aclabel:${aid}`)], [btn('➕ ۳۰ روز', `s:acx:${aid}:30`), btn('➕ ۹۰ روز', `s:acx:${aid}:90`)], [btn('🗑 حذف', `s:acdel:${aid}`, 'danger'), btn('🔙 فهرست', 's:ol:0')])];
 }
 
 async function restart(uid, why) {
