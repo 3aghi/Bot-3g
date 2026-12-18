@@ -64,9 +64,9 @@ export async function reportCallback(q) {
     if(!st?.target||!st.reason){await answer(q,'مرحله ثبت منقضی شده.',true);return true;}
     const aid=Number(arg)||0;
     if(aid && !await get('SELECT aid FROM accs WHERE aid=:a AND ready=1 AND (until=0 OR until>:t)',{a:aid,t:now()})){await answer(q,'این اکانت آماده نیست.',true);return true;}
-    const res=await run('INSERT INTO reports(uid,aid,target,reason,notes,status,ts) VALUES(:u,:a,:t,:r,:n,:s,:ts)',{u:q.from.id,a:aid,t:st.target,r:st.reason,n:st.notes||'',s:'pending',ts:now()});
+    const saved=await get('INSERT INTO reports(uid,aid,target,reason,notes,status,ts) VALUES(:u,:a,:t,:r,:n,:s,:ts) RETURNING id',{u:q.from.id,a:aid,t:st.target,r:st.reason,n:st.notes||'',s:'pending',ts:now()});
     await kvDel(`rp:${q.from.id}`);await kvDel(`st:${q.from.id}`);
-    const id=Number(res?.lastInsertRowid||res?.last_insert_rowid||0);
+    const id=Number(saved?.id||0);
     await answer(q,'پرونده ذخیره شد.');
     if(id){const [t,k]=await detail(id);await edit(q,t,k);}else{const [t,k]=await reportHome();await edit(q,t,k);}
     return true;
