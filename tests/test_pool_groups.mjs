@@ -17,6 +17,9 @@ g=await K.get('SELECT points,state FROM pool_groups WHERE chat_id=:c',{c:-1001})
 assert.equal(Number(g.points),525);assert.equal(st.treasury.points,500);assert.equal(st.members['1'].points,125);
 assert.equal((await G.claimGroupMission(-1001,1)).ok,false,'group mission reward is once per day');
 await G.recordGroupEvent(-1001,2,'messages',1);
+r=await G.setGroupAdmin(-1001,1,2,true);assert.equal(r.ok,true);
+let [admins]=await G.groupAdminsView(-1001,1);assert.match(admins,/2/);
+assert.equal((await G.setGroupAdmin(-1001,2,1,true)).ok,false,'only founder can manage group admins');
 g=await K.get('SELECT state FROM pool_groups WHERE chat_id=:c',{c:-1001});st=JSON.parse(g.state);assert.ok(st.members['2']);
 const [view,kb]=await G.groupView(-1001,1,'Test Group');assert.match(view,/Test Group/);assert.ok(kb.inline_keyboard.length);
 const [rank]=await G.groupRankView(-1001,1);assert.match(rank,/Test Group/);
