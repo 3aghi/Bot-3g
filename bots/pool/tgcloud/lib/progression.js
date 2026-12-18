@@ -92,6 +92,7 @@ export async function recordActivity(uid,event,amount=1,xp=0){
   const key=`activity:${uid}:${String(event).replace(/[^a-zA-Z0-9_.-]/g,'_').slice(0,60)}`;
   await all('INSERT INTO kv(k,v,until) VALUES(:k,:v,0) ON CONFLICT(k) DO UPDATE SET v=CAST(CAST(kv.v AS INTEGER)+:n AS TEXT),until=0',{k:key,v:String(n),n});
   await progressMissions(uid,event,n);
+  if(gain>0) await progressMissions(uid,'xp',gain);
   return rows[0];
 }
 export async function progressView(uid,name='بازیکن'){
