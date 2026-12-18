@@ -82,7 +82,7 @@ async function analysisResult(page = 0) {
   if (!visible.length) lines.push('پیامی از اعضا پیدا نشد.');
   lines.push('', `صفحه ${p + 1} از ${pages}`);
   const cb = (n, st) => btn(`${selected === n ? '✔ ' : ''}${n} نفر`, `s:ann:${n}`, st);
-  const countRows = [[cb(10, 'success'), cb(30, 'primary')], [cb(100, 'danger'), cb(50, 'danger')], [btn(`${selected === 1000 ? '✔ ' : ''}1000 (خطر از دست رفتن اکانت)`, 's:ann:1000', '')]];
+  const countRows = [[cb(10, 'success'), cb(30, 'primary')], [cb(100, 'danger'), cb(50, 'danger')], [btn(`${selected === 1000 ? '✔ ' : ''}1000 نفر`, 's:ann:1000', '')]];
   const scan = await kvGet(SCAN_KEY);
   const nav = [];
   if (p > 0) nav.push(btn('◀️ قبلی', `s:anp:${p - 1}`, ''));
@@ -144,11 +144,13 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
   if (!hasTier(await tierOf(q.from.id), min)) {
     await answer(q, scan ? 'تشخیص و ارسال هدفمند از پلن VIP است.' : 'سندر از پلن Pro Max به بالاست.', true); return true;
   }
-  const turbo = Number((await kvGet(ANALYSIS_KEY))?.selected || 0) >= 1000, users = (await accountTargets(ids)).filter(u => u.hash && u.hash !== '0');
-  if (!users.length) { await answer(q, 'برای این کاربران access hash قابل استفاده نیست؛ دوباره گروه را آنالیز کن.', true); return true; }
+  const consentRows = await all('SELECT uid FROM dm_consents WHERE enabled=1', {});
+  const consented = new Set(consentRows.map(x => Number(x.uid)));
+  const users = (await accountTargets(ids)).filter(u => consented.has(Number(u.uid)) && u.hash && u.hash !== '0');
+  if (!users.length) { await answer(q, 'از بین افراد انتخاب‌شده کسی رضایت ارسال خصوصی ثبت نکرده است. فقط کسانی وارد سندر می‌شوند که در پیوی همین ربات /consent زده باشند.', true); return true; }
   if (!q.message) { // پنل داخل چت اکانت باز شده: پیام را همان‌جا بفرست (مثل پایتون)
     await kvSet('bcw', { mode, users, scan, turbo, ts: Date.now() }, 600); await answer(q);
-    await edit(q, panel(mode === 'fwd' ? '🔁 سندر فوروارد' : '📨 سندر ارسال', [`${users.length} نفر انتخاب شد.`, mode === 'fwd' ? 'همین‌جا (در همین چت) پیامی را که می‌خواهی فوروارد شود بفرست یا روی آن ریپلای کن و «همین» بنویس.' : 'همین‌جا (در همین چت) پیام یا بنر را بفرست؛ برای کپی پیام قبلی روی آن ریپلای کن و «همین» بنویس.', '«لغو» = انصراف (۱۰ دقیقه فرصت داری).']), kb([btn('❌ لغو', 's:bcx', 'danger')]));
+    await edit(q, panel(mode === 'fwd' ? '🔁 سندر فوروارد' : '📨 سندر ارسال', [`${users.length} نفر رضایت‌داده انتخاب شدند.`, mode === 'fwd' ? 'همین‌جا (در همین چت) پیامی را که می‌خواهی فوروارد شود بفرست یا روی آن ریپلای کن و «همین» بنویس.' : 'همین‌جا (در همین چت) پیام یا بنر را بفرست؛ برای کپی پیام قبلی روی آن ریپلای کن و «همین» بنویس.', '«لغو» = انصراف (۱۰ دقیقه فرصت داری).']), kb([btn('❌ لغو', 's:bcx', 'danger')]));
     return true;
   }
   await kvSet(`st:${q.from.id}`, { a: 'ac_bcast', mode, ids, users, scan, turbo, ts: Date.now() });
@@ -196,7 +198,7 @@ export async function acctCallback(q, deps) {
       const n = ANALYSIS_COUNTS.includes(Number(arg)) ? Number(arg) : 30;
       if (n === 1000 && arg2 !== 'y') {
         await answer(q);
-        await edit(q, panel('⚠️ ارسال به ۱۰۰۰ نفر', ['این حالت <b>بدون هیچ مکث و محدودیتی</b> و تا جای ممکن همزمان به ۱۰۰۰ نفر می‌فرستد.', '🚨 <b>خطر: ممکن است تلگرام اکانتت را محدود، مسدود یا برای همیشه از بین ببرد.</b>', 'مسئولیت کامل با خودت است. مطمئنی؟']), kb([btn('✅ تأیید، ۱۰۰۰ نفر', 's:ann:1000:y', 'danger')], [btn('❌ انصراف', 's:anres', '')]));
+        await edit(q, panel('⚠️ ارسال به ۱۰۰۰ نفر', ['ارسال تا سقف ۱۰۰۰ مخاطبِ رضایت‌داده در صف انجام می‌شود و فاصلهٔ ایمن بین پیام‌ها رعایت خواهد شد.', '⚠️ محدودیت‌های تلگرام همچنان اعمال می‌شوند؛ در صورت Flood Wait صف متوقف می‌شود.', 'هر زمان خواستی می‌توانی صف را لغو کنی. مطمئنی؟']), kb([btn('✅ تأیید، ۱۰۰۰ نفر', 's:ann:1000:y', 'danger')], [btn('❌ انصراف', 's:anres', '')]));
         return true;
       }
       await answer(q);
@@ -232,6 +234,22 @@ export async function acctCallback(q, deps) {
   await send(q.message.chat.id, act === 'pvgc' ? 'یوزرنیم کانال را بفرست (مثل @mychannel).' : 'متن پیام «اول عضو شو» را بفرست (برای پیش‌فرض بنویس: پیش‌فرض).');
   return true;
 }
+export async function consentMessage(m) {
+  if (m.chat?.type !== 'private' || !m.from) return false;
+  const text = String(m.text || '').trim();
+  if (/^\\/(?:consent|startdm)(?:@\\w+)?$/i.test(text) || text === 'رضایت پیام خصوصی') {
+    await run('INSERT INTO dm_consents(uid,enabled,ts) VALUES(:u,1,:t) ON CONFLICT(uid) DO UPDATE SET enabled=1,ts=:t', { u: m.from.id, t: Math.floor(Date.now() / 1000) });
+    await send(m.chat.id, '✅ رضایتت برای دریافت پیام‌های محدود و مرتبط ثبت شد. هر زمان خواستی با /stopdm لغوش کن.');
+    return true;
+  }
+  if (/^\\/(?:stopdm|unsubscribe)(?:@\\w+)?$/i.test(text) || text === 'لغو رضایت پیام خصوصی') {
+    await run('UPDATE dm_consents SET enabled=0,ts=:t WHERE uid=:u', { u: m.from.id, t: Math.floor(Date.now() / 1000) });
+    await send(m.chat.id, '✅ رضایت پیام خصوصی لغو شد؛ از این پس در سندر خصوصی انتخاب نمی‌شوی.');
+    return true;
+  }
+  return false;
+}
+
 export async function acctMessage(m, state) {
   if (!state?.a || !['pvchan', 'pvtext', 'ac_bcast', 'ac_anref'].includes(state.a) || m.from.id !== ownerId()) return false;
   const text = String(m.text || '').trim();
@@ -254,9 +272,13 @@ export async function acctMessage(m, state) {
       if (!stashed.ok) { await send(m.chat.id, `ذخیره پیام ناموفق بود: ${esc(String(stashed.error).slice(0,100))}`); return true; }
       ref = { chat_id: stashed.r.chat_id, message_id: stashed.r.message_id };
     }
+    const consentRows = await all('SELECT uid FROM dm_consents WHERE enabled=1', {});
+    const consented = new Set(consentRows.map(x => Number(x.uid)));
+    const users = (state.users || []).filter(u => consented.has(Number(u.uid)) && u.hash && u.hash !== '0');
+    if (!users.length) { await kvDel(`st:${m.from.id}`); await send(m.chat.id, 'ارسال انجام نشد؛ رضایت مخاطبان لغو شده یا کسی در فهرست باقی نمانده است.'); return true; }
     await kvDel(`st:${m.from.id}`);
-    await send(m.chat.id, `🚀 ارسال ${state.mode === 'fwd' ? 'فوروارد' : 'کپی'} به ${state.ids.length} نفر شروع شد. فاصله ارسال مطابق محدودیت‌های اکانت رعایت می‌شود.`);
-    const r = await useAccount('broadcast', { mode: state.mode, ref, uids: state.ids, users: state.users || [], scan: !!state.scan, turbo: !!state.turbo });
+    await send(m.chat.id, `🚀 ارسال ${state.mode === 'fwd' ? 'فوروارد' : 'کپی'} به ${users.length} مخاطب رضایت‌داده در صف شروع شد. فاصلهٔ ایمن رعایت می‌شود.`);
+    const r = await useAccount('broadcast', { mode: state.mode, ref, uids: users.map(u => u.uid), users, scan: !!state.scan, turbo: false });
     if (!r.ok) await send(m.chat.id, `ارسال ناموفق: ${esc(humanErr(r.error))}`);
     return true;
   }
