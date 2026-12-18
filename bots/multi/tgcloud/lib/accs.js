@@ -90,17 +90,17 @@ async function useAcc(a, op, args = {}) {
 }
 
 export async function listView() {
-  const rows = await all('SELECT aid,uid,phone,ready,tier,until,by_owner FROM accs ORDER BY aid');
+  const rows = await all('SELECT aid,uid,label,phone,ready,tier,until,by_owner FROM accs ORDER BY aid');
   return [panel(`📱 اکانت‌ها (${rows.length})`, [rows.length ? '🟢 فعال · 🔵 منقضی · 🔴 قطع‌شده — با انتخاب هر اکانت می‌توانی «کد ورود» بگیری.' : 'هنوز اکانتی نیست؛ «➕ افزودن اکانت» را بزن.']),
-    kb(...rows.map(a => [btn(`${icon(a)} ${a.aid} · ${mask(a.phone)} · ${NAME[a.tier] || NAME.normal} · ${left(a)}`, `s:acd:${a.aid}`)]),
+    kb(...rows.map(a => [btn(`${icon(a)} ${a.aid} · ${String(a.label || 'بدون نام').slice(0,18)} · ${mask(a.phone)} · ${NAME[a.tier] || NAME.normal} · ${left(a)}`, `s:acd:${a.aid}`)]),
       [btn('➕ افزودن اکانت', 's:oa', 'success'), btn('👥 کاربران', 's:olu:0')], [btn('🔙 پنل', 's:own')])];
 }
 export async function cardView(aid, note = null) {
   const a = await get('SELECT * FROM accs WHERE aid=:i', { i: aid });
   if (!a) return [panel('❌ پیدا نشد', []), kb([btn('🔙', 's:ol:0')])];
-  return [panel(`${icon(a)} اکانت ${a.aid}`, [...(note ? [note, ''] : []), `📞 شماره: <code>${esc(a.phone)}</code>`, `🏷 پلن: <b>${NAME[a.tier] || NAME.normal}</b> · ⏳ <b>${left(a)}</b>`,
+  return [panel(`${icon(a)} اکانت ${a.aid}`, [...(note ? [note, ''] : []), `🏷 نام: <b>${esc(a.label || 'بدون نام')}</b>`, `📞 شماره: <code>${esc(a.phone)}</code>`, `🏷 پلن: <b>${NAME[a.tier] || NAME.normal}</b> · ⏳ <b>${left(a)}</b>`,
     `👤 صاحب: <code>${a.uid}</code>${a.by_owner ? ' · اضافه‌شده توسط مالک (رایگان)' : ''}`, `🔌 وضعیت: <b>${a.ready ? 'متصل' : 'قطع (دوباره اضافه کن)'}</b>`]),
-    kb([btn('🎛 پنل اکانت', `s:acpn:${aid}`, 'success'), btn('🔑 کد ورود', `s:acode:${aid}`)], [btn('➕ ۳۰ روز', `s:acx:${aid}:30`), btn('➕ ۹۰ روز', `s:acx:${aid}:90`)], [btn('🗑 حذف', `s:acdel:${aid}`, 'danger'), btn('🔙 فهرست', 's:ol:0')])];
+    kb([btn('🎛 پنل اکانت', `s:acpn:${aid}`, 'success'), btn('🔑 کد ورود', `s:acode:${aid}`)], [btn('✏️ تغییر نام اکانت', `s:aclabel:${aid}`)], [btn('➕ ۳۰ روز', `s:acx:${aid}:30`), btn('➕ ۹۰ روز', `s:acx:${aid}:90`)], [btn('🗑 حذف', `s:acdel:${aid}`, 'danger'), btn('🔙 فهرست', 's:ol:0')])];
 }
 
 async function restart(uid, why) {
@@ -112,7 +112,7 @@ async function restart(uid, why) {
 /** callbackهای s:aa* و s:ac* و s:oa؛ true اگر مربوط بود. */
 export async function accsCallback(q) {
   const [, act, a1, a2] = String(q.data || '').split(':');
-  if (!['oa', 'aa', 'aap', 'aad', 'ol', 'acd', 'acode', 'acx', 'acdel', 'acdely', 'acpn', 'mya'].includes(act)) return false;
+  if (!['oa', 'aa', 'aap', 'aad', 'ol', 'acd', 'acode', 'acx', 'acdel', 'acdely', 'acpn', 'aclabel', 'mya'].includes(act)) return false;
   const uid = q.from.id, owner = isOwner(uid), fac = isFactory() && owner;
   if (act === 'mya' || act === 'acpn') { // صاحب اکانت (یا مالک سلف‌ساز اصلی) پنل اکانت را می‌گیرد
     const row = act === 'acpn' ? await get('SELECT * FROM accs WHERE aid=:i', { i: Number(a1) }) : null;
@@ -140,6 +140,7 @@ export async function accsCallback(q) {
   }
   else if (act === 'ol') await show(listView());
   else if (act === 'acd') await show(cardView(Number(a1)));
+  else if (act === 'aclabel') { const a = await get('SELECT aid FROM accs WHERE aid=:i', { i: Number(a1) }); if (!a) { await send(uid, 'اکانت پیدا نشد.'); return true; } await kvSet(`ad:${uid}`, { step: 'label', aid: Number(a1) }, TTL); await send(uid, 'نام نمایشی دلخواه برای این اکانت را بفرست (حداکثر ۴۰ نویسه).'); }
   else if (act === 'acode') {
     const a = await get('SELECT * FROM accs WHERE aid=:i AND ready=1', { i: Number(a1) });
     if (!a) { await send(uid, 'اکانت متصل نیست.'); return true; }
@@ -170,6 +171,7 @@ export async function accsMessage(m) {
   const uid = m.from.id, st = await kvGet(`ad:${uid}`);
   if (!st) return false;
   const text = String(m.contact?.phone_number || m.text || '').trim();
+  if (st.step === 'label') { const label = text.slice(0, 40).trim(); if (!label) { await send(uid, 'نام خالی پذیرفته نیست.'); return true; } await run('UPDATE accs SET label=:l WHERE aid=:i', { l: label, i: st.aid }); await kvDel(`ad:${uid}`); await send(uid, '✅ نام اکانت ذخیره شد.'); const [t,k] = await cardView(st.aid); await send(uid,t,k); return true; }
   if (text.startsWith('/')) { await kvDel(`ad:${uid}`); return false; }
   try { await tg('deleteMessage', { chat_id: m.chat.id, message_id: m.message_id }); } catch { /* نادیده */ }
   const c = await cred(); if (!c) return void await restart(uid, '❌ API در دسترس نیست.') || true;
@@ -207,11 +209,11 @@ async function finish(uid, st) {
     return restart(uid, `❌ موجودی ${COIN} کافی نبود؛ ورود لغو شد.`);
   }
   // هویت اکانت = آیدی عددی تلگرام (نه شماره/یوزرنیم): اکانت تکراری با هر شماره‌ای رد می‌شود
-  let tgid = 0;
-  try { const me = await account('me', { ...(await cred()), session: st.session }); tgid = Number(me?.id || me?.r?.id || 0); } catch { /* بدون آیدی هم ادامه */ }
+  let tgid = 0, label = st.phone;
+  try { const me = await account('me', { ...(await cred()), session: st.session }); tgid = Number(me?.id || me?.r?.id || 0); label = String(me?.first_name || me?.username || label).slice(0, 40); } catch { /* بدون آیدی هم ادامه */ }
   if (tgid) for (const o of await all('SELECT aid FROM accs WHERE ready=1')) if (Number(await kvGet(`accid:${o.aid}`) || 0) === tgid) { try { await account('logout', { ...(await cred()), session: st.session }); } catch { /* */ } return restart(uid, '❌ این اکانت (با همین آیدی عددی) قبلاً اضافه شده است.'); }
   const until = st.days ? now() + st.days * DAY : 0, sess = st.session ? JSON.stringify(st.session) : '';
-  const row = await get('INSERT INTO accs(uid,phone,session,ready,tier,until,by_owner,ts) VALUES(:u,:p,:s,1,:t,:un,:b,:n) RETURNING aid', { u: uid, p: st.phone, s: sess, t: st.tier, un: until, b: owner ? 1 : 0, n: now() });
+  const row = await get('INSERT INTO accs(uid,label,phone,session,ready,tier,until,by_owner,ts) VALUES(:u,:l,:p,:s,1,:t,:un,:b,:n) RETURNING aid', { u: uid, l: label, p: st.phone, s: sess, t: st.tier, un: until, b: owner ? 1 : 0, n: now() });
   if (tgid) await kvSet(`accid:${row.aid}`, tgid, 31536000 * 5);
   // اشتراک این اکانت فقط در accs است (جدا از «سلف بدون ورود» که در users می‌ماند)
   // موتور مستقل همین اکانت (تنظیمات، گروه‌ها، پاسخ‌ها و پنل خودش)
