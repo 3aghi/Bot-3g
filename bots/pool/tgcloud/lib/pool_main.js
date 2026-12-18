@@ -5,7 +5,7 @@ import { FULL_GUIDE, guideKeyboard } from './guide.js';
 import { recordActivity, progressView } from './progression.js';
 import { missionView, claimMission } from './missions.js';
 import { achievementView, claimAchievement } from './achievements.js';
-import { transferMoney, moveBank } from './economy.js';
+import { transferMoney, moveBank, auditLedger } from './economy.js';
 import { petsMenu, petView, petSound, rawPetFood, petCallback } from './pets.js';
 import { factoryView, factoryCallback } from './factory.js';
 import { cityView } from './city.js';
@@ -75,18 +75,18 @@ async function daily(u) {
   const day = tehranDay();
   const streak = u.daily_key === day - 1 ? Math.min(7, u.streak + 1) : 1, gain = DAILY + STREAK * (streak - 1);
   const ok = await all('UPDATE users SET daily_key=:d,streak=:s,money=money+:g WHERE id=:i AND daily_key<>:d RETURNING id', { d: day, s: streak, g: gain, i: u.id });
-  if (ok.length) await recordActivity(u.id,'daily_login',1,5);
+  if (ok.length) {await auditLedger(u.id,'money',gain,'daily_reward');await recordActivity(u.id,'daily_login',1,5);}
   return ok.length ? `🎁 ${gain} پول گرفتی (روز ${streak}) · ⭐ +5 XP.` : '⏳ پاداش امروز را گرفته‌ای.';
 }
-const take = async (id, col, n) => (await all(`UPDATE users SET ${col}=${col}-:n WHERE id=:i AND ${col}>=:n RETURNING id`, { i: id, n })).length === 1;
-const give = (id, col, n) => run(`UPDATE users SET ${col}=${col}+:n WHERE id=:i`, { i: id, n });
+const take = async (id, col, n, reason='game_bet') => {const rows=await all(`UPDATE users SET ${col}=${col}-:n WHERE id=:i AND ${col}>=:n RETURNING id`,{i:id,n});if(rows.length)await auditLedger(id,col,-n,reason);return rows.length===1;};
+const give = async (id, col, n, reason='game_reward') => {const rows=await all(`UPDATE users SET ${col}=${col}+:n WHERE id=:i RETURNING id`,{i:id,n});if(rows.length)await auditLedger(id,col,n,reason);return rows.length===1;};
 async function top() {
   const rows = await all('SELECT name,money+bank AS total FROM users ORDER BY total DESC,id LIMIT 10');
   return panel('🏆 برترین‌ها (کیف + بانک)', rows.map((r, i) => `${i + 1}) ${esc(r.name)} — ${r.total}`));
 }
 async function work(u) {
   const w = await cooldown(u.id, 'work', 1800); if (w) return `⏳ ${dur(w)} دیگر می‌توانی کار کنی.`;
-  const g = secure(15, 40) + 2 * u.power; await give(u.id, 'money', g); await recordActivity(u.id,'work',1,3);
+  const g = secure(15, 40) + 2 * u.power; await give(u.id, 'money', g,'work_reward'); await recordActivity(u.id,'work',1,3);
   return `💼 کار کردی و ${g} پول گرفتی.`;
 }
 const roll2 = () => secure(1, 6) + secure(1, 6);
