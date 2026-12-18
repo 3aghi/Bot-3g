@@ -68,6 +68,7 @@ export async function factoryAction(uid,action){
   if(state.building)return {ok:false,message:'ساخت یا ارتقای قبلی هنوز تمام نشده است.'};
   const cost=costFor(level),seconds=timeFor(level),next={building:true,started_at:t,ready_at:t+seconds,target:level+1};
   const r=await all('UPDATE users SET money=money-:cost,factory_state=:v WHERE id=:i AND money>=:cost AND factory_state=:old RETURNING id',{cost,v:JSON.stringify(next),i:uid,old:String(u.factory_state||'{}')});
+   if(r.length)await auditLedger(uid,'money',-cost,level===0?'factory_build':'factory_upgrade');
   return r.length?{ok:true,message:`🏗 ساخت/ارتقای کارخانه شروع شد؛ ${cost.toLocaleString('en-US')} پول هزینه شد و ${seconds} ثانیه زمان می‌برد.`}:{ok:false,message:'پول کافی نیست یا وضعیت ساخت هم‌زمان تغییر کرده است.'};
  }
  if(action==='finish'){
@@ -80,11 +81,13 @@ export async function factoryAction(uid,action){
   const rem=Math.max(0,state.ready_at-t);if(!rem)return factoryAction(uid,'finish');
   const cost=skipCost(rem),target=Number(state.target)||level+1,next={building:false,started_at:0,ready_at:0,target};
   const r=await all('UPDATE users SET diamonds=diamonds-:cost,factory_level=:target,factory_state=:v,factory_last_income=:t WHERE id=:i AND diamonds>=:cost AND factory_state=:old RETURNING id',{cost,target,v:JSON.stringify(next),t,i:uid,old:String(u.factory_state||'{}')});
+   if(r.length)await auditLedger(uid,'diamonds',-cost,'factory_skip');
   return r.length?{ok:true,message:`⚡ کارخانه فوراً به سطح ${target} رسید؛ ${cost} الماس مصرف شد.`}:{ok:false,message:`برای اتمام فوری ${cost} الماس لازم داری یا وضعیت ساخت تغییر کرده است.`};
  }
  if(action==='collect'){
   const amount=Number(u.factory_unclaimed)||0;if(amount<=0)return {ok:false,message:'هنوز درآمدی برای برداشت نداری.'};
   const r=await all('UPDATE users SET money=money+factory_unclaimed,factory_unclaimed=0 WHERE id=:i AND factory_unclaimed=:amount RETURNING id',{i:uid,amount});
+   if(r.length)await auditLedger(uid,'money',amount,'factory_collect');
   if(!r.length)return {ok:false,message:'برداشت هم‌زمان انجام شد؛ دوباره وضعیت را ببین.'};
   try{await recordActivity(uid,'factory_collect',1,1);}catch{}
   return {ok:true,message:`💵 ${amount.toLocaleString('en-US')} پول از کارخانه برداشت شد.`};
