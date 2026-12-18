@@ -8,6 +8,7 @@ import { achievementView, claimAchievement } from './achievements.js';
 import { transferMoney, moveBank } from './economy.js';
 import { petsMenu, petView, petSound, rawPetFood, petCallback } from './pets.js';
 import { factoryView, factoryCallback } from './factory.js';
+import { cityView } from './city.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
