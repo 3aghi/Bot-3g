@@ -21,7 +21,7 @@ assert.equal(P.featureGate(3,'bank').ok,true);
 await Promise.all(Array.from({length:20},()=>P.recordActivity(77,'test_event',1,1)));
 let u=await K.get('SELECT xp,level,activity_total,activity_today FROM users WHERE id=:i',{i:77});
 assert.equal(Number(u.xp),20,'concurrent XP updates must not overwrite');
-assert.equal(Number(u.level),3,'level is derived from cumulative XP');
+assert.equal(Number(u.level),4,'20 XP reaches level 4 using the Python curve');
 assert.equal(Number(u.activity_total),20);
 assert.equal(Number(u.activity_today),20);
 assert.equal(Number(await K.get("SELECT CAST(v AS INTEGER) n FROM kv WHERE k='activity:77:test_event'")).n,20);
