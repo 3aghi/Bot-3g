@@ -1,4 +1,5 @@
 name: Verify Saghi Pool JS migration
+# This workflow is deliberately verify-only; it never deploys or publishes.
 
 on:
   push:
