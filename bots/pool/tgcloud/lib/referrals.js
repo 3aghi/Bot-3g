@@ -78,7 +78,8 @@ export async function referralView(uid){
 }
 export async function referralCallback(q){
  const [kind,owner,answer]=String(q.data||'').split(':');if(kind!=='rf')return {handled:false};
- if(Number(owner)!==q.from.id)return {handled:true,message:'این CAPTCHA برای تو نیست.',alert:true};
+ if(Number(owner)!==q.from.id)return {handled:true,message:'این پنل دعوت برای تو نیست.',alert:true};
+ if(answer==='view'){const [text,keyboard]=await referralView(q.from.id);return {handled:true,text,keyboard};}
  const r=await verifyReferralCaptcha(q.from.id,answer);
  return r.ok?{handled:true,message:r.message,alert:false,text:panel('✅ تأیید شد',['CAPTCHA درست بود. حالا ۳ بار کار موفق انجام بده و ۱۰ دقیقه از ساخت حسابت بگذرد.']),keyboard:kb([])}:{handled:true,message:r.message,alert:true};
 }
