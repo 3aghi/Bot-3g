@@ -1,6 +1,7 @@
 // مزرعهٔ ساقی‌پول: هر زمین یک دکمه است و پنل خودش را باز می‌کند (کاشت، آبیاری، برداشت). همه‌چیز با دکمه، داخل گروه.
 import { all, get, run, now, esc, btn, kb, panel, edit, answer, kvGet, kvSet } from './kit.js';
 import { recordActivity } from './progression.js';
+import { auditLedger } from './economy.js';
 
 // [نماد، نام، قیمت بذر، ثانیهٔ رشد، قیمت فروش، سطح لازم]
 export const CROPS = {
@@ -14,8 +15,8 @@ const landCost = n => 150 * 2 ** (n - START_LAND);
 const dur = s => (s >= 3600 ? `${Math.floor(s / 3600)}س ${Math.floor(s % 3600 / 60)}د` : s >= 60 ? `${Math.ceil(s / 60)}د` : `${Math.max(1, s)}ث`);
 const fresh = () => ({ land: START_LAND, plots: Array(START_LAND).fill(null), barn: {}, xp: 0 });
 const barnN = f => Object.values(f.barn).reduce((a, b) => a + b, 0);
-const spend = async (uid, n) => (await all('UPDATE users SET money=money-:n WHERE id=:i AND money>=:n RETURNING id', { i: uid, n })).length === 1;
-const earn = (uid, n) => run('UPDATE users SET money=money+:n WHERE id=:i', { i: uid, n });
+const spend = async (uid, n) => {const ok=(await all('UPDATE users SET money=money-:n WHERE id=:i AND money>=:n RETURNING id',{i:uid,n})).length===1;if(ok)await auditLedger(uid,'money',-n,'farm_seed_or_land');return ok;};
+const earn = async (uid,n) => {const rows=await all('UPDATE users SET money=money+:n WHERE id=:i RETURNING id',{i:uid,n});if(rows.length)await auditLedger(uid,'money',n,'farm_sell');return rows.length>0;};
 
 // هر کاربر هم‌زمان فقط یک تغییر روی مزرعه‌اش دارد (دوبار زدن دکمه نباید دوبار حساب شود)
 async function withFarm(uid, fn) {
