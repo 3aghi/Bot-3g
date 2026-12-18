@@ -6,6 +6,7 @@
 import { all,get,now,esc,panel,btn,kb } from './kit.js';
 import { syncLifeState } from './life.js';
 import { recordActivity } from './progression.js';
+import { auditLedger } from './economy.js';
 const WEAPONS={
  knife:['🔪 چاقوی ضامن‌دار','none',90,0,2,10,18,.85],
  pistol:['🔫 کلت ۹ میلی‌متر','pistol',220,0,3,14,24,.78],
@@ -64,7 +65,9 @@ async function buy(uid,kind,id){
  }
  if(Number(u.money)<money||Number(u.diamonds)<diamonds)return {ok:false,message:money?`💸 ${money} پول لازم داری.`:`💎 ${diamonds} الماس لازم داری.`};
  const rows=await all('UPDATE users SET life_state=:v,money=money-:m,diamonds=diamonds-:d WHERE id=:i AND life_state=:old AND money>=:m AND diamonds>=:d RETURNING id',{v:JSON.stringify(s),m:money,d:diamonds,i:uid,old});
- return rows.length?{ok:true,message:msg}:{ok:false,message:'خرید هم‌زمان انجام نشد؛ دوباره امتحان کن.'};
+ if(!rows.length)return {ok:false,message:'خرید هم‌زمان انجام نشد؛ دوباره امتحان کن.'};
+ if(money)await auditLedger(uid,'money',-money,`arena_${kind}_${id}`);if(diamonds)await auditLedger(uid,'diamonds',-diamonds,`arena_${kind}_${id}`);
+ return {ok:true,message:msg};
 }
 export async function shopMain(uid,name='بازیکن'){
  const u=await user(uid);if(!u)return [panel('🔫 اسلحه‌فروشی',['پروفایل پیدا نشد.']),kb([])];
@@ -230,6 +233,7 @@ export async function fight(attacker,target,kind){
  const oa=String(ua.life_state||'{}'),ob=String(ub.life_state||'{}');
  const rows=await all('UPDATE users SET life_state=CASE WHEN id=:a THEN :sa ELSE :sb END,money=CASE WHEN id=:a THEN money+:loot WHEN id=:b THEN money-:loot ELSE money END WHERE id IN (:a,:b) AND EXISTS(SELECT 1 FROM users WHERE id=:a AND life_state=:oa) AND EXISTS(SELECT 1 FROM users WHERE id=:b AND life_state=:ob AND money>=:loot) RETURNING id',{a,b,sa:JSON.stringify(A),sb:JSON.stringify(B),loot,oa,ob});
  if(rows.length!==2)return {ok:false,message:'وضعیت مبارزه هم‌زمان تغییر کرد؛ دوباره امتحان کن.'};
+ if(loot){await auditLedger(a,'money',loot,'pvp_loot',b);await auditLedger(b,'money',-loot,'pvp_loss',a);}
  if(killed)try{await recordActivity(a,'multiplayer_win',1,3);}catch{}
  const lines=[`⚔️ ${ua.name} با ${w[0]} به ${ub.name} حمله کرد.`,`مهمات: ${AMMO_TYPES[atype][0]} · شلیک: ${shots} · اصابت: ${hits}`];
  if(!hits)lines.push('💨 همه گلوله‌ها خطا رفتند.');
