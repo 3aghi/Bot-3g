@@ -7,7 +7,7 @@ import { gfTick, gfCallback, gfMessage } from './gifts.js';
 import { helpCallback, helpMenu } from './help.js';
 import { acctTick, SCOPES, MODE_T, LOC_T, ruleMode, ruleKb } from './acct.js';
 import { aiCallback, aiMessage, aiBizNote, aiBizReply, aiPendingCb } from './ai_self.js';
-import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
+import { acctCallback, acctMessage, consentMessage, hasTier } from './acct_ui.js';
 import { pyMessage } from './py_panel.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
@@ -444,6 +444,7 @@ async function arView(uid, page = 0) {
 
 export async function onMessage(m) {
   if (m.chat?.type !== 'private' || !m.from) return;
+  if (await consentMessage(m)) return;
   if (await accountMessage(m)) return;
   const uid = m.from.id, text = String(m.text || '').trim(), state = await kvGet(`st:${uid}`);
   await run('INSERT INTO users(uid,name,ts) VALUES(:u,:n,:t) ON CONFLICT(uid) DO UPDATE SET name=:n', { u: uid, n: String(m.from.first_name || '').slice(0, 60), t: now() });
@@ -597,16 +598,27 @@ export async function deliver(p) {
   if (p.msg) { const f = p.msg.from; if (f) f.id = ownerId(); await onMessage(p.msg); return { ok: true }; }
   if (p.panel) { initPy({ tierOf, fx, fxToggle, fonts: FONTS }); const [t, k] = await pyHome(); await send(Number(p.panel), t, k); return { ok: true }; }
   if (p.acct) { const out = await useAccount(String(p.acct.op), p.acct.args || {}); return out.ok ? { ok: true, r: out.r } : { ok: false, error: out.error }; }
-  if (p.pool) return { ready: await loggedIn(), share: (await getS('rx_pool', '1')) !== '0' };
+  const usePoolAccount = async (op, args) => {
+    const api = globalThis.__saghiSubApi?.();
+    const rows = await all("SELECT aid FROM accs WHERE ready=1 AND session<>'' ORDER BY aid", {});
+    for (const row of rows) {
+      try { const out = await api?.deliver(row.aid, { acct: { op, args } }); if (out?.ok) return out; } catch { /* اکانت بعدی */ }
+    }
+    return useAccount(op, args);
+  };
+  if (p.pool) {
+    const n = Number((await get("SELECT COUNT(*) AS n FROM accs WHERE ready=1 AND session<>''", {}))?.n || 0);
+    return { ready: (await loggedIn()) || n > 0, share: (await getS('rx_pool', '1')) !== '0' };
+  }
   if (p.probe) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
-    const out = await useAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });
+    const out = await usePoolAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });
     if (!out.ok) throw new Error(out.error);
     return { plain: out.r.plain || [], custom: out.r.custom || [] };
   }
   if (p.react) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
-    const out = await useAccount('react', { chat: String(p.react.chat), msg: Number(p.react.msg), ...(p.react.custom ? { custom: String(p.react.custom) } : { emoji: String(p.react.emoji) }) });
+    const out = await usePoolAccount('react', { chat: String(p.react.chat), msg: Number(p.react.msg), ...(p.react.custom ? { custom: String(p.react.custom) } : { emoji: String(p.react.emoji) }) });
     if (!out.ok) throw new Error(out.error);
     return { ok: true };
   }
