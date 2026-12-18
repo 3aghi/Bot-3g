@@ -85,8 +85,8 @@ async function gameCmd(u, w, args, m, say) {
     if (!['شیر', 'خط'].includes(side) || !bet) return say(`فرمت: <code>سکه شیر 50</code> یا <code>سکه خط 50</code>\n${betErr}`);
     const wait = await cooldown(u.id, 'coin', 4); if (wait) return say('⏳ چند ثانیه صبر کن.');
     if (!await take(u.id, 'money', bet)) return say('پول کافی نداری.');
-    await recordActivity(u.id,'game_finish',1,2);
     const res = secure(0, 1) ? 'شیر' : 'خط';
+    try { await recordActivity(u.id,'game_finish',1,2); } catch {}
     if (res !== side) return say(`🪙 ${res} آمد؛ ${bet} پول باختی.`);
     const win = Math.floor(bet * 1.9); await give(u.id, 'money', win);
     return say(`🪙 ${res} آمد! ${win} پول گرفتی (سود ${win - bet}).`);
@@ -95,8 +95,10 @@ async function gameCmd(u, w, args, m, say) {
     const bet = betOf(args[0]); if (!bet) return say(`فرمت: <code>تاس 50</code>\n${betErr}`);
     const wait = await cooldown(u.id, 'dice', 4); if (wait) return say('⏳ چند ثانیه صبر کن.');
     if (!await take(u.id, 'money', bet)) return say('پول کافی نداری.');
-    await recordActivity(u.id,'game_finish',1,2); await recordActivity(u.id,'dice_play',1,1);
-    const a = roll2(), b = roll2(), head = `🎲 تاس تو ${a} · تاس ساقی ${b}\n`;
+    const a = roll2(), b = roll2(), head =
+    '';
+    try { await recordActivity(u.id,'game_finish',1,2); await recordActivity(u.id,'dice_play',1,1); } catch {}
+    const resultHead = `🎲 تاس تو ${a} · تاس ساقی ${b}\n`;
     if (a === b) { await give(u.id, 'money', bet); return say(head + 'مساوی شد؛ پولت برگشت.'); }
     if (a < b) return say(head + `${bet} پول باختی.`);
     const win = Math.floor(bet * 1.9); await give(u.id, 'money', win); return say(head + `بردی! ${win} پول گرفتی.`);
@@ -140,6 +142,7 @@ async function duelAnswer(q) {
   if (!await take(d.b, 'money', d.bet)) return void await answer(q, 'پول کافی نداری.', true), await edit(q, `❌ ${esc(d.bn)} پول کافی نداشت؛ دوئل لغو شد.`);
   if (!await take(d.a, 'money', d.bet)) { await give(d.b, 'money', d.bet); return void await answer(q), await edit(q, `❌ ${esc(d.an)} دیگر پول کافی ندارد؛ دوئل لغو شد.`); }
   const ra = roll2(), rb = roll2(), pot = d.bet * 2, head = `⚔️ ${esc(d.an)} 🎲 ${ra}  ‹›  ${rb} 🎲 ${esc(d.bn)}\n`;
+  try { await recordActivity(d.a,'game_finish',1,2); await recordActivity(d.b,'game_finish',1,2); if(ra!==rb) await recordActivity(ra>rb?d.a:d.b,'multiplayer_win',1,3); } catch {}
   await answer(q);
   if (ra === rb) { await give(d.a, 'money', d.bet); await give(d.b, 'money', d.bet); return void await edit(q, head + 'مساوی! پول هر دو برگشت.'); }
   const win = Math.floor(pot * 0.95), who = ra > rb ? [d.a, d.an] : [d.b, d.bn];
