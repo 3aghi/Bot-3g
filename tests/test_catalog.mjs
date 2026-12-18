@@ -4,10 +4,10 @@ import { BOT_CATALOG, findBotKind } from '../tgcloud/lib/catalog.js';
 const expected = [
   'selfbot', 'member13', 'gifthunter', 'groupmgr', 'saghipool',
   'mediabot', 'anonbot', 'contest', 'storebuilder', 'gamebot',
-  'ultrabot', 'reactionbot', 'uploader'
+  'ultrabot', 'reactionbot', 'uploader', 'multimanager'
 ];
 
-assert.equal(BOT_CATALOG.length, 13, 'v32 factory catalog must contain exactly 13 kinds');
+assert.equal(BOT_CATALOG.length, 14, '13 v32 kinds plus the private multi-account manager');
 assert.deepEqual(BOT_CATALOG.map(x => x.id), expected, 'catalog order/IDs must remain aligned with v32');
 assert.equal(new Set(BOT_CATALOG.map(x => x.id)).size, BOT_CATALOG.length, 'catalog IDs must be unique');
 
@@ -18,4 +18,4 @@ for (const item of BOT_CATALOG) {
 }
 assert.equal(findBotKind('not-a-real-kind'), null, 'unknown kinds must not resolve');
 
-console.log('Catalog regression checks passed (13 v32 kinds).');
+console.log('Catalog regression checks passed (13 v32 kinds + private multi-account manager).');
