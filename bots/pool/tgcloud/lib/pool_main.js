@@ -184,8 +184,9 @@ export async function onMessage(m) {
   const [w, a1] = word.split(' ');
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'پنل', '/panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
+  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1)) return;
   const u = await load(m.from);
+  if (await isEconomyFrozen() && !(await isAdmin(u.id)) && (money || GAMES.has(w) || ['کار','پول','روزانه','daily','بانک','کارخانه','مزرعه','farm','بازی‌ها'].includes(w))) return void await say('⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است؛ مشاهده راهنما و پنل‌ها همچنان فعال است.');
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
   if (word === 'پول' || word === 'موجودی') return void await say(panel(`💰 ${esc(u.name)}`, [`کیف پول: ${u.money}`, `بانک: ${u.bank}`, `آمادهٔ برداشت ساقی: ${Math.floor(u.unc)}`]));
@@ -198,7 +199,7 @@ export async function onMessage(m) {
   if(word==='کارخانه'){const [t,k]=await factoryView(u.id,u.name);return void await say(t,k);}
   if(word==='شهر'||word==='شهر من'){const [t,k]=await cityView(u.id,u.name);return void await say(t,k);}
   if(word==='رابطه'){const [t,k]=await relationshipView(u.id,u.name);return void await say(t,k);}
-  if(word==='پنل'||word==='/panel'){const [t,k]=await ownerView(u.id);return void await say(t,k);}
+  if(word==='پنل'||word==='panel'){const [t,k]=await ownerView(u.id);return void await say(t,k);}
   if(word.startsWith('ادمین ')){const r=await ownerCommand(u.id,word);return void await say(r.message||'فرمت: ادمین + شناسه یا ادمین - شناسه');}
   if(word==='خواستگاری'){const target=m.reply_to_message?.from;if(!target||target.is_bot)return void await say('روی پیام یک بازیکن ریپلای کن و بنویس: خواستگاری');const r=await propose(u.id,target.id);return void await say(r.message);}
   if(word==='قبول'){const r=await acceptProposal(u.id);return void await say(r.message);}
