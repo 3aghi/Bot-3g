@@ -98,6 +98,7 @@ export async function petSound(uid,name,requestId=''){
  const col=PETS[name].coin;
  const rows=await all(`UPDATE users SET pets_state=:v,${col}=${col}+:gain WHERE id=:i AND pets_state=:old RETURNING ${col}`,{v:JSON.stringify(st),i:uid,old:String(u.pets_state||'{}'),gain:coins});
  if(!rows.length)return {ok:false,message:'⏳ حرکت هم‌زمان بود؛ دوباره امتحان کن.'};
+  await auditLedger(uid,col,coins,`pet_sound_${name}`);
  try{await recordActivity(uid,'pet_action',1,0);}catch{}
  return {ok:true,message:`${PETS[name].phrase}\n✨ +${gain} تجربه ${name} · سیری ${Math.floor(p.hunger)}٪\n🪙 +${coins} کوین ${name}`};
 }
