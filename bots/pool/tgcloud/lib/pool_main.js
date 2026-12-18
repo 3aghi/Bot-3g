@@ -234,6 +234,15 @@ export async function onMessage(m) {
 
 export async function onCallback(q) {
   const [kind, owner, act, x, y] = String(q.data || '').split(':');
+  const frozenMutation =
+    (kind==='m' && act==='claim') ||
+    (kind==='fc' && ['build','collect','skip','finish'].includes(act)) ||
+    (kind==='p' && ['sound','food','upgrade','finish'].includes(act)) ||
+    (kind==='pf' && ['cook','finish','sell','feed'].includes(act)) ||
+    (kind==='rel' && ['talk','love','date','trip','gift','daily','divorce_confirm'].includes(act)) ||
+    (kind==='f' && act!=='farm') ||
+    (kind==='q' && ['dep','wd','bet','st'].includes(act));
+  if(frozenMutation && await isEconomyFrozen() && !(await isAdmin(q.from.id)))return void await answer(q,'⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است.',true);
   if (kind === 'o') { const r=await ownerCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'rel') { const r=await relationshipCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'fc') { const r=await factoryCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
