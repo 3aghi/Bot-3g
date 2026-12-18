@@ -229,7 +229,14 @@ async function finish(uid, st) {
   if (tgid) await kvSet(`accid:${row.aid}`, tgid, 31536000 * 5);
   // اشتراک این اکانت فقط در accs است (جدا از «سلف بدون ورود» که در users می‌ماند)
   // موتور مستقل همین اکانت (تنظیمات، گروه‌ها، پاسخ‌ها و پنل خودش)
-  if (row) { const na = await get('SELECT * FROM accs WHERE aid=:i', { i: row.aid }); if (na) await startSub(na); }
+  if (row) {
+    const na = await get('SELECT * FROM accs WHERE aid=:i', { i: row.aid });
+    if (na) {
+      await startSub(na);
+      const api = globalThis.__saghiSubApi?.(), consents = await all('SELECT uid,enabled,ts FROM dm_consents', {});
+      for (const c of consents) { try { await api?.deliver(na.aid, { consent: c }); } catch { /* sync در tick بعدی دوباره انجام می‌شود */ } }
+    }
+  }
   await kvDel(`ad:${uid}`);
   await send(uid, `✅ اکانت ${esc(st.phone)} وصل و سلف ${NAME[st.tier]} (${dayTxt(st.days)}) فعال شد${owner ? ' (رایگان، مالک)' : ` — ${cost} ${COIN} کسر شد`}.${row ? `\nشناسه: ${row.aid}` : ''}`, kb([btn('🏠 منو', owner ? 's:own' : 's:home')]));
 }
