@@ -46,7 +46,7 @@ export async function daysStep(uid, tier) {
 /** موتور مستقل این اکانت را (دوباره) راه می‌اندازد؛ نشست زندهٔ موتور را بازنویسی نمی‌کند. */
 export async function startSub(a) {
   const api = globalThis.__saghiSubApi?.(), c = await cred();
-  if (!api || !c || !a.ready || !a.session) return false;
+  if (!api || !c || !a.ready || !a.session || (a.until && a.until <= now())) return false;
   try {
     const me = await useAcc(a, 'me'); if (!me.ok) return false;
     const fresh = await get('SELECT session FROM accs WHERE aid=:i', { i: a.aid });
@@ -56,10 +56,12 @@ export async function startSub(a) {
 }
 export async function ensureSubs() {
   if (!globalThis.__saghiSubApi?.()) return;
-  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' LIMIT 40");
   if (await kvGet('ensure_ts')) return; // حداکثر هر ۲ دقیقه
   await kvSet('ensure_ts', 1, 120);
   const api = globalThis.__saghiSubApi?.();
+  const expired = await all("SELECT aid FROM accs WHERE ready=1 AND until>0 AND until<=:t", { t: now() });
+  for (const a of expired) { try { await api.stop(a.aid); } catch { /* خاموش‌سازی در تلاش بعدی */ } await kvDel(`subon:${a.aid}`); }
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' AND (until=0 OR until>:t) LIMIT 40", { t: now() });
   for (const a of rows) {
     let h = null; try { h = await api.health(a.aid); } catch { h = null; }
     if (h && h.on && (!api.ver || h.ver === api.ver)) { await kvSet(`subon:${a.aid}`, 1, 21600); continue; }
@@ -77,7 +79,7 @@ async function viaSub(a, op, args = {}) {
 }
 // فراخوان عملیات روی یک اکانت ذخیره‌شده
 export async function usePoolAccount(op, args = {}) {
-  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid", {});
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' AND (until=0 OR until>:t) ORDER BY aid", { t: now() });
   let last = { ok: false, error: 'NO_POOL_ACCOUNT' };
   for (const a of rows) {
     const out = await viaSub(a, op, args);
@@ -129,6 +131,7 @@ export async function accsCallback(q) {
   if (act === 'mya' || act === 'acpn') { // صاحب اکانت (یا مالک سلف‌ساز اصلی) پنل اکانت را می‌گیرد
     const row = act === 'acpn' ? await get('SELECT * FROM accs WHERE aid=:i', { i: Number(a1) }) : null;
     if (act === 'acpn' && (!row || (row.uid !== uid && !fac))) { await answer(q, 'این اکانت مال تو نیست.', true); return true; }
+    if (act === 'acpn' && row.until && row.until <= now()) { await answer(q, 'اشتراک این اکانت منقضی شده؛ ابتدا آن را تمدید کن.', true); return true; }
     await answer(q);
     if (act === 'mya') { const mine = await all('SELECT aid,phone,tier,until,ready FROM accs WHERE uid=:u ORDER BY aid', { u: uid }); await edit(q, panel('📱 اکانت‌های من', [mine.length ? 'یکی را انتخاب کن تا پنل کنترلش بیاید.' : 'هنوز اکانتی نداری.']), kb(...mine.map(a => [btn(`${icon(a)} ${mask(a.phone)} · ${NAME[a.tier] || NAME.normal}`, `s:acpn:${a.aid}`)]), [btn('🔌 افزودن اکانت', 's:aa', 'success'), btn('🔙', 's:home')])); return true; }
     try { await globalThis.__saghiSubApi?.()?.deliver(row.aid, { panel: uid }); } catch (e) { await send(uid, `❌ موتور اکانت آماده نیست؛ چند ثانیه بعد دوباره بزن. (${String(e?.message || e).slice(0, 60)})`); }
