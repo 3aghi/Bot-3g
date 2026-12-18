@@ -238,6 +238,7 @@ export async function onCallback(q) {
   const [kind, owner, act, x, y] = String(q.data || '').split(':');
   const frozenMutation =
     (kind==='m' && act==='claim') ||
+    (kind==='h' && ['rest','chore','upgrade'].includes(act)) ||
     (kind==='fc' && ['build','collect','skip','finish'].includes(act)) ||
     (kind==='p' && ['sound','food','upgrade','finish'].includes(act)) ||
     (kind==='pf' && ['cook','finish','sell','feed'].includes(act)) ||
