@@ -1,4 +1,4 @@
-// افزودن اکانت با شماره (پلن ← مدت ← شماره ← کد) و فهرست چنداکانتهٔ مالک (تا ۱۲ اکانت، هرکدام aid).
+// افزودن اکانت با شماره (پلن ← مدت ← شماره ← کد) و فهرست چنداکانتهٔ مالک (هرکدام با aid مستقل).
 // «کد ورود» و «فهرست همهٔ اکانت‌ها» فقط برای سلف‌سازِ ساختهٔ مالک اصلی کارخانه فعال است (globalThis.__saghiFactory).
 import { account } from 'sdk';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, tg, kvGet, kvSet, kvDel, toEn, putS } from './kit.js';
@@ -137,7 +137,7 @@ export async function accsCallback(q) {
     if (act === 'acpn' && row.until && row.until <= now()) { await answer(q, 'اشتراک این اکانت منقضی شده؛ ابتدا آن را تمدید کن.', true); return true; }
     await answer(q);
     if (act === 'mya') { const mine = await all('SELECT aid,phone,tier,until,ready FROM accs WHERE uid=:u ORDER BY aid', { u: uid }); await edit(q, panel('📱 اکانت‌های من', [mine.length ? 'یکی را انتخاب کن تا پنل کنترلش بیاید.' : 'هنوز اکانتی نداری.']), kb(...mine.map(a => [btn(`${icon(a)} ${mask(a.phone)} · ${NAME[a.tier] || NAME.normal}`, `s:acpn:${a.aid}`)]), [btn('🔌 افزودن اکانت', 's:aa', 'success'), btn('🔙', 's:home')])); return true; }
-    try { await globalThis.__saghiSubApi?.()?.deliver(row.aid, { panel: uid }); } catch (e) { await send(uid, `❌ موتور اکانت آماده نیست؛ چند ثانیه بعد دوباره بزن. (${String(e?.message || e).slice(0, 60)})`); }
+    try { if (!await kvGet(`subon:${row.aid}`)) await startSub(row); await globalThis.__saghiSubApi?.()?.deliver(row.aid, { panel: uid }); } catch (e) { await send(uid, `❌ موتور اکانت آماده نیست؛ چند ثانیه بعد دوباره بزن. (${String(e?.message || e).slice(0, 60)})`); }
     return true;
   }
   if (act === 'ol' && !fac) return false; // برای سایر مالک‌ها فهرست قدیمی کاربران
