@@ -157,7 +157,7 @@ export async function petAction(uid,action,name,id=''){
  const u=await userRow(uid);if(!u)return {ok:false,message:'بازیکن پیدا نشد.'};
  const old=String(u.pets_state||'{}'),st=stateOf(old),p=st.pets[name],i=p.foods.findIndex(x=>x.id===id);
  if(i<0)return {ok:false,message:'این غذا دیگر در انبار نیست.'};
- const item=p.foods[i],col=PETS[name].coin,t=now();
+ const item=p.foods[i],t=now();
  if(action==='cook'){
   if(item.prepared)return {ok:false,message:'این غذا قبلاً پخته شده.'};
   if(item.cook_started){if(item.cook_until>t)return {ok:false,message:`⏳ ${duration(item.cook_until-t)} تا پایان پخت.`};item.prepared=true;item.cook_started=false;item.cook_until=0;item.cooked_value=item.raw_value*2;}
