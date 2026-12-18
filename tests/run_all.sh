@@ -63,6 +63,7 @@ $N tests/test_pool_fight.mjs
 $N tests/test_pool_groups.mjs
 $N tests/test_pool_clans.mjs
 $N tests/test_pool_leaderboards.mjs
+$N tests/test_pool_market.mjs
 $N tests/test_ton.mjs
 $N tests/test_probe.mjs
 node scripts/build_bots.mjs all >/dev/null
