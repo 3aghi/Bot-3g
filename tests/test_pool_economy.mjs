@@ -1,0 +1,26 @@
+// Atomic bank moves and peer transfers: concurrent requests must never mint or destroy money.
+import assert from 'node:assert/strict';
+import {rmSync,existsSync} from 'node:fs';
+const {openDb}=await import('./mock-sdk.mjs');
+const S=await import('../bots/pool/tgcloud/schema.js');
+const path='/tmp/saghi-pool-economy.db';
+for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);
+openDb(path,Object.values(S).map(t=>t.ddl()));
+const K=await import('../bots/pool/tgcloud/lib/kit.js');
+const E=await import('../bots/pool/tgcloud/lib/economy.js');
+for(const [id,money] of [[1,1000],[2,100],[3,0]])await K.run('INSERT INTO users(id,name,money,calc) VALUES(:i,:n,:m,:t)',{i:id,n:'u'+id,m:money,t:Math.floor(Date.now()/1000)});
+const total=async()=>Number((await K.get('SELECT SUM(money)+SUM(bank) AS n FROM users')).n);
+const before=await total();
+const results=await Promise.all(Array.from({length:20},()=>E.transferMoney(1,2,100)));
+assert.equal(results.filter(x=>x.ok).length,10,'only available sender balance may transfer');
+assert.equal(await total(),before,'transfers conserve total money');
+assert.equal(Number((await K.get('SELECT money FROM users WHERE id=1')).money),0);
+assert.equal(Number((await K.get('SELECT money FROM users WHERE id=2')).money),1100);
+assert.equal((await E.transferMoney(1,3,1)).ok,false);
+assert.equal((await E.moveBank(2,500,'deposit')).ok,true);
+assert.equal((await E.moveBank(2,700,'withdraw')).ok,false);
+assert.equal((await E.moveBank(2,200,'withdraw')).ok,true);
+assert.equal(await total(),before,'bank movements conserve money');
+const ledger=await K.all('SELECT COUNT(*) AS n FROM pool_ledger');
+assert.equal(Number(ledger[0].n),24,'each successful transfer and bank move writes two ledger entries');
+console.log('Saghipool economy: atomic transfer, bank moves, no double spend and audit rows OK');
