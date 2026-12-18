@@ -5,6 +5,7 @@ import { FULL_GUIDE, guideKeyboard } from './guide.js';
 import { recordActivity, progressView } from './progression.js';
 import { missionView, claimMission } from './missions.js';
 import { achievementView, claimAchievement } from './achievements.js';
+import { transferMoney, moveBank } from './economy.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
@@ -197,13 +198,13 @@ export async function onMessage(m) {
   if (w === 'هدیه‌مالک') { const t = m.reply_to_message?.from, n = posInt(a1); if (u.id !== ownerId() || !t || t.is_bot || !n) return; await load(t); await give(t.id, 'money', n); return void await say(`🎁 ${n} پول به ${esc(t.first_name)} داده شد.`); }
   const n = posInt(money[2]);
   if (!n) return void await say('عدد درست بنویس.');
-  if (money[1] === 'واریز') { if (!await take(u.id, 'money', n)) return void await say('پول کافی نداری.'); await give(u.id, 'bank', n); return void await say(`🏦 ${n} به بانک رفت.`); }
-  if (money[1] === 'برداشت') { if (!await take(u.id, 'bank', n)) return void await say('موجودی بانک کافی نیست.'); await give(u.id, 'money', n); return void await say(`💵 ${n} از بانک برداشتی.`); }
+  if (money[1] === 'واریز') { const r=await moveBank(u.id,n,'deposit'); return void await say(r.ok?`🏦 ${n} به بانک رفت.`:'پول کافی نداری.'); }
+  if (money[1] === 'برداشت') { const r=await moveBank(u.id,n,'withdraw'); return void await say(r.ok?`💵 ${n} از بانک برداشتی.`:'موجودی بانک کافی نیست.'); }
   const t = m.reply_to_message?.from;
   if (!t || t.is_bot || t.id === u.id) return void await say('روی پیام گیرنده ریپلای کن: انتقال 50');
   await load(t);
-  if (!await take(u.id, 'money', n)) return void await say('پول کافی نداری.');
-  await give(t.id, 'money', n);
+  const moved=await transferMoney(u.id,t.id,n,'player_transfer');
+  if(!moved.ok)return void await say(moved.code==='insufficient_or_missing'?'پول کافی نداری یا گیرنده در دسترس نیست.':'انتقال نامعتبر است.');
   await recordActivity(u.id,'transfer',1,1);
   await say(`✅ ${n} پول به ${esc(t.first_name)} رسید.`);
 }
@@ -231,7 +232,7 @@ export async function onCallback(q) {
     }
     if (act === 'dep' || act === 'wd') {
       const n = x === 'all' ? (act === 'dep' ? u.money : u.bank) : Number(x), col = act === 'dep' ? 'money' : 'bank';
-      if (n > 0 && await take(u.id, col, n)) { await give(u.id, act === 'dep' ? 'bank' : 'money', n); note = `${act === 'dep' ? '🏦' : '💵'} ${n} منتقل شد.`; } else note = 'موجودی کافی نیست.';
+      if (n > 0) { const r=await moveBank(u.id,n,act==='dep'?'deposit':'withdraw'); note=r.ok?`${act === 'dep' ? '🏦' : '💵'} ${n} منتقل شد.`:'موجودی کافی نیست.'; } else note = 'موجودی کافی نیست.';
       u = await load(q.from);
     }
     await answer(q);
