@@ -95,10 +95,8 @@ async function gameCmd(u, w, args, m, say) {
     const bet = betOf(args[0]); if (!bet) return say(`فرمت: <code>تاس 50</code>\n${betErr}`);
     const wait = await cooldown(u.id, 'dice', 4); if (wait) return say('⏳ چند ثانیه صبر کن.');
     if (!await take(u.id, 'money', bet)) return say('پول کافی نداری.');
-    const a = roll2(), b = roll2(), head =
-    '';
+    const a = roll2(), b = roll2(), head = `🎲 تاس تو ${a} · تاس ساقی ${b}\\n`;
     try { await recordActivity(u.id,'game_finish',1,2); await recordActivity(u.id,'dice_play',1,1); } catch {}
-    const resultHead = `🎲 تاس تو ${a} · تاس ساقی ${b}\n`;
     if (a === b) { await give(u.id, 'money', bet); return say(head + 'مساوی شد؛ پولت برگشت.'); }
     if (a < b) return say(head + `${bet} پول باختی.`);
     const win = Math.floor(bet * 1.9); await give(u.id, 'money', win); return say(head + `بردی! ${win} پول گرفتی.`);
