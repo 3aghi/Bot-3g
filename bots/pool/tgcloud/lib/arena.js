@@ -20,7 +20,7 @@ const VESTS={light:['🦺 جلیقه‌ی سبک',.25,120,150,0,2],heavy:['🦺 
 const MEDS={
  pill:['💊 قرص مسکن','heal',12,35,0,1],bandage:['🩹 باند و چسب زخم','heal',20,60,0,1],syrup:['🧪 شربت تقویتی','heal',30,110,0,3],inject:['💉 آمپول ترمیم','heal',45,260,0,8],kit:['🧰 کیت کمک‌های اولیه','heal',70,700,0,15],adren:['⚡ آدرنالین','adren',15,450,0,10],revive:['❤️‍🔥 آمپول احیا','revive',35,1800,6,10],vitamin:['🍊 ویتامین','vit',0,300,0,5],viagra:['🔥 قرص تقویتی','viagra',0,500,0,12]
 };
-const ALIASES={'قرص':'pill','مسکن':'pill','باند':'bandage','چسب':'bandage','شربت':'syrup','آمپول':'inject','کیت':'kit','آدرنالین':'adren','احیا':'revive','ویتامین':'vitamin','قرص تقویتی':'viagra','تقویتی':'viagra'};
+export const MED_ALIASES={'قرص':'pill','مسکن':'pill','باند':'bandage','چسب':'bandage','شربت':'syrup','آمپول':'inject','کیت':'kit','آدرنالین':'adren','احیا':'revive','ویتامین':'vitamin','قرص تقویتی':'viagra','تقویتی':'viagra'};
 const maxHp=lv=>100+5*(Math.max(1,Number(lv)||1)-1);
 const parse=s=>{try{return JSON.parse(s||'{}')||{};}catch{return {}; }};
 const fresh=()=>({hp:null,hp_at:0,dead_until:0,protect_until:0,rest_until:0,cd:{},buffs:{},stats:{},home:{},weapons:[],equipped:null,ammo:{},ammo_pref:'std',vest:null,meds:{},last_kill:{}});
@@ -146,7 +146,7 @@ export async function useMedicine(uid,id){
  return rows.length?{ok:true,message:`${m[0]} مصرف شد. جان: ${Math.floor(s.hp)}/${mx}`}:{ok:false,message:'مصرف هم‌زمان انجام نشد؛ دوباره امتحان کن.'};
 }
 export async function arenaAction(uid,scope,action,arg){
- if(scope==='shop'&&action==='main')return {ok:true,...await shopMain(uid)};
+ if(scope==='shop'&&action==='main'){const [text,keyboard]=await shopMain(uid);return {ok:true,text,keyboard};}
  if(scope==='shop'&&action==='cat'){const [text,keyboard]=await shopCategory(uid,arg);return {ok:true,text,keyboard};}
  if(scope==='shop'&&action==='at'){const r=await mutate(uid,s=>{s.ammo_pref=AMMO_TYPES[arg]?arg:'std';return true;});const [text,keyboard]=await shopCategory(uid,'a');return {...r,text,keyboard};}
  if(scope==='shop'&&action==='eq'){
