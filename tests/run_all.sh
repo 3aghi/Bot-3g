@@ -51,6 +51,7 @@ $N tests/test_pool.mjs
 $N tests/test_pool_farm.mjs
 $N tests/test_pool_progression.mjs
 $N tests/test_pool_missions.mjs
+$N tests/test_pool_achievements.mjs
 $N tests/test_ton.mjs
 $N tests/test_probe.mjs
 node scripts/build_bots.mjs all >/dev/null
