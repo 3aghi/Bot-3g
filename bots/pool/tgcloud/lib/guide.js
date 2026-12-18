@@ -61,5 +61,5 @@ export const FULL_GUIDE = [
 ];
 
 export function guideKeyboard(uid) {
-  return kb([btn('🧑‍🌾 پنل ساقی', `q:${uid}:panel`, 'success'), btn('🌾 مزرعه', `q:${uid}:farm')], [btn('🏠 منو', `q:${uid}:menu`, '')]);
+  return kb([btn('🧑‍🌾 پنل ساقی', `q:${uid}:panel`, 'success'), btn('🌾 مزرعه', `q:${uid}:farm`)], [btn('🏠 منو', `q:${uid}:menu`, '')]);
 }
