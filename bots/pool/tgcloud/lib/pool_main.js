@@ -202,7 +202,7 @@ export async function onMessage(m) {
   if(word==='شهر'||word==='شهر من'){const [t,k]=await cityView(u.id,u.name);return void await say(t,k);}
   if(word==='رابطه'){const [t,k]=await relationshipView(u.id,u.name);return void await say(t,k);}
   if(word==='خانه'){const [t,k]=await homeView(u.id,u.name);return void await say(t,k);}
-  if(['بنگ','شلیک','حمله'].includes(word)){const target=m.reply_to_message?.from;if(!target||target.is_bot||target.id===u.id)return void await say('🎯 روی پیام حریفت در گروه ریپلای کن و «بنگ»، «شلیک» یا «حمله» بنویس.');if(chatType==='private')return void await say('🔫 نبرد فقط در گروه و با ریپلای روی حریف انجام می‌شود.');await load(target);const r=await fight(u.id,target.id,word==='بنگ'?'bang':word==='شلیک'?'shoot':'attack');return void await say(r.message);}
+  if(['بنگ','شلیک','حمله'].includes(word)){const target=m.reply_to_message?.from;if(!target||target.is_bot||target.id===u.id)return void await say('🎯 روی پیام حریفت در گروه ریپلای کن و «بنگ»، «شلیک» یا «حمله» بنویس.');if(m.chat.type==='private')return void await say('🔫 نبرد فقط در گروه و با ریپلای روی حریف انجام می‌شود.');await load(target);const r=await fight(u.id,target.id,word==='بنگ'?'bang':word==='شلیک'?'shoot':'attack');return void await say(r.message);}
   if(word==='اسلحه‌فروشی'||word==='اسلحه فروشی'){const [t,k]=await shopMain(u.id,u.name);return void await say(t,k);}
   if(word==='داروخانه'){const [t,k]=await pharmacyView(u.id);return void await say(t,k);}
   if(word==='کیف'){const [t,k]=await bagView(u.id);return void await say(t,k);}
