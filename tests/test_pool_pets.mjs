@@ -35,7 +35,7 @@ u=await K.get('SELECT pets_state FROM users WHERE id=:i',{i:123});st=JSON.parse(
 assert.equal(st.pets['سگ'].foods.length,0);
 assert.ok(st.pets['سگ'].hunger>80);
 st.pets['سگ'].xp=30;await K.run('UPDATE users SET pets_state=:v WHERE id=:i',{v:JSON.stringify(st),i:123});
-r=await P.petAction(123,'upgrade','سگ');assert.equal(r.ok,true);assert.match(r.message,/ارتقا شروع شد/);
+r=await P.petAction(123,'upgrade','سگ');assert.equal(r.ok,true);assert.match(r.message,/ارتقای سگ شروع شد/);
 u=await K.get('SELECT pets_state,money,pet_dog_coin FROM users WHERE id=:i',{i:123});st=JSON.parse(u.pets_state);
 assert.equal(st.pets['سگ'].upgrade_state.building,true);
 assert.equal(Number(u.money),880);
