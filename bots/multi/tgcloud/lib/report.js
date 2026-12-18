@@ -35,7 +35,7 @@ async function detail(id) {
     `🔗 لینک: ${esc(r.target)}`,
     `⚠️ نوع تخلف: ${reason}`,
     `📝 توضیحات: ${esc(r.notes||'—')}`,
-    `📱 اکانت انتخابی: ${esc(a?.label||a?.phone|| (r.aid?'اکانت حذف‌شده':'انتخاب نشده'))}`,
+    `📱 اکانت انتخابی: ${esc(a?.label||a?.phone|| (r.aid?'اکانت حذف‌شده':'اکانت فعلی همین پنل'))}`,
     `📌 وضعیت: ${r.status==='submitted'?'ثبت‌شده توسط کاربر':'در انتظار ثبت رسمی'}`,
     '', 'برای ارسال گزارش: لینک را باز کن، منوی سه‌نقطه را بزن، Report را انتخاب کن و دلیل درست را مشخص کن.',
     'پس از ثبت در تلگرام، وضعیت این پرونده را دستی به‌روزرسانی کن.'
@@ -92,8 +92,5 @@ export async function reportMessage(m,state){
   const st=await kvGet(`rp:${m.from.id}`);if(!st?.reason){await kvDel(`st:${m.from.id}`);return true;}
   await kvSet(`rp:${m.from.id}`,{...st,notes:/^(رد|skip|-)$/i.test(text)?'':text.slice(0,700)},300);
   await kvDel(`st:${m.from.id}`);
-  const accs=await all("SELECT aid,label,phone FROM accs WHERE ready=1 AND session<>'' AND (until=0 OR until>:t) ORDER BY aid",{t:now()});
-  const rows=accs.map(a=>[B(`📱 ${a.label||a.phone||'اکانت '+a.aid}`,`s:rpa:${a.aid}`)]);
-  rows.push([B('بدون انتخاب اکانت', 's:rpa:0')], [B('❌ لغو','s:report')]);
-  await send(m.chat.id,'اکانت موردنظر برای بررسی و ثبت دستی گزارش را انتخاب کن:',kb(...rows));return true;
+  await send(m.chat.id,'این پرونده با اکانتی ثبت می‌شود که پنل اختصاصی‌اش را باز کرده‌ای. برای ادامه تأیید کن:',kb([B('📱 ثبت با همین اکانت پنل','s:rpa:0')],[B('❌ لغو','s:report')]));return true;
 }
