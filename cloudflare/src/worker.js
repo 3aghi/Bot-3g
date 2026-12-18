@@ -367,9 +367,9 @@ export class Bot extends DurableObject {
   }
   async subStart(parent, aid, p) {
     const holder = Number(p.holder); if (!Number.isSafeInteger(holder) || holder <= 0) throw new Error('bad holder');
-    const cfg = { ...parent, dir: 'self', sub: Number(aid), subTier: String(p.tier || 'normal'), ver: String(this.env.VERSION?.id || ''), me: Number(p.me) || 0, fac: String(parent.ownerId) === '7535343420', ownerId: holder, enabled: true, expiresAt: 0 };
+    const cfg = { ...parent, dir: parent.dir === 'multi' ? 'multi' : 'self', sub: Number(aid), subTier: String(p.tier || 'normal'), ver: String(this.env.VERSION?.id || ''), me: Number(p.me) || 0, fac: String(parent.ownerId) === '7535343420', ownerId: holder, enabled: true, expiresAt: 0 };
     await this.ctx.storage.put('cfg', cfg);
-    this.run(KINDS.self, {}, () => {});
+    this.run(KINDS[cfg.dir], {}, () => {});
     const sql = this.ctx.storage.sql, set = (k, v, keep) => sql.exec(keep ? 'INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)' : 'INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v);
     const old = [...sql.exec('SELECT phone,ready FROM account WHERE id=1')][0];
     if (!old || !old.ready || old.phone !== String(p.phone)) {
@@ -395,7 +395,7 @@ export class Bot extends DurableObject {
       return 403;
     }
     f.id = cfg.ownerId;
-    await this.dispatch(KINDS.self, await this.childStore(cfg), u);
+    await this.dispatch(KINDS[cfg.dir], await this.childStore(cfg), u);
     await this.arm();
     return 200;
   }
