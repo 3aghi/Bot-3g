@@ -4,6 +4,8 @@
  * نبرد PvP و تسویه غنیمت در مرحلهٔ بعدی همین ماژول اضافه خواهد شد.
  */
 import { all,get,now,esc,panel,btn,kb } from './kit.js';
+import { syncLifeState } from './life.js';
+import { recordActivity } from './progression.js';
 const WEAPONS={
  knife:['🔪 چاقوی ضامن‌دار','none',90,0,2,10,18,.85],
  pistol:['🔫 کلت ۹ میلی‌متر','pistol',220,0,3,14,24,.78],
@@ -67,7 +69,7 @@ async function buy(uid,kind,id){
 export async function shopMain(uid,name='بازیکن'){
  const u=await user(uid);if(!u)return [panel('🔫 اسلحه‌فروشی',['پروفایل پیدا نشد.']),kb([])];
  return [panel('🔫 اسلحه‌فروشی شهر',[
-  'برای ساقی‌ات سلاح، مهمات و جلیقه می‌خری. نبرد گروهی با ریپلای در مرحله بعدی فعال می‌شود.',
+  'برای ساقی‌ات سلاح، مهمات و جلیقه می‌خری. با ریپلای روی پیام حریف در گروه «بنگ»، «شلیک» یا «حمله» کن.',
   `⭐ سطح: ${u.level} · 💰 پول: ${u.money} · 💎 الماس: ${u.diamonds}`,
   'نبرد از سطح ۳ باز می‌شود؛ هر سلاح و جلیقه سطح مخصوص دارد.'
  ]),kb([btn('🔫 سلاح‌ها',`arm:shop:cat:w:${uid}`,'primary'),btn('📦 مهمات',`arm:shop:cat:a:${uid}`,'primary')],[btn('🦺 جلیقه‌ها',`arm:shop:cat:v:${uid}`,'primary'),btn('💊 داروخانه',`arm:pharm:main:${uid}`,'success')],[btn('🎒 کیف من',`arm:bag:main:${uid}`,'primary'),btn('🏠 خانه',`h:${uid}:main`,'')])];
@@ -166,4 +168,75 @@ export async function arenaCallback(q){
  if(uid!==q.from.id)return {handled:true,message:'این کیف مبارزه برای تو نیست.',alert:true};
  const r=await arenaAction(uid,scope,action,arg);
  return {handled:true,message:r.message||'',alert:!r.ok,text:r.text,keyboard:r.keyboard};
+}
+
+/**
+ * PvP واقعی و تسویه در یک UPDATE دوکاربره.
+ * گلوله، جلیقه، HP، cooldown، آمار، مرگ و غنیمت هم‌زمان ذخیره می‌شوند.
+ */
+export async function fight(attacker,target,kind){
+ const a=Number(attacker),b=Number(target),t=now();
+ if(!a||!b||a===b)return {ok:false,message:'حریف نامعتبر است.'};
+ if(!['bang','shoot','attack'].includes(kind))return {ok:false,message:'نوع نبرد نامعتبر است.'};
+ await syncLifeState(a);await syncLifeState(b);
+ const ua=await user(a),ub=await user(b);if(!ua||!ub)return {ok:false,message:'هر دو بازیکن باید پروفایل بازی داشته باشند.'};
+ const la=Number(ua.level)||1,lb=Number(ub.level)||1;
+ if(la<3)return {ok:false,message:'🔒 نبرد از سطح ۳ باز می‌شود.'};
+ let A=merge(ua.life_state),B=merge(ub.life_state);
+ if(A.dead_until>t)return {ok:false,message:'💀 ساقی خودت مرده است؛ ابتدا زنده‌اش کن.'};
+ if(B.dead_until>t)return {ok:false,message:'⚰️ ساقی حریف مرده است.'};
+ if(B.protect_until>t)return {ok:false,message:'🛡 حریف بعد از زنده‌شدن محافظت می‌شود.'};
+ if(B.rest_until>t)return {ok:false,message:'😴 ساقی حریف در خانه استراحت می‌کند.'};
+ const left=Math.max(0,(Number(A.cd.shoot)||0)-t);if(left)return {ok:false,message:`⏳ سلاحت داغ است؛ ${Math.ceil(left)} ثانیه صبر کن.`};
+ const wid=A.equipped,w=WEAPONS[wid];if(!w||!A.weapons.includes(wid))return {ok:false,message:'🔫 سلاحی فعال نکرده‌ای؛ از اسلحه‌فروشی خرید و فعال کن.'};
+ const cls=w[1],pref=AMMO_TYPES[A.ammo_pref]?A.ammo_pref:'std';
+ let atype=pref,ammoKey=cls==='none'?'':`${cls}:${atype}`;
+ if(cls!=='none'&&Number(A.ammo[ammoKey])<=0){
+  const alt=Object.keys(AMMO_TYPES).find(x=>Number(A.ammo[`${cls}:${x}`])>0);
+  if(!alt)return {ok:false,message:`🕳 مهمات نداری؛ از اسلحه‌فروشی ${AMMO[cls]?.[0]||'گلوله'} بخر.`};
+  atype=alt;ammoKey=`${cls}:${atype}`;
+ }
+ const want={bang:1,shoot:1,attack:3}[kind],cd={bang:6,shoot:10,attack:25}[kind];
+ const shots=cls==='none'?want:Math.min(want,Number(A.ammo[ammoKey])||0);
+ if(cls!=='none')A.ammo[ammoKey]=Math.max(0,(Number(A.ammo[ammoKey])||0)-shots);
+ if(A.protect_until>t)A.protect_until=0;
+ const adren=Number(A.buffs.adren)>t,dodge=Number(B.buffs.adren)>t;
+ let hits=0,total=0,absorbed=0,crit=false,vestBroke=false;
+ for(let i=0;i<shots;i++){
+  let acc=w[7]+(kind==='bang'?.10:kind==='attack'?-.12:0)+(la-lb)*.004+(adren?.10:0)-(dodge?.10:0)+(atype==='exp'?-.03:0);
+  acc=Math.max(.15,Math.min(.95,acc));if(Math.random()>acc)continue;
+  hits++;
+  let dmg=Math.floor(w[5]+Math.random()*(w[6]-w[5]+1))*(1+.004*(la-1))*AMMO_TYPES[atype][2]*(kind==='bang'?.8:1);
+  if(kind!=='bang'&&Math.random()<.12){dmg*=1.8;crit=true;}
+  dmg=Math.floor(dmg);
+  const v=B.vest;
+  if(v&&v.dur>0&&VESTS[v.id]){
+   const pct=VESTS[v.id][1]*(atype==='ap'?.5:1),ab=Math.min(dmg*pct,v.dur);
+   v.dur=Math.round((v.dur-ab)*100)/100;dmg=Math.floor(dmg-ab);absorbed+=Math.floor(ab);
+   if(v.dur<=0){B.vest=null;vestBroke=true;}
+  }
+  total+=dmg;
+ }
+ A.cd.shoot=t+cd[kind];A.stats.shots=(Number(A.stats.shots)||0)+shots;A.stats.hits=(Number(A.stats.hits)||0)+hits;A.stats.damage=(Number(A.stats.damage)||0)+total;
+ let recoil=0;if(kind==='attack'&&shots){recoil=Math.max(1,Math.floor(maxHp(la)*.02));A.hp=Math.max(1,A.hp-recoil);A.hp_at=t;}
+ B.hp=Math.max(0,B.hp-total);B.hp_at=t;
+ let killed=false,hours=2+Math.floor(lb/25);
+ if(hits&&B.hp<=0){killed=true;B.dead_until=t+hours*3600;B.hp=0;B.rest_until=0;B.stats.deaths=(Number(B.stats.deaths)||0)+1;A.stats.kills=(Number(A.stats.kills)||0)+1;}
+ const recent=(t-(Number(A.last_kill[String(b)])||0))<3600;
+ let loot=0;
+ if(killed){A.last_kill[String(b)]=t;if(Object.keys(A.last_kill).length>20){const old=Object.entries(A.last_kill).sort((x,y)=>x[1]-y[1]).slice(0,5);for(const [k] of old)delete A.last_kill[k];}
+  if(!recent){const safe=Math.max(0,Number(B.home.safe)||0);loot=Math.max(0,Math.floor(Math.min((Number(ub.money)||0)*.08,30+20*la)*(1-.06*safe)));if(loot)A.stats.loot=(Number(A.stats.loot)||0)+loot;}
+ }
+ const oa=String(ua.life_state||'{}'),ob=String(ub.life_state||'{}');
+ const rows=await all('UPDATE users SET life_state=CASE WHEN id=:a THEN :sa ELSE :sb END,money=CASE WHEN id=:a THEN money+:loot WHEN id=:b THEN money-:loot ELSE money END WHERE id IN (:a,:b) AND EXISTS(SELECT 1 FROM users WHERE id=:a AND life_state=:oa) AND EXISTS(SELECT 1 FROM users WHERE id=:b AND life_state=:ob AND money>=:loot) RETURNING id',{a,b,sa:JSON.stringify(A),sb:JSON.stringify(B),loot,oa,ob});
+ if(rows.length!==2)return {ok:false,message:'وضعیت مبارزه هم‌زمان تغییر کرد؛ دوباره امتحان کن.'};
+ if(killed)try{await recordActivity(a,'multiplayer_win',1,3);}catch{}
+ const lines=[`⚔️ ${ua.name} با ${w[0]} به ${ub.name} حمله کرد.`,`مهمات: ${AMMO_TYPES[atype][0]} · شلیک: ${shots} · اصابت: ${hits}`];
+ if(!hits)lines.push('💨 همه گلوله‌ها خطا رفتند.');
+ else lines.push(`💥 آسیب: ${total} · جذب جلیقه: ${absorbed}${crit?' · 🎯 ضربه بحرانی':''}`);
+ if(vestBroke)lines.push('🦺 جلیقه حریف شکست!');
+ if(recoil)lines.push(`↩️ لگد سلاح ${recoil} جان از تو کم کرد.`);
+ if(killed)lines.push(`☠️ ساقی حریف شکست خورد و ${hours} ساعت از بازی خارج شد.`,loot?`💰 غنیمت: ${loot} پول`:'💰 غنیمتی دریافت نشد (کشتن تکراری یا گاوصندوق).');
+ else lines.push(`❤️ جان باقی‌مانده حریف: ${Math.floor(B.hp)}/${maxHp(lb)}`);
+ return {ok:true,killed,loot,message:lines.join('\n')};
 }
