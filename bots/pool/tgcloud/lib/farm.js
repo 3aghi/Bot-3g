@@ -1,5 +1,6 @@
 // مزرعهٔ ساقی‌پول: هر زمین یک دکمه است و پنل خودش را باز می‌کند (کاشت، آبیاری، برداشت). همه‌چیز با دکمه، داخل گروه.
 import { all, get, run, now, esc, btn, kb, panel, edit, answer, kvGet, kvSet } from './kit.js';
+import { recordActivity } from './progression.js';
 
 // [نماد، نام، قیمت بذر، ثانیهٔ رشد، قیمت فروش، سطح لازم]
 export const CROPS = {
@@ -83,11 +84,11 @@ export async function farmCallback(q) {
     }
     if (act.startsWith('h') && i >= 0) {
       if (!p || p.e > t) { note = 'هنوز نرسیده.'; return; }
-      const h = harvest(i); note = h ? `${h[0]} برداشت شد (+${Math.round(h[2] / 4) + 2} تجربه).` : '🧺 انبار پر است؛ اول بفروش.'; return;
+      const h = harvest(i); if (h) await recordActivity(uid,'farm_harvest',1,5); note = h ? `${h[0]} برداشت شد (+${Math.round(h[2] / 4) + 2} تجربه مزرعه · ⭐ +5 XP).` : '🧺 انبار پر است؛ اول بفروش.'; return;
     }
     if (act === 'ha') {
       let n = 0; for (let k = 0; k < f.plots.length; k++) if (f.plots[k] && f.plots[k].e <= t && harvest(k)) n++;
-      note = n ? `🧺 ${n} محصول برداشت شد.` : 'چیزی برای برداشت نیست یا انبار پر است.'; return;
+      if (n) await recordActivity(uid,'farm_harvest',n,5*n); note = n ? `🧺 ${n} محصول برداشت شد · ⭐ +${5*n} XP.` : 'چیزی برای برداشت نیست یا انبار پر است.'; return;
     }
     if (act === 'land') {
       if (f.land >= MAX_LAND) { note = 'بیشتر از این زمین نمی‌شود.'; return; }
