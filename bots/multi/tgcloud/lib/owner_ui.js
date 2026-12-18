@@ -16,12 +16,12 @@ const short = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, 
 
 export async function ownerMenu() {
   const n = async q => Number((await get(q, q.includes(':t') ? { t: now() } : undefined)).n || 0);
-  const [tot, green, blue, red, linked] = [await n('SELECT COUNT(*) AS n FROM users WHERE allowed=1 OR until>0'),
-    await n('SELECT COUNT(*) AS n FROM users WHERE allowed=1 AND (until=0 OR until>:t)'), await n('SELECT COUNT(*) AS n FROM users WHERE allowed=1 AND until>0 AND until<=:t'),
-    await n('SELECT COUNT(*) AS n FROM users WHERE allowed=0 AND until>0'), await n("SELECT COUNT(*) AS n FROM selfs WHERE conn<>''")];
+  const [tot, green, blue, red] = [await n('SELECT COUNT(*) AS n FROM accs'),
+    await n("SELECT COUNT(*) AS n FROM accs WHERE ready=1 AND (until=0 OR until>:t)"), await n('SELECT COUNT(*) AS n FROM accs WHERE ready=1 AND until>0 AND until<=:t'),
+    await n('SELECT COUNT(*) AS n FROM accs WHERE ready=0')];
   return [panel('⚙️ مدیریت چنداکانتی', [
-    `📱 اکانت‌ها: <b>${tot}</b> · 🟢 فعال: <b>${green}</b> · 🔵 منقضی: <b>${blue}</b> · 🔴 خاموش: <b>${red}</b>`,
-    `🔗 اتصال Business: <b>${linked}</b> · دسترسی: <b>🔒 فقط مالک کارخانه</b>`, '',
+    `📱 اکانت‌های ثبت‌شده: <b>${tot}</b> · 🟢 فعال: <b>${green}</b> · 🔵 منقضی: <b>${blue}</b> · 🔴 خاموش: <b>${red}</b>`,
+    `🔒 دسترسی: <b>فقط مالک کارخانه</b> · 🥰 استخر ری‌اکشن بازار`, '',
     '📱 <b>اکانت‌ها</b> — فهرست؛ روشن/خاموش، اشتراک، پلن',
     '➕ <b>افزودن اکانت</b> — پلن ← مدت ← شماره ← کد',
     '🔎 <b>جستجوی کاربر</b> — با آیدی یا نام',
