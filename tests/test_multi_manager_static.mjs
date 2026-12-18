@@ -12,6 +12,8 @@ const sender = read('bots/multi/tgcloud/lib/acct_ui.js');
 const manager = read('bots/multi/tgcloud/lib/accs.js');
 const runtime = read('bots/multi/tgcloud/lib/self_main.js');
 const legacySender = read('bots/self/tgcloud/lib/acct_ui.js');
+const report = read('bots/multi/tgcloud/lib/report.js');
+const panel = read('bots/multi/tgcloud/lib/py_panel.js');
 
 assert.match(catalog, /multimanager/);
 assert.match(factory, /PRIVATE_KINDS = new Set\(\['multimanager'\]\)/);
@@ -33,6 +35,13 @@ assert.match(manager, /export async function usePoolAccount/);
 assert.match(manager, /aclabel/);
 assert.match(runtime, /m\.from\.id !== ownerId\(\)/);
 assert.match(runtime, /if \(p\.react\)/);
+assert.match(schema, /export const reports = table\('reports'/);
+assert.match(panel, /گزارش تخلف و پیگیری/);
+assert.match(runtime, /if \(await reportCallback\(q\)\) return/);
+assert.match(runtime, /if \(await reportMessage\(m, state\)\) return/);
+assert.match(report, /pending/);
+assert.match(report, /telegram\.org\/faq/);
+assert.match(report, /validTarget/);
 assert.doesNotMatch(legacySender, /dm_consents/, 'legacy self sender must remain untouched');
 
 console.log('Private multi-account manager static integration checks passed.');
