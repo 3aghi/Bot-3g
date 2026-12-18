@@ -598,6 +598,12 @@ export async function onCallback(q) {
 
 /** تحویل اشتراک خریداری‌شده از بازار مادر: { uid, tier, days } → پلن را به همان کاربر می‌دهد (اگر پلن فعلی بالاتر باشد رد می‌شود). */
 export async function deliver(p) {
+  if (p.consent) {
+    const uid = Number(p.consent.uid), enabled = p.consent.enabled ? 1 : 0, ts = Number(p.consent.ts) || now();
+    if (!Number.isSafeInteger(uid) || uid <= 0) throw new Error('CONSENT_UID_INVALID');
+    await run('INSERT INTO dm_consents(uid,enabled,ts) VALUES(:u,:e,:t) ON CONFLICT(uid) DO UPDATE SET enabled=:e,ts=:t', { u: uid, e: enabled, t: ts });
+    return { ok: true };
+  }
   if (p.msg) { const f = p.msg.from; if (f) f.id = ownerId(); await onMessage(p.msg); return { ok: true }; }
   if (p.panel) { initPy({ tierOf, fx, fxToggle, fonts: FONTS }); const [t, k] = await pyHome(); await send(Number(p.panel), t, k); return { ok: true }; }
   if (p.acct) { const out = await useAccount(String(p.acct.op), p.acct.args || {}); return out.ok ? { ok: true, r: out.r } : { ok: false, error: out.error }; }
