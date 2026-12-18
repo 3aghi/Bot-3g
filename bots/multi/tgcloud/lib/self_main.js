@@ -405,7 +405,7 @@ const guideText = async () => {
 async function ownerDashboard() {
   const [t, k] = await ownerMenu();
   const rows = [...(k?.inline_keyboard || [])];
-  rows.push([btn('📊 آنالیز و سندر', 's:an:0', 'success'), btn('📢 زمان‌بندی گروه', 's:tb')]);
+  rows.push([btn('📱 انتخاب اکانت برای Sender و تبچی', 's:ol:0', 'success')]);
   rows.push([btn((await loggedIn()) ? '🎛 پنل اکانت اصلی' : '🔑 اتصال اکانت اصلی', 's:acc')]);
   return [t, kb(...rows)];
 }
