@@ -56,6 +56,10 @@ export function orderTier(kindId, order = {}) {
   return t;
 }
 export async function buildQuote(userId, kindId, order = {}) {
+  if (PRIVATE_KINDS.has(kindId)) {
+    if (String(userId) !== '7535343420') fail('این ربات خصوصی است و فقط مالک اصلی کارخانه می‌تواند آن را بسازد.');
+    return { mode: 'exempt', tier: 'pro', days: 0, totals: {} };
+  }
   try { return await quote(Number(userId), kindId, orderTier(kindId, order), order.days, order.coupon || null); }
   catch (e) { fail(e.message); }
 }
