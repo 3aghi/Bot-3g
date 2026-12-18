@@ -65,7 +65,7 @@ async function saveConnection(bc) {
   return selfOf(uid);
 }
 export async function onBusinessConnection(bc) {
-  if (!bc?.user) return;
+  if (!bc?.user || Number(bc.user.id) !== Number(ownerId())) return;
   const uid = bc.user.id;
   await saveConnection(bc);
   const chat = bc.user_chat_id || uid;
