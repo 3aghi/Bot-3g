@@ -24,7 +24,7 @@ assert.equal(Number(u.xp),20,'concurrent XP updates must not overwrite');
 assert.equal(Number(u.level),4,'20 XP reaches level 4 using the Python curve');
 assert.equal(Number(u.activity_total),20);
 assert.equal(Number(u.activity_today),20);
-assert.equal(Number(await K.get("SELECT CAST(v AS INTEGER) n FROM kv WHERE k='activity:77:test_event'")).n,20);
+assert.equal(Number((await K.get("SELECT CAST(v AS INTEGER) n FROM kv WHERE k='activity:77:test_event'")).n),20);
 const [view,markup]=await P.progressView(77,'Progress');
 assert.match(view,/سطح:/);
 assert.match(view,/بازشدنی‌های بعدی/);
