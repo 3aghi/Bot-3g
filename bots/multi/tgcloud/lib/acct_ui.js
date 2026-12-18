@@ -144,7 +144,7 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
   if (!hasTier(await tierOf(q.from.id), min)) {
     await answer(q, scan ? 'تشخیص و ارسال هدفمند از پلن VIP است.' : 'سندر از پلن Pro Max به بالاست.', true); return true;
   }
-  const consentRows = await all('SELECT uid FROM dm_consents WHERE enabled=1', {});
+  const consentRows = await currentConsentRows();
   const consented = new Set(consentRows.map(x => Number(x.uid)));
   const users = (await accountTargets(ids)).filter(u => consented.has(Number(u.uid)) && u.hash && u.hash !== '0');
   if (!users.length) { await answer(q, 'از بین افراد انتخاب‌شده کسی رضایت ارسال خصوصی ثبت نکرده است. فقط کسانی وارد سندر می‌شوند که در پیوی همین ربات /consent زده باشند.', true); return true; }
@@ -234,13 +234,12 @@ export async function acctCallback(q, deps) {
   await send(q.message.chat.id, act === 'pvgc' ? 'یوزرنیم کانال را بفرست (مثل @mychannel).' : 'متن پیام «اول عضو شو» را بفرست (برای پیش‌فرض بنویس: پیش‌فرض).');
   return true;
 }
-async function syncConsentToAccounts(uid, enabled, ts) {
+async function currentConsentRows() {
   const api = globalThis.__saghiSubApi?.();
-  if (!api) return;
-  const rows = await all("SELECT aid FROM accs WHERE ready=1 AND session<>'' ORDER BY aid", {});
-  for (const row of rows) {
-    try { await api.deliver(row.aid, { consent: { uid: Number(uid), enabled: enabled ? 1 : 0, ts: Number(ts) || Math.floor(Date.now() / 1000) } }); } catch { /* حساب بعدی؛ parent consent همچنان منبع اصلی است */ }
+  if (typeof api?.consents === 'function') {
+    try { const r = await api.consents(); if (Array.isArray(r?.uids)) return r.uids.map(uid => ({ uid })); } catch { /* local fallback */ }
   }
+  return all('SELECT uid FROM dm_consents WHERE enabled=1', {});
 }
 
 export async function consentMessage(m) {
@@ -249,14 +248,12 @@ export async function consentMessage(m) {
   if (/^\/(?:consent|startdm)(?:@\w+)?$/i.test(text) || text === 'رضایت پیام خصوصی') {
     const ts = Math.floor(Date.now() / 1000);
     await run('INSERT INTO dm_consents(uid,enabled,ts) VALUES(:u,1,:t) ON CONFLICT(uid) DO UPDATE SET enabled=1,ts=:t', { u: m.from.id, t: ts });
-    await syncConsentToAccounts(m.from.id, true, ts);
     await send(m.chat.id, '✅ رضایتت برای دریافت پیام‌های محدود و مرتبط ثبت شد. هر زمان خواستی با /stopdm لغوش کن.');
     return true;
   }
   if (/^\/(?:stopdm|unsubscribe)(?:@\w+)?$/i.test(text) || text === 'لغو رضایت پیام خصوصی') {
     const ts = Math.floor(Date.now() / 1000);
     await run('UPDATE dm_consents SET enabled=0,ts=:t WHERE uid=:u', { u: m.from.id, t: ts });
-    await syncConsentToAccounts(m.from.id, false, ts);
     await send(m.chat.id, '✅ رضایت پیام خصوصی لغو شد؛ از این پس در سندر خصوصی انتخاب نمی‌شوی.');
     return true;
   }
