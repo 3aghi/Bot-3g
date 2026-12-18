@@ -6,6 +6,7 @@ import { recordActivity, progressView } from './progression.js';
 import { missionView, claimMission } from './missions.js';
 import { achievementView, claimAchievement } from './achievements.js';
 import { transferMoney, moveBank } from './economy.js';
+import { petsMenu, petView, petSound, rawPetFood, petCallback } from './pets.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
@@ -177,7 +178,7 @@ export async function onMessage(m) {
   const [w, a1] = word.split(' ');
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
+  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
   const u = await load(m.from);
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
@@ -187,6 +188,11 @@ export async function onMessage(m) {
   if (word === 'سطح' || word === 'پیشرفت') { const [t,k] = await progressView(u.id,u.name); return void await say(t,k); }
   if (word === 'ماموریت' || word === 'مأموریت') { const [t,k] = await missionView(u.id,u.name); return void await say(t,k); }
   if (word === 'دستاورد' || word === 'دستاوردها') { const [t,k] = await achievementView(u.id,u.name); return void await say(t,k); }
+  if (word === 'حیوانات' || word === 'پت') { const [t,k]=await petsMenu(u.id,u.name); return void await say(t,k); }
+  const petSoundMap={'هاپ':'سگ','میو':'پیشی','پو':'کفتر','قور':'قورباغه'};
+  if(petSoundMap[word]){const r=await petSound(u.id,petSoundMap[word]);return void await say(r.message);}
+  const petFoodMap={'کباب':'سگ','شیر':'پیشی','گندم':'کفتر','ملخ':'قورباغه'};
+  if(petFoodMap[word]){const r=await rawPetFood(u.id,petFoodMap[word]);return void await say(r.message);}
   if (word === 'راهنمای کامل') { for (let i = 0; i < FULL_GUIDE.length; i++) await say(FULL_GUIDE[i], i === FULL_GUIDE.length - 1 ? guideKeyboard(u.id) : null); return; }
   if (word === 'راهنما' || word === 'help') return void await say(panel('💰 دستورها', HELP));
   if (['منو', 'menu'].includes(word)) { const [t, k] = await menuView(u); return void await say(t, k); }
@@ -212,6 +218,7 @@ export async function onMessage(m) {
 
 export async function onCallback(q) {
   const [kind, owner, act, x, y] = String(q.data || '').split(':');
+  if (kind === 'p' || kind === 'pf') { const r=await petCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'f') return void await farmCallback(q);
   if (kind === 'm') { if (Number(owner)!==q.from.id) return void await answer(q,'این مأموریت متعلق به تو نیست.',true); const r=await claimMission(q.from.id,x); await answer(q,r.message,!r.ok); if(r.ok) await recordActivity(q.from.id,'diamonds_earned',1,0); const [mt,mk]=await missionView(q.from.id,q.from.first_name||'بازیکن'); return void await edit(q,mt,mk); }
   if (kind === 'a') { if (Number(owner)!==q.from.id) return void await answer(q,'این دستاورد متعلق به تو نیست.',true); const r=await claimAchievement(q.from.id,x); await answer(q,r.message,!r.ok); const [at,ak]=await achievementView(q.from.id,q.from.first_name||'بازیکن'); return void await edit(q,at,ak); }
@@ -223,6 +230,7 @@ export async function onCallback(q) {
   if (act === 'progress') { await answer(q); const [pt,pk] = await progressView(u.id,u.name); return void await edit(q,pt,pk); }
   if (act === 'missions') { await answer(q); const [mt,mk] = await missionView(u.id,u.name); return void await edit(q,mt,mk); }
   if (act === 'achievements') { await answer(q); const [at,ak] = await achievementView(u.id,u.name); return void await edit(q,at,ak); }
+  if (act === 'pets') { await answer(q); const [pt,pk]=await petsMenu(u.id,u.name); return void await edit(q,pt,pk); }
   if (['menu', 'farm', 'games', 'bank', 'st', 'bet', 'dep', 'wd'].includes(act)) {
     let note = '', [t, k] = [];
     if (act === 'st' && STAKES.includes(Number(x))) await kvSet(`stk:${u.id}`, Number(x), 0);
