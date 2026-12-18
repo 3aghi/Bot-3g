@@ -149,7 +149,7 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
   const users = (await accountTargets(ids)).filter(u => consented.has(Number(u.uid)) && u.hash && u.hash !== '0');
   if (!users.length) { await answer(q, 'از بین افراد انتخاب‌شده کسی رضایت ارسال خصوصی ثبت نکرده است. فقط کسانی وارد سندر می‌شوند که در پیوی همین ربات /consent زده باشند.', true); return true; }
   if (!q.message) { // پنل داخل چت اکانت باز شده: پیام را همان‌جا بفرست (مثل پایتون)
-    await kvSet('bcw', { mode, users, scan, turbo, ts: Date.now() }, 600); await answer(q);
+    await kvSet('bcw', { mode, users, scan, turbo: false, ts: Date.now() }, 600); await answer(q);
     await edit(q, panel(mode === 'fwd' ? '🔁 سندر فوروارد' : '📨 سندر ارسال', [`${users.length} نفر رضایت‌داده انتخاب شدند.`, mode === 'fwd' ? 'همین‌جا (در همین چت) پیامی را که می‌خواهی فوروارد شود بفرست یا روی آن ریپلای کن و «همین» بنویس.' : 'همین‌جا (در همین چت) پیام یا بنر را بفرست؛ برای کپی پیام قبلی روی آن ریپلای کن و «همین» بنویس.', '«لغو» = انصراف (۱۰ دقیقه فرصت داری).']), kb([btn('❌ لغو', 's:bcx', 'danger')]));
     return true;
   }
