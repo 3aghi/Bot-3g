@@ -295,6 +295,7 @@ export async function onCallback(q) {
     (kind==='h' && ['rest','chore','upgrade'].includes(act)) ||
     (kind==='arm' && ['bw','ba','bv','buy','use'].includes(act)) ||
     (kind==='mk' && ['buy','cancel'].includes(act)) ||
+    (kind==='pr' && ['build','skip','collect'].includes(act)) ||
     (kind==='fc' && ['build','collect','skip','finish'].includes(act)) ||
     (kind==='p' && ['sound','food','upgrade','finish'].includes(act)) ||
     (kind==='pf' && ['cook','finish','sell','feed'].includes(act)) ||
