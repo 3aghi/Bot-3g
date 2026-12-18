@@ -13,13 +13,9 @@
 import { all, get, now, tehranDay, esc, panel, btn, kb } from './kit.js';
 import { progressMissions } from './missions.js';
 
-export const LEVEL_XP = (() => {
-  const a = [0, 5, 12];
-  for (let level = 4; level <= 100; level++) {
-    a[level - 1] = a[level - 2] + Math.round(5 + (level - 3) ** 1.55);
-  }
-  return Object.freeze(a);
-})();
+import { LEVEL_XP } from './progression_rules.js';
+export { LEVEL_XP };
+
 
 export const FEATURE_REGISTRY = Object.freeze({
   life:{level:1,requires:[]}, saqi:{level:1,requires:[]}, daily:{level:1,requires:['life']},
