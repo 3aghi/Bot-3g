@@ -98,7 +98,7 @@ export async function farmCallback(q) {
     }
     if (act === 'barn' || act === 'sell') {
       let total = 0, n = 0;
-      if (act === 'sell') { for (const [k, c] of Object.entries(f.barn)) { total += c * CROPS[k][4]; n += c; } f.barn = {}; if (total) await earn(uid, total); note = total ? `🏪 ${n} محصول فروخته شد: +${total} پول.` : 'انبار خالی است.'; return; }
+      if (act === 'sell') { for (const [k, c] of Object.entries(f.barn)) { total += c * CROPS[k][4]; n += c; } f.barn = {}; if (total) { await earn(uid,total); await recordActivity(uid,'farm_sell',n,1); } note = total ? `🏪 ${n} محصول فروخته شد: +${total} پول.` : 'انبار خالی است.'; return; }
       const lines = Object.entries(f.barn).filter(([, c]) => c > 0).map(([k, c]) => `${CROPS[k][0]} ${CROPS[k][1]} × ${c} = ${c * CROPS[k][4]}`);
       const sum = Object.entries(f.barn).reduce((a, [k, c]) => a + c * CROPS[k][4], 0);
       screen = [panel('🧺 انبار', [...(lines.length ? lines : ['خالی است.']), ...(sum ? [`جمع: ${sum} پول`] : [])]), kb(sum ? [btn(`🏪 فروش همه (+${sum})`, cb('sell'), 'success')] : [], [btn('⬅️ مزرعه', cb('farm'), '')])];
