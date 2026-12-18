@@ -444,6 +444,7 @@ async function arView(uid, page = 0) {
 
 export async function onMessage(m) {
   if (m.chat?.type !== 'private' || !m.from) return;
+  if (m.from.id !== ownerId()) { if (/^\/start(?:\s|$)/i.test(String(m.text || ''))) await send(m.chat.id, '🔒 این ربات خصوصی است و فقط مالک کارخانه اجازهٔ استفاده دارد.'); return; }
   if (await consentMessage(m)) return;
   if (await accountMessage(m)) return;
   const uid = m.from.id, text = String(m.text || '').trim(), state = await kvGet(`st:${uid}`);
@@ -510,6 +511,7 @@ export async function onInlineQuery(iq) {
     results: [{ type: 'article', id: 'panel', title: '🤖 پنل سلف', description: 'باز کردن پنل در همین چت', input_message_content: { message_text: text, parse_mode: 'HTML', disable_web_page_preview: true }, reply_markup }] });
 }
 export async function onCallback(q) {
+  if (q.from?.id !== ownerId()) { await answer(q, '🔒 این ربات خصوصی است.', true); return; }
   if (q.inline_message_id && !q.message) q.message = { chat: { id: q.from.id }, message_id: 0, inline: q.inline_message_id };
   if (q.data === 'ac:logout' && isOwner(q.from.id)) { await fxStop(); await run('UPDATE acfx SET name_on=0,bio_on=0 WHERE id=1'); }
   if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
