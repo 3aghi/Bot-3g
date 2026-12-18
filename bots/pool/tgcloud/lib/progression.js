@@ -12,6 +12,7 @@
  */
 import { all, get, now, tehranDay, esc, panel, btn, kb } from './kit.js';
 import { progressMissions } from './missions.js';
+import { recordClanEvent } from './clans.js';
 
 import { LEVEL_XP } from './progression_rules.js';
 export { LEVEL_XP };
