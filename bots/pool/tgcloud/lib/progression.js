@@ -77,7 +77,7 @@ export async function recordActivity(uid,event,amount=1,xp=0){
   const cases=LEVEL_XP.slice(1).map((v,i)=>`WHEN xp+:x >= ${v} THEN ${i+2}`).join(' ');
   const sql=`UPDATE users SET
     xp=xp+:x,
-    level=CASE ${cases} ELSE level END,
+    level=MAX(level,CASE ${cases} ELSE level END),
     activity_total=activity_total+:n,
     activity_today=CASE WHEN activity_date=:d THEN activity_today+:n ELSE :n END,
     activity_date=:d
