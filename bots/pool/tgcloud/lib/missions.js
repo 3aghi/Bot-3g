@@ -100,7 +100,7 @@ export async function claimMission(uid,index){
   const next=JSON.parse(JSON.stringify(state));next.missions[i].claimed=true;
   if(i+1<next.missions.length)next.missions[i+1].unlocked=true;
   const allDone=next.missions.every(x=>x.claimed),old=String(u.mission_state||'{}'),value=JSON.stringify(next);
-  const cases=LEVEL_XP.slice(1).map((v,i)=>`WHEN xp+5 >= ${v} THEN ${i+2}`).join(' ');
+  const cases=LEVEL_XP.slice(1).map((v,i)=>({v,level:i+2})).reverse().map(({v,level})=>`WHEN xp+5 >= ${v} THEN ${level}`).join(' ');
   const sql=`UPDATE users SET money=money+20,diamonds=diamonds+1,xp=xp+5,
     level=CASE ${cases} ELSE level END,tickets=tickets+1,
     common_chests=common_chests+${allDone?1:0},mission_state=:v
