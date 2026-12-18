@@ -11,6 +11,7 @@
  * هیچ موجودی پول، بانک یا کیف پولی را تغییر نمی‌دهد.
  */
 import { all, get, now, tehranDay, esc, panel, btn, kb } from './kit.js';
+import { progressMissions } from './missions.js';
 
 export const LEVEL_XP = (() => {
   const a = [0, 5, 12];
@@ -90,6 +91,7 @@ export async function recordActivity(uid,event,amount=1,xp=0){
   // Event names are stored as counters to support mission progress and analytics.
   const key=`activity:${uid}:${String(event).replace(/[^a-zA-Z0-9_.-]/g,'_').slice(0,60)}`;
   await all('INSERT INTO kv(k,v,until) VALUES(:k,:v,0) ON CONFLICT(k) DO UPDATE SET v=CAST(CAST(kv.v AS INTEGER)+:n AS TEXT),until=0',{k:key,v:String(n),n});
+  await progressMissions(uid,event,n);
   return rows[0];
 }
 export async function progressView(uid,name='بازیکن'){
