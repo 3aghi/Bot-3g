@@ -75,7 +75,7 @@ export class Bot extends DurableObject {
 
   // ── ربات فرزند ──
   async config() { return (await this.ctx.storage.get('cfg')) || null; }
-  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: cfg.sub ? !!cfg.fac : String(cfg.ownerId) === '7535343420', sub: cfg.sub || 0, acctMe: cfg.me || 0, subApi: ['self', 'multi'].includes(cfg.dir) && !cfg.sub ? this.subApi(cfg) : null, tier: cfg.tier, acctTier: cfg.sub ? (cfg.subTier || 'normal') : (String(cfg.ownerId) === '7535343420' ? 'vip' : cfg.tier), gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : cfg.dir === 'uploader' ? uid => this.uploaderMissing(cfg, uid) : null, ad: cfg.dir === 'uploader' ? () => this.uploaderAd(cfg) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
+  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: cfg.sub ? !!cfg.fac : String(cfg.ownerId) === '7535343420', sub: cfg.sub || 0, acctMe: cfg.me || 0, subApi: cfg.sub && cfg.dir === 'multi' ? { consents: () => this.env.BOTS.get(this.env.BOTS.idFromName('bot:' + cfg.botId)).deliver({ consentList: 1 }) } : ['self', 'multi'].includes(cfg.dir) && !cfg.sub ? this.subApi(cfg) : null, tier: cfg.tier, acctTier: cfg.sub ? (cfg.subTier || 'normal') : (String(cfg.ownerId) === '7535343420' ? 'vip' : cfg.tier), gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : cfg.dir === 'uploader' ? uid => this.uploaderMissing(cfg, uid) : null, ad: cfg.dir === 'uploader' ? () => this.uploaderAd(cfg) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
   // ── پل ری‌اکشن: ممبرگیر سلطنتی ← اکانت‌های سلف (استخر در DO سراسری) ──
   async poolAdd(id) { const l = (await this.ctx.storage.get('pl')) || []; id = String(id); if (!l.includes(id)) { l.push(id); await this.ctx.storage.put('pl', l.slice(-200)); } return true; }
   async poolDel(id) { const l = (await this.ctx.storage.get('pl')) || []; await this.ctx.storage.put('pl', l.filter(x => x !== String(id))); return true; }
@@ -349,7 +349,8 @@ export class Bot extends DurableObject {
       stop: aid => this.sub(cfg.botId, aid).subStop(),
       health: aid => this.sub(cfg.botId, aid).subHealth(),
       ver: String(this.env.VERSION?.id || ''),
-      deliver: (aid, p) => this.sub(cfg.botId, aid).deliver(p)
+      deliver: (aid, p) => this.sub(cfg.botId, aid).deliver(p),
+      consents: () => this.deliver({ consentList: 1 })
     };
   }
   /** callback_data یا query با پسوند «~aid» ← شمارهٔ اکانت؛ پسوند حذف می‌شود. برای پیوی، پیام‌های بعدیِ متنی هم به همان اکانت می‌رود (۱۵ دقیقه). */
