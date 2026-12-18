@@ -40,9 +40,11 @@ async function load(from) {
 }
 // سرد کردن (cooldown) اتمیک: اگر مجاز بود زمان بعدی را ثبت می‌کند، وگرنه ثانیهٔ باقی‌مانده را برمی‌گرداند
 async function cooldown(uid, key, sec) {
-  const k = `cd:${uid}:${key}`, st = await kvGet(k);
-  if (st && st.at > now()) return st.at - now();
-  await kvSet(k, { at: now() + sec }, sec); return 0;
+  // Single-statement compare-and-set: concurrent clicks cannot both pass a cooldown.
+  const t=now(),k=`cd:${uid}:${key}`,until=t+sec;
+  const rows=await all("INSERT INTO kv(k,v,until) VALUES(:k,:v,:u) ON CONFLICT(k) DO UPDATE SET v=:v,until=:u WHERE kv.until<=:t RETURNING k",{k,v:JSON.stringify({at:until}),u:until,t});
+  if(rows.length)return 0;
+  const st=await kvGet(k);return st&&st.at>t?st.at-t:1;
 }
 const secure = (a, b) => { try { const x = new Uint32Array(1); globalThis.crypto.getRandomValues(x); return a + (x[0] % (b - a + 1)); } catch { return a + Math.floor(Math.random() * (b - a + 1)); } };
 const BET_MIN = 10, BET_MAX = 5000;
@@ -168,7 +170,7 @@ async function bankView(u, note = '') {
       [btn('➖ ۱۰۰', c('wd:100')), btn('➖ ۱۰۰۰', c('wd:1000')), btn('➖ همه', c('wd:all'))], [btn('🏠 منو', c('menu'), '')])];
 }
 const GAMES = new Set(['سکه', 'تاس', 'دزدی', 'دوئل']);
-const HELP = ['منو — پنل اصلی بازی','سطح / پیشرفت — نمایش سطح، XP و قابلیت‌های بازشونده','ماموریت — ۳۰ مأموریت روزانه و جایزه','دستاوردها — نشان‌های بلندمدت','حیوانات — خانه چهار حیوان','هاپ / میو / پو / قور — صدای حیوان و دریافت کوین مخصوص','کباب / شیر / گندم / ملخ — دریافت غذای خام حیوان','منو — منوی دکمه‌ای (ساقی، مزرعه، بازی‌ها، بانک)', 'مزرعه — کاشت و برداشت با دکمه', 'ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
+const HELP = ['منو — پنل اصلی بازی','سطح / پیشرفت — نمایش سطح، XP و قابلیت‌های بازشونده','ماموریت — ۳۰ مأموریت روزانه و جایزه','دستاوردها — نشان‌های بلندمدت','حیوانات — خانه چهار حیوان','هاپ / میو / پو / قور — صدای حیوان و دریافت کوین مخصوص','کباب / شیر / گندم / ملخ — دریافت غذای خام حیوان', 'مزرعه — کاشت و برداشت با دکمه', 'ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
 
 export async function onMessage(m) {
   if (!m.from || m.from.is_bot || !m.text) return;
@@ -190,9 +192,9 @@ export async function onMessage(m) {
   if (word === 'دستاورد' || word === 'دستاوردها') { const [t,k] = await achievementView(u.id,u.name); return void await say(t,k); }
   if (word === 'حیوانات' || word === 'پت') { const [t,k]=await petsMenu(u.id,u.name); return void await say(t,k); }
   const petSoundMap={'هاپ':'سگ','میو':'پیشی','پو':'کفتر','قور':'قورباغه'};
-  if(petSoundMap[word]){const r=await petSound(u.id,petSoundMap[word]);return void await say(r.message);}
+  if(petSoundMap[word]){const r=await petSound(u.id,petSoundMap[word],`${chat}:${m.message_id}`);return void await say(r.message);}
   const petFoodMap={'کباب':'سگ','شیر':'پیشی','گندم':'کفتر','ملخ':'قورباغه'};
-  if(petFoodMap[word]){const r=await rawPetFood(u.id,petFoodMap[word]);return void await say(r.message);}
+  if(petFoodMap[word]){const r=await rawPetFood(u.id,petFoodMap[word],`${chat}:${m.message_id}`);return void await say(r.message);}
   if (word === 'راهنمای کامل') { for (let i = 0; i < FULL_GUIDE.length; i++) await say(FULL_GUIDE[i], i === FULL_GUIDE.length - 1 ? guideKeyboard(u.id) : null); return; }
   if (word === 'راهنما' || word === 'help') return void await say(panel('💰 دستورها', HELP));
   if (['منو', 'menu'].includes(word)) { const [t, k] = await menuView(u); return void await say(t, k); }
