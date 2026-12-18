@@ -445,8 +445,8 @@ async function arView(uid, page = 0) {
 
 export async function onMessage(m) {
   if (m.chat?.type !== 'private' || !m.from) return;
-  if (m.from.id !== ownerId()) { if (/^\/start(?:\s|$)/i.test(String(m.text || ''))) await send(m.chat.id, '🔒 این ربات خصوصی است و فقط مالک کارخانه اجازهٔ استفاده دارد.'); return; }
-  if (await consentMessage(m)) return;
+  if (await consentMessage(m)) return; // فقط دو دستور رضایت/لغو برای کاربران عادی باز است
+  if (m.from.id !== ownerId()) { if (/^\/start(?:\s|$)/i.test(String(m.text || ''))) await send(m.chat.id, '🔒 این ربات خصوصی است؛ برای عضویت اختیاری در پیام‌رسانی فقط /consent را بزن.'); return; }
   if (await accountMessage(m)) return;
   const uid = m.from.id, text = String(m.text || '').trim(), state = await kvGet(`st:${uid}`);
   await run('INSERT INTO users(uid,name,ts) VALUES(:u,:n,:t) ON CONFLICT(uid) DO UPDATE SET name=:n', { u: uid, n: String(m.from.first_name || '').slice(0, 60), t: now() });
