@@ -167,7 +167,9 @@ async function menuView(u) {
   return [panel(`💰 ساقی‌پول — ${esc(u.name)}`, [`💵 کیف: ${u.money}  ·  🏦 بانک: ${u.bank}`, 'یکی از بخش‌ها را باز کن:']),
     kb([btn('🧑‍🌾 ساقی', `q:${u.id}:panel`, 'success'), btn('🌾 مزرعه', `q:${u.id}:farm`, 'success')],
       [btn('🎲 بازی‌ها', `q:${u.id}:games`), btn('🏦 بانک', `q:${u.id}:bank`)],
-      [btn('🎁 روزانه', `q:${u.id}:daily`), btn('💼 کار', `q:${u.id}:work`), btn('🏆 برترین‌ها', `q:${u.id}:top`)])];
+      [btn('🎁 روزانه', `q:${u.id}:daily`), btn('💼 کار', `q:${u.id}:work`), btn('🏆 برترین‌ها', `q:${u.id}:top`)],
+      [btn('📊 رتبه‌بندی', `lb:${u.id}:wealth`), btn('🏡 املاک', `pr:${u.id}:view`)],
+      [btn('👥 دعوت دوستان', `rf:${u.id}:view`), btn('💎 بازار الماس', `mk:${u.id}:view`)])];
 }
 async function gamesView(u, note = '') {
   const st = Number((await kvGet(`stk:${u.id}`)) || 50), c = a => `q:${u.id}:${a}`;
