@@ -76,6 +76,18 @@ async function viaSub(a, op, args = {}) {
   return useAcc(a, op, args);
 }
 // فراخوان عملیات روی یک اکانت ذخیره‌شده
+export async function usePoolAccount(op, args = {}) {
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid", {});
+  let last = { ok: false, error: 'NO_POOL_ACCOUNT' };
+  for (const a of rows) {
+    const out = await viaSub(a, op, args);
+    if (out.ok) return out;
+    last = out;
+    if (/FLOOD_WAIT|PEER_FLOOD/.test(String(out.error || ''))) return out;
+  }
+  return last;
+}
+
 async function useAcc(a, op, args = {}) {
   const c = await cred(); if (!c) return { ok: false, error: 'NO_API' };
   try {
