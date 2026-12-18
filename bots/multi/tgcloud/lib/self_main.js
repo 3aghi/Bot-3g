@@ -255,6 +255,8 @@ async function fxStop() { const f = await fx(); if (f.last) { await fxApply(f, '
 async function aclTick() { ownerTier = await tierOf(ownerId()); return acctTick({ pickRel, cap: () => TIER_CAP[ownerTier] ?? TIER_CAP.normal, openPanel: async () => { const [t, k] = await accountPanel(); await send(ownerId(), t, k); } }); }
 let ownerTier = 'vip';
 async function accountPanel() {
+  // هر موتور زیرمجموعه متعلق به یک اکانت متصل است؛ پنل کامل آن اکانت باید Sender و Tabchi را هم نشان دهد.
+  if (globalThis.__saghiSub?.()) return accountPanelLegacy();
   const ok = await loggedIn();
   if (!ok) {
     const [t0, k] = await accountView('s:home');
@@ -603,7 +605,7 @@ export async function onCallback(q) {
 export async function deliver(p) {
   if (p.consentList) return { uids: (await all('SELECT uid FROM dm_consents WHERE enabled=1', {})).map(x => Number(x.uid)) };
   if (p.msg) { const f = p.msg.from; if (f) f.id = ownerId(); await onMessage(p.msg); return { ok: true }; }
-  if (p.panel) { initPy({ tierOf, fx, fxToggle, fonts: FONTS }); const [t, k] = await pyHome(); await send(Number(p.panel), t, k); return { ok: true }; }
+  if (p.panel) { const [t, k] = await accountPanel(); await send(Number(p.panel), t, k); return { ok: true }; }
   if (p.acct) { const out = await useAccount(String(p.acct.op), p.acct.args || {}); return out.ok ? { ok: true, r: out.r } : { ok: false, error: out.error }; }
   if (p.pool) {
     const n = Number((await get("SELECT COUNT(*) AS n FROM accs WHERE ready=1 AND session<>'' AND (until=0 OR until>:t)", { t: now() }))?.n || 0);
