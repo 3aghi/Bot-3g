@@ -5,6 +5,7 @@
  */
 import { all,get,now,esc,panel,btn,kb } from './kit.js';
 import { recordActivity } from './progression.js';
+import { auditLedger } from './economy.js';
 const HOME_UPS={
  bed:{title:'🛏 تخت راحتی',effect:'بازسازی جان +۱۲٪ در هر سطح',base:120},
  tv:{title:'📺 سینمای خانگی',effect:'افزایش عشق قرارها و گفت‌وگو +۵٪ در هر سطح',base:150},
@@ -99,6 +100,7 @@ export async function homeAction(uid,action,key=''){
   s.hp=Math.max(1,s.hp-Math.max(2,Math.floor(mx*.04)));s.hp_at=t;s.cd.chore=t+1200;s.stats.chores=(Number(s.stats.chores)||0)+1;
   const rows=await all('UPDATE users SET money=money+:n,life_state=:v WHERE id=:i AND life_state=:old RETURNING id',{n:amount,v:JSON.stringify(s),i:uid,old});
   if(!rows.length)return {ok:false,message:'کار خانه هم‌زمان تغییر کرد؛ دوباره امتحان کن.'};
+  await auditLedger(uid,'money',amount,'home_chore');
   try{await recordActivity(uid,'home_chore',1,1);}catch{}
   const [text,keyboard]=await homeView(uid);return {ok:true,message:`🧹 کار خانه انجام شد؛ +${amount} پول و کمی خستگی.`,text,keyboard};
  }
@@ -110,6 +112,7 @@ export async function homeAction(uid,action,key=''){
   const cost=upgradeCost(key,level);s.home[key]=level+1;
   const rows=await all('UPDATE users SET money=money-:cost,life_state=:v WHERE id=:i AND money>=:cost AND life_state=:old RETURNING id',{cost,v:JSON.stringify(s),i:uid,old});
   if(!rows.length)return {ok:false,message:`برای ارتقا ${cost} پول لازم داری یا وضعیت تغییر کرده است.`};
+  await auditLedger(uid,'money',-cost,`home_upgrade_${key}`);
   const [text,keyboard]=await homeUpgradeView(uid);return {ok:true,message:`🏡 ${HOME_UPS[key].title} به سطح ${level+1} رسید.`,text,keyboard};
  }
  return {ok:false,message:'عملیات خانه نامعتبر است.'};
