@@ -515,7 +515,7 @@ export async function onCallback(q) {
   if (q.from?.id !== ownerId()) { await answer(q, '🔒 این ربات خصوصی است.', true); return; }
   if (q.inline_message_id && !q.message) q.message = { chat: { id: q.from.id }, message_id: 0, inline: q.inline_message_id };
   if (q.data === 'ac:logout' && isOwner(q.from.id)) { await fxStop(); await run('UPDATE acfx SET name_on=0,bio_on=0 WHERE id=1'); }
-  if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
+  if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await ownerMenu(); await edit(q, t, k); return; }
   if (await accountCallback(q)) return;
   initPy({ tierOf, fx, fxToggle, fonts: FONTS });
   if (await pyCallback(q)) return;
