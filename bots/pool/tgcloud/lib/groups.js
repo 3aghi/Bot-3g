@@ -7,11 +7,11 @@ import { all,get,now,esc,panel,btn,kb } from './kit.js';
 const parse=s=>{try{return JSON.parse(s||'{}')||{};}catch{return {}; }};
 const dateKey=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return `${v.year}-${v.month}-${v.day}`;};
 const weekKey=()=>{const d=new Date(Date.now()+0),p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',weekday:'short',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d),v=Object.fromEntries(p.map(x=>[x.type,x.value]));const days={Mon:0,Tue:1,Wed:2,Thu:3,Fri:4,Sat:5,Sun:6};const date=new Date(Date.UTC(Number(v.year),Number(v.month)-1,Number(v.day)-days[v.weekday]));return date.toISOString().slice(0,10);};
-const blank=(owner,t)=>({members:{[String(owner)]:{role:'founder',points:0,messages:0,events:{},joined_at:t}},treasury:{points:0},mission:{day:dateKey(),event:'messages',title:'۲۵ پیام در گروه',target:25,progress:0,claimed:false}});
+const blank=(owner,t)=>({members:{[String(owner)]:{role:'founder',points:0,messages:0,events:{},joined_at:t}},treasury:{points:0},mission:{day:dateKey(),event:'messages',title:'۲۵ تعامل با ربات در گروه',target:25,progress:0,claimed:false}});
 async function group(chat){return get('SELECT chat_id,title,owner_id,state,points,weekly_points,week_key,created_at FROM pool_groups WHERE chat_id=:c',{c:chat});}
 export async function ensureGroup(chat,title,uid){
  const c=Number(chat),u=Number(uid),t=now(),week=weekKey();
- await all("INSERT INTO pool_groups(chat_id,title,owner_id,state,points,weekly_points,week_key,created_at) VALUES(:c,:title,:u,:state,0,0,:week,:t) ON CONFLICT(chat_id) DO UPDATE SET title=:title",{c,title:String(title||'گروه ساقی‌پول'),u,state:JSON.stringify(blank(u,t)),week,t});
+ await all("INSERT INTO pool_groups(chat_id,title,owner_id,state,points,weekly_points,week_key,created_at) VALUES(:c,:title,:u,:state,0,0,:week,:t) ON CONFLICT(chat_id) DO UPDATE SET title=CASE WHEN pool_groups.title='' THEN :title ELSE pool_groups.title END",{c,title:String(title||'گروه ساقی‌پول'),u,state:JSON.stringify(blank(u,t)),week,t});
  for(let i=0;i<4;i++){
   const g=await group(c);if(!g)return null;const old=String(g.state||'{}'),s=parse(old);
   if(!s.members)s.members={};if(!s.treasury)s.treasury={points:0};
@@ -39,7 +39,7 @@ export async function recordGroupEvent(chat,uid,event='messages',amount=1,title=
  const points=(EVENT_POINTS[event]||1)*Math.max(1,Math.min(10,Number(amount)||1));
  return mutate(chat,uid,(s,g,m)=>{
   const day=dateKey();if(!s.mission||s.mission.day!==day)s.mission={day,event:'messages',title:'۲۵ پیام در گروه',target:25,progress:0,claimed:false};
-  m.points=(Number(m.points)||0)+points;m.events=m.events||{};m.events[event]=(Number(m.events[event])||0)+amount;
+  m.points=(Number(m.points)||0)+points;m.events=m.events||{};m.events[event]=(Number(m.events[event])||0)+(Number(amount)||1);
   if(event==='messages')m.messages=(Number(m.messages)||0)+amount;
   if(event===s.mission.event&&!s.mission.claimed)s.mission.progress=Math.min(s.mission.target,s.mission.progress+amount);
   return {points};
