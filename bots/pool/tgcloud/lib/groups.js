@@ -48,7 +48,7 @@ export async function recordGroupEvent(chat,uid,event='messages',amount=1,title=
 export async function groupView(chat,uid,title='گروه'){
  const g=await ensureGroup(chat,title,uid);if(!g)return [panel('👥 گروه',['این دستور فقط در گروه قابل استفاده است.']),kb([])];
  const s=parse(g.state),members=Object.values(s.members||{}),m=s.members[String(uid)]||{},level=Math.floor((Number(g.points)||0)/1000)+1,week=String(g.week_key||'')===weekKey()?Number(g.weekly_points)||0:0;
- return [panel(`👥 ${esc(g.title)}`,[`👑 بنیان‌گذار: ${g.owner_id}`,`👤 اعضای فعال ثبت‌شده: ${members.length}`,`⭐ سطح گروه: ${level}`,`🏆 امتیاز کل: ${Number(g.points)||0}`,`📅 امتیاز این هفته: ${week}`,`🎖 امتیاز مشارکت تو: ${Number(m.points)||0}`,`🪙 خزانه امتیازی: ${Number(s.treasury?.points)||0}`,'امتیاز گروهی پول واقعی یا موجودی قابل برداشت نیست.']),kb([btn('🎯 مأموریت گروهی',`gc:${uid}:mission`,'primary'),btn('🏆 رتبه گروه‌ها',`gc:${uid}:rank`,'primary')],[btn('🪙 خزانه امتیازی',`gc:${uid}:treasury`,'primary'),btn('👥 مشارکت اعضا',`gc:${uid}:members`,'primary')],[btn('↩️ منو',`q:${uid}:menu`,'')])];
+ return [panel(`👥 ${esc(g.title)}`,[`👑 بنیان‌گذار: ${g.owner_id}`,`👤 اعضای فعال ثبت‌شده: ${members.length}`,`⭐ سطح گروه: ${level}`,`🏆 امتیاز کل: ${Number(g.points)||0}`,`📅 امتیاز این هفته: ${week}`,`🎖 امتیاز مشارکت تو: ${Number(m.points)||0}`,`🪙 خزانه امتیازی: ${Number(s.treasury?.points)||0}`,'امتیاز گروهی پول واقعی یا موجودی قابل برداشت نیست.']),kb([btn('🎯 مأموریت گروهی',`gc:${uid}:mission`,'primary'),btn('🏆 رتبه گروه‌ها',`gc:${uid}:rank`,'primary')],[btn('🪙 خزانه امتیازی',`gc:${uid}:treasury`,'primary'),btn('👥 مشارکت اعضا',`gc:${uid}:members`,'primary')],[btn('🛡 مدیران گروه',`gc:${uid}:admins`,'')],[btn('↩️ منو',`q:${uid}:menu`,'')])];
 }
 export async function groupMissionView(chat,uid){
  const g=await ensureGroup(chat,'گروه ساقی‌پول',uid);if(!g)return groupView(chat,uid);
@@ -84,13 +84,31 @@ export async function groupCommand(chat,uid,text,title='گروه'){
  if(v==='ماموریت گروهی'){const [t,k]=await groupMissionView(chat,uid);return {handled:true,text:t,keyboard:k};}
  if(v==='رتبه گروه'){const [t,k]=await groupRankView(chat,uid);return {handled:true,text:t,keyboard:k};}
  if(v==='خزانه گروه'){const [t,k]=await groupTreasuryView(chat,uid);return {handled:true,text:t,keyboard:k};}
+ const admin=v.match(/^گروه\\s+ادمین\\s*([+-])\\s*(\\d{4,20})$/);if(admin){const r=await setGroupAdmin(chat,uid,admin[2],admin[1]==='+');return {handled:true,message:r.ok?(admin[1]==='+'?'مدیر گروه اضافه شد.':'مدیر گروه حذف شد.'):r.message};}
  return {handled:false};
+}
+export async function setGroupAdmin(chat,uid,target,add=true){
+ const g=await group(chat);if(!g)return {ok:false,message:'گروه ثبت نشده است.'};
+ if(Number(g.owner_id)!==Number(uid))return {ok:false,message:'فقط بنیان‌گذار ثبت‌شده گروه می‌تواند مدیر تعیین کند.'};
+ const targetId=String(Number(target));
+ return mutate(chat,uid,(state,row)=>{
+  const member=state.members?.[targetId];if(!member)return {error:true,message:'این کاربر هنوز در بازیِ این گروه ثبت نشده است.'};
+  if(targetId===String(uid))return {error:true,message:'نقش بنیان‌گذار قابل تغییر نیست.'};
+  if(add&&member.role==='admin')return {error:true,message:'این کاربر از قبل مدیر گروه است.'};
+  if(!add&&member.role!=='admin')return {error:true,message:'این کاربر مدیر گروه نیست.'};
+  member.role=add?'admin':'member';return {points:0};
+ });
+}
+export async function groupAdminsView(chat,uid){
+ const g=await ensureGroup(chat,'گروه ساقی‌پول',uid),s=parse(g?.state),list=Object.entries(s.members||{}).filter(([,m])=>m.role==='admin');
+ const lines=[`بنیان‌گذار: ${g?.owner_id||'-'}`,...(list.length?list.map(([id])=>`• ${id}`):['مدیر اضافه‌ای ثبت نشده است.']),'برای افزودن: گروه ادمین + شناسه','برای حذف: گروه ادمین - شناسه'];
+ return [panel('🛡 مدیران گروه',lines),kb([btn('↩️ گروه',`gc:${uid}:view`,'')])];
 }
 export async function groupCallback(q){
  const [kind,owner,action]=String(q.data||'').split(':');if(kind!=='gc')return {handled:false};
  if(Number(owner)!==q.from.id)return {handled:true,message:'این پنل گروه برای تو نیست.',alert:true};
  const chat=q.message?.chat?.id;if(!chat)return {handled:true,message:'گروه پیدا نشد.',alert:true};
  if(action==='claim'){const r=await claimGroupMission(chat,q.from.id),[t,k]=await groupMissionView(chat,q.from.id);return {handled:true,message:r.message,alert:!r.ok,text:t,keyboard:k};}
- const view=action==='mission'?groupMissionView:action==='rank'?groupRankView:action==='members'?groupMembersView:action==='treasury'?groupTreasuryView:groupView;
+ const view=action==='mission'?groupMissionView:action==='rank'?groupRankView:action==='members'?groupMembersView:action==='treasury'?groupTreasuryView:action==='admins'?groupAdminsView:groupView;
  const [t,k]=await view(chat,q.from.id);return {handled:true,text:t,keyboard:k};
 }
