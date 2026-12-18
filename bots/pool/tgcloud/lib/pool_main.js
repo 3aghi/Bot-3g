@@ -30,7 +30,7 @@ const dur = s => (s >= 3600 ? `${Math.floor(s / 3600)} ساعت و ${Math.floor(
 
 async function load(from) {
   const name = String(from.first_name || '').slice(0, 60);
-  await run('INSERT INTO users(id,name,calc) VALUES(:i,:n,:t) ON CONFLICT(id) DO UPDATE SET name=:n', { i: from.id, n: name, t: now() });
+  await run('INSERT INTO users(id,name,calc,created_at) VALUES(:i,:n,:t,:t) ON CONFLICT(id) DO UPDATE SET name=:n,created_at=CASE WHEN users.created_at=0 THEN :t ELSE users.created_at END', { i: from.id, n: name, t: now() });
   // ارتقای تمام‌شده: فقط کسی که ردیف kv را واقعاً پاک کند ۱ واحد اضافه می‌کند (بدون دوبار شمردن)
   for (const k of Object.keys(UP)) {
     const st = await kvGet(`up:${from.id}:${k}`);
@@ -181,10 +181,41 @@ async function bankView(u, note = '') {
       [btn('➖ ۱۰۰', c('wd:100')), btn('➖ ۱۰۰۰', c('wd:1000')), btn('➖ همه', c('wd:all'))], [btn('🏠 منو', c('menu'), '')])];
 }
 const GAMES = new Set(['سکه', 'تاس', 'دزدی', 'دوئل']);
+// Additive SQLite migrations: keep existing players/data intact across deployments.
+let poolSchemaPromise=null;
+async function ensurePoolSchema(){
+ if(!poolSchemaPromise)poolSchemaPromise=(async()=>{
+  let cols=await all('PRAGMA table_info(users)');
+  if(!cols.length)throw new Error('pool users table is not initialized');
+  const required={
+   relationship_state:"TEXT NOT NULL DEFAULT '{}'",
+   life_state:"TEXT NOT NULL DEFAULT '{}'",
+   created_at:'INTEGER NOT NULL DEFAULT 0',
+   referral_count:'INTEGER NOT NULL DEFAULT 0',
+   referral_daily_count:'INTEGER NOT NULL DEFAULT 0',
+   referral_daily_date:"TEXT NOT NULL DEFAULT ''",
+   referred_by:'INTEGER NOT NULL DEFAULT 0'
+  };
+  for(const [name,ddl] of Object.entries(required)){
+   if(cols.some(x=>x.name===name))continue;
+   try{await run(`ALTER TABLE users ADD COLUMN ${name} ${ddl}`);}
+   catch(e){cols=await all('PRAGMA table_info(users)');if(!cols.some(x=>x.name===name))throw e;}
+   cols=await all('PRAGMA table_info(users)');
+  }
+  await run("CREATE TABLE IF NOT EXISTS pool_ledger(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL,currency TEXT NOT NULL,delta INTEGER NOT NULL,reason TEXT NOT NULL,counterparty INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL)");
+  await run("CREATE TABLE IF NOT EXISTS pool_groups(chat_id INTEGER PRIMARY KEY,title TEXT NOT NULL,owner_id INTEGER NOT NULL,state TEXT NOT NULL DEFAULT '{}',points INTEGER NOT NULL DEFAULT 0,weekly_points INTEGER NOT NULL DEFAULT 0,week_key TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL)");
+  await run("CREATE TABLE IF NOT EXISTS pool_clans(clan_id TEXT PRIMARY KEY,name TEXT NOT NULL,leader_id INTEGER NOT NULL,state TEXT NOT NULL DEFAULT '{}',xp INTEGER NOT NULL DEFAULT 0,treasury_points INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL)");
+  await run("CREATE TABLE IF NOT EXISTS pool_market_offers(id TEXT PRIMARY KEY,seller_id INTEGER NOT NULL,quantity INTEGER NOT NULL,price INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'open',buyer_id INTEGER,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL)");
+  await run("CREATE TABLE IF NOT EXISTS pool_referrals(referred_id INTEGER PRIMARY KEY,referrer_id INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at INTEGER NOT NULL,verified_at INTEGER NOT NULL DEFAULT 0,captcha_a INTEGER NOT NULL,captcha_b INTEGER NOT NULL,captcha_answer INTEGER NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,work_count INTEGER NOT NULL DEFAULT 0,qualified_day TEXT NOT NULL DEFAULT '')");
+ })().catch(e=>{poolSchemaPromise=null;throw e;});
+ return poolSchemaPromise;
+}
+
 const HELP = ['منو — پنل اصلی بازی','سطح / پیشرفت — نمایش سطح، XP و قابلیت‌های بازشونده','ماموریت — ۳۰ مأموریت روزانه و جایزه','دستاوردها — نشان‌های بلندمدت','حیوانات — خانه چهار حیوان','هاپ / میو / پو / قور — صدای حیوان و دریافت کوین مخصوص','کباب / شیر / گندم / ملخ — دریافت غذای خام حیوان', 'مزرعه — کاشت و برداشت با دکمه', 'ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
 
 export async function onMessage(m) {
   if (!m.from || m.from.is_bot || !m.text) return;
+  await ensurePoolSchema();
   const chat = m.chat.id, text = m.text.trim().replace(/\s+/g, ' ');
   const say = (t, k) => send(chat, t, k, { reply_parameters: { message_id: m.message_id } });
   const word = text.replace(/^\//, '').split('@')[0];
@@ -254,6 +285,7 @@ export async function onMessage(m) {
 }
 
 export async function onCallback(q) {
+  await ensurePoolSchema();
   const [kind, owner, act, x, y] = String(q.data || '').split(':');
   const frozenMutation =
     (kind==='m' && act==='claim') ||
