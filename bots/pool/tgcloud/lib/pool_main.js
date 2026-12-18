@@ -1,6 +1,7 @@
 // ساقی‌پول — فقط هستهٔ اقتصادی: ساقی (درآمد غیرفعال، غذا، ارتقا)، پاداش روزانه، بانک، انتقال، برترین‌ها.
 // پول فقط امتیاز داخل بازی است (نه خریدنی، نه قابل برداشت). بخش‌های بزرگ نسخهٔ ۳۲ (شهر، امپراتوری، لابی بازی‌ها، ماموریت، اتحاد) هنوز منتقل نشده.
 import { farmScreen, farmCallback } from './farm.js';
+import { FULL_GUIDE, guideKeyboard } from './guide.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
@@ -168,13 +169,14 @@ export async function onMessage(m) {
   const [w, a1] = word.split(' ');
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
+  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
   const u = await load(m.from);
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
   if (word === 'پول' || word === 'موجودی') return void await say(panel(`💰 ${esc(u.name)}`, [`کیف پول: ${u.money}`, `بانک: ${u.bank}`, `آمادهٔ برداشت ساقی: ${Math.floor(u.unc)}`]));
   if (word === 'روزانه' || word === 'daily') return void await say(await daily(u));
   if (word.startsWith('برترین') || word === 'top') return void await say(await top());
+  if (word === 'راهنمای کامل') { for (let i = 0; i < FULL_GUIDE.length; i++) await say(FULL_GUIDE[i], i === FULL_GUIDE.length - 1 ? guideKeyboard(u.id) : null); return; }
   if (word === 'راهنما' || word === 'help') return void await say(panel('💰 دستورها', HELP));
   if (['منو', 'menu'].includes(word)) { const [t, k] = await menuView(u); return void await say(t, k); }
   if (['مزرعه', 'farm'].includes(word)) { const [t, k] = await farmScreen(u.id, u.name); return void await say(t, k); }
