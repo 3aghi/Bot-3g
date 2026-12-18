@@ -20,7 +20,7 @@ export async function ownerMenu() {
     await n('SELECT COUNT(*) AS n FROM users WHERE allowed=1 AND (until=0 OR until>:t)'), await n('SELECT COUNT(*) AS n FROM users WHERE allowed=1 AND until>0 AND until<=:t'),
     await n('SELECT COUNT(*) AS n FROM users WHERE allowed=0 AND until>0'), await n("SELECT COUNT(*) AS n FROM selfs WHERE conn<>''")];
   const pub = await flag('public');
-  return [panel('⚙️ پنل مالک سلف‌ساز', [
+  return [panel('⚙️ مدیریت چنداکانتی', [
     `📱 اکانت‌ها: <b>${tot}</b> · 🟢 فعال: <b>${green}</b> · 🔵 منقضی: <b>${blue}</b> · 🔴 خاموش: <b>${red}</b>`,
     `🔗 متصل به Business: <b>${linked}</b> · حالت: <b>${pub ? '🌐 عمومی' : '🔒 خصوصی'}</b>`, '',
     '📱 <b>اکانت‌ها</b> — فهرست؛ روشن/خاموش، اشتراک، پلن',
