@@ -2,6 +2,7 @@
 // پول فقط امتیاز داخل بازی است (نه خریدنی، نه قابل برداشت). بخش‌های بزرگ نسخهٔ ۳۲ (شهر، امپراتوری، لابی بازی‌ها، ماموریت، اتحاد) هنوز منتقل نشده.
 import { farmScreen, farmCallback } from './farm.js';
 import { FULL_GUIDE, guideKeyboard } from './guide.js';
+import { recordActivity, progressView, featureGate } from './progression.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
@@ -59,7 +60,8 @@ async function daily(u) {
   const day = tehranDay();
   const streak = u.daily_key === day - 1 ? Math.min(7, u.streak + 1) : 1, gain = DAILY + STREAK * (streak - 1);
   const ok = await all('UPDATE users SET daily_key=:d,streak=:s,money=money+:g WHERE id=:i AND daily_key<>:d RETURNING id', { d: day, s: streak, g: gain, i: u.id });
-  return ok.length ? `🎁 ${gain} پول گرفتی (روز ${streak}).` : '⏳ پاداش امروز را گرفته‌ای.';
+  if (ok.length) await recordActivity(u.id,'daily_login',1,5);
+  return ok.length ? `🎁 ${gain} پول گرفتی (روز ${streak}) · ⭐ +5 XP.` : '⏳ پاداش امروز را گرفته‌ای.';
 }
 const take = async (id, col, n) => (await all(`UPDATE users SET ${col}=${col}-:n WHERE id=:i AND ${col}>=:n RETURNING id`, { i: id, n })).length === 1;
 const give = (id, col, n) => run(`UPDATE users SET ${col}=${col}+:n WHERE id=:i`, { i: id, n });
@@ -69,7 +71,7 @@ async function top() {
 }
 async function work(u) {
   const w = await cooldown(u.id, 'work', 1800); if (w) return `⏳ ${dur(w)} دیگر می‌توانی کار کنی.`;
-  const g = secure(15, 40) + 2 * u.power; await give(u.id, 'money', g);
+  const g = secure(15, 40) + 2 * u.power; await give(u.id, 'money', g); await recordActivity(u.id,'work',1,3);
   return `💼 کار کردی و ${g} پول گرفتی.`;
 }
 const roll2 = () => secure(1, 6) + secure(1, 6);
@@ -159,7 +161,7 @@ async function bankView(u, note = '') {
       [btn('➖ ۱۰۰', c('wd:100')), btn('➖ ۱۰۰۰', c('wd:1000')), btn('➖ همه', c('wd:all'))], [btn('🏠 منو', c('menu'), '')])];
 }
 const GAMES = new Set(['سکه', 'تاس', 'دزدی', 'دوئل']);
-const HELP = ['منو — منوی دکمه‌ای (ساقی، مزرعه، بازی‌ها، بانک)', 'مزرعه — کاشت و برداشت با دکمه', 'ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
+const HELP = ['سطح / پیشرفت — نمایش سطح، XP و قابلیت‌های بازشونده','منو — منوی دکمه‌ای (ساقی، مزرعه، بازی‌ها، بانک)', 'مزرعه — کاشت و برداشت با دکمه', 'ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
 
 export async function onMessage(m) {
   if (!m.from || m.from.is_bot || !m.text) return;
@@ -169,13 +171,14 @@ export async function onMessage(m) {
   const [w, a1] = word.split(' ');
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
+  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
   const u = await load(m.from);
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
   if (word === 'پول' || word === 'موجودی') return void await say(panel(`💰 ${esc(u.name)}`, [`کیف پول: ${u.money}`, `بانک: ${u.bank}`, `آمادهٔ برداشت ساقی: ${Math.floor(u.unc)}`]));
   if (word === 'روزانه' || word === 'daily') return void await say(await daily(u));
   if (word.startsWith('برترین') || word === 'top') return void await say(await top());
+  if (word === 'سطح' || word === 'پیشرفت') { const [t,k] = await progressView(u.id,u.name); return void await say(t,k); }
   if (word === 'راهنمای کامل') { for (let i = 0; i < FULL_GUIDE.length; i++) await say(FULL_GUIDE[i], i === FULL_GUIDE.length - 1 ? guideKeyboard(u.id) : null); return; }
   if (word === 'راهنما' || word === 'help') return void await say(panel('💰 دستورها', HELP));
   if (['منو', 'menu'].includes(word)) { const [t, k] = await menuView(u); return void await say(t, k); }
@@ -230,7 +233,7 @@ export async function onCallback(q) {
   if (act === 'collect') {
     const n = Math.floor(u.unc);
     if (n < 1) note = 'هنوز چیزی جمع نشده.';
-    else if ((await all('UPDATE users SET money=money+:n,unc=unc-:n WHERE id=:i AND unc>=:n RETURNING id', { n, i: u.id })).length) note = `+${n} پول`;
+    else if ((await all('UPDATE users SET money=money+:n,unc=unc-:n WHERE id=:i AND unc>=:n RETURNING id', { n, i: u.id })).length) { note = `+${n} پول`; await recordActivity(u.id,'saqi_collect',1,2); }
   } else if (act === 'food') note = await food(u);
   else if (act === 'daily') note = await daily(u);
   else if (act === 'work') note = await work(u);
