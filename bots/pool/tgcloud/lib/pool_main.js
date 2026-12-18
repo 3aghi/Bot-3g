@@ -83,6 +83,7 @@ async function gameCmd(u, w, args, m, say) {
     if (!['شیر', 'خط'].includes(side) || !bet) return say(`فرمت: <code>سکه شیر 50</code> یا <code>سکه خط 50</code>\n${betErr}`);
     const wait = await cooldown(u.id, 'coin', 4); if (wait) return say('⏳ چند ثانیه صبر کن.');
     if (!await take(u.id, 'money', bet)) return say('پول کافی نداری.');
+    await recordActivity(u.id,'game_finish',1,2);
     const res = secure(0, 1) ? 'شیر' : 'خط';
     if (res !== side) return say(`🪙 ${res} آمد؛ ${bet} پول باختی.`);
     const win = Math.floor(bet * 1.9); await give(u.id, 'money', win);
@@ -92,6 +93,7 @@ async function gameCmd(u, w, args, m, say) {
     const bet = betOf(args[0]); if (!bet) return say(`فرمت: <code>تاس 50</code>\n${betErr}`);
     const wait = await cooldown(u.id, 'dice', 4); if (wait) return say('⏳ چند ثانیه صبر کن.');
     if (!await take(u.id, 'money', bet)) return say('پول کافی نداری.');
+    await recordActivity(u.id,'game_finish',1,2); await recordActivity(u.id,'dice_play',1,1);
     const a = roll2(), b = roll2(), head = `🎲 تاس تو ${a} · تاس ساقی ${b}\n`;
     if (a === b) { await give(u.id, 'money', bet); return say(head + 'مساوی شد؛ پولت برگشت.'); }
     if (a < b) return say(head + `${bet} پول باختی.`);
@@ -200,6 +202,7 @@ export async function onMessage(m) {
   await load(t);
   if (!await take(u.id, 'money', n)) return void await say('پول کافی نداری.');
   await give(t.id, 'money', n);
+  await recordActivity(u.id,'transfer',1,1);
   await say(`✅ ${n} پول به ${esc(t.first_name)} رسید.`);
 }
 
