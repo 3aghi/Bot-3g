@@ -11,7 +11,7 @@ const F=await import('../bots/pool/tgcloud/lib/factory.js');
 const C=await import('../bots/pool/tgcloud/lib/city.js');
 await K.run('INSERT INTO users(id,name,level,money,diamonds,calc) VALUES(:i,:n,:l,:m,:d,:t)',{i:222,n:'Factory',l:10,m:10000,d:10,t:Math.floor(Date.now()/1000)});
 let [view,kb]=await F.factoryView(222,'Factory');
-assert.match(view,/ساخت کارخانه/);
+assert.match(view,/کارخانه هنوز ساخته نشده/);assert.ok(kb.inline_keyboard.flat().some(b=>b.callback_data==='fc:222:build'));
 let r=await F.factoryAction(222,'build');assert.equal(r.ok,true);
 let u=await K.get('SELECT money,factory_state,factory_level FROM users WHERE id=:i',{i:222});
 assert.equal(Number(u.money),8000);
