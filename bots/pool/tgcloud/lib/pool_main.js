@@ -15,6 +15,7 @@ import { homeView, homeCallback } from './life.js';
 import { shopMain, pharmacyView, bagView, arenaCallback, useMedicine, MED_ALIASES, fight } from './arena.js';
 import { groupCommand, groupCallback, ensureGroup, recordGroupEvent } from './groups.js';
 import { clanCommand, clanCallback } from './clans.js';
+import { leaderboardView, leaderboardCallback } from './leaderboard.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
@@ -188,7 +189,7 @@ export async function onMessage(m) {
   const [w, a1] = word.split(' ');
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'خانه', 'اسلحه‌فروشی', 'اسلحه فروشی', 'داروخانه', 'کیف', 'سلامت', 'استفاده', 'بنگ', 'شلیک', 'حمله', 'گروه', 'ماموریت گروهی', 'رتبه گروه', 'خزانه گروه', 'اتحاد', 'تحقیق اتحاد', 'رتبه اتحاد', 'ترک اتحاد', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1) && !(w === 'استفاده' && a1) && !/^گروه\\s+ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !/^ساخت اتحاد\\s+.{3,24}$/.test(word) && !/^پیوستن\\s+[A-Z2-9]{8}$/i.test(word)) return;
+  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'خانه', 'اسلحه‌فروشی', 'اسلحه فروشی', 'داروخانه', 'کیف', 'سلامت', 'استفاده', 'بنگ', 'شلیک', 'حمله', 'گروه', 'ماموریت گروهی', 'رتبه گروه', 'خزانه گروه', 'اتحاد', 'تحقیق اتحاد', 'رتبه اتحاد', 'ترک اتحاد', 'رتبه‌بندی', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1) && !(w === 'استفاده' && a1) && !/^گروه\\s+ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !/^ساخت اتحاد\\s+.{3,24}$/.test(word) && !/^پیوستن\\s+[A-Z2-9]{8}$/i.test(word)) return;
   const u = await load(m.from);
   if(m.chat.type==='group'||m.chat.type==='supergroup'){try{await ensureGroup(chat,m.chat.title,u.id);await recordGroupEvent(chat,u.id,'messages',1,m.chat.title);}catch{}}
   if (await isEconomyFrozen() && !(await isAdmin(u.id)) && (money || GAMES.has(w) || ['کار','روزانه','daily','هاپ','میو','پو','قور','کباب','شیر','گندم','ملخ','استفاده','بنگ','شلیک','حمله'].includes(w))) return void await say('⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است؛ مشاهده راهنما و پنل‌ها همچنان فعال است.');
@@ -204,6 +205,7 @@ export async function onMessage(m) {
   if(word==='کارخانه'){const [t,k]=await factoryView(u.id,u.name);return void await say(t,k);}
   if(word==='شهر'||word==='شهر من'){const [t,k]=await cityView(u.id,u.name);return void await say(t,k);}
   if(word==='رابطه'){const [t,k]=await relationshipView(u.id,u.name);return void await say(t,k);}
+  if(word==='رتبه‌بندی'){const [t,k]=await leaderboardView(u.id);return void await say(t,k);}
   if(['اتحاد','تحقیق اتحاد','رتبه اتحاد','ترک اتحاد'].includes(word)||word.startsWith('ساخت اتحاد ')||word.startsWith('پیوستن ')){const r=await clanCommand(u.id,word);if(r.text)return void await say(r.text,r.keyboard);return void await say(r.message||'');}
   if(['گروه','ماموریت گروهی','رتبه گروه','خزانه گروه'].includes(word)||word.startsWith('گروه ادمین ')){const r=await groupCommand(chat,u.id,word,m.chat.title);if(r.text)return void await say(r.text,r.keyboard);return void await say(r.message||'');}
   if(word==='خانه'){const [t,k]=await homeView(u.id,u.name);return void await say(t,k);}
@@ -259,6 +261,7 @@ export async function onCallback(q) {
     (kind==='f' && act!=='farm') ||
     (kind==='q' && ['dep','wd','bet','st'].includes(act));
   if(frozenMutation && await isEconomyFrozen() && !(await isAdmin(q.from.id)))return void await answer(q,'⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است.',true);
+  if (kind === 'lb') { const r=await leaderboardCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'cl') { const r=await clanCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'gc') { const r=await groupCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'arm') { const r=await arenaCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
