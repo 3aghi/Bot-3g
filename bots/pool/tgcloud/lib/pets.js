@@ -136,6 +136,7 @@ export async function foodItemView(uid,name,id){
 }
 export async function petAction(uid,action,name,id=''){
  if(!PETS[name])return {ok:false,message:'حیوان نامعتبر است.'};
+ const col=PETS[name].coin;
  if(action==='upgrade'){
   const u=await userRow(uid);if(!u)return {ok:false,message:'بازیکن پیدا نشد.'};
   const st=stateOf(u.pets_state),p=st.pets[name];
