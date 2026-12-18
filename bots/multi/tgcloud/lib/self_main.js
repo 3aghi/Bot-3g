@@ -12,7 +12,7 @@ import { pyMessage } from './py_panel.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
-import { accsMessage, ensureSubs } from './accs.js';
+import { accsMessage, ensureSubs, usePoolAccount } from './accs.js';
 import { pyHome, pyCallback, initPy } from './py_panel.js';
 import { userHome, userCallback, bizPlans, BIZ_MIN } from './user_ui.js';
 import { REL_TEXTS } from './rel_texts.js';
@@ -600,27 +600,22 @@ export async function deliver(p) {
   if (p.msg) { const f = p.msg.from; if (f) f.id = ownerId(); await onMessage(p.msg); return { ok: true }; }
   if (p.panel) { initPy({ tierOf, fx, fxToggle, fonts: FONTS }); const [t, k] = await pyHome(); await send(Number(p.panel), t, k); return { ok: true }; }
   if (p.acct) { const out = await useAccount(String(p.acct.op), p.acct.args || {}); return out.ok ? { ok: true, r: out.r } : { ok: false, error: out.error }; }
-  const usePoolAccount = async (op, args) => {
-    const api = globalThis.__saghiSubApi?.();
-    const rows = await all("SELECT aid FROM accs WHERE ready=1 AND session<>'' ORDER BY aid", {});
-    for (const row of rows) {
-      try { const out = await api?.deliver(row.aid, { acct: { op, args } }); if (out?.ok) return out; } catch { /* اکانت بعدی */ }
-    }
-    return useAccount(op, args);
-  };
   if (p.pool) {
     const n = Number((await get("SELECT COUNT(*) AS n FROM accs WHERE ready=1 AND session<>''", {}))?.n || 0);
     return { ready: (await loggedIn()) || n > 0, share: (await getS('rx_pool', '1')) !== '0' };
   }
   if (p.probe) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
-    const out = await usePoolAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });
+    const pooled = await usePoolAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });
+    const out = pooled.ok ? pooled : await useAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });
     if (!out.ok) throw new Error(out.error);
     return { plain: out.r.plain || [], custom: out.r.custom || [] };
   }
   if (p.react) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
-    const out = await usePoolAccount('react', { chat: String(p.react.chat), msg: Number(p.react.msg), ...(p.react.custom ? { custom: String(p.react.custom) } : { emoji: String(p.react.emoji) }) });
+    const args = { chat: String(p.react.chat), msg: Number(p.react.msg), ...(p.react.custom ? { custom: String(p.react.custom) } : { emoji: String(p.react.emoji) }) };
+    const pooled = await usePoolAccount('react', args);
+    const out = pooled.ok ? pooled : await useAccount('react', args);
     if (!out.ok) throw new Error(out.error);
     return { ok: true };
   }
