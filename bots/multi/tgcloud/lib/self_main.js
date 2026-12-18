@@ -609,7 +609,7 @@ export async function deliver(p) {
   if (p.probe) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
     const pooled = await usePoolAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });
-    const out = pooled.ok ? pooled : await useAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });
+    const out = pooled.ok || /FLOOD_WAIT|PEER_FLOOD/.test(String(pooled.error || '')) ? pooled : await useAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });
     if (!out.ok) throw new Error(out.error);
     return { plain: out.r.plain || [], custom: out.r.custom || [] };
   }
@@ -617,7 +617,7 @@ export async function deliver(p) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
     const args = { chat: String(p.react.chat), msg: Number(p.react.msg), ...(p.react.custom ? { custom: String(p.react.custom) } : { emoji: String(p.react.emoji) }) };
     const pooled = await usePoolAccount('react', args);
-    const out = pooled.ok ? pooled : await useAccount('react', args);
+    const out = pooled.ok || /FLOOD_WAIT|PEER_FLOOD/.test(String(pooled.error || '')) ? pooled : await useAccount('react', args);
     if (!out.ok) throw new Error(out.error);
     return { ok: true };
   }
