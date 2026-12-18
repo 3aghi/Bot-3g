@@ -7,6 +7,7 @@ N="node --no-warnings --import ./tests/register.mjs"
 T=$(mktemp -d)
 $N tests/test_schema.mjs
 node tests/test_catalog.mjs
+node tests/test_multi_manager_static.mjs
 $N tests/test_atomicity.mjs
 $N tests/test_mini.mjs
 $N tests/test_fun_admin.mjs
