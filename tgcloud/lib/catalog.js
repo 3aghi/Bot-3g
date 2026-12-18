@@ -1,5 +1,4 @@
-// Catalog transcribed from v32 factory_minibuild.py KIND_ORDER/KIND_DESC.
-// v32 defines 13 kinds, not 14. Do not fabricate a fourteenth kind; reconcile against owner requirements.
+// 13 legacy v32 kinds plus one private factory-owner-only multi-account manager extension.
 export const BOT_CATALOG = [
   ['selfbot','سلف‌ساز','سلف رسمی: پاسخ خودکار، منشی، ساعت کنار نام؛ بدون شماره و کد ورود'],
   ['member13','ممبرگیر','ممبرگیری و فروشگاه با سطوح اشتراک'],
