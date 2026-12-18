@@ -83,13 +83,14 @@ export async function petView(uid,name){
  rows.push([btn('↩️ خانه حیوانات',`p:${uid}:main`,'')]);
  return [panel(`${PETS[name].emoji} ${esc(name)} · ${PETS[name].trait}`,lines),kb(...rows)];
 }
-export async function petSound(uid,name){
+export async function petSound(uid,name,requestId=''){
  if(!PETS[name])return {ok:false,message:'حیوان نامعتبر است.'};
  const u=await userRow(uid);if(!u)return {ok:false,message:'بازیکن پیدا نشد.'};
  const st=stateOf(u.pets_state),p=st.pets[name],t=now(),left=cdFor(p.level)-(t-Number(p.last_action||0));
+ if(requestId&&p.last_action_key===requestId)return {ok:false,message:'این فرمان قبلاً پردازش شده است.'};
  if(p.hunger<=0)return {ok:false,message:PETS[name].phrase};
  if(left>0)return {ok:false,message:`⏳ ${name} هنوز سرحال نشده؛ ${Math.ceil(left/60)} دقیقه دیگر دوباره صدایش کن.`};
- p.last_action=t;p.hunger=Math.max(0,p.hunger-20);
+ p.last_action=t;p.last_action_key=requestId||'';p.hunger=Math.max(0,p.hunger-20);
  const gain=3+Math.min(10,p.level);p.xp+=gain;
  const coins=coinReward(name,p);p.coin_balance=(Number(p.coin_balance)||0)+coins;p.coin_claims++;p.last_coin_claim=t;
  p.mood=Math.max(0,Math.min(100,p.mood+1));p.bond=Math.max(0,Math.min(100,p.bond+1));
@@ -99,9 +100,9 @@ export async function petSound(uid,name){
  try{await recordActivity(uid,'pet_action',1,0);}catch{}
  return {ok:true,message:`${PETS[name].phrase}\n✨ +${gain} تجربه ${name} · سیری ${Math.floor(p.hunger)}٪\n🪙 +${coins} کوین ${name}`};
 }
-export async function rawPetFood(uid,name){
+export async function rawPetFood(uid,name,requestId=''){
  if(!PETS[name])return {ok:false,message:'حیوان نامعتبر است.'};
- const r=await mutate(uid,st=>{const p=st.pets[name],cap=10+Math.max(0,p.level-1)*5;if(p.foods.length>=cap)return {error:'full',message:`📦 انبار غذای ${name} پر است (${cap}/${cap}).`};const item=newFood(name,p.level);p.foods.push(item);return {item};});
+ const r=await mutate(uid,st=>{const p=st.pets[name],cap=10+Math.max(0,p.level-1)*5;if(requestId&&p.last_food_request===requestId)return {error:'duplicate',message:'این فرمان غذا قبلاً پردازش شده است.'};if(p.foods.length>=cap)return {error:'full',message:`📦 انبار غذای ${name} پر است (${cap}/${cap}).`};const item=newFood(name,p.level);p.foods.push(item);p.last_food_request=requestId||'';return {item};});
  return r.ok?{ok:true,message:`${r.result.item.emoji} ${r.result.item.name} با کیفیت ${r.result.item.rarity} به آشپزخانه ${name} اضافه شد.`}:{ok:false,message:r.message||'ساخت غذا انجام نشد.'};
 }
 export async function kitchenView(uid,name){
@@ -181,7 +182,7 @@ export async function petCallback(q){
  if(kind==='p'&&action==='main'){const [t,k]=await petsMenu(q.from.id,q.from.first_name);return {handled:true,text:t,keyboard:k};}
  if(kind==='p'&&action==='view'){const [t,k]=await petView(q.from.id,name);return {handled:true,text:t,keyboard:k};}
  if(kind==='p'&&action==='kitchen'){const [t,k]=await kitchenView(q.from.id,name);return {handled:true,text:t,keyboard:k};}
- if(kind==='p'&&action==='food'){const r=await rawPetFood(q.from.id,name);const [t,k]=await petView(q.from.id,name);return {handled:true,message:r.message,text:t,keyboard:k};}
+ if(kind==='p'&&action==='food'){const r=await rawPetFood(q.from.id,name,q.id);const [t,k]=await petView(q.from.id,name);return {handled:true,message:r.message,text:t,keyboard:k};}
  if(kind==='p'&&['sound','upgrade','finish'].includes(action)){const r=action==='sound'?await petSound(q.from.id,name):await petAction(q.from.id,action,name);const [t,k]=await petView(q.from.id,name);return {handled:true,message:r.message,alert:!r.ok,text:t,keyboard:k};}
  if(kind==='pf'&&action==='view'){const [t,k]=await foodItemView(q.from.id,name,id);return {handled:true,text:t,keyboard:k};}
  if(kind==='pf'&&['cook','finish','sell','feed'].includes(action)){const r=await petAction(q.from.id,action==='finish'?'cook':action,name,id);const [t,k]=await kitchenView(q.from.id,name);return {handled:true,message:r.message,alert:!r.ok,text:t,keyboard:k};}
