@@ -299,7 +299,7 @@ export async function onCallback(q) {
     (kind==='f' && act!=='farm') ||
     (kind==='q' && ['dep','wd','bet','st'].includes(act));
   if(frozenMutation && await isEconomyFrozen() && !(await isAdmin(q.from.id)))return void await answer(q,'⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است.',true);
-  if (kind === 'rf') { const r=await referralCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);return;} }
+  if (kind === 'rf') { const r=await referralCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'mk') { const r=await marketCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'lb') { const r=await leaderboardCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'cl') { const r=await clanCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
