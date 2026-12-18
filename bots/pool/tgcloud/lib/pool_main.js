@@ -9,6 +9,7 @@ import { transferMoney, moveBank } from './economy.js';
 import { petsMenu, petView, petSound, rawPetFood, petCallback } from './pets.js';
 import { factoryView, factoryCallback } from './factory.js';
 import { cityView } from './city.js';
+import { relationshipView, propose, acceptProposal, rejectProposal, relationshipCallback } from './relationships.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
@@ -182,7 +183,7 @@ export async function onMessage(m) {
   const [w, a1] = word.split(' ');
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
+  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
   const u = await load(m.from);
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
@@ -195,6 +196,11 @@ export async function onMessage(m) {
   if (word === 'حیوانات' || word === 'پت') { const [t,k]=await petsMenu(u.id,u.name); return void await say(t,k); }
   if(word==='کارخانه'){const [t,k]=await factoryView(u.id,u.name);return void await say(t,k);}
   if(word==='شهر'||word==='شهر من'){const [t,k]=await cityView(u.id,u.name);return void await say(t,k);}
+  if(word==='رابطه'){const [t,k]=await relationshipView(u.id,u.name);return void await say(t,k);}
+  if(word==='خواستگاری'){const target=m.reply_to_message?.from;if(!target||target.is_bot)return void await say('روی پیام یک بازیکن ریپلای کن و بنویس: خواستگاری');const r=await propose(u.id,target.id);return void await say(r.message);}
+  if(word==='قبول'){const r=await acceptProposal(u.id);return void await say(r.message);}
+  if(word==='رد'){const r=await rejectProposal(u.id);return void await say(r.message);}
+  if(word==='طلاق'){const [t,k]=await relationshipView(u.id,u.name);return void await say(t,k);}
   const petSoundMap={'هاپ':'سگ','میو':'پیشی','پو':'کفتر','قور':'قورباغه'};
   if(petSoundMap[word]){const r=await petSound(u.id,petSoundMap[word],`${chat}:${m.message_id}`);return void await say(r.message);}
   const petFoodMap={'کباب':'سگ','شیر':'پیشی','گندم':'کفتر','ملخ':'قورباغه'};
@@ -224,6 +230,7 @@ export async function onMessage(m) {
 
 export async function onCallback(q) {
   const [kind, owner, act, x, y] = String(q.data || '').split(':');
+  if (kind === 'rel') { const r=await relationshipCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'fc') { const r=await factoryCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'p' || kind === 'pf') { const r=await petCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'f') return void await farmCallback(q);
