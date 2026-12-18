@@ -186,7 +186,7 @@ export async function onMessage(m) {
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
   if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1)) return;
   const u = await load(m.from);
-  if (await isEconomyFrozen() && !(await isAdmin(u.id)) && (money || GAMES.has(w) || ['کار','پول','روزانه','daily','بانک','کارخانه','مزرعه','farm','بازی‌ها'].includes(w))) return void await say('⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است؛ مشاهده راهنما و پنل‌ها همچنان فعال است.');
+  if (await isEconomyFrozen() && !(await isAdmin(u.id)) && (money || GAMES.has(w) || ['کار','روزانه','daily','هاپ','میو','پو','قور','کباب','شیر','گندم','ملخ'].includes(w))) return void await say('⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است؛ مشاهده راهنما و پنل‌ها همچنان فعال است.');
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
   if (word === 'پول' || word === 'موجودی') return void await say(panel(`💰 ${esc(u.name)}`, [`کیف پول: ${u.money}`, `بانک: ${u.bank}`, `آمادهٔ برداشت ساقی: ${Math.floor(u.unc)}`]));
