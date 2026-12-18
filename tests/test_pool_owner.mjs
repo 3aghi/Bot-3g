@@ -11,6 +11,7 @@ const O=await import('../bots/pool/tgcloud/lib/owner.js');
 await K.run('INSERT INTO users(id,name,money,calc) VALUES(:i,:n,100,:t)',{i:999,n:'OwnerTest',t:Math.floor(Date.now()/1000)});
 assert.equal(await O.isAdmin(999),false);
 const denied=await O.ownerView(999);assert.match(denied[0],/دسترسی غیرمجاز/);
+assert.equal(await O.getBankRate(),.005,'default bank interest remains 0.5 percent');
 const owner=Number((await import('../bots/pool/tgcloud/lib/kit.js')).OWNER);
 if(owner>0){
  assert.equal(await O.isAdmin(owner),true);
@@ -21,5 +22,7 @@ if(owner>0){
  const before=await O.getBankRate();
  await O.ownerCallback({data:`o:${owner}:rate_up`,from:{id:owner}});
  assert.ok((await O.getBankRate())>=before);
+ await O.ownerCallback({data:`o:${owner}:freeze`,from:{id:owner}});assert.equal(await O.isEconomyFrozen(),true);
+ await O.ownerCallback({data:`o:${owner}:freeze`,from:{id:owner}});assert.equal(await O.isEconomyFrozen(),false);
 }
 console.log('Saghipool owner: access control, admin management and safe settings OK');
