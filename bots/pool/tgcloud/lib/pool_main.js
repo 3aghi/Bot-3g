@@ -2,7 +2,8 @@
 // پول فقط امتیاز داخل بازی است (نه خریدنی، نه قابل برداشت). بخش‌های بزرگ نسخهٔ ۳۲ (شهر، امپراتوری، لابی بازی‌ها، ماموریت، اتحاد) هنوز منتقل نشده.
 import { farmScreen, farmCallback } from './farm.js';
 import { FULL_GUIDE, guideKeyboard } from './guide.js';
-import { recordActivity, progressView, featureGate } from './progression.js';
+import { recordActivity, progressView } from './progression.js';
+import { missionView, claimMission } from './missions.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
 // (قیمت پایه، رشد، ثانیهٔ پایه) — همان SAQI_UPGRADES نسخهٔ ۳۲
@@ -171,7 +172,7 @@ export async function onMessage(m) {
   const [w, a1] = word.split(' ');
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
+  if (!rename && !money && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !(w === 'هدیه‌مالک' && a1)) return;
   const u = await load(m.from);
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
@@ -179,6 +180,7 @@ export async function onMessage(m) {
   if (word === 'روزانه' || word === 'daily') return void await say(await daily(u));
   if (word.startsWith('برترین') || word === 'top') return void await say(await top());
   if (word === 'سطح' || word === 'پیشرفت') { const [t,k] = await progressView(u.id,u.name); return void await say(t,k); }
+  if (word === 'ماموریت' || word === 'مأموریت') { const [t,k] = await missionView(u.id,u.name); return void await say(t,k); }
   if (word === 'راهنمای کامل') { for (let i = 0; i < FULL_GUIDE.length; i++) await say(FULL_GUIDE[i], i === FULL_GUIDE.length - 1 ? guideKeyboard(u.id) : null); return; }
   if (word === 'راهنما' || word === 'help') return void await say(panel('💰 دستورها', HELP));
   if (['منو', 'menu'].includes(word)) { const [t, k] = await menuView(u); return void await say(t, k); }
@@ -204,12 +206,14 @@ export async function onMessage(m) {
 export async function onCallback(q) {
   const [kind, owner, act, x, y] = String(q.data || '').split(':');
   if (kind === 'f') return void await farmCallback(q);
+  if (kind === 'm') { if (Number(owner)!==q.from.id) return void await answer(q,'این مأموریت متعلق به تو نیست.',true); const r=await claimMission(q.from.id,x); await answer(q,r.message,!r.ok); const [mt,mk]=await missionView(q.from.id,q.from.first_name||'بازیکن'); return void await edit(q,mt,mk); }
   if (kind === 'd') return void await duelAnswer(q);
   if (kind !== 'q') return void await answer(q);
   if (Number(owner) !== q.from.id) return void await answer(q, 'این پنل مال تو نیست.', true);
   let u = await load(q.from);
   if (act === 'top') { await answer(q); return void await edit(q, await top(), kb([btn('پنل ساقی', `q:${u.id}:panel`, 'success')])); }
   if (act === 'progress') { await answer(q); const [pt,pk] = await progressView(u.id,u.name); return void await edit(q,pt,pk); }
+  if (act === 'missions') { await answer(q); const [mt,mk] = await missionView(u.id,u.name); return void await edit(q,mt,mk); }
   if (['menu', 'farm', 'games', 'bank', 'st', 'bet', 'dep', 'wd'].includes(act)) {
     let note = '', [t, k] = [];
     if (act === 'st' && STAKES.includes(Number(x))) await kvSet(`stk:${u.id}`, Number(x), 0);
