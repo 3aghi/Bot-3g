@@ -12,7 +12,7 @@ const HOME_UPS={
  safe:{title:'🔐 گاوصندوق',effect:'کاهش غارت هنگام مرگ ۶٪ در هر سطح',base:250}
 };
 const maxHp=level=>100+5*(Math.max(1,Number(level)||1)-1);
-const fresh=()=>({hp:null,hp_at:0,dead_until:0,protect_until:0,rest_until:0,cd:{},buffs:{},stats:{chores:0},home:{bed:0,tv:0,cab:0,safe:0}});
+const fresh=()=>({hp:null,hp_at:0,dead_until:0,protect_until:0,rest_until:0,cd:{},buffs:{},stats:{chores:0,kills:0,deaths:0,shots:0,hits:0,damage:0,loot:0},home:{bed:0,tv:0,cab:0,safe:0},weapons:[],equipped:null,ammo:{},ammo_pref:'std',vest:null,meds:{},last_kill:{}});
 const parse=s=>{try{return JSON.parse(s||'{}')||{};}catch{return {}; }};
 const merge=raw=>{const s=parse(raw),d=fresh();for(const [k,v] of Object.entries(d)){if(s[k]===undefined)s[k]=v;else if(v&&typeof v==='object'&&!Array.isArray(v))s[k]={...v,...(s[k]||{})};}return s;};
 const upgradeCost=(key,level)=>Math.max(1,Math.round(HOME_UPS[key].base*1.6**level));
