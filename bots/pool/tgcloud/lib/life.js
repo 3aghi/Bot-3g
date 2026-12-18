@@ -87,7 +87,7 @@ export async function homeAction(uid,action,key=''){
    const left=Math.max(0,(Number(s.cd.rest)||0)-t);if(left)return {error:true,message:`⏳ استراحت بعدی تا ${dur(left)} دیگر.`};
    s.rest_until=t+2700;s.cd.rest=t+10800;return {message:'😴 استراحت ۴۵ دقیقه‌ای شروع شد؛ بازسازی جان سه برابر می‌شود.'};
   });
-  const [text,keyboard]=await homeView(uid);return {...r,text,keyboard};
+  const [text,keyboard]=await homeView(uid);return {...r,message:r.result?.message||'',text,keyboard};
  }
  if(action==='chore'){
   const u=await user(uid);if(!u)return {ok:false,message:'پروفایل پیدا نشد.'};
