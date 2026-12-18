@@ -5,6 +5,7 @@
  */
 import { all,get,now,esc,panel,btn,kb,kvGet,kvSet,kvDel,randomChars } from './kit.js';
 import { recordActivity } from './progression.js';
+import { auditLedger } from './economy.js';
 const parse=s=>{try{return JSON.parse(s||'{}')||{};}catch{return {}; }};
 const dateKey=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const v=Object.fromEntries(p.map(x=>[x.type,x.value]));return `${v.year}-${v.month}-${v.day}`;};
 async function user(uid){return get('SELECT id,name,money,relationship_state FROM users WHERE id=:i',{i:uid});}
@@ -72,6 +73,7 @@ export async function relationshipAction(uid,action){
  const nextA=JSON.stringify({...next,partner_id:sa.partner_id}),nextB=JSON.stringify({...next,partner_id:Number(uid)});
  const rows=await all('UPDATE users SET relationship_state=CASE WHEN id=:a THEN :sa ELSE :sb END,money=CASE WHEN id=:a THEN money-:cost ELSE money END WHERE id IN (:a,:b) AND EXISTS(SELECT 1 FROM users WHERE id=:a AND relationship_state=:oa AND money>=:cost) AND EXISTS(SELECT 1 FROM users WHERE id=:b AND relationship_state=:ob) RETURNING id',{a:Number(uid),b:Number(sa.partner_id),sa:nextA,sb:nextB,cost:a.cost,oa:String(u.relationship_state||'{}'),ob:String(partner.relationship_state||'{}')});
  if(rows.length!==2)return {ok:false,message:'تعامل هم‌زمان انجام نشد؛ دوباره پنل را باز کن.'};
+ if(a.cost)await auditLedger(uid,'money',-a.cost,`relationship_${action}`,sa.partner_id);
  try{await recordActivity(uid,'social',1,a.xp);}catch{}
  return {ok:true,message:`${a.text} · +${a.xp} XP رابطه${a.cost?` · -${a.cost} پول`:''}`};
 }
