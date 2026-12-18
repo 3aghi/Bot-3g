@@ -58,6 +58,7 @@ $N tests/test_pool_factory.mjs
 $N tests/test_pool_relationships.mjs
 $N tests/test_pool_owner.mjs
 $N tests/test_pool_life.mjs
+$N tests/test_pool_arena.mjs
 $N tests/test_ton.mjs
 $N tests/test_probe.mjs
 node scripts/build_bots.mjs all >/dev/null
