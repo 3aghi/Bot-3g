@@ -228,7 +228,7 @@ async function finish(uid, st) {
   }
   // هویت اکانت = آیدی عددی تلگرام (نه شماره/یوزرنیم): اکانت تکراری با هر شماره‌ای رد می‌شود
   let tgid = 0, label = st.phone;
-  try { const me = await account('me', { ...(await cred()), session: st.session }); tgid = Number(me?.id || me?.r?.id || 0); label = String(me?.first_name || me?.username || label).slice(0, 40); } catch { /* بدون آیدی هم ادامه */ }
+  try { const me = await account('me', { ...(await cred()), session: st.session }); tgid = Number(me?.id || me?.r?.id || 0); label = String(me?.first || me?.first_name || me?.username || label).slice(0, 40); } catch { /* بدون آیدی هم ادامه */ }
   if (tgid) for (const o of await all('SELECT aid FROM accs WHERE ready=1')) if (Number(await kvGet(`accid:${o.aid}`) || 0) === tgid) { try { await account('logout', { ...(await cred()), session: st.session }); } catch { /* */ } return restart(uid, '❌ این اکانت (با همین آیدی عددی) قبلاً اضافه شده است.'); }
   const until = st.days ? now() + st.days * DAY : 0, sess = st.session ? JSON.stringify(st.session) : '';
   const row = await get('INSERT INTO accs(uid,label,phone,session,ready,tier,until,by_owner,ts) VALUES(:u,:l,:p,:s,1,:t,:un,:b,:n) RETURNING aid', { u: uid, l: label, p: st.phone, s: sess, t: st.tier, un: until, b: owner ? 1 : 0, n: now() });
