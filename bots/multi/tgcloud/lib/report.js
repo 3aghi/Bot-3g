@@ -40,7 +40,7 @@ async function detail(id) {
     '', 'برای ارسال گزارش: لینک را باز کن، منوی سه‌نقطه را بزن، Report را انتخاب کن و دلیل درست را مشخص کن.',
     'پس از ثبت در تلگرام، وضعیت این پرونده را دستی به‌روزرسانی کن.'
   ]);
-  return [txt,kb([{text:'🔗 بازکردن لینک',url:r.target}], [B(r.status==='submitted'?'↩️ بازگشت به انتظار':'✅ گزارش را در تلگرام ثبت کردم',`s:rps:${r.id}`)],back())];
+  return [txt,kb([{text:'🔗 بازکردن لینک',url:r.target}], [btn('📖 راهنمای رسمی گزارش تلگرام', '', '', 'https://telegram.org/faq#q-what-if-i-see-illegal-content-on-telegram')], [B(r.status==='submitted'?'↩️ بازگشت به انتظار':'✅ گزارش را در تلگرام ثبت کردم',`s:rps:${r.id}`)],back())];
 }
 export async function reportCallback(q) {
   const [,act,arg]=String(q.data||'').split(':');
