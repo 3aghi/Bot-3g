@@ -17,8 +17,10 @@ let u=await K.get('SELECT money,factory_state,factory_level FROM users WHERE id=
 assert.equal(Number(u.money),8000);
 let st=JSON.parse(u.factory_state);assert.equal(st.building,true);assert.equal(st.target,1);
 st.ready_at=Math.floor(Date.now()/1000)-1;
-await K.run('UPDATE users SET factory_state=:v,factory_last_income=:t WHERE id=:i',{v:JSON.stringify(st),t:Math.floor(Date.now()/1000)-3600,i:222});
+await K.run('UPDATE users SET factory_state=:v WHERE id=:i',{v:JSON.stringify(st),i:222});
 [view,kb]=await F.factoryView(222,'Factory');
+await K.run('UPDATE users SET factory_last_income=:t WHERE id=:i',{t:Math.floor(Date.now()/1000)-3600,i:222});
+await F.syncFactoryIncome(222);
 u=await K.get('SELECT factory_level,factory_unclaimed FROM users WHERE id=:i',{i:222});
 assert.equal(Number(u.factory_level),1);
 assert.ok(Number(u.factory_unclaimed)>=10);
