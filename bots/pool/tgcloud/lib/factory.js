@@ -5,6 +5,7 @@
  */
 import { all,get,now,esc,panel,btn,kb } from './kit.js';
 import { recordActivity } from './progression.js';
+import { auditLedger } from './economy.js';
 const parse=s=>{try{return JSON.parse(s||'{}')||{};}catch{return {}; }};
 const costFor=level=>level===0?2000:Math.round(2000*1.6**level);
 const timeFor=level=>level===0?3600:Math.round(3600*1.3**level);
