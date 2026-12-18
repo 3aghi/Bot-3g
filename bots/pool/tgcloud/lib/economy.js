@@ -7,7 +7,7 @@
  */
 import { all,run,now,randomChars } from './kit.js';
 const ledgerId=()=>randomChars('0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ',20);
-async function log(uid,currency,delta,reason,counterparty=0){
+export async function auditLedger(uid,currency,delta,reason,counterparty=0){
   try{await run('INSERT INTO pool_ledger(id,user_id,currency,delta,reason,counterparty,created_at) VALUES(:id,:uid,:c,:d,:r,:cp,:t)',{id:ledgerId(),uid,c:currency,d:delta,r:String(reason).slice(0,80),cp:Number(counterparty)||0,t:now()});}
   catch{/* Balance operation already committed; audit failure is surfaced by health checks later. */}
 }
@@ -20,7 +20,7 @@ export async function transferMoney(from,to,amount,reason='player_transfer'){
       AND EXISTS(SELECT 1 FROM users WHERE id=:b)
     RETURNING id,money`,{a,b,n});
   if(rows.length!==2)return {ok:false,code:'insufficient_or_missing'};
-  await log(a,'money',-n,reason,b);await log(b,'money',n,reason,a);
+  await auditLedger(a,'money',-n,reason,b);await auditLedger(b,'money',n,reason,a);
   return {ok:true,amount:n};
 }
 export async function moveBank(uid,amount,direction){
@@ -31,17 +31,17 @@ export async function moveBank(uid,amount,direction){
   else return {ok:false,code:'invalid'};
   const rows=await all(sql,{i:Number(uid),n});
   if(!rows.length)return {ok:false,code:'insufficient'};
-  await log(Number(uid),'money',direction==='deposit'?-n:n,`bank_${direction}`);
-  await log(Number(uid),'bank',direction==='deposit'?n:-n,`bank_${direction}`);
+  await auditLedger(Number(uid),'money',direction==='deposit'?-n:n,`bank_${direction}`);
+  await auditLedger(Number(uid),'bank',direction==='deposit'?n:-n,`bank_${direction}`);
   return {ok:true,amount:n};
 }
 export async function spendMoney(uid,amount,reason='purchase'){
   const n=Math.trunc(Number(amount)||0);if(!Number.isSafeInteger(n)||n<=0)return false;
   const rows=await all('UPDATE users SET money=money-:n WHERE id=:i AND money>=:n RETURNING id',{i:Number(uid),n});
-  if(!rows.length)return false;await log(Number(uid),'money',-n,reason);return true;
+  if(!rows.length)return false;await auditLedger(Number(uid),'money',-n,reason);return true;
 }
 export async function creditMoney(uid,amount,reason='reward'){
   const n=Math.trunc(Number(amount)||0);if(!Number.isSafeInteger(n)||n<=0)return false;
   const rows=await all('UPDATE users SET money=money+:n WHERE id=:i RETURNING id',{i:Number(uid),n});
-  if(!rows.length)return false;await log(Number(uid),'money',n,reason);return true;
+  if(!rows.length)return false;await auditLedger(Number(uid),'money',n,reason);return true;
 }
