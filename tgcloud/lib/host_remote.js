@@ -86,7 +86,7 @@ export const remoteHost = {
     const n = await nodeCfg();
     if (n && (String(cfg?.ownerId) === String(FACTORY_OWNER_ID) || await overCap())) {
       try { const r = await call('provision', { id, cfg }, n); await S.set('nd:' + id, '1'); placed.set(id, true); return r; }
-      catch (e) { if (cfg?.dir === 'self') throw e; console.error('provision on node failed, using Cloudflare', e?.message || e); }
+      catch (e) { if (['self', 'multi'].includes(cfg?.dir)) throw e; console.error('provision on node failed, using Cloudflare', e?.message || e); }
     }
     return call('provision', { id, cfg }, CF);
   },
@@ -121,7 +121,7 @@ export async function moveBot(id) {
   if (await onNode(id)) throw new Error('این ربات همین الان روی سرور سوم است.');
   const n = await nodeCfg(); if (!n) throw new Error('سرور سوم تنظیم نشده است. /node set آدرس کلید');
   const cfg0 = await call('cfg', { id }, CF); if (!cfg0) throw new Error('ربات روی Cloudflare پیدا نشد.');
-  if (cfg0.dir === 'self') throw new Error('ربات سلف (نشست اکانت) فعلاً جابه‌جا نمی‌شود.');
+  if (['self', 'multi'].includes(cfg0.dir)) throw new Error('ربات دارای نشست اکانت فعلاً جابه‌جا نمی‌شود.');
   const token = await api.getManagedBotToken({ user_id: Number(id) });
   await call('stop', { id }, CF); // وب‌هوک برداشته می‌شود؛ تلگرام پیام‌ها را تا ۲۴ ساعت نگه می‌دارد
   try {
