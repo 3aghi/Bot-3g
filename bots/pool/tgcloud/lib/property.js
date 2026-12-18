@@ -26,14 +26,18 @@ async function sync(uid){
  for(let i=0;i<6;i++){
   const u=await user(uid);if(!u)return null;
   const old=String(u.property_state||'{}'),s=merge(old),t=now(),count=s.buildings.length;
-  const idx=count,st=s.construction[String(idx)];
-  if(st?.building&&Number(st.ready_at)<=t){s.buildings.push(TIERS[idx][0]);s.construction[String(idx)]={building:false,ready_at:0,target:idx+1};}
-  const total=s.buildings.reduce((n,id)=>n+(TIERS.find(x=>x[0]===id)?.[3]||0),0);
-  if(!s.last_rent_at)s.last_rent_at=t;
-  if(total>0){
-   const elapsed=Math.max(0,t-Number(s.last_rent_at)),earned=Math.floor(elapsed/3600*total),limit=cap(s.buildings.length,u.level);
+  const oldTotal=s.buildings.reduce((n,id)=>n+(TIERS.find(x=>x[0]===id)?.[3]||0),0);
+  if(oldTotal>0&&s.last_rent_at){
+   const elapsed=Math.max(0,t-Number(s.last_rent_at)),earned=Math.floor(elapsed/3600*oldTotal),limit=cap(count,u.level);
    if(earned>0){s.unclaimed_rent=Math.min(limit,(Number(s.unclaimed_rent)||0)+earned);s.last_rent_at=t;s.last_rent_collect=t;}
-  }else s.last_rent_at=t;
+  }
+  const idx=count,st=s.construction[String(idx)];
+  if(st?.building&&Number(st.ready_at)<=t){
+   s.buildings.push(TIERS[idx][0]);s.construction[String(idx)]={building:false,ready_at:0,target:idx+1};
+   // New rent tier begins now; never backdate the new property's hourly rate.
+   s.last_rent_at=t;
+  }
+  if(!s.last_rent_at)s.last_rent_at=t;
   const v=JSON.stringify(s);if(v===old)return {u,s};
   const rows=await all('UPDATE users SET property_state=:v WHERE id=:i AND property_state=:old RETURNING id',{v,i:uid,old});
   if(rows.length)return {u,s};
@@ -83,7 +87,7 @@ export async function propertyAction(uid,action,index){
   if(idx!==s.buildings.length||!st?.building)return {ok:false,message:'ساخت این ملک فعال نیست.'};
   const rem=Math.max(0,Number(st.ready_at)-now());if(rem<=0){const x=TIERS[idx];s.buildings.push(x[0]);s.construction[String(idx)]={building:false,ready_at:0,target:idx+1};const rows=await all('UPDATE users SET property_state=:v WHERE id=:i AND property_state=:old RETURNING id',{v:JSON.stringify(s),i:uid,old:String(u.property_state||'{}')});if(!rows.length)return {ok:false,message:'وضعیت ساخت تغییر کرده است.'};const [text,keyboard]=await propertyView(uid);return {ok:true,message:'ملک آماده شد.',text,keyboard};}
   const cost=Math.max(1,Math.ceil(rem/600));if(Number(u.diamonds)<cost)return {ok:false,message:`برای اتمام فوری ${cost} الماس لازم داری.`};
-  s.buildings.push(TIERS[idx][0]);s.construction[String(idx)]={building:false,ready_at:0,target:idx+1};
+  s.buildings.push(TIERS[idx][0]);s.construction[String(idx)]={building:false,ready_at:0,target:idx+1};s.last_rent_at=now();
   const rows=await all('UPDATE users SET diamonds=diamonds-:cost,property_state=:v WHERE id=:i AND diamonds>=:cost AND property_state=:old RETURNING id',{cost,v:JSON.stringify(s),i:uid,old:String(u.property_state||'{}')});
   if(!rows.length)return {ok:false,message:'اتمام فوری ملک هم‌زمان انجام نشد.'};
   await auditLedger(uid,'diamonds',-cost,'property_build_skip');
