@@ -23,8 +23,9 @@ export async function propose(uid,target){
  const a=Number(uid),b=Number(target);if(!a||!b||a===b)return {ok:false,message:'برای خودت نمی‌توانی درخواست بفرستی.'};
  const ua=await user(a),ub=await user(b);if(!ua||!ub)return {ok:false,message:'هر دو بازیکن باید پروفایل بازی داشته باشند.'};
  if(!empty(parse(ua.relationship_state))||!empty(parse(ub.relationship_state)))return {ok:false,message:'یکی از شما در رابطه فعال است.'};
- const key=`rel:proposal:${b}`,old=await kvGet(key);if(old&&Number(old.expires)>now())return {ok:false,message:'برای این بازیکن یک درخواست دیگر در انتظار پاسخ است.'};
- await kvSet(key,{from:a,name:ua.name,created:now(),expires:now()+300},300);
+ const key=`rel:proposal:${b}`,t=now(),proposal={from:a,name:ua.name,created:t,expires:t+300};
+ const inserted=await all('INSERT INTO kv(k,v,until) VALUES(:k,:v,:u) ON CONFLICT(k) DO UPDATE SET v=:v,until=:u WHERE kv.until<=:t RETURNING k',{k:key,v:JSON.stringify(proposal),u:t+300,t});
+ if(!inserted.length)return {ok:false,message:'برای این بازیکن یک درخواست دیگر در انتظار پاسخ است.'};
  return {ok:true,message:`💌 درخواست رابطه برای ${esc(ub.name)} فرستاده شد؛ او ۵ دقیقه فرصت پاسخ دارد.`};
 }
 export async function acceptProposal(uid){
@@ -63,7 +64,7 @@ export async function relationshipAction(uid,action){
  const a=actions[action];if(!a)return {ok:false,message:'تعامل نامعتبر است.'};
  const t=now(),day=dateKey(),cool=Number(sa.cooldowns?.[uid])||0;
  if(action==='daily'&&sa.daily?.[uid]===day)return {ok:false,message:'تعامل روزانه را امروز انجام داده‌ای.'};
- if(action!=='daily'&&action!=='talk'&&t-cool<30)return {ok:false,message:'برای تعامل بعدی کمی صبر کن.'};
+ if(action!=='daily'&&t-cool<30)return {ok:false,message:'برای تعامل بعدی کمی صبر کن.'};
  if(Number(u.money)<a.cost)return {ok:false,message:`برای این تعامل ${a.cost} پول لازم داری.`};
  const next={...sa,love:Math.min(100,sa.love+a.love),trust:Math.min(100,sa.trust+a.trust),passion:Math.min(100,sa.passion+a.passion),xp:sa.xp+a.xp,last_activity:t,cooldowns:{...(sa.cooldowns||{}),[uid]:t},daily:{...(sa.daily||{})}};
  if(action==='daily')next.daily[uid]=day;
