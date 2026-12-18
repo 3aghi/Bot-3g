@@ -1,6 +1,8 @@
 // سلف هوشمند کارخانه: حالت‌های پاسخ AI (خودکار/پیشنهاد/افراد منتخب/لحن/توقف با دخالت مالک)، دسته‌بندی صندوق،
 // یادداشت هر مخاطب، مترجم، یادآور و پیگیری، تحلیل پیشنهاد، مغز دوم، جستجو، گزارش هفتگی. دست‌نویس؛ مولد نباید بازتولیدش کند.
 // صادقانه: روی سرور تلگرام تایمر نیست؛ یادآور/پیگیری/گزارش با اولین فعالیتِ ربات (هر کاربری) پس از رسیدن زمان ارسال می‌شود (dueTick).
+import { backupDue } from '../child_backup.js';
+import { rebalanceTick } from '../host_remote.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, kvDel, getS, putS } from './kit.js';
 import { askAi, memConvo } from './assist.js';
 import * as ST from './store.js';
@@ -226,6 +228,7 @@ export async function dueTick() {
   try { await tickClocks(); } catch { /* نادیده */ }
   try { await bcastTick(); } catch { /* نادیده */ }
   try { await dailyBackupTick(); } catch { /* نادیده */ }
+  try { if (!globalThis.__noDailyBackup) { await backupDue(3); await rebalanceTick(); } } catch { /* نادیده */ }
   // کاربر مینی‌اپ را بسته/به کیف پول رفته: با هر فعالیت ربات، اگر شارژ در انتظار هست واریز تون بررسی شود (سرور تایمر ندارد)
   try { if (!globalThis.__noDailyBackup && await hasRecentIntent()) await pollIfDue(15); } catch { /* نادیده */ }
   for (const r of await all('UPDATE sb_rem SET done=1 WHERE id IN (SELECT id FROM sb_rem WHERE done=0 AND due<=:n ORDER BY due LIMIT 15) RETURNING uid,name,text,due', { n: t }))

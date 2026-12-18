@@ -58,4 +58,10 @@ export async function backupAll(ids) {
   for (const id of ids) { try { out.push({ ok: true, ...(await backupBot(id)) }); } catch (e) { out.push({ ok: false, bot_id: String(id), error: String(e?.message || e).slice(0, 120) }); } }
   return out;
 }
+/** پشتیبان‌گیری تدریجی از ربات‌هایی که بیش از ۱۲ ساعت از نسخه‌شان گذشته (هر بار حداکثر limit ربات)؛ برای هر دو میزبان. */
+export async function backupDue(limit = 3) {
+  await ensure();
+  const rows = await all("SELECT c.deploymentRef AS r FROM child_bots c LEFT JOIN child_backup_meta m ON m.bot_id=c.deploymentRef WHERE c.deploymentRef IS NOT NULL AND c.deploymentRef!='' AND COALESCE(m.updated_at,0)<:t ORDER BY COALESCE(m.updated_at,0) LIMIT :n", { t: epoch() - 43200, n: limit });
+  return rows.length ? backupAll(rows.map(x => x.r)) : [];
+}
 export const lastBackupAt = async () => { await ensure(); return (await get('SELECT MAX(updated_at) AS t FROM child_backup_meta'))?.t || 0; };

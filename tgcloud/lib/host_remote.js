@@ -1,23 +1,72 @@
 // میزبان راه‌دور: ربات مادر (روی Telegram Serverless) برای ساخت/روشن/خاموش/حذف ربات‌های فرزند
 // به میزبان Cloudflare دستور می‌دهد. (Serverless فقط وب‌هوک ربات خودش را می‌پذیرد؛ فرزندها باید جای دیگر اجرا شوند.)
 // مخزن خصوصی است و صاحب پروژه خواسته کلید داخل فایل بماند. کلید = sha256(MASTER_KEY + ':host').
-import { fetch } from 'sdk';
+import { fetch, api } from 'sdk';
+import { get, run } from './wallet/sql.js';
+import { FACTORY_OWNER_ID } from './access.js';
 
-export const HOST_URL = 'https://saghi-bot-factory.soroshsamad.workers.dev';
+export const HOST_URL = (typeof globalThis !== 'undefined' && globalThis.__saghiHostUrl) || 'https://saghi-bot-factory.soroshsamad.workers.dev';
 export const HOST_KEY = '2c4fe74c66e844fa68f8f864a8dad2f667dd8208fb141da1f3c998407629de37';
 
 // در آزمون‌های آفلاین قدیمی (بدون میزبان) با SAGHI_NO_REMOTE=1 خاموش می‌شود؛ روی Serverless هرگز تنظیم نیست.
 export const remoteEnabled = () => !(typeof process !== 'undefined' && process.env && process.env.SAGHI_NO_REMOTE);
 
-async function call(op, body) {
+// ── چند میزبان: Cloudflare (پیش‌فرض) و «سرور سوم» (Node + workerd روی fadehost). آدرس و کلید سرور سوم در تنظیمات مادر
+// (nd_url / nd_key؛ با /node set) نگه داشته می‌شود، نه در مخزن. هر ربات یک بار جا می‌گیرد: nd:<id> = 1 یعنی روی سرور سوم.
+const CF = { url: HOST_URL, key: HOST_KEY };
+const S = {
+  get: async k => { try { return (await get('SELECT value FROM mk_settings WHERE key=:k', { k }))?.value ?? ''; } catch { return ''; } },
+  set: async (k, v) => { await run('INSERT INTO mk_settings(key,value) VALUES(:k,:v) ON CONFLICT(key) DO UPDATE SET value=excluded.value', { k, v: String(v) }); },
+  del: async k => { await run('DELETE FROM mk_settings WHERE key=:k', { k }); }
+};
+const placed = new Map();
+let nodeCache = { t: 0, v: null };
+export async function nodeCfg() {
+  if (Date.now() - nodeCache.t < 20000) return nodeCache.v;
+  const url = (await S.get('nd_url')).replace(/\/+$/, ''), key = await S.get('nd_key');
+  nodeCache = { t: Date.now(), v: /^https:\/\//.test(url) && key ? { url, key, node: true } : null };
+  return nodeCache.v;
+}
+export const nodeReset = () => { nodeCache = { t: 0, v: null }; placed.clear(); };
+export async function onNode(id) {
+  id = String(id); if (placed.has(id)) return placed.get(id);
+  const v = (await S.get('nd:' + id)) === '1'; placed.set(id, v); return v;
+}
+async function target(id) {
+  if (id === undefined || id === null || !(await onNode(id))) return CF;
+  const c = await nodeCfg(); if (!c) throw new Error('سرور سوم تنظیم نشده است.');
+  return c;
+}
+async function call(op, body, t) {
+  t = t || await target(body && body.id);
   let res, j;
   try {
-    res = await fetch(HOST_URL + '/host/' + op, { method: 'POST', headers: { authorization: 'Bearer ' + HOST_KEY, 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+    res = await fetch(t.url + '/host/' + op, { method: 'POST', headers: { authorization: 'Bearer ' + t.key, 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
     j = await res.json();
-  } catch (e) { throw new Error('ارتباط با میزبان ربات‌ها برقرار نشد؛ کمی بعد دوباره تلاش کن.'); }
+  } catch (e) { throw new Error(t.node ? 'ارتباط با سرور سوم برقرار نشد؛ شاید خوابیده است. کمی بعد دوباره تلاش کن.' : 'ارتباط با میزبان ربات‌ها برقرار نشد؛ کمی بعد دوباره تلاش کن.'); }
   if (!j || !j.ok) { const e = new Error((j && j.error) || 'خطای میزبان ربات‌ها'); if (j && j.debug) e.debug = j.debug; throw e; }
   return j.result;
 }
+// تنظیمات سراسری (جوین اجباری، گسترده، هوش مصنوعی) روی هر دو میزبان نوشته می‌شود؛ خطای سرور سوم مانع نمی‌شود.
+async function both(op, body) {
+  const r = await call(op, body, CF);
+  const n = await nodeCfg(); if (n) { try { await call(op, body, n); } catch (e) { console.error('node ' + op, e?.message || e); } }
+  return r;
+}
+// شمارندهٔ امروزِ Cloudflare (هر ۵ دقیقه یک بار تازه می‌شود) برای تصمیم «سرریز به سرور سوم» (پیش‌فرض ۸۰ هزار)
+export async function cfToday() {
+  const day = new Date().toISOString().slice(0, 10);
+  try {
+    const st = JSON.parse((await S.get('nd_cnt')) || '{}');
+    if (st.day === day && Date.now() - st.at < 300000) return st;
+    const raw = (await call('reqstats', {}, CF)) || {}, d = raw[day] || {};
+    const n = Object.values(d).reduce((a, b) => a + (Number(b) || 0), 0);
+    const out = { day, at: Date.now(), n, bots: Object.fromEntries(Object.entries(d).filter(([k]) => /^bot:\d+$/.test(k)).map(([k, v]) => [k.slice(4), v])) };
+    await S.set('nd_cnt', JSON.stringify(out)); return out;
+  } catch { return { day, at: 0, n: 0, bots: {} }; }
+}
+export const nodeCap = async () => Number(await S.get('nd_cap')) || 80000;
+export const overCap = async () => (await cfToday()).n >= await nodeCap();
 
 const chains = new Map();
 const lock = async (key, fn) => {
@@ -30,7 +79,17 @@ const lock = async (key, fn) => {
 export const remoteHost = {
   apiBase: 'https://api.telegram.org',
   lock,
-  provision: (id, cfg) => call('provision', { id, cfg }),
+  // ربات جدید: ربات‌های مالک همیشه سرور سوم؛ بقیه Cloudflare تا وقتی امروز به سقف (۸۰ هزار) نرسیده. سرور سوم در دسترس نبود → Cloudflare.
+  provision: async (id, cfg) => {
+    id = String(id);
+    if (await onNode(id)) return call('provision', { id, cfg });
+    const n = await nodeCfg();
+    if (n && (String(cfg?.ownerId) === String(FACTORY_OWNER_ID) || await overCap())) {
+      try { const r = await call('provision', { id, cfg }, n); await S.set('nd:' + id, '1'); placed.set(id, true); return r; }
+      catch (e) { if (cfg?.dir === 'self') throw e; console.error('provision on node failed, using Cloudflare', e?.message || e); }
+    }
+    return call('provision', { id, cfg }, CF);
+  },
   start: id => call('start', { id }),
   stop: id => call('stop', { id }),
   destroy: id => call('destroy', { id }),
@@ -42,16 +101,69 @@ export const remoteHost = {
   restoreCfg: (id, cfg) => call('restoreCfg', { id, cfg }),
   restoreRows: (id, table, columns, rows) => call('restoreRows', { id, table, columns, rows }),
   deliver: (id, payload) => call('deliver', { id, payload }),
-  setGlobalJoin: cfg => call('gj', { cfg }),
-  setWide: cfg => call('wd', { cfg }),
-  setAi: cfg => call('ai', { cfg }),
-  aiChat: b => call('aichat', b),
+  setGlobalJoin: cfg => both('gj', { cfg }),
+  setWide: cfg => both('wd', { cfg }),
+  setAi: cfg => both('ai', { cfg }),
+  aiChat: b => call('aichat', b, CF),
   setTier: (id, tier) => call('setTier', { id, tier }),
   setAccount: (id, creds) => call('setAccount', { id, creds }),
   accountState: id => call('accountState', { id }),
   accountLogin: (id, a) => call('accountLogin', { id, a }),
-  reqStats: () => call('reqstats', {}),
-  apiCreds: a => call('apicreds', { a }),
-  ipClaim: (task, uid) => call('ipclaim', { task, uid }),
-  ipRelease: (task, uid) => call('iprelease', { task, uid })
+  reqStats: () => call('reqstats', {}, CF),
+  apiCreds: a => call('apicreds', { a }, CF),
+  ipClaim: (task, uid) => call('ipclaim', { task, uid }, CF),
+  ipRelease: (task, uid) => call('iprelease', { task, uid }, CF)
 };
+
+/** انتقال یک ربات (غیر سلف) از Cloudflare به سرور سوم: خاموش روی CF ← ساخت روی سرور سوم ← کپی جدول‌ها ← روشن. دادهٔ CF پاک نمی‌شود. */
+export async function moveBot(id) {
+  id = String(id);
+  if (await onNode(id)) throw new Error('این ربات همین الان روی سرور سوم است.');
+  const n = await nodeCfg(); if (!n) throw new Error('سرور سوم تنظیم نشده است. /node set آدرس کلید');
+  const cfg0 = await call('cfg', { id }, CF); if (!cfg0) throw new Error('ربات روی Cloudflare پیدا نشد.');
+  if (cfg0.dir === 'self') throw new Error('ربات سلف (نشست اکانت) فعلاً جابه‌جا نمی‌شود.');
+  const token = await api.getManagedBotToken({ user_id: Number(id) });
+  await call('stop', { id }, CF); // وب‌هوک برداشته می‌شود؛ تلگرام پیام‌ها را تا ۲۴ ساعت نگه می‌دارد
+  try {
+    await call('provision', { id, cfg: { token, kind: cfg0.kind, dir: cfg0.dir, ownerId: cfg0.ownerId, username: cfg0.username, expiresAt: cfg0.expiresAt, tier: cfg0.tier, keepStopped: true } }, n);
+    let rows = 0;
+    for (const t of (await call('tables', { id }, CF)) || []) {
+      for (let off = 0; ; off += 150) {
+        const r = await call('rows', { id, table: t.name, offset: off, limit: 150 }, CF);
+        if (!r?.rows?.length) break;
+        rows += await call('restoreRows', { id, table: t.name, columns: r.columns, rows: r.rows }, n) || 0;
+        if (r.rows.length < 150) break;
+      }
+    }
+    if (cfg0.enabled !== false) await call('start', { id }, n);
+    await S.set('nd:' + id, '1'); placed.set(id, true);
+    return { id, rows };
+  } catch (e) {
+    if (cfg0.enabled !== false) { try { await call('start', { id }, CF); } catch { /* */ } }
+    throw e;
+  }
+}
+
+/** با فعالیت ربات مادر هر ≥۱۰ دقیقه: اگر Cloudflare به سقف رسیده، حداکثر ۲ ربات پرمصرف (غیر سلف) را به سرور سوم می‌برد. */
+export async function rebalanceTick() {
+  const n = await nodeCfg(); if (!n) return [];
+  const last = Number(await S.get('nd_tick')) || 0; if (Date.now() - last < 600000) return [];
+  await S.set('nd_tick', Date.now());
+  if (!(await overCap())) return [];
+  const st = await cfToday(), out = [];
+  const ids = Object.entries(st.bots || {}).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  for (const id of ids) {
+    if (out.length >= 2) break; if (await onNode(id)) continue;
+    try { out.push(await moveBot(id)); } catch (e) { out.push({ id, error: String(e?.message || e).slice(0, 100) }); }
+  }
+  return out;
+}
+export async function nodeStatus() {
+  const n = await nodeCfg(); const st = await cfToday();
+  let up = null; if (n) { try { await call('reqstats', {}, n); up = true; } catch { up = false; } }
+  const cnt = (await get("SELECT COUNT(*) AS c FROM mk_settings WHERE key LIKE 'nd:%' AND value='1'"))?.c || 0;
+  return { configured: Boolean(n), url: n?.url || '', up, bots: Number(cnt), cfToday: st.n, cap: await nodeCap() };
+}
+export async function nodeSet(url, key) { if (!/^https:\/\/[^\s]+$/.test(url) || String(key || '').length < 16) throw new Error('فرمت: /node set https://آدرس کلید'); await S.set('nd_url', url); await S.set('nd_key', key); nodeReset(); }
+export async function nodeOff() { await S.del('nd_url'); await S.del('nd_key'); nodeReset(); }
+export const nodeSetCap = async n => { await S.set('nd_cap', Math.max(1000, Math.floor(Number(n) || 80000))); };
