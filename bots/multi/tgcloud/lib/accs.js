@@ -80,10 +80,13 @@ async function viaSub(a, op, args = {}) {
 // فراخوان عملیات روی یک اکانت ذخیره‌شده
 export async function usePoolAccount(op, args = {}) {
   const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' AND (until=0 OR until>:t) ORDER BY aid", { t: now() });
+  if (!rows.length) return { ok: false, error: 'NO_POOL_ACCOUNT' };
+  const cursor = Number(await kvGet('rx_cursor') || 0);
+  const ordered = [...rows.filter(a => a.aid > cursor), ...rows.filter(a => a.aid <= cursor)];
   let last = { ok: false, error: 'NO_POOL_ACCOUNT' };
-  for (const a of rows) {
+  for (const a of ordered) {
     const out = await viaSub(a, op, args);
-    if (out.ok) return out;
+    if (out.ok) { await kvSet('rx_cursor', a.aid, 86400); return out; }
     last = out;
     if (/FLOOD_WAIT|PEER_FLOOD/.test(String(out.error || ''))) return out;
   }
