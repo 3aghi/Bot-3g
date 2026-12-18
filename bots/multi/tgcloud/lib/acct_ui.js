@@ -82,7 +82,7 @@ async function analysisResult(page = 0) {
   if (!visible.length) lines.push('پیامی از اعضا پیدا نشد.');
   lines.push('', `صفحه ${p + 1} از ${pages}`);
   const cb = (n, st) => btn(`${selected === n ? '✔ ' : ''}${n} نفر`, `s:ann:${n}`, st);
-  const countRows = [[cb(10, 'success'), cb(30, 'primary')], [cb(100, 'danger'), cb(50, 'danger')], [btn(`${selected === 1000 ? '✔ ' : ''}1000 نفر`, 's:ann:1000', '')]];
+  const countRows = [[cb(10, 'success'), cb(30, 'primary')], [cb(50, 'danger'), cb(100, 'danger')], [btn(`${selected === 1000 ? '✔ ' : ''}1000 نفر`, 's:ann:1000', '')]];
   const scan = await kvGet(SCAN_KEY);
   const nav = [];
   if (p > 0) nav.push(btn('◀️ قبلی', `s:anp:${p - 1}`, ''));
