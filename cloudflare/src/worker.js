@@ -514,7 +514,7 @@ export class Bot extends DurableObject {
   }
   async destroy() {
     const cfg = await this.config(); if (cfg) {
-      if (['self', 'multi'].includes(cfg.dir)) { try { await this.env.BOTS.get(this.env.BOTS.idFromName('global')).poolDel(cfg.botId); catch { /* */ } }
+      if (['self', 'multi'].includes(cfg.dir)) { try { await this.env.BOTS.get(this.env.BOTS.idFromName('global')).poolDel(cfg.botId); } catch { /* */ } }
       await this.cleanup(cfg);
       const kind = KINDS[cfg.dir];
       if (kind?.purge) { try { await this.run(kind, await this.childStore(cfg), () => kind.purge()); } catch (e) { console.error('purge failed', cfg.botId, e?.message || e); } }
