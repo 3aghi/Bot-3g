@@ -17,8 +17,8 @@ const show = (q, text, markup) => editRich(q.message.chat.id, q.message.message_
 const ON = { running: '🟢 روشن', stopped: '⚪️ خاموش' };
 const isFactoryData = d => /^(newmenu|factory|mine|kind:|nb:|bp:|bt:|wal)/.test(d);
 
-export function kindsView() {
-  const ready = F.runnableKinds(), rows = [[b('{users} ساخت ربات ممبرگیر', 'kind:member13', 'success')]];
+export function kindsView(uid = 0) {
+  const ready = F.runnableKinds().filter(k => k.id !== 'multimanager' || isOwner(uid)), rows = [[b('{users} ساخت ربات ممبرگیر', 'kind:member13', 'success')]];
   const rest = ready.filter(k => k.id !== 'member13');
   for (let i = 0; i < rest.length; i += 2) rows.push(rest.slice(i, i + 2).map(k => b(k.name, `kind:${k.id}`, 'primary')));
   rows.push([b('{back} بازگشت', 'home')]);
@@ -87,7 +87,7 @@ export async function onFactoryCallback(query) {
   const ack = (text, alert = false) => api.answerCallbackQuery({ callback_query_id: query.id, ...(text ? { text, show_alert: alert } : {}) });
   try {
     if (data === 'wal') await show(query, ...(await walletView(uid)));
-    else if (data === 'newmenu' || data === 'factory') { await F.clearState(uid); await show(query, ...kindsView()); }
+    else if (data === 'newmenu' || data === 'factory') { await F.clearState(uid); await show(query, ...kindsView(uid)); }
     else if (data === 'mine') await show(query, ...(await mineView(uid)));
     else if (data.startsWith('kind:')) {
       const kind = findBotKind(data.slice(5));
