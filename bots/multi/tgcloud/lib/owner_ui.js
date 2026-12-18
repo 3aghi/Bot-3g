@@ -19,10 +19,9 @@ export async function ownerMenu() {
   const [tot, green, blue, red, linked] = [await n('SELECT COUNT(*) AS n FROM users WHERE allowed=1 OR until>0'),
     await n('SELECT COUNT(*) AS n FROM users WHERE allowed=1 AND (until=0 OR until>:t)'), await n('SELECT COUNT(*) AS n FROM users WHERE allowed=1 AND until>0 AND until<=:t'),
     await n('SELECT COUNT(*) AS n FROM users WHERE allowed=0 AND until>0'), await n("SELECT COUNT(*) AS n FROM selfs WHERE conn<>''")];
-  const pub = await flag('public');
   return [panel('⚙️ مدیریت چنداکانتی', [
     `📱 اکانت‌ها: <b>${tot}</b> · 🟢 فعال: <b>${green}</b> · 🔵 منقضی: <b>${blue}</b> · 🔴 خاموش: <b>${red}</b>`,
-    `🔗 متصل به Business: <b>${linked}</b> · حالت: <b>${pub ? '🌐 عمومی' : '🔒 خصوصی'}</b>`, '',
+    `🔗 اتصال Business: <b>${linked}</b> · دسترسی: <b>🔒 فقط مالک کارخانه</b>`, '',
     '📱 <b>اکانت‌ها</b> — فهرست؛ روشن/خاموش، اشتراک، پلن',
     '➕ <b>افزودن اکانت</b> — پلن ← مدت ← شماره ← کد',
     '🔎 <b>جستجوی کاربر</b> — با آیدی یا نام',
@@ -32,7 +31,7 @@ export async function ownerMenu() {
     '⚙️ <b>تنظیمات</b> — ادمین‌ها، پشتیبانی، اسکات گیفت',
     '🚀 <b>ابزار و هشدارها</b> — هشدار انقضا، گزارش، CSV، تمدید گروهی، ارسال به کاربران']),
   kb([btn('📱 اکانت‌ها', 's:ol:0'), btn('➕ افزودن اکانت', 's:oa', 'success')], [btn('🔎 جستجوی کاربر', 's:ou'), btn('🏷 پلن‌ها', 's:op')],
-    [btn('🥰 استخر ری‌اکشن بازار', 's:rxp'), btn('📊 آمار و لاگ', 's:stats')], [btn('⚙️ تنظیمات', 's:set'), btn('🚀 ابزار و هشدارها', 's:otl')], [btn('💎 Gram (ارز و فروش)', 'g:cfg', 'success'), btn(pub ? '🔒 خصوصی کن' : '🌐 عمومی کن', 's:pub')], [btn('🏠 پنل کاربری', 's:home')])];
+    [btn('🥰 استخر ری‌اکشن بازار', 's:rxp'), btn('📊 آمار و لاگ', 's:stats')], [btn('⚙️ تنظیمات', 's:set'), btn('🚀 ابزار و هشدارها', 's:otl')], [btn('💎 Gram (ارز و فروش)', 'g:cfg', 'success')], [btn('🏠 پنل کاربری', 's:home')])];
 }
 export async function listView(page = 0) {
   const rows = await all('SELECT uid,name,allowed,until,tier FROM users WHERE allowed=1 OR until>0 ORDER BY allowed DESC, until DESC, ts DESC LIMIT :l OFFSET :o', { l: PAGE + 1, o: page * PAGE });
