@@ -47,7 +47,7 @@ async function runCmd(ctx, c) {
   if (key === 'help') return rep(HELP, 0);
   if (key === 'panel') { const [t, m] = await homeView(chat); return reply(chat, t, { markup: m, autoDelete: 0, thread: ctx.thread }); }
   if (key === 'stats') { const { VIEWS } = await import('./gm_panel.js'); const [t, m] = await VIEWS.st(chat); return reply(chat, t, { markup: m, autoDelete: 0, thread: ctx.thread }); }
-  if (key === 'rules') return rep(ctx.s.rules_text ? `📜 <b>قوانین گروه</b>\n\n${ctx.s.rules_text}` : 'هنوز قوانینی ثبت نشده.', 0);
+  if (key === 'rules') return rep(ctx.s.rules_text ? `📜 <b>قوانین گروه</b>\n\n${esc(ctx.s.rules_text)}` : 'هنوز قوانینی ثبت نشده.', 0);
   if (key === 'setrules') { if (!rest) return rep('مثال: <code>تنظیم قوانین متن قوانین</code>', 15); await setGs(chat, { rules_text: (ctx.m.reply_to_message?.text && !bare ? ctx.m.reply_to_message.text : rest).slice(0, 3500) }); return rep('✅ قوانین ثبت شد.', 10); }
   if (key === 'lock' || key === 'unlock') {
     const k = LOCKMAP[normalize(bare)] || LOCKMAP[normalize(c.args[0] || '')];

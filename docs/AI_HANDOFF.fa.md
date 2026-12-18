@@ -551,3 +551,15 @@
 - شروع: `cd node-host && npm install && node run.mjs` (یا `npm --prefix node-host install && node node-host/run.mjs`).
 - هنوز انجام نشده: انتخاب سرور برای هر ربات در `tgcloud/lib/host_remote.js` (الان فقط یک HOST_URL ثابت).
 - fadehost رایگان: یک اپ، ۲۵۶MB، خواب بعد از بیکاری، سقف ترافیک ۱GB/روز؛ Starter ($3) همیشه روشن و ۱GB است. اتصال MCP: https://api.fadehost.com/mcp.
+
+## ممیزی پیش از انتشار (Claude Sonnet 5.5، ۱۳۸۵-۰۹-۲۷ / 2026-12-18)
+درست‌شده: رزرو اتمی سهم آگهی استارز ممبرگیر (جلوگیری از پرداخت بیش از استخر)، چرخ‌بخت اتمی، اطلاع به مالک وقتی برگشت پول ری‌اکشن/بیلبورد شکست خورد، escape متن قوانین/خوشامد groupmgr.
+باز (تصمیم مالک/کار بعدی):
+1. `host_remote.js` کلید HOST_KEY داخل مخزن (مخزن باید خصوصی بماند؛ بهتر: Secret + چرخش کلید). `MASTER_KEY` در Cloudflare اجباری شود.
+2. TON بدون ممیمو: اعتبار با آدرس فرستنده/intent بدون اثبات مالکیت (ton_proof) قابل سوءاستفاده است (آدرس صرافی/آدرس دیگران ثبت شود).
+3. رفرال ۱۰٪ روی هر واریز از «هیچ» ساخته می‌شود (سوءاستفاده با دو اکانت).
+4. بازگشت پول boost/wide/linkdoni با `wideCredit` (hold=0) → دور زدن قفل ۲۱ روزهٔ استارز.
+5. ری‌اکشن اتومات (rx_auto) و کمپین گسترده و سفارش ممبرگیر بدون عرضه: لغو/انقضا/بازگشت ندارند (`order_expiry_minutes` پیش‌فرض ۰).
+6. پنجرهٔ replay اعتبار initData ۲۴ ساعت است؛ برای مسیرهای پولی کوتاه‌تر شود.
+7. چک‌های ثبت بعد از spend (checks، pvp، member createOrder) بدون try/catch+refund؛ TON polling فقط ۶۰ تراکنش.
+8. بخش‌های تأییدنشده روی تلگرام واقعی: Business، channel_post/chat_member/removed_chat_boost، sendReaction، ورود اکانت، کیف پول TON.

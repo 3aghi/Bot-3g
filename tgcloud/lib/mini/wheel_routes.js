@@ -103,8 +103,8 @@ async function grant(uid, p) {
     const [r] = await ret('UPDATE mk_wheel_state SET star_micro=star_micro+:m WHERE user_id=:u RETURNING star_micro', { m: STAR_MICRO, u: uid });
     const whole = Math.floor(Number(r.star_micro) / STAR_FULL);
     if (whole > 0) {
-      await run('UPDATE mk_wheel_state SET star_micro=star_micro-:d WHERE user_id=:u', { d: whole * STAR_FULL, u: uid });
-      try { await W.wideCredit(uid, 'stars', whole, 'wheel', 'جایزهٔ چرخش روزانه', 'wheel_win'); }
+      const got = await ret('UPDATE mk_wheel_state SET star_micro=star_micro-:d WHERE user_id=:u AND star_micro>=:d RETURNING user_id', { d: whole * STAR_FULL, u: uid });
+      if (got.length) try { await W.wideCredit(uid, 'stars', whole, 'wheel', 'جایزهٔ چرخش روزانه', 'wheel_win'); }
       catch (e) { await run('UPDATE mk_wheel_state SET star_micro=star_micro+:d WHERE user_id=:u', { d: whole * STAR_FULL, u: uid }); throw e; }
     }
     const b = await W.balances(uid), tot = b.stars + Number(await get('SELECT star_micro FROM mk_wheel_state WHERE user_id=:u', { u: uid }).then(x => x?.star_micro || 0)) / STAR_FULL;

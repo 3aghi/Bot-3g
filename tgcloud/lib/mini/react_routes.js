@@ -45,7 +45,7 @@ export async function reactProbe(ctx, _q, b) {
 }
 
 async function refundPart(uid, cur, used, amt) {
-  if (amt > 0) { try { await W.refund(uid, cur, R.takeFrom(used, amt)); } catch { /* مالک دستی */ } }
+  if (amt > 0) { try { await W.refund(uid, cur, R.takeFrom(used, amt)); } catch (e) { console.error('rx refund failed', uid, cur, amt, e?.message || e); try { await tell(OWNER, `⚠️ برگشت پول ری‌اکشن ناموفق بود: کاربر ${uid} — ${amt} ${cur}. دستی برگردان.`); } catch { /* ثبت لاگ شد */ } } }
 }
 const logOrder = (uid, title, cur, amount, field, status, result) => ret("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at,done_at) VALUES(:u,0,0,:t,:c,:a,:f,:s,:r,'[]',:at,:at) RETURNING *",
   { u: uid, t: title, c: cur, a: amount, f: field, s: status, r: result, at: nowIso() });

@@ -47,10 +47,13 @@ export async function starCheckPay(aid, uid) {
   const pr = await useAccount('paidReactors', { chat: ch, msg: a.message_id }); if (!pr.ok) return { code: 'retry', error: pr.error };
   const donated = Number(pr.r.users?.[String(uid)] || 0), give = Math.min(donated, a.stars - a.claimed); if (give <= 0) return { code: 'none', anonymous: pr.r.anonymous || 0 };
   const t = now(), amount = Math.round(give * a.reward * 1e6) / 1e6;
-  if (old) { if (!(await all("UPDATE star_claims SET stars=:g,paid_stars=:g,status='paid',paid_at=:t WHERE id=:i AND status!='paid' RETURNING id", { g: give, t, i: old.id })).length) return { code: 'already', paid_stars: old.paid_stars }; }
-  else if (!(await all('INSERT OR IGNORE INTO star_claims(k,ad_id,user_id,stars,paid_stars,status,created_at,expires_at,paid_at) VALUES(:k,:a,:u,:g,:g,\'paid\',:t,:t,:t) RETURNING id', { k: `${aid}:${uid}`, a: aid, u: uid, g: give, t })).length) return { code: 'already', paid_stars: give };
+  // رزرو اتمی سهم از استخر؛ دو نفر هم‌زمان نمی‌توانند بیشتر از استخر بگیرند
+  if (!(await all('UPDATE star_ads SET claimed=claimed+:g WHERE id=:i AND claimed+:g<=stars RETURNING id', { g: give, i: aid })).length) return { code: 'none', anonymous: pr.r.anonymous || 0 };
+  const release = () => run('UPDATE star_ads SET claimed=claimed-:g WHERE id=:i', { g: give, i: aid });
+  if (old) { if (!(await all("UPDATE star_claims SET stars=:g,paid_stars=:g,status='paid',paid_at=:t WHERE id=:i AND status!='paid' RETURNING id", { g: give, t, i: old.id })).length) { await release(); return { code: 'already', paid_stars: old.paid_stars }; } }
+  else if (!(await all('INSERT OR IGNORE INTO star_claims(k,ad_id,user_id,stars,paid_stars,status,created_at,expires_at,paid_at) VALUES(:k,:a,:u,:g,:g,\'paid\',:t,:t,:t) RETURNING id', { k: `${aid}:${uid}`, a: aid, u: uid, g: give, t })).length) { await release(); return { code: 'already', paid_stars: give }; }
   await addBal(uid, amount, 'star_earning', `${aid}:${give}`); const bonus = await C.applyBonus(uid, amount, `star:${aid}`);
-  await run('UPDATE star_ads SET claimed=claimed+:g WHERE id=:i', { g: give, i: aid }); const f = await starRow(aid); let done = false;
+  const f = await starRow(aid); let done = false;
   if (f.claimed >= f.stars) done = (await all("UPDATE star_ads SET status='done',closed_at=:t WHERE id=:i AND status='open' RETURNING id", { t, i: aid })).length > 0;
   if (done) await send(a.owner_id, `✅ آگهی استارز <b>#${aid}</b> برای «${esc(a.chat_title)}» کامل شد (${a.stars}/${a.stars}).`);
   await pushStarCard(aid); return { code: 'paid', give, amount, bonus, done, ad: a };

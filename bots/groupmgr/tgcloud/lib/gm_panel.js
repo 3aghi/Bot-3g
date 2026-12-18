@@ -30,7 +30,7 @@ async function secView(chat) {
 }
 async function welcomeView(chat) {
   const w = (await get('SELECT * FROM welcome WHERE chat_id=:c', { c: chat })) || { enabled: 0, text: null, auto_delete_seconds: 0 };
-  return [`👋 <b>خوشامد</b>\n\nوضعیت: ${w.enabled ? '🟢 روشن' : '🔴 خاموش'}\nمتن فعلی:\n<blockquote>${w.text || DEFAULT_WELCOME}</blockquote>\nتغییر متن (ریپلای روی عکس/ویدیو هم رسانه را ثبت می‌کند):\n<code>تنظیم خوشامد متن شما</code>\n\nمتغیرها:\n` + Object.entries(VARIABLES).map(([k, v]) => `<code>${k}</code> — ${v}`).join('\n'),
+  return [`👋 <b>خوشامد</b>\n\nوضعیت: ${w.enabled ? '🟢 روشن' : '🔴 خاموش'}\nمتن فعلی:\n<blockquote>${esc(w.text || DEFAULT_WELCOME)}</blockquote>\nتغییر متن (ریپلای روی عکس/ویدیو هم رسانه را ثبت می‌کند):\n<code>تنظیم خوشامد متن شما</code>\n\nمتغیرها:\n` + Object.entries(VARIABLES).map(([k, v]) => `<code>${k}</code> — ${v}`).join('\n'),
     K([B(`${onoff(w.enabled)} خوشامد`, 'g:w:t', w.enabled ? 'success' : 'danger')], [B(`🗑 حذف خودکار: ${w.auto_delete_seconds ? faDigits(w.auto_delete_seconds) + ' ثانیه' : 'خاموش'}`, 'g:w:ad')], [B('♻️ متن پیش‌فرض', 'g:w:d')], [BACK()])];
 }
 async function joinView(chat) {

@@ -1,7 +1,7 @@
 // Billboards on the Mini App home and paid market rentals.
 import * as W from '../wallet/core.js';
 import { all, get, run, epoch } from '../wallet/sql.js';
-import { guard, ownerOnly, err, audit, OWNER } from './guard.js';
+import { guard, ownerOnly, err, audit, tell, OWNER } from './guard.js';
 
 const TERMS = new Set([1, 7, 30, 90]);
 const CURRENCIES = ['stars', 'ton'];
@@ -120,7 +120,7 @@ export async function billboardRent(ctx, _q, b) {
       VALUES(:u,:title,:image,:target,:days,:cur,:amount,'active',:start,:end,:created)`,
       { u: String(uid), title: String(b.title || '').trim().slice(0, 80), image, target, days, cur, amount, start: t, end: t + days * 86400, created: t });
   } catch (e) {
-    if (Number(uid) !== Number(OWNER)) await W.marketPay(OWNER, uid, cur, amount, 'برگشت اجارهٔ ناموفق بیلبورد');
+    if (Number(uid) !== Number(OWNER)) { const okp = await W.marketPay(OWNER, uid, cur, amount, 'برگشت اجارهٔ ناموفق بیلبورد'); if (!okp) await tell(OWNER, `⚠️ برگشت اجارهٔ بیلبورد انجام نشد: کاربر ${uid} — ${amount} ${cur}. دستی برگردان.`).catch(() => {}); }
     console.error('billboard rent failed', e?.message || e);
     err('ثبت اجاره ناموفق بود؛ مبلغ برگشت.');
   }
