@@ -53,6 +53,7 @@ export async function ensureDailyMissions(uid){
 export async function progressMissions(uid,event,amount=1){
   const n=Math.max(0,Math.min(100000,Math.trunc(Number(amount)||0)));if(!n)return false;
   const aliases=['daily_login','work','saqi_collect','farm_sell','factory_collect'].includes(event)?['money']:[];
+  if(event==='social')aliases.push('girlfriend');
   const events=[event,...aliases,...(event==='farm_sell'?['sell']:[])];
   for(let attempt=0;attempt<5;attempt++){
     const u=await readUser(uid);if(!u)return false;
