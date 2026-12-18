@@ -48,7 +48,9 @@ export async function factoryView(uid,name='بازیکن'){
  }else if(level===0&&playerLevel<10){
   lines.push('🔒 کارخانه در سطح ۱۰ باز می‌شود.',`سطح فعلی تو: ${playerLevel}`,'پس از بازشدن، ساخت اولیه ۲۰۰۰ پول و یک ساعت زمان می‌خواهد.');
  }else{
-  lines.push(`⭐ سطح کارخانه: <b>${level}</b>`,`⚙️ درآمد: <b>${level*10}</b> پول در ساعت`,`💰 درآمد آماده: <b>${unclaimed.toLocaleString('en-US')}/${cap.toLocaleString('en-US')}</b>`,`⬆️ هزینه ارتقای بعدی: ${costFor(level).toLocaleString('en-US')} پول`,`⏱ زمان ارتقای بعدی: ${timeFor(level)} ثانیه`);
+  if(level===0)lines.push('🏭 کارخانه هنوز ساخته نشده است.','ساخت اولیه: ۲٬۰۰۰ پول و ۱ ساعت زمان.');
+  else lines.push(`⭐ سطح کارخانه: <b>${level}</b>`,`⚙️ درآمد: <b>${level*10}</b> پول در ساعت`,`💰 درآمد آماده: <b>${unclaimed.toLocaleString('en-US')}/${cap.toLocaleString('en-US')}</b>`);
+  if(level>0)lines.push(`⬆️ هزینه ارتقای بعدی: ${costFor(level).toLocaleString('en-US')} پول`,`⏱ زمان ارتقای بعدی: ${timeFor(level)} ثانیه`);
   if(unclaimed>0)rows.push([btn(`💵 برداشت ${unclaimed.toLocaleString('en-US')} پول`,`fc:${uid}:collect`,'success')]);
   rows.push([btn(level===0?'🏗 ساخت کارخانه (۲۰۰۰ پول)':'⬆️ ارتقای کارخانه',`fc:${uid}:build`,'primary')]);
  }
