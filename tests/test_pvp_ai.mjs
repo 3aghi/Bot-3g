@@ -37,5 +37,4 @@ saved.engine.over=true;saved.engine.winner=0;saved.engine.reason='test_human_win
 live=await P.state(B,'tank');assert.equal(live.me.status,'done');assert.equal(live.me.result,'win');
 assert.equal((await W.balances(B)).stars,108);assert.equal((await W.balances(OWNER)).stars,2);
 assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),2);
-const row=await W.get?.('SELECT status FROM pvp_matches WHERE id=:id',{id:second.mid});
 console.log('PVP AI: queue matchmaking, chess turn, persistent brain state, human/bot settlement and PnL OK');
