@@ -6,6 +6,7 @@ import * as W from '../tgcloud/lib/wallet/core.js';
 import {epoch,run} from '../tgcloud/lib/wallet/sql.js';
 import * as P from '../tgcloud/lib/mini/pvp_engine.js';
 import {makeBrain} from '../tgcloud/lib/mini/pvp_ai.js';
+import {adminAiGet} from '../tgcloud/lib/mini/pvp_admin.js';
 import {BombGame} from '../tgcloud/lib/mini/pvp_bomb.js';
 import {TankGame} from '../tgcloud/lib/mini/pvp_tank.js';
 const path='/tmp/saghi-pvp-ai.db';for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);openDb(path);
@@ -18,7 +19,7 @@ async function queueFor(uid,game){
  const q=await P.join(uid,'Player'+uid,game,'stars');assert.equal(q.status,'queued');
  const raw=await W.setting('pvp_q_'+uid,'{}'),meta=JSON.parse(raw);meta.botAt=epoch()-1;await W.setSetting('pvp_q_'+uid,JSON.stringify(meta));
  const state=await P.state(uid,game);assert.equal(state.me.status,'playing');assert.equal(state.me.names[1],'حریف هوشمند');
- const stored=JSON.parse(await W.setting('pvp_match_'+q.mid,'{}'));assert.equal(stored.ents[1].bot,true);assert.ok(stored.ents[1].used.length,'AI entry must be backed by owner wallet lots');assert.ok(stored.brains['1']);return {mid:q.mid,state:stored};
+ const stored=JSON.parse(await W.setting('pvp_match_'+q.mid,'{}'));assert.equal(stored.ents[1].bot,true);assert.ok(stored.ents[1].used.length,'AI entry must be backed by owner wallet lots');assert.ok(stored.brains['1']);const admin=await adminAiGet();assert.equal(admin.bots.find(b=>b.id===1).busy,true);return {mid:q.mid,state:stored};
 }
 // Bomb and tank brains are ticked by their deterministic simulation clocks.
 {
@@ -45,6 +46,7 @@ assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),10);
 await run('DROP TRIGGER fail_ai_finalize');
 live=await P.state(A,'chess');assert.equal(live.me.status,'done');assert.equal(live.me.result,'lose');
 assert.equal((await W.balances(A)).stars,90);assert.equal((await W.balances(OWNER)).stars,1010);assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),10,'AI PnL must not double count when finalization retries');
+assert.equal((await adminAiGet()).bots.find(b=>b.id===1).busy,false,'finished AI opponent must no longer appear busy');
 
 // Human win pays the combined pot once, applies the configured tax and records AI loss.
 const second=await queueFor(B,'tank');
