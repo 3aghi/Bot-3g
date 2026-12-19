@@ -80,7 +80,9 @@ async function aiMatch(now){
    const bot=bots.find(x=>!busy.has(x.id)&&x.games.includes(game));if(!bot)continue;
    const ownerUid=Number(W.OWNER_ID||0);if(!ownerUid||Number(row.p1)===ownerUid)continue;
    const ownerUsed=await W.spend(ownerUid,row.cur1,Number(row.stake1),'ورودی حریف هوشمند','pvp_ai');if(!ownerUsed)continue;
-   const botUid=-bot.id,claimed=await ret("UPDATE pvp_matches SET status='active',p2=:b,cur2=cur1,stake2=stake1,used2=:used WHERE id=:id AND status='queued' AND p2 IS NULL RETURNING *",{b:botUid,used:j(ownerUsed),id:row.id});
+   const botUid=-bot.id;let claimed;
+   try{claimed=await ret("UPDATE pvp_matches SET status='active',p2=:b,cur2=cur1,stake2=stake1,used2=:used WHERE id=:id AND status='queued' AND p2 IS NULL RETURNING *",{b:botUid,used:j(ownerUsed),id:row.id});}
+   catch(e){await W.pvpRefund(row.id,ownerUid,row.cur1,ownerUsed);throw e;}
    if(!claimed.length){await W.pvpRefund(row.id,ownerUid,row.cur1,ownerUsed);continue;}
    const ent={uid:Number(row.p1),name:clean(q.name),cur:row.cur1,stake:Number(row.stake1),used:parse(row.used1,[])};
    const ai={uid:botUid,walletUid:ownerUid,name:bot.name,cur:row.cur1,stake:Number(row.stake1),used:ownerUsed,bot:true,bid:bot.id,skill:bot.skill,acc:bot.acc};
