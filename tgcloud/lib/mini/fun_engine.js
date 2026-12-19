@@ -106,7 +106,7 @@ async function stateUnsafe(uid,nowSec=Date.now()/1000){
   const ph=phase(r,nowSec);Object.assign(out,{phase:ph,round:r.id,hash:r.hash,bet_end:Math.floor(r.t_fly*1000),fly_start:Math.floor(r.t_fly*1000),next_at:Math.floor(r.t_next*1000)});
   if(ph==='flying')out.mult=floor2(multAt(nowSec-r.t_fly));
   if(ph==='crashed')Object.assign(out,{crash:r.crash,seed:r.seed,mult:r.crash});
-  const rows=Object.entries(r.bets||{}).map(([id,b])=>{let status='live',profit=null;if(b.cash!==null){status='won';profit=Math.floor(b.amount*b.cash)-b.amount;}else if(ph==='crashed'||r.settled){status='lost';profit=-b.amount;}return {name:b.name,amount:b.amount,cash:b.cash,status,profit,me:Number(id)===uid};});
+  const rows=Object.entries(r.bets||{}).map(([id,b])=>{let status='live',profit=null;if(b.refund){status='refunded';profit=0;}else if(b.cash!==null){status='won';profit=Math.floor(b.amount*b.cash)-b.amount;}else if(ph==='crashed'||r.settled){status='lost';profit=-b.amount;}return {name:b.name,amount:b.amount,cash:b.cash,status,profit,me:Number(id)===uid};});
   rows.sort((a,b)=>b.amount-a.amount);out.bets=rows.slice(0,40);out.bettors=rows.length;
   if(uid!==undefined&&r.bets?.[String(uid)]){const b=r.bets[String(uid)];out.my={amount:b.amount,cash:b.cash,auto:b.auto};}
   if(uid!==undefined&&s.next_q?.[String(uid)]){const q=s.next_q[String(uid)];out.next={amount:q.amount,auto:q.auto};}
