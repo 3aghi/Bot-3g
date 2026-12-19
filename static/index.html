@@ -1466,7 +1466,7 @@ function coverHTML(g,title){const im=COVER_IMG[g];
 /* ───── جوین اجباری ───── */
 function vGate(gt){const ch=gt.channels||[];let h=hero("سرگرمی","برای ورود چند شرط ساده داریم",false,"gamepad");
  h+='<div class="card" style="margin-top:14px">';
- ch.forEach(c=>{h+='<div class="row"><span class="gk '+(c.joined?"ok":"no")+'">'+I(c.joined?"check-c":"x-c")+'عضو کانال '+esc(c.ref.startsWith("@")?c.ref:"اجباری")+'</span>'+(c.joined?'':'<button class="btn sm" data-a="gateOpen" data-v="'+esc(c.url||"")+'">'+I("link")+'عضو شو</button>')+'</div>'});
+ ch.forEach(c=>{h+='<div class="row"><span class="gk '+(c.joined?"ok":"no")+'">'+I(c.joined?"check-c":"x-c")+'عضو کانال '+esc(c.ref.startsWith("@")?c.ref:"اجباری")+'</span>'+(c.joined?'':(c.url?'<button class="btn sm" data-a="gateOpen" data-v="'+esc(c.url)+'">'+I("link")+'عضو شو</button>':''))+'</div>';if(c.error)h+='<small class="muted" style="display:block;margin:4px 0 10px">بررسی عضویت از تلگرام ناموفق بود؛ چند لحظه بعد دوباره تلاش کن.</small>';else if(!c.joined&&!c.url)h+='<small class="muted" style="display:block;margin:4px 0 10px">لینک دعوت این کانال توسط مالک تنظیم نشده است.</small>';});
  if(gt.tag)h+='<div class="row"><span class="gk '+(gt.tag_ok?"ok":"no")+'">'+I(gt.tag_ok?"check-c":"x-c")+'تگ <b dir="ltr">'+esc(gt.tag)+'</b> در نام</span></div>';
  if(gt.tag&&!gt.tag_ok)h+='<small class="muted" style="display:block;margin:8px 0">تلگرام ← تنظیمات ← ویرایش پروفایل ← در «نام» یا «نام خانوادگی» عبارت <b dir="ltr">'+esc(gt.tag)+'</b> را اضافه کن. بعد دکمهٔ «بررسی دوباره» را بزن.</small>';
  h+='<button class="btn full" style="margin-top:10px" data-a="gateCheck">'+I("refresh")+'بررسی دوباره</button></div>';
