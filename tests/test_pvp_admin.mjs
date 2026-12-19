@@ -24,7 +24,7 @@ assert.equal(ai.bots.length,1);assert.deepEqual(ai.bots[0].games,['duel','chess'
 ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'delete',id:1});assert.equal(ai.bots.length,0);
 await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'settings',on:true,wait_min:5,wait_max:14}),/حداقل یک حریف فعال/);
 ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'save',name:'حریف فعال',skill:60,acc:70,games:['duel']});
-await run(\"CREATE TRIGGER fail_ai_settings BEFORE UPDATE ON mk_settings WHEN NEW.key='pvp_ai_wait_max' AND NEW.value='2' BEGIN SELECT RAISE(ABORT,'temporary admin settings failure'); END\");
+await run("CREATE TRIGGER fail_ai_settings BEFORE UPDATE ON mk_settings WHEN NEW.key='pvp_ai_wait_max' AND NEW.value='2' BEGIN SELECT RAISE(ABORT,'temporary admin settings failure'); END");
 await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'settings',on:true,wait_min:1,wait_max:2}),/temporary admin settings failure/);
 ai=await call(OWNER,'GET','/api/mini/admin/pvp/ai');assert.equal(ai.on,false);assert.equal(ai.wait_min,'5');assert.equal(ai.wait_max,'14','multi-setting admin changes must roll back together');
 await run('DROP TRIGGER fail_ai_settings');
