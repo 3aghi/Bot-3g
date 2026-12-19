@@ -91,5 +91,5 @@ assert.equal(st.coins,900);assert.equal(st.bets.find(x=>x.me).status,'lost');ass
 await resetEvent();t0=Date.now()/1000+400;st=await F.funState(USER,t0);
 await F.funBet(USER,{first_name:'Tester'},{amount:'100'},t0);
 await F.funAdminPost('toggle',{on:false});
-st=await F.funState(USER,t0+1);assert.equal(st.enabled,false);assert.equal(st.coins,1000);assert.equal(st.phase,'off');
+st=await F.funState(USER,t0+1);assert.equal(st.enabled,false);assert.equal(st.coins,1000);assert.equal(st.phase,'off');assert.equal(st.refund.amount,100,'the disabled game must show the exact refunded stake');
 console.log('Fun engine: deterministic crash, auto/manual payout, retry-safe rollback, loss and forced refund OK');
