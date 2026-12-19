@@ -38,7 +38,8 @@ async function gateState(){return gateAdminState();}
 export async function adminGet(){await ensure();return {games:await gameState(),sys:await sysState(),gate:await gateState()};}
 export async function adminAiGet(){
  await ensure();const pnlraw={stars:num(await raw('pvp_ai_pnl_stars'),0),ton:num(await raw('pvp_ai_pnl_ton'),0)};
- return {on:false,configured_on:await raw('pvp_ai_on')==='1',wait_min:await raw('pvp_ai_wait_min'),wait_max:await raw('pvp_ai_wait_max'),bots:parseBots(await raw('pvp_ai_bots')).map(b=>({...b,busy:false})),pnl:{stars:fmt('stars',pnlraw.stars),ton:fmt('ton',pnlraw.ton)},pnl_raw:pnlraw,games:Object.fromEntries(Object.entries(GAMES).map(([k,v])=>[k,v.title]))};
+ const configuredOn=await raw('pvp_ai_on')==='1';
+  return {on:configuredOn,configured_on:configuredOn,wait_min:await raw('pvp_ai_wait_min'),wait_max:await raw('pvp_ai_wait_max'),bots:parseBots(await raw('pvp_ai_bots')).map(b=>({...b,busy:false})),pnl:{stars:fmt('stars',pnlraw.stars),ton:fmt('ton',pnlraw.ton)},pnl_raw:pnlraw,games:Object.fromEntries(Object.entries(GAMES).map(([k,v])=>[k,v.title]))};
 }
 function numeric(d,k,lo,hi,integer=false){if(d[k]===undefined||String(d[k]).trim()==='')return null;const n=Number(String(d[k]).replace(',','.'));if(!Number.isFinite(n)||n<lo||n>hi||(integer&&!Number.isInteger(n)))throw new Error('مقدار '+k+' نامعتبر است؛ باید بین '+lo+' و '+hi+' باشد.');return n;}
 export async function adminPost(uid,d){
@@ -67,7 +68,7 @@ export async function adminAiPost(uid,d){
  if(action==='settings'){
   const lo=numeric(d,'wait_min',1,120),hi=numeric(d,'wait_max',1,120);
   if(lo===null||hi===null||lo>hi)throw new Error('زمان انتظار باید بین ۱ تا ۱۲۰ ثانیه و کمینه ≤ بیشینه باشد.');
-  if(d.on)throw new Error('موتور بازی‌ها و هوش مصنوعی هنوز کامل منتقل نشده؛ فعلاً روشن‌کردن حریف‌های هوشمند مجاز نیست.');await W.setSetting('pvp_ai_on','0');await W.setSetting('pvp_ai_wait_min',String(lo));await W.setSetting('pvp_ai_wait_max',String(hi));
+  if(d.on&&!parseBots(await raw('pvp_ai_bots')).some(b=>b.on&&b.games.length))throw new Error('برای روشن‌کردن حریف هوشمند، حداقل یک حریف فعال با یک بازی انتخاب‌شده بساز.');await W.setSetting('pvp_ai_on',d.on?'1':'0');await W.setSetting('pvp_ai_wait_min',String(lo));await W.setSetting('pvp_ai_wait_max',String(hi));
  }else if(action==='save'){
   const name=String(d.name||'').trim();if(name.length<2)throw new Error('نام حریف را بنویس (مثل یک کاربر واقعی).');
   const skill=numeric(d,'skill',0,100,true),acc=numeric(d,'acc',0,100,true);if(skill===null||acc===null)throw new Error('درصد هوش و دقت را عدد بده.');
