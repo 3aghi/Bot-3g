@@ -1594,7 +1594,7 @@ function funFrame(){FUN_RAF=requestAnimationFrame(funFrame);const r=S.fun;if(!(S
 function betFields(id){return '<div class="betbar"><input id="'+id+'amt" inputmode="numeric" placeholder="مبلغ شرط (سکه)" value="'+esc(S.funAmt||"")+'"><input id="'+id+'auto" inputmode="decimal" dir="ltr" placeholder="برداشت خودکار ×" value="'+esc(S.funAuto||"")+'" style="width:130px"></div><div class="chips">'+[10,50,100,500].map(x=>'<button class="chip" data-a="funAmt" data-v="'+x+'">'+fa(x)+'</button>').join("")+'<button class="chip" data-a="funAmt" data-v="max">همه</button></div>'}
 function vCrash(){const r=S.fun;if(!r){funStart();return hero("انفجار","در حال اتصال…",false,"burst")+skel(3)}
  if(!FUN_T)funStart();
- if(!r.enabled)return hero("سرگرمی","فعلاً خاموش است؛ به‌زودی دوباره باز می‌شود.",false,"burst")+'<div class="card">'+empty("burst","انفجار الان فعال نیست.")+'</div>';
+ if(!r.enabled)return hero("سرگرمی","فعلاً خاموش است؛ به‌زودی دوباره باز می‌شود.",false,"burst")+'<div class="card">'+(r.refund?note("بازی متوقف شد؛ شرط "+fa(r.refund.amount)+" سکه در راند "+fa(r.refund.round)+" کامل به کیف سرگرمی برگشت.",0,"check-c"):empty("burst","انفجار الان فعال نیست."))+'</div>';
  const ph=r.phase,my=r.my;
  let h='<div class="flex" style="justify-content:space-between;margin:6px 0"><b style="font-size:18px">'+I("burst")+' انفجار</b><span class="coins">'+I("coins")+fa(r.coins||0)+' سکه</span></div>';
  h+='<div class="crash '+ph+(ph==="crashed"?" bust":"")+'"><div class="rk" id="frk" data-k="'+(ph==="crashed"?"b":"r")+'">'+I(ph==="crashed"?"burst":"rocket","xl")+'</div><div class="mult" id="fm">×1.00</div><div class="sub2">'+(ph==="betting"?"شرط‌بندی باز است":ph==="flying"?"موشک در حال پرواز":"ترکید! راند بعدی به‌زودی")+'</div></div>';
