@@ -13,6 +13,7 @@
 import { all, get, now, tehranDay, esc, panel, btn, kb } from './kit.js';
 import { progressMissions } from './missions.js';
 import { recordClanEvent } from './clans.js';
+import { bumpWorld } from './league_core.js';
 
 import { LEVEL_XP } from './progression_rules.js';
 export { LEVEL_XP };
@@ -93,6 +94,7 @@ export async function recordActivity(uid,event,amount=1,xp=0){
     await all('INSERT INTO kv(k,v,until) VALUES(:k,:v,0) ON CONFLICT(k) DO UPDATE SET v=CAST(CAST(kv.v AS INTEGER)+:n AS TEXT),until=0',{k:key,v:String(n),n});
   }
   await progressMissions(uid,event,n);
+  if(n>0)await bumpWorld(uid,n);
   if(gain>0) await progressMissions(uid,'xp',gain);
   return rows[0];
 }
