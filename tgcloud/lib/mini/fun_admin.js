@@ -31,12 +31,12 @@ async function gateCheck(uid,u,force=false){
  if(cached&&!force&&now-cached.at<(cached.value.ok?45000:6000))return cached.value;
  const checked=[];
  for(const ch of channels){let joined=true;try{
-  const ref=/^-?\\d+$/.test(ch.ref)?Number(ch.ref):ch.ref;
+  const ref=/^-?\d+$/.test(ch.ref)?Number(ch.ref):ch.ref;
   const m=await api.getChatMember({chat_id:ref,user_id:uid});
   const st=typeof m.status==='object'?(m.status.value||''):m.status;
   joined=['creator','administrator','member'].includes(st)||(st==='restricted'&&!!m.is_member);delete gateErrors[ch.ref];
- }catch(e){joined=true;gateErrors[ch.ref]=String(e?.name||'TelegramApiError');}
- checked.push({...ch,joined});
+ }catch(e){joined=false;gateErrors[ch.ref]=String(e?.name||'TelegramApiError');}
+ checked.push({...ch,joined,error:joined?'':(gateErrors[ch.ref]||'')});
  }
  let tag_ok=tagOk(tag,u);
  if(!tag_ok){try{const ch=await api.getChat({chat_id:uid});tag_ok=tagOk(tag,ch);}catch{}}
@@ -47,7 +47,7 @@ export async function checkGate(uid,u,force=false){return gateCheck(uid,u,force)
 export async function gateAdminState(){
  return {channels:await setting('fun_gate_channels'),tag:await setting('fun_gate_tag'),errors:{...gateErrors}};
 }
-const blocked=g=>'برای ورود به سرگرمی: '+[g.channels?.some(x=>!x.joined)?'عضو کانال‌های اجباری شو':'',g.tag&&!g.tag_ok?'تگ '+g.tag+' را در نام اکانتت بگذار':''].filter(Boolean).join(' و ')+'.';
+const blocked=g=>g.channels?.some(x=>x.error)?'بررسی عضویت کانال از سمت تلگرام ناموفق بود؛ چند لحظه صبر کن و «بررسی دوباره» را بزن. اگر ادامه داشت، به پشتیبانی پیام بده.':'برای ورود به سرگرمی: '+[g.channels?.some(x=>!x.joined)?'عضو کانال‌های اجباری شو':'',g.tag&&!g.tag_ok?'تگ '+g.tag+' را در نام اکانتت بگذار':''].filter(Boolean).join(' و ')+'.';
 async function gated(uid,u){const g=await gateCheck(uid,u);if(!g.ok)err(blocked(g),403);return g;}
 export async function funStateRoute(ctx){const {u,uid}=await guard(ctx);const g=await gateCheck(uid,u);if(!g.ok)return {enabled:(await setting('fun_enabled','0'))==='1',blocked:true,phase:'off',bets:[],history:[],gate:g};return funState(uid);}
 export async function funBetRoute(ctx,_q,b){const {u,uid}=await guard(ctx,false);await gated(uid,u);if(!await rate(uid))err('درخواست‌ها زیاد است؛ کمی صبر کن.',429);try{return await funBet(uid,u,b);}catch(e){err(e.message);}}

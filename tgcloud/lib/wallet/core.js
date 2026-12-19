@@ -566,6 +566,91 @@ export async function pvpAiPnl(cur,delta) {
     await setSetting(key,String(next));return next;
   },`pvp AI PnL ${cur}`);
 }
+/** Per-match AI PnL journal: safe when payout succeeded but final match-row update must retry. */
+export async function pvpAiPnlOnce(mid,cur,delta) {
+  mid=toInt(mid);delta=Number(delta);
+  if(!mid||!CURS.includes(cur)||!Number.isSafeInteger(delta)||!delta)return;
+  const id=`${mid}:ai_pnl:${cur}`;
+  const prior=await get('SELECT payload FROM pvp_settlements WHERE id=:id',{id});
+  if(prior)return JSON.parse(prior.payload);
+  return withTx('pvp_ai_pnl_once',async t=>{
+    const again=await get('SELECT payload FROM pvp_settlements WHERE id=:id',{id});
+    if(again)return JSON.parse(again.payload);
+    const key=`pvp_ai_pnl_${cur}`,old=await get('SELECT value FROM mk_settings WHERE key=:k',{k:key});
+    const next=Math.trunc(Number(old?.value||0))+delta;
+    t.undo(()=>run('DELETE FROM pvp_settlements WHERE id=:id',{id}));
+    await run('INSERT INTO pvp_settlements(id,payload,created_at) VALUES(:id,:p,:n)',{id,p:JSON.stringify(next),n:epoch()});
+    t.undo(()=>old?setSetting(key,old.value):run('DELETE FROM mk_settings WHERE key=:k',{k:key}));
+    await setSetting(key,String(next));return next;
+  },`pvp AI PnL once ${mid} ${cur}`);
+}
+/** Debit the owner's real wallet and claim the queued PVP row as one compensating transaction. */
+export async function pvpAiReserve(mid,botUid,ownerUid,cur,stake) {
+  mid=toInt(mid);botUid=toInt(botUid);ownerUid=toInt(ownerUid);stake=toInt(stake);
+  if(!mid||botUid>=0||!ownerUid||!CURS.includes(cur)||stake<=0)throw new Error('bad AI reservation');
+  return withTx('pvp_ai_reserve',async t=>{
+    const used=await debit(t,ownerUid,cur,stake,'purchase','ورودی حریف هوشمند','pvp_ai');
+    if(used===null)return null;
+    const rows=await ret("UPDATE pvp_matches SET status='active',p2=:b,cur2=cur1,stake2=stake1,used2=:used WHERE id=:id AND status='queued' AND p2 IS NULL AND p1<>:o RETURNING id",{b:botUid,used:JSON.stringify(used),id:mid,o:ownerUid});
+    if(!rows.length)throw new Error('AI queue claim lost');
+    t.undo(()=>run("UPDATE pvp_matches SET status='queued',p2=NULL,cur2=NULL,stake2=0,used2='[]' WHERE id=:id AND status='active' AND p2=:b",{id:mid,b:botUid}));
+    return used;
+  },`PVP AI reserve ${mid}`);
+}
+/** Debit a player's entry and create its queued row as one compensating operation. */
+export async function pvpJoinReserve(uid,game,cur,stake) {
+  uid=toInt(uid);stake=toInt(stake);
+  if(uid<=0||!String(game||'')||!CURS.includes(cur)||stake<=0)throw new Error('bad PVP entry');
+  return withTx('pvp_join_reserve',async t=>{
+    const used=await debit(t,uid,cur,stake,'purchase','ورودی بازی','pvp');
+    if(used===null)return null;
+    const rows=await ret("INSERT INTO pvp_matches(game,status,p1,cur1,stake1,used1,created_at) VALUES(:g,'queued',:u,:c,:s,:used,:n) RETURNING id",{g:game,u:uid,c:cur,s:stake,used:JSON.stringify(used),n:epoch()});
+    if(!rows.length)throw new Error('PVP queue insert failed');
+    const id=Number(rows[0].id);
+    t.undo(()=>run("DELETE FROM pvp_matches WHERE id=:id AND status='queued' AND p1=:u",{id,u:uid}));
+    return {id,used};
+  },`PVP queue reserve ${uid}`);
+}
+/** Debit the joining player and attach them to a live queued row as one compensating operation. */
+export async function pvpJoinMatch(mid,uid,cur,stake) {
+  mid=toInt(mid);uid=toInt(uid);stake=toInt(stake);
+  if(!mid||uid<=0||!CURS.includes(cur)||stake<=0)throw new Error('bad PVP match entry');
+  return withTx('pvp_join_match',async t=>{
+    const used=await debit(t,uid,cur,stake,'purchase','ورودی بازی','pvp');
+    if(used===null)return null;
+    const rows=await ret("UPDATE pvp_matches SET status='active',p2=:u,cur2=:c,stake2=:s,used2=:used WHERE id=:id AND status='queued' AND link IS NULL AND p1<>:u RETURNING id",{u:uid,c:cur,s:stake,used:JSON.stringify(used),id:mid});
+    if(!rows.length)throw new Error('PVP queue match claim lost');
+    t.undo(()=>run("UPDATE pvp_matches SET status='queued',p2=NULL,cur2=NULL,stake2=0,used2='[]' WHERE id=:id AND status='active' AND p2=:u",{id:mid,u:uid}));
+    return used;
+  },`PVP join match ${mid}`);
+}
+/** Reserve the creator's stake and publish a challenge-link row atomically. */
+export async function pvpLinkReserve(uid,game,cur,stake,code,tax) {
+  uid=toInt(uid);stake=toInt(stake);tax=toInt(tax);
+  if(uid<=0||!String(game||'')||!CURS.includes(cur)||stake<=0||!String(code||''))throw new Error('bad PVP link entry');
+  return withTx('pvp_link_reserve',async t=>{
+    const used=await debit(t,uid,cur,stake,'purchase','ورودی بازی با لینک','pvp_link');
+    if(used===null)return null;
+    const rows=await ret("INSERT INTO pvp_matches(game,status,p1,cur1,stake1,used1,created_at,link,taxpct) VALUES(:g,'queued',:u,:c,:s,:used,:n,:l,:tax) RETURNING id",{g:game,u:uid,c:cur,s:stake,used:JSON.stringify(used),n:epoch(),l:String(code),tax});
+    if(!rows.length)throw new Error('PVP link insert failed');
+    const id=Number(rows[0].id);
+    t.undo(()=>run("DELETE FROM pvp_matches WHERE id=:id AND status='queued' AND p1=:u",{id,u:uid}));
+    return {id,used};
+  },`PVP link reserve ${uid}`);
+}
+/** Reserve the invitee's stake and claim a challenge link atomically. */
+export async function pvpLinkMatch(mid,uid,cur,stake,code) {
+  mid=toInt(mid);uid=toInt(uid);stake=toInt(stake);
+  if(!mid||uid<=0||!CURS.includes(cur)||stake<=0||!String(code||''))throw new Error('bad PVP link match');
+  return withTx('pvp_link_match',async t=>{
+    const used=await debit(t,uid,cur,stake,'purchase','ورودی بازی با لینک','pvp_link');
+    if(used===null)return null;
+    const rows=await ret("UPDATE pvp_matches SET status='active',p2=:u,cur2=:c,stake2=:s,used2=:used WHERE id=:id AND status='queued' AND link=:l AND p1<>:u RETURNING id",{u:uid,c:cur,s:stake,used:JSON.stringify(used),id:mid,l:String(code)});
+    if(!rows.length)throw new Error('PVP link claim lost');
+    t.undo(()=>run("UPDATE pvp_matches SET status='queued',p2=NULL,cur2=NULL,stake2=0,used2='[]' WHERE id=:id AND status='active' AND p2=:u",{id:mid,u:uid}));
+    return used;
+  },`PVP link match ${mid}`);
+}
 export async function history(uid, limit = 10) { return await all('SELECT * FROM mk_tx WHERE user_id=:u ORDER BY id DESC LIMIT :l', { u: toInt(uid), l: limit }); }
 export async function referralStats(uid) {
   const n = Number((await get('SELECT COUNT(*) AS n FROM mk_users WHERE ref_by=:u', { u: toInt(uid) })).n);

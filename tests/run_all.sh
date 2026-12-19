@@ -45,6 +45,7 @@ $N tests/test_boost.mjs
 $N tests/test_pvp_bomb.mjs
 $N tests/test_pvp_chess.mjs
 $N tests/test_pvp_tank.mjs
+$N tests/test_pvp_parity.mjs
 $N tests/test_pvp_settle.mjs
 $N tests/test_pvp_manager.mjs
 $N tests/test_mini_pricing.mjs
