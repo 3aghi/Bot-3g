@@ -42,6 +42,8 @@ $N tests/test_billboard.mjs
 $N tests/test_shop.mjs
 $N tests/test_wheel.mjs
 $N tests/test_game_words.mjs
+$N tests/test_game_owner.mjs
+$N tests/test_talk.mjs
 $N tests/test_account_need.mjs
 $N tests/test_tasks.mjs
 $N tests/test_boost.mjs

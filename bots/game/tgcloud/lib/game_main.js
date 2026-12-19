@@ -1,6 +1,7 @@
 // ربات بازی سبک گروهی (هستهٔ game_bot نسخهٔ ۳۲). ارز فقط امتیاز داخلی است: نه خریدنی است و نه قابل برداشت.
 import { ownerId, all, get, run, now, esc, rnd, btn, kb, panel, tg, send, edit, answer, getS, putS, flag, toggle, kvGet, kvSet, kvDel, posInt, tehranDay } from './kit.js';
 
+import * as GO from './game_owner.js';
 const D = { start: 50, daily: 20, streak: 5, streakMax: 7, msgCd: 20, perCoin: 10, flipMax: 500, flipPay: 190, duelMax: 1000, duelFee: 5, duelTtl: 60, raceCd: 120, racePrize: 10, lossCap: 1000, giftMax: 1000, giftSlots: 50 };
 const SWITCH = { daily: 'پاداش روزانه', flip: 'شیر یا خط', duel: 'دوئل', race: 'مسابقهٔ سریع', gift: 'هدیهٔ گروهی', points: 'امتیاز فعالیت چت' };
 const WORDS = { daily: 'روزانه', me: 'من', top: 'برترین‌ها', groups: 'گروه‌ها', flip: 'شیرخط', duel: 'دوئل', race: 'مسابقه', gift: 'هدیه', panel: 'تنظیمات', help: 'راهنما' };
@@ -81,6 +82,8 @@ async function points(m, u) {
 
 async function groupMessage(m) {
   const chat = m.chat.id, from = m.from, text = String(m.text || '').trim();
+  await GO.loadEco(D);
+  if (await GO.banned(from.id, chat)) return;
   await run('INSERT INTO groups(id,title) VALUES(:i,:t) ON CONFLICT(id) DO UPDATE SET title=:t', { i: chat, t: String(m.chat.title || '').slice(0, 80) });
   const u = await user(from), g = await get('SELECT off FROM groups WHERE id=:i', { i: chat });
   const [raw, a1, a2] = text.split(/\s+/);
@@ -88,6 +91,7 @@ async function groupMessage(m) {
   const say = t => send(chat, t, undefined, { reply_parameters: { message_id: m.message_id } });
   if (cmd === 'panel') { if (await isAdmin(chat, from.id)) await send(chat, panel('⚙️ بازی در این گروه', [g.off ? '⚪️ خاموش' : '🟢 روشن']), kb([btn(g.off ? 'روشن کردن' : 'خاموش کردن', 'gs', g.off ? 'success' : 'danger')])); return; }
   if (g.off) return;
+  if (cmd && cmd !== 'panel' && (await getS('off_join_groups', '')) !== '1' && !(await GO.isBoss(from.id))) { const gt = await GO.joinGate(from.id, 'gj'); if (gt) return void await send(chat, gt[0], gt[1], { reply_parameters: { message_id: m.message_id } }); }
   const race = await kvGet(`race:${chat}`);
   if (race && text && posInt(text) === race.a) {
     await kvDel(`race:${chat}`);
@@ -141,7 +145,7 @@ async function ownerView() {
   const n = (await get('SELECT COUNT(*) AS n FROM users')).n, g = (await get('SELECT COUNT(*) AS n FROM groups')).n;
   const rows = [];
   for (const [k, label] of Object.entries(SWITCH)) rows.push([btn(`${await on(k) ? '🟢' : '⚪️'} ${label}`, `o:sw:${k}`)]);
-  return [panel('👑 پنل مالک', [`کاربران: ${n} · گروه‌ها: ${g}`, `نام ارز: ${esc(await cur())}`], 'برای دیدن همهٔ پیام‌های گروه، ربات را ادمین کن یا در BotFather «Group Privacy» را خاموش کن.'), kb(...rows, [btn('✏️ دستورها و واژه‌ها', 'o:w')], [btn('بازگشت', 'm:home')])];
+  return [panel('👑 پنل مالک', [`کاربران: ${n} · گروه‌ها: ${g}`, `نام ارز: ${esc(await cur())}`, ...GO.homeGuide], 'برای دیدن همهٔ پیام‌های گروه، ربات را ادمین کن یا در BotFather «Group Privacy» را خاموش کن.'), kb(...rows, [btn('✏️ دستورها', 'o:w')], ...GO.extraRows(), [btn('بازگشت', 'm:home')])];
 }
 
 async function wordsView() {
@@ -160,8 +164,13 @@ export async function onMessage(m) {
   if (!m.from || m.from.is_bot) return;
   if (m.chat.type !== 'private') return groupMessage(m);
   const uid = m.from.id, text = String(m.text || '').trim();
+  await GO.loadEco(D);
+  if (await GO.banned(uid)) return;
   await user(m.from);
-  if (uid === ownerId() && text && !text.startsWith('/')) {
+  const boss = await GO.isBoss(uid);
+  if (!boss) { const gt = await GO.joinGate(uid); if (gt) return void await send(uid, gt[0], gt[1]); }
+  if (boss && text && !text.startsWith('/') && await GO.ownerInput(m, D)) return;
+  if (boss && text && !text.startsWith('/')) {
     const ed = await kvGet('st:ed');
     if (ed) {
       let r;
@@ -173,22 +182,28 @@ export async function onMessage(m) {
       const [t, k2] = await wordsView(); return void await send(uid, `✅ ذخیره شد.\n\n${t}`, k2);
     }
   }
-  const k = menu(); if (uid === ownerId()) k.inline_keyboard.push([btn('👑 پنل مالک', 'o:home', 'success')]);
+  const k = menu(); if (boss) k.inline_keyboard.push([btn('👑 پنل مالک', 'o:home', 'success')]);
   await send(uid, panel(await title(), [`من را به گروهت اضافه کن و «${await wordOf('help')}» را بنویس.`]), k);
 }
 
 export async function onCallback(q) {
   const uid = q.from.id, [kind, a, b] = String(q.data || '').split(':'), chat = q.message?.chat?.id;
+  await GO.loadEco(D);
+  if (await GO.banned(uid, chat)) return void await answer(q);
   await user(q.from);
+  const boss = await GO.isBoss(uid);
+  if (kind === 'm' && !boss) { if (a === 'chk') await kvDel(`jok:${uid}`); const gt = await GO.joinGate(uid); if (gt) { await answer(q, a === 'chk' ? 'هنوز عضو نشده‌ای ❌' : '', a === 'chk'); return void await edit(q, gt[0], gt[1]); } }
   if (kind === 'm') {
     await answer(q);
     const t = a === 'daily' ? await daily(q.from) : a === 'me' ? await profile(q.from) : a === 'top' ? await topUsers() : a === 'groups' ? await topGroups() : a === 'help' ? panel('🎮 دستورهای گروه', await help()) : panel(await title(), ['یک گزینه را انتخاب کن.']);
-    const k = menu(); if (uid === ownerId()) k.inline_keyboard.push([btn('👑 پنل مالک', 'o:home', 'success')]);
+    const k = menu(); if (boss) k.inline_keyboard.push([btn('👑 پنل مالک', 'o:home', 'success')]);
     return void await edit(q, t, k);
   }
   if (kind === 'o') {
-    if (uid !== ownerId()) return void await answer(q, 'فقط مالک.', true);
+    if (!boss) return void await answer(q, 'فقط مالک.', true);
     await answer(q);
+    if (a !== 'home' && a !== 'sw' && a !== 'w' && a !== 'we' && a !== 'wf' && a !== 'wr') { if (await GO.ownerCb(q, a, b, String(q.data).split(':')[3], D)) return; }
+    await kvDel(`st:ow:${uid}`);
     if (a === 'w') { const [t, k] = await wordsView(); return void await edit(q, t, k); }
     if (a === 'we' && WORDS[b]) { await kvSet('st:ed', b); return void await send(uid, `واژهٔ تازه برای «${esc(await wordOf(b))}» را بفرست (یک کلمه، تا ۲۰ نویسه).`); }
     if (a === 'wf' && FIELDS[b]) { await kvSet('st:ed', b); return void await send(uid, `«${FIELDS[b][0]}» تازه را بفرست (تا ${FIELDS[b][1]} نویسه).`); }
@@ -196,6 +211,7 @@ export async function onCallback(q) {
     if (a === 'sw' && SWITCH[b]) await toggle(`off_${b}`);
     const [t, k] = await ownerView(); return void await edit(q, t, k);
   }
+  if (kind === 'gj') { await kvDel(`jok:${uid}`); const gt = await GO.joinGate(uid, 'gj'); return void await answer(q, gt ? 'هنوز عضو نشده‌ای ❌' : '✅ عضویتت تأیید شد؛ دوباره دستور را بنویس.', true); }
   if (kind === 'gs') {
     if (!await isAdmin(chat, uid)) return void await answer(q, 'فقط ادمین گروه.', true);
     const [r] = await all('UPDATE groups SET off=1-off WHERE id=:i RETURNING off', { i: chat });
@@ -231,3 +247,5 @@ export async function onCallback(q) {
   }
   await answer(q);
 }
+
+export async function tick() { await GO.bcTick(); return 'idle'; }

@@ -102,3 +102,52 @@ assert.ok(st.p.reply_markup.inline_keyboard.flat().some(b => /startgroup/.test(b
   await ocb(77, 'o:home'); assert.ok(calls.some(c => c.m === 'editMessageText' && /پنل مالک/.test(c.p.text))); await ocb(77, 'o:ad'); assert.ok(!calls.some(c => c.m === 'editMessageText'), 'مدیر نمی‌تواند مدیر اضافه کند');
   console.log('  ✓ مدیرها');
 }
+
+// ── بازی/خوشامد/جوین اجباری/اسم ربات/فحش/پنل مالک گروه ──
+{
+  const gm = (uid, text, extra = {}) => ({ message_id: 9, from: { id: uid, first_name: 'U' + uid }, chat: { id: G, type: 'supergroup', title: 'G' }, text, ...extra });
+  await K.run('UPDATE groups SET enabled=1,games=1,jokes=1,lvl=0,learn=0');
+  // چهار دکمهٔ جرات حقیقت (دو ردیف)
+  calls.length = 0; await T.onMessage(gm(12, 'جرات حقیقت')); const td = calls.find(c => c.m === 'sendMessage' && /جرات یا حقیقت/.test(c.p.text)); const rows = td.p.reply_markup.inline_keyboard;
+  assert.equal(rows.length, 2); assert.equal(rows[0].length, 2); assert.equal(rows[1].length, 2); assert.ok(/۱۸/.test(rows[1][0].text)); console.log('  ✓ چهار دکمه');
+  // ۱۸+ خاموش بود → هشدار؛ روشن → سؤال
+  await cb(12, 't:truth18'); assert.ok(calls.some(c => c.m === 'answerCallbackQuery' && /۱۸\+ در این گروه خاموش/.test(c.p.text || '')));
+  await cb(1, 'g:' + G + ':xa'); await cb(12, 't:dare18'); assert.ok(sent(/جرات ۱۸\+/)); console.log('  ✓ ۱۸+ با اجازهٔ مالک گروه');
+  // بازی‌های جدید
+  for (const [w, re] of [['سنگ کاغذ قیچی', /انتخاب کن/], ['شیر یا خط', /🪙/], ['فال', /🔮/], ['معما', /معما/], ['ترجیح میدی', /ترجیح/], ['چند درصد خوشگلم', /٪/]]) { calls.length = 0; await T.onMessage(gm(12, w)); assert.ok(sent(re), w); }
+  const rd = await K.kvGet('rd:' + G); calls.length = 0; await T.onMessage(gm(12, rd.a)); assert.ok(sent(/درست گفت/)); await cb(12, 't:rps:r'); assert.ok(sent(/سنگ/)); console.log('  ✓ بازی‌های جدید');
+  // تگ با جمله
+  conn.prepare("INSERT OR IGNORE INTO seen(k,chat_id,user_id,name,last) VALUES('y',?,88,'سارا',1)").run(G);
+  let tagged = false; for (let i = 0; i < 30 && !tagged; i++) { calls.length = 0; await T.onMessage(gm(12, 'تگ')); tagged = sent(/tg:\/\/user\?id=\d+.*[آ-ی]{3}/s); } assert.ok(tagged); console.log('  ✓ تگ با جمله');
+  // خوشامد عضو تازه + دکمهٔ کانال مالک
+  await K.putS('jb_name', '📢 کانال من'); await K.putS('jb_url', 'https://t.me/mych');
+  calls.length = 0; await T.onMessage({ message_id: 1, from: { id: 5 }, chat: { id: G, type: 'supergroup', title: 'G' }, new_chat_members: [{ id: 50, first_name: 'نو' }] });
+  const w = calls.find(c => c.m === 'sendMessage'); assert.ok(w && /tg:\/\/user\?id=50/.test(w.p.text)); assert.ok(JSON.stringify(w.p.reply_markup).includes('mych')); console.log('  ✓ خوشامد با دکمهٔ مالک');
+  // متن سفارشی خوشامد (حالت انتظار)
+  await cb(1, 'g:' + G + ':xwt'); calls.length = 0; await T.onMessage(gm(1, 'سلام {name} به {group} خوش اومدی')); calls.length = 0;
+  await T.onMessage({ message_id: 1, from: { id: 5 }, chat: { id: G, type: 'supergroup', title: 'گپ' }, new_chat_members: [{ id: 51, first_name: 'نو' }] }); assert.ok(sent(/به گپ خوش اومدی/)); console.log('  ✓ متن خوشامد سفارشی');
+  // مدیر ربات با ریپلای
+  calls.length = 0; await T.onMessage(gm(1, 'افزودن مدیر', { reply_to_message: { from: { id: 66, first_name: 'مدیر' } } })); assert.ok(sent(/مدیر ربات/));
+  await cb(66, 'g:' + G + ':jk'); assert.equal((await K.get('SELECT jokes FROM groups WHERE chat_id=:c', { c: G })).jokes, 0, 'مدیر ربات می‌تواند تنظیم کند');
+  await cb(66, 'g:' + G + ':jk'); console.log('  ✓ مدیر ربات در گروه');
+  // جوین اجباری گروه
+  const prev = admins; setApi(async (mm, p) => (mm === 'getMe' ? { id: 5, username: 'talk_bot', first_name: 'لارا | 3aghi' } : mm === 'getChat' ? { id: -900, title: 'کانال', username: 'ch1' } : mm === 'getChatMember' ? (p.chat_id === -900 ? { status: p.user_id === 5 ? 'administrator' : (p.user_id === 70 ? 'member' : 'left') } : { status: admins[p.user_id] || 'member' }) : { message_id: 1 }));
+  await cb(1, 'g:' + G + ':xf'); await T.onMessage(gm(1, '@ch1')); assert.ok(JSON.parse(await K.getS('g' + G + ':fj')).id === -900);
+  calls.length = 0; await T.onMessage(gm(71, 'سلام')); assert.ok(calls.some(c => c.m === 'deleteMessage')); assert.ok(sent(/باید عضو/));
+  calls.length = 0; await T.onMessage(gm(70, 'جوک')); assert.ok(sent(/😂/)); console.log('  ✓ جوین اجباری گروه');
+  // جوین اجباری پیوی
+  await ocbTest();
+  // اسم ربات (لارا) و فحش
+  await K.putS('bn', ''); calls.length = 0; setAi(async () => 'لارا'); await T.onMessage(gm(70, 'لارا سلام')); assert.ok(sent(/سلام|درود/)); 
+  calls.length = 0; await T.onMessage(gm(70, 'سلام به همه، لارا تو چقدر باحالی')); assert.ok(calls.some(c => c.m === 'sendMessage')); 
+  calls.length = 0; await T.onMessage(gm(70, 'لارا تو خنگی')); assert.ok(sent(/😒/)); console.log('  ✓ اسم ربات و پاسخ تند');
+  calls.length = 0; await K.kvDel('rt:' + G); await T.onMessage(gm(70, 'کیرم تو این گروه')); assert.ok(sent(/😒/)); console.log('  ✓ فحش سنگین');
+  setApi(async (m2, p) => (m2 === 'getMe' ? { id: 5, username: 'talk_bot' } : m2 === 'getChatMember' ? { status: admins[p.user_id] || 'member' } : { message_id: 1 }));
+  async function ocbTest() {
+    setApi(async (mm, p) => (mm === 'getMe' ? { id: 5, username: 'talk_bot' } : mm === 'getChat' ? { id: -901, title: 'کانال مالک', username: 'own' } : mm === 'getChatMember' ? { status: p.chat_id === -901 ? (p.user_id === 5 ? 'administrator' : 'left') : (admins[p.user_id] || 'member') } : { message_id: 1 }));
+    calls.length = 0; await T.onCallback({ id: 'q', from: { id: 1 }, data: 'o:fe:pv', message: { message_id: 1, chat: { id: 1 } } }); await T.onMessage({ message_id: 1, from: { id: 1, first_name: 'M' }, chat: { id: 1, type: 'private' }, text: '@own' });
+    assert.ok(JSON.parse(await K.getS('pv_gate')).id === -901);
+    calls.length = 0; await T.onMessage({ message_id: 1, from: { id: 300, first_name: 'X' }, chat: { id: 300, type: 'private' }, text: '/start' }); assert.ok(sent(/عضویت لازم است/)); 
+    calls.length = 0; await T.onMessage({ message_id: 1, from: { id: 1, first_name: 'M' }, chat: { id: 1, type: 'private' }, text: '/start' }); assert.ok(!sent(/عضویت لازم است/)); console.log('  ✓ جوین اجباری پیوی');
+  }
+}

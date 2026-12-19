@@ -55,6 +55,7 @@ import { deliver as anonDeliver } from '../../bots/anon/tgcloud/lib/core.js';
 import * as gameSchema from '../../bots/game/tgcloud/schema.js';
 import gameMessage from '../../bots/game/tgcloud/handlers/message.js';
 import gameCallbackQuery from '../../bots/game/tgcloud/handlers/callback_query.js';
+import { tick as gameTick } from '../../bots/game/tgcloud/lib/game_main.js';
 import * as mediaSchema from '../../bots/media/tgcloud/schema.js';
 import mediaMessage from '../../bots/media/tgcloud/handlers/message.js';
 import mediaCallbackQuery from '../../bots/media/tgcloud/handlers/callback_query.js';
@@ -90,7 +91,7 @@ export const KINDS = {
   stars: { schema: starsSchema, commands: [start], handlers: { message: starsMessage, callback_query: starsCallback, business_connection: starsBizConn, business_message: starsBizMsg } },
   // tick = کار دوره‌ای (هر دقیقه تا وقتی true برگرداند)؛ cleanup = پیش از خاموش/حذف
   self: { schema: selfSchema, commands: [start], handlers: { message: selfMessage, callback_query: selfCallback, business_connection: selfBizConn, business_message: selfBizMsg, inline_query: selfInline }, tick: selfTick, cleanup: selfCleanup, purge: selfPurge, deliver: selfDeliver },
-  game: { schema: gameSchema, commands: [start], handlers: { message: gameMessage, callback_query: gameCallbackQuery } },
+  game: { schema: gameSchema, commands: [start], handlers: { message: gameMessage, callback_query: gameCallbackQuery }, tick: gameTick },
   media: { schema: mediaSchema, commands: [start], handlers: { message: mediaMessage, callback_query: mediaCallbackQuery } },
   react: { schema: reactSchema, commands: [start], handlers: { message: reactMessage, callback_query: reactCallbackQuery, channel_post: reactChannelPost, my_chat_member: reactMyChatMember } },
   store: { schema: storeSchema, commands: [start], handlers: { message: storeMessage, callback_query: storeCallbackQuery, pre_checkout_query: storePreCheckoutQuery }, tick: storeTick },

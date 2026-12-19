@@ -15,6 +15,21 @@ const fa = n => String(n).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
 const day = () => new Date(Date.now() + 12600000).toISOString().slice(0, 10);
 const ago = t => { if (!t) return 'هرگز'; const s = now() - t; return s < 90 ? 'همین الان' : s < 5400 ? fa(Math.round(s / 60)) + ' دقیقه پیش' : s < 129600 ? fa(Math.round(s / 3600)) + ' ساعت پیش' : fa(Math.round(s / 86400)) + ' روز پیش'; };
 
+export async function resolveTarget(raw) {
+  let t = String(raw || '').trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').split(/[/?]/)[0];
+  if (!t) return { err: 'ورودی خالی است.' };
+  const chat_id = /^-?\d+$/.test(toEn(t)) ? Number(toEn(t)) : '@' + t;
+  const c = await tg('getChat', { chat_id }); if (!c.ok) return { err: 'این کانال/گروه پیدا نشد. آدرس را درست بفرست (مثل @mychannel).' };
+  const me = await tg('getMe', {}), cm = me.ok ? await tg('getChatMember', { chat_id: c.r.id, user_id: me.r.id }) : { ok: false };
+  if (!cm.ok || !['administrator', 'creator'].includes(cm.r.status)) return { err: 'اول ربات را ادمین همان کانال/گروه کن (برای چک‌کردن عضویت لازم است)، بعد دوباره بفرست.' };
+  let url = c.r.username ? `https://t.me/${c.r.username}` : (c.r.invite_link || '');
+  if (!url) { const l = await tg('exportChatInviteLink', { chat_id: c.r.id }); url = l.ok ? l.r : ''; }
+  if (!url) return { err: 'برای این چت لینک عمومی پیدا نشد؛ یک لینک دعوت بساز یا نام‌کاربری بده.' };
+  return { id: c.r.id, title: String(c.r.title || t).slice(0, 40), url };
+}
+export const pvGate = async () => jget('pv_gate', null);
+export async function joinBtn() { const n = await getS('jb_name', ''), u = await getS('jb_url', ''); return n && /^https?:\/\//.test(u) ? { name: n, url: u } : null; }
+
 // ── کش کوتاه‌مدت تنظیمات پرتکرار (هر درخواست Serverless یک نمونهٔ تازه است ولی میزبان‌ها نمونه را نگه می‌دارند) ──
 let cache = { t: 0, v: null };
 async function cfg() {
@@ -53,9 +68,9 @@ export async function ownerHome(note = null) {
     '🧠 <b>بانک پاسخ</b> — دیدن، جستجو، حذف و افزودنِ دستیِ پاسخ‌ها.', '✍️ <b>محتوا</b> — جوک، داستان، حقیقت، جرات و جملهٔ تگ دلخواه خودت را اضافه کن تا کنار پیش‌فرض‌ها استفاده شود.',
     '⚙️ <b>پیش‌فرض گروه‌ها</b> — تنظیم اولیهٔ گروه‌های تازه (میزان حرف‌زدن، تگ، جوک، بازی، یادگیری).', '🔇 <b>سکوت و سرعت</b> — ساعت‌های ساکت‌بودن و فاصلهٔ حداقل بین پاسخ‌های خودکار.',
     '📢 <b>پیام همگانی</b> — یک پیام برای همهٔ گروه‌ها و/یا کاربران پیوی.', '🚫 <b>بلاک</b> — کاربر یا گروهی که ربات نادیده بگیرد.', '📝 <b>متن‌ها</b> — متن شروع پیوی و پیام ورود به گروه را عوض کن.',
-    '🤖 <b>هوش مصنوعی</b> — ساخت خودکار پاسخ‌ها، پاک‌کردن بانک.', ...(isOwner(ownerId()) ? ['👤 <b>مدیرها</b> — (فقط مالک) افرادی که می‌توانند این پنل را باز کنند.'] : [])]),
+    '🔗 <b>جوین و دکمه</b> — جوین اجباری پیوی ربات، و دکمهٔ کانال خودت زیر پیام خوشامد (اختیاری).', '🤖 <b>هوش مصنوعی</b> — ساخت خودکار پاسخ‌ها، پاک‌کردن بانک.', ...(isOwner(ownerId()) ? ['👤 <b>مدیرها</b> — (فقط مالک) افرادی که می‌توانند این پنل را باز کنند.'] : [])]),
   kb([B('📊 آمار', 'o:st'), B('👥 گروه‌ها', 'o:gl:0')], [B('🧠 بانک پاسخ', 'o:bk:0'), B('✍️ محتوا', 'o:ct')], [B('⚙️ پیش‌فرض گروه‌ها', 'o:df'), B('🔇 سکوت و سرعت', 'o:qh')],
-    [B('📢 پیام همگانی', 'o:bc'), B('🚫 بلاک', 'o:bl')], [B('📝 متن‌ها', 'o:tx'), B('🤖 هوش مصنوعی', 'o:aip')], [B('👤 مدیرها', 'o:ad')], [B('🔙 خانه', 'm:home')])];
+    [B('📢 پیام همگانی', 'o:bc'), B('🚫 بلاک', 'o:bl')], [B('📝 متن‌ها', 'o:tx'), B('🔗 جوین و دکمه', 'o:fj')], [B('🤖 هوش مصنوعی', 'o:aip')], [B('👤 مدیرها', 'o:ad')], [B('🔙 خانه', 'm:home')])];
 }
 const back = (to = 'o:home') => kb([B('🔙 برگشت', to)]);
 
@@ -134,6 +149,13 @@ async function textsView(note = null) {
     '<b>راهنمای دکمه‌ها</b>', '✏️ <b>تغییر</b> — متن جدید را بفرست (می‌توانی از <code>&lt;b&gt;</code> برای پررنگ استفاده کنی).', '♻️ <b>پیش‌فرض</b> — برمی‌گردد به متن اولیهٔ ربات.']),
   kb([B('✏️ متن شروع پیوی', 'o:txe:start'), B('♻️', 'o:txr:start')], [B('✏️ پیام ورود به گروه', 'o:txe:join'), B('♻️', 'o:txr:join')], [B('🔙 برگشت', 'o:home')])];
 }
+async function fjView(note = null) {
+  const g = await pvGate(), jb = await joinBtn();
+  return [panel('🔗 جوین و دکمهٔ کانال', [...(note ? [note, ''] : []), `🔒 جوین اجباری پیوی: ${g ? '🟢 ' + esc(g.title) : '🔴 خاموش'}`, `🔘 دکمهٔ کانال زیر خوشامد: ${jb ? '🟢 ' + esc(jb.name) : '🔴 ندارد'}`, '',
+    '<b>راهنمای دکمه‌ها</b>', '🔒 <b>جوین اجباری پیوی</b> — کاربر تا عضو کانالِ تو نشود نمی‌تواند در پیوی از ربات استفاده کند. آدرس کانال را بفرست (مثل @mychannel)؛ ربات باید ادمین آن کانال باشد.',
+    '🔘 <b>دکمهٔ کانال</b> — زیر پیام خوشامد و پیام ورود به گروه‌ها یک دکمه با نام و لینک دلخواه می‌آید؛ <b>اجباری نیست</b>. اول نام دکمه، بعد لینک را بده.', '✖️ — خاموش کردن همان مورد.']),
+  kb([B('🔒 تنظیم جوین اجباری پیوی', 'o:fe:pv'), ...(g ? [B('✖️', 'o:fr:pv', 'danger')] : [])], [B('✏️ نام دکمه', 'o:fe:jn'), B('✏️ لینک دکمه', 'o:fe:jl'), ...(jb ? [B('✖️', 'o:fr:jb', 'danger')] : [])], [B('🔙 برگشت', 'o:home')])];
+}
 async function adminsView(note = null) {
   const c = await cfg();
   return [panel('👤 مدیرهای ربات', [...(note ? [note, ''] : []), `مدیرها: <b>${fa(c.adm.length)}</b>`, '', '<b>راهنمای دکمه‌ها</b>', 'مدیر می‌تواند همین پنل مالک را باز کند و همه‌چیز را مدیریت کند، جز افزودن/حذف مدیر.', '➕ <b>افزودن مدیر</b> — شناسهٔ عددی تلگرام او را بفرست.', '✖️ — برداشتن همان مدیر.']),
@@ -165,7 +187,7 @@ export async function bcTick() {
 }
 
 // ── ورودی متنی مالک (حالت‌های گفتگو) ──
-const ASK = { ba: 'حرفی که اعضا می‌زنند را بفرست (مثلاً «سلام خوبی»):', bs: 'کلمه‌ای که می‌خواهی بگردی را بفرست:', bla_u: 'شناسهٔ عددی کاربر را بفرست:', bla_g: 'شناسهٔ عددی گروه را بفرست (مثلاً -100123...):', ada: 'شناسهٔ عددی تلگرامِ مدیر جدید را بفرست:', txe_start: 'متن جدید شروع پیوی را بفرست:', txe_join: 'متن جدید پیام ورود به گروه را بفرست:' };
+const ASK = { ba: 'حرفی که اعضا می‌زنند را بفرست (مثلاً «سلام خوبی»):', bs: 'کلمه‌ای که می‌خواهی بگردی را بفرست:', bla_u: 'شناسهٔ عددی کاربر را بفرست:', bla_g: 'شناسهٔ عددی گروه را بفرست (مثلاً -100123...):', ada: 'شناسهٔ عددی تلگرامِ مدیر جدید را بفرست:', txe_start: 'متن جدید شروع پیوی را بفرست:', fe_pv: 'آدرس کانال را بفرست (مثل @mychannel). ربات باید ادمین آن باشد:', fe_jn: 'نام دکمه را بفرست (کوتاه، مثلاً «📢 کانال ما»):', fe_jl: 'لینک دکمه را بفرست (با https://):', txe_join: 'متن جدید پیام ورود به گروه را بفرست:' };
 const ask = async (q, st) => { await kvSet(`ow:${q.from.id}`, st, 900); await edit(q, (st.step === 'add' ? 'برای هر خط یک مورد بفرست (تا ۲۰ خط):' : ASK[st.step === 'add2' ? 'ba' : st.step]) || 'متن را بفرست:', kb([B('❌ انصراف', 'o:home')])); };
 export async function ownerText(m) {
   const uid = m.from.id, st = await kvGet(`ow:${uid}`); if (!st || !(await isMgr(uid))) return false;
@@ -185,6 +207,9 @@ export async function ownerText(m) {
   }
   if (st.step === 'ada') { if (!isOwner(uid)) return done(ownerHome('فقط مالک.')); const n = num(); if (n === null || n < 0) { await send(m.chat.id, 'شناسه باید عدد مثبت باشد؛ دوباره بفرست:'); return true; } const arr = await jget('admins', []); if (!arr.includes(n)) arr.push(n); await putS('admins', JSON.stringify(arr.slice(0, 20))); dirty(); return done(adminsView('✅ مدیر اضافه شد.')); }
   if (st.step === 'txe_start' || st.step === 'txe_join') { await putS(st.step === 'txe_start' ? 'start_text' : 'join_text', text.slice(0, 1500)); return done(textsView('✅ ذخیره شد.')); }
+  if (st.step === 'fe_pv') { const r = await resolveTarget(text); if (r.err) { await send(m.chat.id, '❌ ' + r.err + '\nدوباره بفرست:'); return true; } await putS('pv_gate', JSON.stringify(r)); return done(fjView('✅ جوین اجباری پیوی فعال شد.')); }
+  if (st.step === 'fe_jn') { await putS('jb_name', text.slice(0, 30)); return done(fjView('✅ نام ذخیره شد. حالا لینک را هم بده تا دکمه فعال شود.')); }
+  if (st.step === 'fe_jl') { if (!/^https?:\/\/\S+$/.test(text)) { await send(m.chat.id, 'لینک باید با https:// شروع شود؛ دوباره بفرست:'); return true; } await putS('jb_url', text.slice(0, 300)); return done(fjView('✅ لینک ذخیره شد.')); }
   if (st.step === 'bcm') { await kvSet(`ow:${uid}`, { step: 'bcc', target: st.target, text: text.slice(0, 3500) }, 900); const ng = Number((await get('SELECT COUNT(*) AS n FROM groups WHERE enabled=1')).n || 0), nu = Number((await get('SELECT COUNT(*) AS n FROM pusers')).n || 0); const n = st.target === 'g' ? ng : st.target === 'u' ? nu : ng + nu;
     await send(m.chat.id, panel('📢 تأیید پیام همگانی', [`گیرنده‌ها: <b>${fa(n)}</b> (${st.target === 'g' ? 'گروه‌ها' : st.target === 'u' ? 'کاربران' : 'گروه‌ها و کاربران'})`, '', 'پیش‌نمایش:', text.slice(0, 600), '', '✅ <b>ارسال</b> — شروع ارسال دسته‌ای؛ ❌ <b>انصراف</b> — هیچ پیامی نمی‌رود.']), kb([B('✅ ارسال', 'o:bcy', 'success'), B('❌ انصراف', 'o:home', 'danger')])); return true; }
   return true;
@@ -227,6 +252,9 @@ export async function ownerCb(q, a, b, c) {
     case 'tx': return show(textsView());
     case 'txe': return (b === 'start' || b === 'join') ? ask(q, { step: 'txe_' + b }) : undefined;
     case 'txr': if (b === 'start' || b === 'join') await putS(b + '_text', ''); return show(textsView('♻️ به پیش‌فرض برگشت.'));
+    case 'fj': return show(fjView());
+    case 'fe': return ['pv', 'jn', 'jl'].includes(b) ? ask(q, { step: 'fe_' + b }) : undefined;
+    case 'fr': if (b === 'pv') await putS('pv_gate', ''); else if (b === 'jb') { await putS('jb_name', ''); await putS('jb_url', ''); } return show(fjView('✅ خاموش شد.'));
     case 'ad': return isOwner(uid) ? show(adminsView()) : undefined;
     case 'ada': return isOwner(uid) ? ask(q, { step: 'ada' }) : undefined;
     case 'adr': if (isOwner(uid)) { await putS('admins', JSON.stringify((await jget('admins', [])).filter(x => x !== n))); dirty(); return show(adminsView('✅ برداشته شد.')); } return;
