@@ -9,7 +9,7 @@ import {makeBrain} from '../tgcloud/lib/mini/pvp_ai.js';
 import {BombGame} from '../tgcloud/lib/mini/pvp_bomb.js';
 import {TankGame} from '../tgcloud/lib/mini/pvp_tank.js';
 const path='/tmp/saghi-pvp-ai.db';for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);openDb(path);
-const OWNER=7535343420,A=51515151,B=61616161,C=71717171;
+const OWNER=7535343420,A=51515151,B=61616161,C=71717171,D=81818181;
 for(const game of ['duel','tank','chess']){await W.setSetting(game+'_enabled','1');await W.setSetting(game+'_price_stars','10');await W.setSetting(game+'_price_ton','0');await W.setSetting(game+'_tax','10');await W.setSetting(game+'_secs',game==='chess'?'600':'150');}
 await W.setSetting('pvp_ai_bots',JSON.stringify([{id:1,name:'حریف هوشمند',skill:75,acc:85,games:['duel','tank','chess'],on:true}]));
 await W.setSetting('pvp_ai_on','1');await W.setSetting('pvp_ai_wait_min','1');await W.setSetting('pvp_ai_wait_max','1');
@@ -64,4 +64,10 @@ assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),12);
 await run('DROP TRIGGER fail_ai_burn');
 live=await P.state(C,'tank');assert.equal(live.me.status,'done');assert.equal(live.me.result,'burn');
 assert.equal((await W.balances(C)).stars,90);assert.equal((await W.balances(OWNER)).stars,992);assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),-8);
+
+// Without enough owner TON, no virtual opponent is created and the user's queued stake remains refundable.
+await W.setSetting('duel_price_ton','0.1');await W.adminAdjust(D,'ton',W.NANO);
+const q=await P.join(D,'No TON owner','duel','ton');const meta=JSON.parse(await W.setting('pvp_q_'+D,'{}'));meta.botAt=epoch()-1;await W.setSetting('pvp_q_'+D,JSON.stringify(meta));
+const queued=await P.state(D,'duel');assert.equal(queued.me.status,'queued');assert.equal((await W.balances(OWNER)).ton,0);
+await P.cancel(D);assert.equal((await W.balances(D)).ton,W.NANO);
 console.log('PVP AI: queue matchmaking, chess turn, persistent brain state, human/bot settlement and PnL OK'); queue matchmaking, chess turn, persistent brain state, human/bot settlement and PnL OK');
