@@ -100,7 +100,7 @@ export default async function(message) {
       if(a[0]==='off') { await nodeOff(); return send(chatId,'{ok} سرور سوم خاموش شد؛ ربات‌های جدید فقط روی Cloudflare ساخته می‌شوند.'); }
       if(a[0]==='cap') { await nodeSetCap(a[1]); return send(chatId,'{ok} سقف سرریز تنظیم شد.'); }
       const st=await nodeStatus();
-      return send(chatId,`🖥 سرور سوم: ${st.configured?(st.up?'روشن ✅':'پاسخ نمی‌دهد ❌'):'تنظیم نشده'}\nآدرس: ${st.url||'—'}\nربات‌های روی آن: ${st.bots}\nدرخواست امروز Cloudflare: ${st.cfToday} از سقف سرریز ${st.cap}\n\n/node set آدرس کلید · /node off · /node cap عدد\n/move شناسه · /move all`);
+      return send(chatId,`🖥 سرور سوم: ${st.configured?(st.up?'روشن ✅':'پاسخ نمی‌دهد ❌'):'تنظیم نشده'}\nآدرس: ${st.url||'—'}\nکل ربات‌ها: ${st.total}\nروی سرور سوم: ${st.bots}\nروی Cloudflare: ${st.cf}\nدرخواست امروز Cloudflare: ${st.cfToday} از سقف سرریز ${st.cap}\n\n/node set آدرس کلید · /node off · /node cap عدد\n/move شناسه · /move all`);
     } catch(e) { return send(chatId,'{err} '+String(e?.message||e).slice(0,300)); }
   }
   if(command==='/backup' || command==='/restore') {

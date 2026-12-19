@@ -163,8 +163,9 @@ export async function rebalanceTick() {
 export async function nodeStatus() {
   const n = await nodeCfg(); const st = await cfToday();
   let up = null; if (n) { try { await call('reqstats', {}, n); up = true; } catch { up = false; } }
-  const cnt = (await get("SELECT COUNT(*) AS c FROM mk_settings WHERE key LIKE 'nd:%' AND value='1'"))?.c || 0;
-  return { configured: Boolean(n), url: n?.url || '', up, bots: Number(cnt), cfToday: st.n, cap: await nodeCap() };
+  const tot = Number((await get("SELECT COUNT(*) AS c FROM child_bots WHERE deploymentRef IS NOT NULL AND deploymentRef!=''"))?.c || 0);
+  const cnt = Number((await get("SELECT COUNT(*) AS c FROM child_bots b JOIN mk_settings s ON s.key='nd:'||b.deploymentRef WHERE s.value='1'"))?.c || 0);
+  return { configured: Boolean(n), url: n?.url || '', up, bots: cnt, total: tot, cf: Math.max(0, tot - cnt), cfToday: st.n, cap: await nodeCap() };
 }
 export async function nodeSet(url, key) { if (!/^https:\/\/[^\s]+$/.test(url) || String(key || '').length < 16) throw new Error('فرمت: /node set https://آدرس کلید'); await S.set('nd_url', url); await S.set('nd_key', key); nodeReset(); }
 export async function nodeOff() { await S.del('nd_url'); await S.del('nd_key'); nodeReset(); }
