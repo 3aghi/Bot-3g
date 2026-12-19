@@ -20,6 +20,8 @@ let ai=await call(OWNER,'GET','/api/mini/admin/pvp/ai');assert.equal(ai.bots.len
 ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'save',name:'حریف آزمایشی',skill:70,acc:80,games:['duel','chess']});
 assert.equal(ai.bots.length,1);assert.deepEqual(ai.bots[0].games,['duel','chess']);
 ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'delete',id:1});assert.equal(ai.bots.length,0);
-await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'settings',on:true,wait_min:5,wait_max:14}),/هنوز کامل منتقل/);
+await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'settings',on:true,wait_min:5,wait_max:14}),/حداقل یک حریف فعال/);
+ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'save',name:'حریف فعال',skill:60,acc:70,games:['duel']});
+ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'settings',on:true,wait_min:1,wait_max:1});assert.equal(ai.on,true);assert.equal(ai.wait_min,'1');
 await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'settings',on:true,wait_min:20,wait_max:5}),/زمان انتظار/);
 console.log('PVP admin settings, AI roster, gate and owner access OK');
