@@ -597,6 +597,33 @@ export async function pvpAiReserve(mid,botUid,ownerUid,cur,stake) {
     return used;
   },`PVP AI reserve ${mid}`);
 }
+/** Debit a player's entry and create its queued row as one compensating operation. */
+export async function pvpJoinReserve(uid,game,cur,stake) {
+  uid=toInt(uid);stake=toInt(stake);
+  if(uid<=0||!String(game||'')||!CURS.includes(cur)||stake<=0)throw new Error('bad PVP entry');
+  return withTx('pvp_join_reserve',async t=>{
+    const used=await debit(t,uid,cur,stake,'purchase','ورودی بازی','pvp');
+    if(used===null)return null;
+    const rows=await ret("INSERT INTO pvp_matches(game,status,p1,cur1,stake1,used1,created_at) VALUES(:g,'queued',:u,:c,:s,:used,:n) RETURNING id",{g:game,u:uid,c:cur,s:stake,used:JSON.stringify(used),n:epoch()});
+    if(!rows.length)throw new Error('PVP queue insert failed');
+    const id=Number(rows[0].id);
+    t.undo(()=>run("DELETE FROM pvp_matches WHERE id=:id AND status='queued' AND p1=:u",{id,u:uid}));
+    return {id,used};
+  },`PVP queue reserve ${uid}`);
+}
+/** Debit the joining player and attach them to a live queued row as one compensating operation. */
+export async function pvpJoinMatch(mid,uid,cur,stake) {
+  mid=toInt(mid);uid=toInt(uid);stake=toInt(stake);
+  if(!mid||uid<=0||!CURS.includes(cur)||stake<=0)throw new Error('bad PVP match entry');
+  return withTx('pvp_join_match',async t=>{
+    const used=await debit(t,uid,cur,stake,'purchase','ورودی بازی','pvp');
+    if(used===null)return null;
+    const rows=await ret("UPDATE pvp_matches SET status='active',p2=:u,cur2=:c,stake2=:s,used2=:used WHERE id=:id AND status='queued' AND link IS NULL AND p1<>:u RETURNING id",{u:uid,c:cur,s:stake,used:JSON.stringify(used),id:mid});
+    if(!rows.length)throw new Error('PVP queue match claim lost');
+    t.undo(()=>run("UPDATE pvp_matches SET status='queued',p2=NULL,cur2=NULL,stake2=0,used2='[]' WHERE id=:id AND status='active' AND p2=:u",{id:mid,u:uid}));
+    return used;
+  },`PVP join match ${mid}`);
+}
 export async function history(uid, limit = 10) { return await all('SELECT * FROM mk_tx WHERE user_id=:u ORDER BY id DESC LIMIT :l', { u: toInt(uid), l: limit }); }
 export async function referralStats(uid) {
   const n = Number((await get('SELECT COUNT(*) AS n FROM mk_users WHERE ref_by=:u', { u: toInt(uid) })).n);
