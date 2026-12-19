@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { rmSync,existsSync } from 'node:fs';
 import { openDb } from './mock-sdk.mjs';
 import * as W from '../tgcloud/lib/wallet/core.js';
-import { get } from '../tgcloud/lib/wallet/sql.js';
+import { get,run } from '../tgcloud/lib/wallet/sql.js';
+import * as P from '../tgcloud/lib/mini/pvp_engine.js';
 const path='/tmp/saghi-pvp-manager.db';for(const s of ['', '-wal','-shm'])if(existsSync(path+s))rmSync(path+s);openDb(path);
 const mini=(await import('../tgcloud/endpoints/mini.js')).default,OWNER=7535343420,A=11111111,B=22222222;
 const ctx=id=>({initData:{user:{id,first_name:'Player'+id}}}),call=(id,m,p,b)=>mini({m,p,b},ctx(id));
@@ -44,4 +45,20 @@ for (const game of ['duel','tank']) {
   assert.equal(resigned.state.me.status,'done');assert.equal(resigned.state.me.result,'lose');
 }
 
+// A terminal move must survive a transient settlement failure and be retried exactly once.
+const C=33333333,D=44444444;
+await W.adminAdjust(C,'stars',100);await W.adminAdjust(D,'stars',100);
+await call(OWNER,'POST','/api/mini/admin/pvp',{game:'chess',action:'toggle',on:true});
+await call(OWNER,'POST','/api/mini/admin/pvp',{game:'chess',action:'set',price_stars:10,price_ton:0,tax:5,secs:600});
+const qc=await call(C,'POST','/api/mini/pvp/chess/join',{cur:'stars'});assert.equal(qc.status,'queued');
+await call(D,'POST','/api/mini/pvp/chess/join',{cur:'stars'});
+await run("CREATE TRIGGER fail_pvp_prize BEFORE INSERT ON mk_tx WHEN NEW.kind='game_win' BEGIN SELECT RAISE(ABORT,'temporary settlement failure'); END");
+await assert.rejects(()=>P.act(C,{resign:true}),/temporary settlement failure/);
+let saved=JSON.parse((await W.setting('pvp_match_'+qc.mid,'')));
+assert.equal(saved.engine.over,true,'terminal engine state is durably saved before payout');
+await run('DROP TRIGGER fail_pvp_prize');
+const recovered=await P.state(C,'chess');assert.equal(recovered.me.status,'done');assert.equal(recovered.me.result,'lose');
+const recoveredD=await P.state(D,'chess');assert.equal(recoveredD.me.result,'win');
+assert.equal((await W.balances(C)).stars,90);assert.equal((await W.balances(D)).stars,109);
+assert.equal((await get('SELECT status FROM pvp_matches WHERE id=:id',{id:qc.mid})).status,'done');
 console.log('PVP manager: chess, bomb and tank join/action/state response contracts, settlement, refunds, invitations and game rate limit OK');
