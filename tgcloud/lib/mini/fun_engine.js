@@ -216,7 +216,7 @@ export async function funAdminPost(action,body={}){
     const oldCoins=await all('SELECT user_id,balance,epoch FROM fun_coins');
     t.undo(async()=>{await run('DELETE FROM fun_coins');for(const c of oldCoins)await run('INSERT INTO fun_coins(user_id,balance,epoch) VALUES(:u,:b,:e)',{u:c.user_id,b:c.balance,e:c.epoch});});
     await run('DELETE FROM fun_coins');await put(t,'fun_grant',0);await put(t,'fun_epoch',num(await setting('fun_epoch'))+1);
-    const l=await load();l.s.round=null;l.s.next_q={};l.s.q_note={};l.s.history=[];await save(l.s,l,t);
+    const l=await load();l.s.round=null;l.s.next_q={};l.s.q_note={};l.s.history=[];l.s.last_refunds={};await save(l.s,l,t);
    }else throw new Error('عملیات نامعتبر است.');
    return adminStateUnsafe();
   },'fun admin action');
