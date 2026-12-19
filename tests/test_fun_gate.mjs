@@ -9,7 +9,7 @@ const ctx=id=>({initData:{user:{id,first_name:'OldName',last_name:''}}}),call=(i
 await call(OWNER,'POST','/api/mini/admin/pvp',{game:'gate',channels:'https://t.me/testchannel',tag:'Saqi'});
 let lobby=await call(102,'GET','/api/mini/pvp/lobby');assert.equal(lobby.gate.ok,false);assert.equal(lobby.gate.channels[0].joined,false);await assert.rejects(()=>call(102,'GET','/api/mini/pvp/chess/state'),/عضو کانال‌های اجباری شو/);
 let s=await call(101,'GET','/api/mini/fun/state');assert.equal(s.gate,undefined);assert.equal(s.phase,'off');
-s=await call(102,'GET','/api/mini/fun/state');assert.equal(s.gate.ok,false);assert.equal(s.gate.channels[0].joined,false);
+s=await call(102,'GET','/api/mini/fun/state');assert.equal(s.gate.ok,false);assert.equal(s.gate.channels[0].joined,false);assert.ok(s.gate.channels[0].error,'membership API failure must be explained to the player');
 fail=true;s=await call(103,'GET','/api/mini/fun/state');assert.equal(s.gate.ok,false);assert.equal(s.gate.channels[0].joined,false);
 const admin=await call(OWNER,'GET','/api/mini/admin/pvp');assert.ok(admin.gate.errors['@testchannel']);
 console.log('Fun gate: membership, refreshed name, cache and Telegram API fail-closed behavior OK');
