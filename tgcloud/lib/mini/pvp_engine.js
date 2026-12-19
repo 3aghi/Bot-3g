@@ -77,7 +77,7 @@ async function aiMatch(now){
    if(row.link)continue;
    const q=await queueMeta(row.p1),botAt=Number(q?.botAt||0);
    if(!q||!botAt||now<botAt||now-Number(q.seen||row.created_at)>QUEUE_STALE)continue;
-   const bot=bots.find(x=>!busy.has(x.id)&&x.games.includes(game));if(!bot)continue;
+   const available=bots.filter(x=>!busy.has(x.id)&&x.games.includes(game));if(!available.length)continue;const bot=available[Math.floor(Math.random()*available.length)];
    const ownerUid=Number(W.OWNER_ID||0);if(!ownerUid||Number(row.p1)===ownerUid)continue;
    const botUid=-bot.id,ownerUsed=await W.pvpAiReserve(row.id,botUid,ownerUid,row.cur1,Number(row.stake1));
    if(!ownerUsed)continue;
