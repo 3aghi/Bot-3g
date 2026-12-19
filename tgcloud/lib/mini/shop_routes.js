@@ -49,9 +49,11 @@ export async function marketGet(ctx) {
     const biz = mine.filter(p => p.delivery === 'mselfbot');
     if (b.kind === 'selfbot' && sbOn && biz.length && !motherBiz.length) windows.push({ ...botView(b), bot_id: `${b.id}m`, model: 'biz', name: 'سلف هوشمند (بدون ورود اکانت)', username: mu, status: 'running', products: biz.map(productView) });
   }
+  const shown = [];
+  for (const w of windows) { const c = await winCfg(parseInt(w.bot_id, 10) || 0); if (c.hide) continue; if (c.title) w.name = c.title; if (c.descr) w.descr = c.descr; shown.push(w); }
   const orders = await all('SELECT * FROM shop_orders WHERE user_id=:u ORDER BY id DESC LIMIT 30', { u: uid });
   const bal = await W.balances(uid);
-  return { windows, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars }, tiers: { order: TIERS, fa: TIER_FA }, days: DAYS };
+  return { windows: shown, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars }, tiers: { order: TIERS, fa: TIER_FA }, days: DAYS };
 }
 
 export async function marketBuy(ctx, _q, b) {
@@ -128,6 +130,7 @@ async function adminState() {
     return { ...botView(b), products: mine.filter(p => p.delivery !== 'selfbot' && !String(p.code || '').startsWith('gm:')).map(productView), ...(b.kind === 'selfbot' ? { grid, mgrid, snow: {}, vip_allowed: true } : {}), ...(b.kind === 'groupmgr' ? { gm: gm } : {}) };
   }), mother];
   const orders = await all("SELECT * FROM shop_orders WHERE status='paid' ORDER BY id LIMIT 50");
+  for (const b of bots) b.win = await winCfg(b.bot_id);
   return { sb_on: (await sbGet('sb_on', '1')) === '1', bots, orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS };
 }
 export async function adminMarketGet(ctx) { const { uid } = await guard(ctx); ownerOnly(uid); return adminState(); }
@@ -223,11 +226,32 @@ export async function adminDaysGrid(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const botId = await ownBot(b.bot_id);
   if (!(await get("SELECT id FROM child_bots WHERE id=:id AND kind='groupmgr'", { id: botId }))) err('این ربات مدیریت گروه نیست.');
-  for (const d of GM_DAYS) {
-    const [ton, stars] = cell((b.grid || {})[d]);
+  // ردیف‌های آزاد: هر مدت (روز) با قیمت دلخواه مالک؛ مدتی که نیاید حذف می‌شود.
+  const rows = Array.isArray(b.rows) ? b.rows : Object.entries(b.grid || {}).map(([d, g]) => ({ days: d, ...g }));
+  const seen = new Set();
+  for (const r of rows) {
+    const d = Number(String(r.days ?? '').replace(/[^\d]/g, '')) || 0;
+    if (!String(r.days ?? '').trim() && !String(r.ton ?? '').trim() && !String(r.stars ?? '').trim()) continue;
+    if (d < 1 || d > 3650) err('مدت باید بین ۱ تا ۳۶۵۰ روز باشد.');
+    if (seen.has(d)) err('مدت ' + d + ' روز دوبار آمده است.');
+    seen.add(d);
+    const [ton, stars] = cell(r);
+    if (!ton && !stars) err('برای ' + d + ' روز یک قیمت (تون یا استارز) بگذار یا ردیف را پاک کن.');
     await upsertCoded(botId, `gm:${d}`, 'groupmgr', `اشتراک ${d} روزهٔ مدیریت گروه`, 'اول ربات را در گروهت ادمین کن، بعد بخر؛ اشتراک همان لحظه و خودکار برای همان گروه فعال می‌شود.', 'یوزرنیم یا آیدی گروه', ton, stars);
   }
+  for (const p of await all("SELECT id,code FROM shop_products WHERE bot_id=:b AND code LIKE 'gm:%'", { b: botId })) if (!seen.has(Number(String(p.code).split(':')[1]))) await run('DELETE FROM shop_products WHERE id=:id', { id: p.id });
   await audit(uid, 'shop_days_grid', botId, '');
+  return { ok: true, state: await adminState() };
+}
+/** عنوان/توضیح/نمایش هر بخش بازار (برای ربات مادر: bot_id=0) */
+const winKey = id => 'mkw_' + (Number(id) || 0);
+async function winCfg(id) { try { return JSON.parse((await sbGet(winKey(id), '')) || '{}') || {}; } catch { return {}; } }
+export async function adminWindow(ctx, _q, b) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const id = Number(b.bot_id) || 0;
+  if (id) await ownBot(id);
+  await sbSet(winKey(id), JSON.stringify({ title: clip(b.title, 60), descr: clip(b.descr, 600), hide: b.hide === true }));
+  await audit(uid, 'shop_window', id, '');
   return { ok: true, state: await adminState() };
 }
 

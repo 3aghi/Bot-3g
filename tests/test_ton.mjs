@@ -87,13 +87,29 @@ ok('مسیر deposit/check مینی‌اپ کار می‌کند');
   ok('بدون ممو: تطبیق با آدرس فرستنده + مبلغ شارژ می‌کند؛ ناشناس فقط به مالک اطلاع می‌رسد');
 }
 
-// بدون ممو و بدون قصد: فقط آدرس کیف پول متصل
+// بدون ممو و بدون قصد: آدرس ثبت‌شده به‌تنهایی اثبات مالکیت نیست ⇒ شارژ خودکار نمی‌شود (فقط به مالک خبر می‌رسد)
 {
-  await W.ensureUser(9); await W.setWallet(9, 'UQAJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCYXe'); const b0 = await W.balance(9, 'ton');
-  const n = await T.processTxs([{ hash: 'c'.repeat(64), utime: 1, value: '700000000', src: '0:' + '09'.repeat(32), comment: '' }]);
-  assert.equal(n, 1); assert.equal(await W.balance(9, 'ton') - b0, 7e8);
-  await W.ensureUser(10); await W.setWallet(10, '0:' + '09'.repeat(32));
-  assert.equal(await T.processTxs([{ hash: 'd'.repeat(64), utime: 1, value: '700000000', src: '0:' + '09'.repeat(32), comment: '' }]), 0, 'آدرس مشترک بین دو کاربر شارژ خودکار ندارد');
-  ok('آدرس کیف پول متصل بدون ممو شارژ می‌کند؛ آدرس مبهم فقط به مالک خبر می‌رسد');
+  const ADDR = '0:' + '09'.repeat(32);
+  await W.ensureUser(9); await W.setWallet(9, ADDR); const b0 = await W.balance(9, 'ton');
+  assert.equal(await T.processTxs([{ hash: 'c'.repeat(64), utime: 1, value: '700000000', src: ADDR, comment: '' }]), 0);
+  assert.equal(await W.balance(9, 'ton'), b0, 'فقط با آدرس ثبت‌شده شارژ نمی‌شود');
+  ok('بدون ممو و بدون قصد شارژ: خودکار شارژ نمی‌شود، فقط به مالک اطلاع می‌رسد');
+}
+// پنج حساب با یک کیف پول هم‌زمان ۱ تون می‌فرستند: هر مبلغ یکتا فقط به صاحب همان قصد می‌رسد
+{
+  const ADDR = '0:' + '0a'.repeat(32), us = [21, 22, 23, 24, 25], amts = [];
+  for (const u of us) { await W.ensureUser(u); await W.setWallet(u, ADDR); amts.push(await T.setIntent(u, 1e9, ADDR)); }
+  assert.equal(new Set(amts).size, 5, 'مبلغ هر قصد یکتاست');
+  assert.ok(amts.every(a => Math.abs(a - 1e9) < 2e4), 'اختلاف ناچیز است');
+  const b = {}; for (const u of us) b[u] = await W.balance(u, 'ton');
+  // کاربر ۲۳ و ۲۱ پرداخت می‌کنند؛ بقیه هنوز نه
+  const n = await T.processTxs([{ hash: 'e1'.padEnd(64, '1'), utime: 2e9, value: String(amts[2]), src: ADDR, comment: '' }, { hash: 'e2'.padEnd(64, '2'), utime: 2e9, value: String(amts[0]), src: ADDR, comment: '' }]);
+  assert.equal(n, 2);
+  assert.equal(await W.balance(23, 'ton') - b[23], amts[2]); assert.equal(await W.balance(21, 'ton') - b[21], amts[0]);
+  for (const u of [22, 24, 25]) assert.equal(await W.balance(u, 'ton'), b[u], 'کاربر ' + u + ' بی‌دلیل شارژ نشد');
+  // مبلغ گرد (۱ تون دقیق) که با هیچ قصدی نمی‌خواند و چند قصد فعال دارد ⇒ حدس نمی‌زنیم
+  assert.equal(await T.processTxs([{ hash: 'e3'.padEnd(64, '3'), utime: 2e9, value: '1000000000', src: ADDR, comment: '' }]), 0);
+  for (const u of [22, 24, 25]) assert.equal(await W.balance(u, 'ton'), b[u]);
+  ok('۵ حساب با یک کیف پول: مبلغ یکتا هر واریز را به صاحبش می‌رساند؛ مبلغ مبهم شارژ نمی‌شود');
 }
 console.log(`\n${pass} آزمون TON سبز`);

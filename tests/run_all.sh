@@ -13,6 +13,7 @@ $N tests/test_fun_admin.mjs
 $N tests/test_fun_engine.mjs
 $N tests/test_fun_gate.mjs
 $N tests/test_pvp_admin.mjs
+$N tests/test_pvp_ai.mjs
 $N tests/test_mini_build.mjs
 $N tests/test_mini_bots.mjs
 $N tests/test_mini_income.mjs

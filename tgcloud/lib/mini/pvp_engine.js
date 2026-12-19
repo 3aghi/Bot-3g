@@ -5,6 +5,7 @@ import { all,get,run,ret,epoch,randomChars,sleep } from '../wallet/sql.js';
 import { BombGame } from './pvp_bomb.js';
 import { TankGame } from './pvp_tank.js';
 import { ChessGame } from './pvp_chess.js';
+import * as AI from './pvp_ai.js';
 
 export const GAMES={
  duel:{title:'دوئل بمب',Engine:BombGame,secs:150,lo:60,hi:600},
@@ -46,34 +47,66 @@ async function delMatch(mid){await run('DELETE FROM mk_settings WHERE key=:k',{k
 async function delDone(uid){await run('DELETE FROM mk_settings WHERE key=:k',{k:'pvp_done_'+uid});}
 async function newEngine(game,now,secs,seed){const E=GAMES[game].Engine;return new E(now,secs,seed);}
 function engineFrom(game,s){const E=GAMES[game].Engine;return E.fromJSON(s);}
+// موتور + مغز حریف هوش مصنوعی (اگر در این مسابقه باشد)؛ حالت مغز داخل state ذخیره می‌شود.
+function loadEngine(game,state){return AI.attach(game,engineFrom(game,state.engine),state);}
+function advance(game,eng,now,cap){if(game==='chess')AI.tickChess(eng,now);eng.stepTo(now,cap);}
+function keepEngine(state,eng){state.engine=eng.toJSON();AI.detach(eng,state);}
+const isBot=u=>Number(u)<0;
 async function openRow(game,status='queued'){return await all('SELECT * FROM pvp_matches WHERE game=:g AND status=:s ORDER BY created_at,id LIMIT 30',{g:game,s:status});}
 async function refundRow(row,why){
- for(const [uid,cur,used] of [[row.p1,row.cur1,row.used1],[row.p2,row.cur2,row.used2]])if(uid&&cur&&used){await W.pvpRefund(row.id,uid,cur,parse(used,[]));await delQueue(uid);}
+ for(const [uid,cur,used] of [[row.p1,row.cur1,row.used1],[row.p2,row.cur2,row.used2]])if(uid&&!isBot(uid)&&cur&&used){await W.pvpRefund(row.id,uid,cur,parse(used,[]));await delQueue(uid);}
  await delMatch(row.id);await run('UPDATE pvp_matches SET status=:s,ended_at=:n,reason=:r WHERE id=:id',{s:'cancelled_'+why,n:epoch(),r:why,id:row.id});
+}
+async function aiBots(){let arr=[];try{arr=JSON.parse(await W.setting('pvp_ai_bots','[]')||'[]');}catch{}return (Array.isArray(arr)?arr:[]).flatMap(b=>{const id=Number(b?.id),skill=Math.max(0,Math.min(100,Math.trunc(Number(b?.skill)))),acc=Math.max(0,Math.min(100,Math.trunc(Number(b?.acc))));if(!Number.isSafeInteger(id)||id<1||b.on===false||!Number.isFinite(skill)||!Number.isFinite(acc))return [];return [{id,name:clean(b.name),skill,acc,games:(Array.isArray(b.games)?b.games:[]).filter(g=>GAMES[g])}];});}
+async function aiDelay(){let lo=Number(await W.setting('pvp_ai_wait_min','5')),hi=Number(await W.setting('pvp_ai_wait_max','14'));if(!Number.isFinite(lo))lo=5;lo=Math.max(1,lo);if(!Number.isFinite(hi)||hi<lo)hi=Math.max(lo,14);return Math.round(lo+(hi-lo)*Math.random());}
+/** بازیکنِ تنهای صف، بعد از چند ثانیهٔ تصادفی به یکی از حریف‌های هوشمندِ آزاد وصل می‌شود (v32). */
+async function aiMatch(now){
+ if(await W.setting('pvp_ai_on','0')!=='1')return;
+ const bots=await aiBots();if(!bots.length)return;
+ const rows=await all("SELECT * FROM pvp_matches WHERE status='queued' AND link IS NULL ORDER BY created_at,id LIMIT 30");if(!rows.length)return;
+ const busy=new Set((await all("SELECT p1,p2 FROM pvp_matches WHERE status='active' AND (p2<0 OR p1<0)")).map(r=>-Math.min(Number(r.p1),Number(r.p2))));
+ for(const r of rows){
+  const q=await queueMeta(r.p1);if(!q||!q.bot_at||now<Number(q.bot_at))continue;
+  const c=await cfg(r.game);if(!c.enabled)continue;
+  const free=bots.filter(b=>b.games.includes(r.game)&&!busy.has(b.id));if(!free.length)continue;
+  const b=free[Math.floor(Math.random()*free.length)];busy.add(b.id);
+  const human={uid:Number(r.p1),name:clean(q.name),cur:r.cur1,stake:Number(r.stake1),used:parse(r.used1,[])};
+  const bot={uid:-b.id,name:b.name,cur:r.cur1,stake:Number(r.stake1),used:[],bot:true,bid:b.id,skill:b.skill,acc:b.acc};
+  const ents=r.game==='chess'&&Math.random()<0.5?[bot,human]:[human,bot],seed=tok();
+  await run("UPDATE pvp_matches SET status='active',p2=:u,cur2=:c,stake2=:s,used2='[]' WHERE id=:id AND status='queued'",{u:-b.id,c:r.cur1,s:r.stake1,id:r.id});
+  const eng=await newEngine(r.game,now,c.secs,seed),state={game:r.game,ents,taxPct:c.tax,taxKey:'q',engine:eng.toJSON(),seed};
+  await saveMatch(r.id,state);await delQueue(human.uid);
+ }
 }
 async function sweep(){
  const now=epoch();
  for(const r of await openRow('duel')){const q=await queueMeta(r.p1);if(r.link){if(now-r.created_at>LINK_TTL||!(await sys()).link_on||!(await cfg(r.game)).enabled)await refundRow(r,'expired');}else if(!q||now-Number(q.seen||r.created_at)>QUEUE_STALE||!(await sys()).queue_on||!(await cfg(r.game)).enabled)await refundRow(r,'stale');}
  for(const g of ['tank','chess'])for(const r of await openRow(g)){const q=await queueMeta(r.p1);if(r.link){if(now-r.created_at>LINK_TTL||!(await sys()).link_on||!(await cfg(g)).enabled)await refundRow(r,'expired');}else if(r.status==='queued'&&(!q||now-Number(q.seen||r.created_at)>QUEUE_STALE||!(await sys()).queue_on||!(await cfg(g)).enabled))await refundRow(r,'stale');}
+ await aiMatch(now);
  for(const r of await all("SELECT * FROM pvp_matches WHERE status='active' ORDER BY id LIMIT 200")){
   const state=await matchState(r.id);if(!state){await refundRow(r,'missing_state');continue;}
-  const eng=engineFrom(r.game,state.engine);eng.stepTo(now,10000);
-  if(eng.over)await finish(r,state,eng,now);else{state.engine=eng.toJSON();await saveMatch(r.id,state);}
+  const eng=loadEngine(r.game,state);advance(r.game,eng,now,10000);
+  if(eng.over)await finish(r,state,eng,now);else{keepEngine(state,eng);await saveMatch(r.id,state);}
  }
 }
 function outcomeFor(w,i,outcome){return w===i?'win':outcome==='burn'?'burn':w===-1?'draw':'lose';}
 async function finish(row,state,eng,now){
  const w=eng.winner,ents=state.ents,game=row.game,mid=row.id,pot={},tax={};let outcome='draw';
+ const hum=ents.filter(e=>!e.bot),hasBot=ents.some(e=>e.bot);
  for(const e of ents)pot[e.cur]=(pot[e.cur]||0)+e.stake;
- if(w===0||w===1){outcome='win';const winner=ents[w],loser=ents[1-w];for(const cur of Object.keys(pot)){const used=ents.filter(e=>e.cur===cur).flatMap(e=>e.used||[]);const r=await W.pvpSettle(winner.uid,loser.uid,cur,pot[cur],used,game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;}}
- else if(w===2){outcome='burn';}
- else{for(const e of ents)await W.pvpRefund(mid,e.uid,e.cur,e.used||[]);}
+ if(w===0||w===1){outcome='win';const winner=ents[w],loser=ents[1-w];
+  if(winner.bot){for(const e of hum)await W.pvpAiPnl(e.cur,e.stake);}   // حریف هوشمند برد: ورودی کاربر برای مالک می‌ماند
+  else{for(const cur of Object.keys(pot)){const used=ents.filter(e=>e.cur===cur).flatMap(e=>e.used||[]);const r=await W.pvpSettle(winner.uid,loser.uid,cur,pot[cur],used,game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;}
+   for(const e of ents)if(e.bot)await W.pvpAiPnl(e.cur,-(e.stake-(tax[e.cur]||0)));}   // مالک سهم حریف هوشمند را پرداخت کرده
+ }
+ else if(w===2){outcome='burn';if(hasBot)for(const e of hum)await W.pvpAiPnl(e.cur,e.stake);}
+ else{for(const e of hum)await W.pvpRefund(mid,e.uid,e.cur,e.used||[]);}
  const snaps=[eng.snapshot(0,now),eng.snapshot(1,now)];
  const winnerUid=(w===0||w===1)?ents[w].uid:null;
  await run('UPDATE pvp_matches SET status=:s,winner=:w,tax_stars=:ts,tax_ton=:tt,reason=:r,ended_at=:n WHERE id=:id',{s:outcome==='burn'?'burned':'done',w:winnerUid,ts:tax.stars||0,tt:tax.ton||0,r:String(eng.reason||outcome),n:now,id:mid});
  const done={mid,game,outcome,winner:w,reason:String(eng.reason||outcome),names:state.ents.map(e=>e.name),uids:state.ents.map(e=>e.uid),pot,tax,cur:state.ents.map(e=>e.cur),snap:snaps,t:now};
- for(let i=0;i<2;i++)await W.setSetting('pvp_done_'+state.ents[i].uid,j(done));
- for(const e of ents)await delQueue(e.uid);
+ for(const e of hum)await W.setSetting('pvp_done_'+e.uid,j(done));
+ for(const e of hum)await delQueue(e.uid);
  await delMatch(mid);
  return done;
 }
@@ -88,7 +121,7 @@ export async function join(uid,name,game,cur){
  const used=await W.spend(uid,cur,stake,'ورودی '+GAMES[game].title,'pvp');if(!used)throw new Error('موجودی کافی نیست.');await delDone(uid);
  const candidates=await all("SELECT * FROM pvp_matches WHERE game=:g AND status='queued' AND link IS NULL AND p1<>:u ORDER BY created_at,id LIMIT 20",{g:game,u:uid});let opp=null;
  for(const r of candidates){const q=await queueMeta(r.p1);if(q&&epoch()-Number(q.seen||r.created_at)<=QUEUE_STALE){opp=r;break;}await refundRow(r,'stale');}
- if(!opp){const [r]=await ret("INSERT INTO pvp_matches(game,status,p1,cur1,stake1,used1,created_at) VALUES(:g,'queued',:u,:c,:s,:used,:n) RETURNING id",{g:game,u:uid,c:cur,s:stake,used:j(used),n:epoch()});await saveQueue(uid,{name:clean(name),seen:epoch(),t0:epoch()});return {status:'queued',mid:r.id};}
+ if(!opp){const [r]=await ret("INSERT INTO pvp_matches(game,status,p1,cur1,stake1,used1,created_at) VALUES(:g,'queued',:u,:c,:s,:used,:n) RETURNING id",{g:game,u:uid,c:cur,s:stake,used:j(used),n:epoch()});await saveQueue(uid,{name:clean(name),seen:epoch(),t0:epoch(),bot_at:epoch()+await aiDelay()});return {status:'queued',mid:r.id};}
  await delDone(Number(opp.p1));const oq=await queueMeta(opp.p1);const ent1={uid:Number(opp.p1),name:clean(oq?.name),cur:opp.cur1,stake:Number(opp.stake1),used:parse(opp.used1,[])},ent2={uid,name:clean(name),cur,stake,used};
  await run("UPDATE pvp_matches SET status='active',p2=:u,cur2=:c,stake2=:s,used2=:used WHERE id=:id",{u:uid,c:cur,s:stake,used:j(used),id:opp.id});
  const now=epoch(),seed=tok(),eng=await newEngine(game,now,c.secs,seed),state={game,ents:[ent1,ent2],taxPct:c.tax,taxKey:'q',engine:eng.toJSON()};
@@ -122,7 +155,7 @@ export async function cancel(uid){
  return locked(async()=>{await ensure();await sweep();const r=await rowFor(uid);if(!r)return {ok:false};if(r.status!=='queued')throw new Error('بازی شروع شده است؛ از داخل بازی تسلیم شو یا ادامه بده.');await refundRow(r,'user');await delDone(uid);return {ok:true};});
 }
 export async function act(uid,payload){
- return locked(async()=>{await ensure();const r=await rowFor(uid);if(!r||r.status!=='active')throw new Error('بازی فعالی پیدا نشد.');const state=await matchState(r.id);if(!state)throw new Error('وضعیت بازی بازیابی نشد؛ برای جلوگیری از گم‌شدن ورودی‌ها بازی لغو و ورودی‌ها برگردانده می‌شود.');const eng=engineFrom(r.game,state.engine),i=state.ents.findIndex(e=>e.uid===uid);if(i<0)throw new Error('بازیکن این مسابقه نیست.');const now=epoch();if(payload?.resign){eng.over=true;eng.winner=1-i;eng.reason='resign';}else eng.act(i,payload||{},now);eng.stepTo(now,10000);if(eng.over){const done=await finish(r,state,eng,now);return {ok:true,done:true,state:doneState(done,uid,await W.balances(uid))};}state.engine=eng.toJSON();await saveMatch(r.id,state);return {ok:true};});
+ return locked(async()=>{await ensure();const r=await rowFor(uid);if(!r||r.status!=='active')throw new Error('بازی فعالی پیدا نشد.');const state=await matchState(r.id);if(!state)throw new Error('وضعیت بازی بازیابی نشد؛ برای جلوگیری از گم‌شدن ورودی‌ها بازی لغو و ورودی‌ها برگردانده می‌شود.');const eng=loadEngine(r.game,state),i=state.ents.findIndex(e=>e.uid===uid);if(i<0)throw new Error('بازیکن این مسابقه نیست.');const now=epoch();if(payload?.resign){eng.over=true;eng.winner=1-i;eng.reason='resign';}else eng.act(i,payload||{},now);if(!eng.over)advance(r.game,eng,now,10000);if(eng.over){const done=await finish(r,state,eng,now);return {ok:true,done:true,state:doneState(done,uid,await W.balances(uid))};}keepEngine(state,eng);await saveMatch(r.id,state);return {ok:true};});
 }
 export async function state(uid,game){
  return locked(async()=>{await ensure();await sweep();if(!GAMES[game])throw new Error('بازی نامعتبر است.');const base=await lobby(game),now=epoch(),out={...base,now:now*1000};let r=await rowFor(uid);
@@ -133,8 +166,8 @@ export async function state(uid,game){
  }
  if(r&&r.status==='active'){
   const state=await matchState(r.id);if(!state){await refundRow(r,'missing_state');out.me={status:'idle'};out.bal=await W.balances(uid);return out;}
-  const eng=engineFrom(r.game,state.engine),i=state.ents.findIndex(e=>e.uid===uid);eng.stepTo(now);if(eng.over){const done=await finish(r,state,eng,now);return {...out,...doneState(done,uid,await W.balances(uid))};}
-  state.engine=eng.toJSON();await saveMatch(r.id,state);const pot={};for(const e of state.ents)pot[e.cur]=(pot[e.cur]||0)+e.stake;
+  const eng=loadEngine(r.game,state),i=state.ents.findIndex(e=>e.uid===uid);advance(r.game,eng,now);if(eng.over){const done=await finish(r,state,eng,now);return {...out,...doneState(done,uid,await W.balances(uid))};}
+  keepEngine(state,eng);await saveMatch(r.id,state);const pot={};for(const e of state.ents)pot[e.cur]=(pot[e.cur]||0)+e.stake;
   out.me={status:'playing',game:r.game,names:state.ents.map(e=>e.name),you:i,mid:r.id,cur:state.ents.map(e=>e.cur),pot:Object.fromEntries(Object.entries(pot).map(([k,v])=>[k,fmt(k,v)])),snap:eng.snapshot(i,now)};
   out.bal=await W.balances(uid);return out;
  }

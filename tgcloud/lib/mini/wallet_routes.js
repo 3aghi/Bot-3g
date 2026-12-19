@@ -57,7 +57,7 @@ export async function depositCheck(ctx) { const { uid } = await guard(ctx, true)
 export async function depositIntent(ctx, _q, d) {
   const { uid } = await guard(ctx, true); const u = await W.user(uid) || {}; const a = Number(d.amount);
   if (!(a > 0) || a > 1e6) err('مبلغ نامعتبر است.');
-  await setIntent(uid, Math.round(a * NANO), String(d.wallet || u.ton_wallet || '')); return { ok: true };
+  const nano = await setIntent(uid, Math.round(a * NANO), String(d.wallet || u.ton_wallet || '')); return { ok: true, nano, amount: nano / NANO };
 }
 export async function walletAddress(ctx, _q, d) {
   const { uid } = await guard(ctx, true);

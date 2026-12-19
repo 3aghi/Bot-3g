@@ -39,6 +39,16 @@ const g = (await call(OWNER, 'POST', '/api/mini/admin/market/daysgrid', { bot_id
 const gp = (await call(BUYER, 'GET', '/api/mini/market')).windows.find(x => x.bot_id === gm.id).products[0];
 await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton' }), /را وارد کن/);
 r = await call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton', field: '@mygroup' }); assert.equal(r.order.status, 'delivered'); assert.deepEqual(delivered.at(-1), ['800000003', { uid: BUYER, days: 30, ref: '@mygroup' }]);
+// مالک مدت‌ها را آزاد می‌نویسد (هر تعداد/هر روز) و عنوان/توضیح بخش را عوض می‌کند
+let rw = (await call(OWNER, 'POST', '/api/mini/admin/market/daysgrid', { bot_id: gm.id, rows: [{ days: 30, ton: '2' }, { days: 45, stars: '77' }, { days: 200, ton: '9', stars: '500' }] })).state.bots.find(b => b.bot_id === gm.id);
+assert.deepEqual(Object.keys(rw.gm).sort(), ['d200', 'd30', 'd45']); assert.equal(rw.gm.d45.stars, 77);
+await assert.rejects(() => call(OWNER, 'POST', '/api/mini/admin/market/daysgrid', { bot_id: gm.id, rows: [{ days: 5 }] }), /قیمت/);
+await call(OWNER, 'POST', '/api/mini/admin/market/window', { bot_id: gm.id, title: 'مدیریت گروه ویژه', descr: 'توضیح من' });
+let w2 = (await call(BUYER, 'GET', '/api/mini/market')).windows.find(x => x.bot_id === gm.id); assert.equal(w2.name, 'مدیریت گروه ویژه'); assert.equal(w2.descr, 'توضیح من'); assert.equal(w2.products.length, 3);
+rw = (await call(OWNER, 'POST', '/api/mini/admin/market/daysgrid', { bot_id: gm.id, rows: [{ days: 30, ton: '2' }] })).state.bots.find(b => b.bot_id === gm.id); assert.deepEqual(Object.keys(rw.gm), ['d30']);
+await call(OWNER, 'POST', '/api/mini/admin/market/window', { bot_id: gm.id, hide: true });
+assert.ok(!(await call(BUYER, 'GET', '/api/mini/market')).windows.some(x => x.bot_id === gm.id));
+await call(OWNER, 'POST', '/api/mini/admin/market/window', { bot_id: gm.id, title: '', descr: '', hide: false });
 fail = 'اول ربات را ادمین کن'; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/market/buy', { product_id: gp.id, cur: 'ton', field: '@x_group' }), /ادمین.*برگشت/); fail = null;
 // مدل «ساده»: ربات کارخانه خودش سلف Business است → تحویل محلی (بدون میزبان)
 const st2 = (await call(OWNER, 'POST', '/api/mini/admin/market/selfgrid', { bot_id: self.id, grid, mgrid: { 'vip:7': { stars: '100' } } })).state;

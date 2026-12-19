@@ -93,6 +93,7 @@ const ROUTES = [
   ['POST', '/api/mini/admin/gate', AS.gateAdmSet],
   ['POST', '/api/mini/admin/gate/channel', AS.gateAdmChannel],
   ['POST', '/api/mini/admin/market/daysgrid', SH.adminDaysGrid],
+  ['POST', '/api/mini/admin/market/window', SH.adminWindow],
   ['POST', '/api/mini/admin/market/seed', SH.adminSeed],
   ['POST', '/api/mini/admin/market/order/:oid', SH.adminOrderDecide],
   ['GET', '/api/mini/admin/orders', SH.adminOrders],

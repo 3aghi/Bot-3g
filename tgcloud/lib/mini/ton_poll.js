@@ -88,30 +88,44 @@ export function addrKey(a) {
 }
 export const INTENT_KEY = uid => `dep_intent:${uid}`;
 /** کاربر قبل از پرداخت از کیف پول متصل «قصد شارژ» ثبت کرده (مبلغ + آدرس فرستنده). برای وقتی که کیف پول کامنت را نمی‌فرستد. */
-export async function setIntent(uid, amtNano, wallet) { await W.setSetting(INTENT_KEY(uid), JSON.stringify({ amt: Number(amtNano), wallet: String(wallet || ''), ts: epoch() })); }
+/** هر قصد شارژ یک مبلغ یکتا می‌گیرد (چند نانوتون اضافه، کمتر از ۰٫۰۰۰۰۱ تون) تا حتی اگر چند حساب یک کیف پول داشته باشند و هم‌زمان همان مبلغ را بفرستند، واریز دقیقاً به همان حساب برسد. مبلغ نهایی برگردانده می‌شود و مینی‌اپ همان را می‌فرستد. */
+export async function setIntent(uid, amtNano, wallet) {
+  const taken = new Set();
+  for (const r of await all("SELECT key,value FROM mk_settings WHERE key LIKE 'dep_intent:%'")) {
+    if (Number(String(r.key).split(':')[1]) === Number(uid)) continue;
+    try { const it = JSON.parse(r.value); if (epoch() - it.ts <= 7200) taken.add(Number(it.amt)); } catch { /* */ }
+  }
+  const base = Math.max(1, Math.round(Number(amtNano) / 1e4)) * 1e4;
+  let amt = base + 1 + Math.floor(Math.random() * 9998);
+  for (let i = 0; i < 200 && taken.has(amt); i++) amt = base + 1 + Math.floor(Math.random() * 9998);
+  await W.setSetting(INTENT_KEY(uid), JSON.stringify({ amt, wallet: String(wallet || ''), ts: epoch() }));
+  return amt;
+}
 async function matchIntent(tx, value, hsh) {
   const key = addrKey(tx.src); if (!key) return null;
   const rows = await all("SELECT key,value FROM mk_settings WHERE key LIKE 'dep_intent:%'");
-  let best = null;
+  const cands = [];
   for (const r of rows) {
     let it; try { it = JSON.parse(r.value); } catch { continue; }
     const uid = Number(String(r.key).split(':')[1]); if (!uid || !it?.amt || epoch() - it.ts > 7200) continue;
     if (addrKey(it.wallet) !== key) continue;
     if (Number(tx.utime || 0) && Number(tx.utime) < it.ts - 300) continue;
-    if (Math.abs(value - it.amt) > it.amt * 0.02 + 1e6) continue;
-    // اگر چند حساب یک کیف پول دارند: قصدِ نزدیک‌ترین مبلغ و تازه‌ترین انتخاب می‌شود
-    const score = Math.abs(value - it.amt) - it.ts * 1e-3;
-    if (!best || score < best.score) best = { uid, score };
+    cands.push({ uid, amt: Number(it.amt), ts: it.ts });
   }
-  return best ? best.uid : null;
+  // ۱) مبلغ دقیقِ یکتا: هر قصد مبلغ مخصوص خودش را دارد؛ حتی با کیف پول مشترک اشتباه نمی‌شود.
+  const exact = cands.filter(c => c.amt === value);
+  if (exact.length === 1) return exact[0].uid;
+  if (exact.length > 1) return null;
+  // ۲) مبلغ کمی فرق دارد (کیف پول گرد کرده): فقط اگر روی این کیف پول دقیقاً یک قصد فعال هست
+  if (cands.length === 1 && Math.abs(value - cands[0].amt) <= cands[0].amt * 0.02 + 1e6) return cands[0].uid;
+  return null;
 }
-/** بدون ممو و بدون قصد: فقط اگر آدرس فرستنده دقیقاً به یک حساب وصل باشد. اگر چند حساب یک کیف پول دارند، حدس نمی‌زنیم (به مالک خبر می‌دهیم). */
+/** هیچ شارژ بدون ممو و بدون قصدِ ثبت‌شده خودکار به حساب نمی‌رود (آدرس کیف پول ثبت‌شده به‌تنهایی اثبات مالکیت نیست). فقط تشخیص می‌دهیم که آدرس فرستنده به حساب‌هایی وصل است تا مالک بداند. */
 async function matchLinked(tx) {
   const key = addrKey(tx.src); if (!key) return null;
   const rows = await all("SELECT user_id,ton_wallet FROM mk_users WHERE ton_wallet<>'' AND banned=0");
-  const hit = rows.filter(r => addrKey(r.ton_wallet) === key);
-  if (hit.length > 1) return { shared: hit.map(r => Number(r.user_id)) };
-  return hit.length === 1 ? Number(hit[0].user_id) : null;
+  const hit = rows.filter(r => addrKey(r.ton_wallet) === key).map(r => Number(r.user_id));
+  return hit.length ? { shared: hit } : null;
 }
 export async function afterDeposit(uid, cur, amt, res) {
   if (res?.bonus) { const [rid, b] = res.bonus; await tell(rid, `🎁 <b>پاداش زیرمجموعه</b>\nیکی از دوستانت کیف پولش را شارژ کرد.\n➕ <b>${W.human(cur, b)}</b> به حساب تو اضافه شد.`); }
@@ -131,7 +145,7 @@ export async function processTxs(txs) {
     if (await W.depositSeen('ton:' + hsh)) continue;
     let u = memo.startsWith(prefix) ? await W.userByMemo(memo) : null, via = 'memo';
     if (!u && !memo.startsWith(prefix) && value >= minTon) { // بدون ممو: با آدرس فرستنده + مبلغ قصد شارژ
-      let iu = await matchIntent(tx, value, hsh); if (!iu) { const ml = await matchLinked(tx); if (ml && ml.shared) { if (await W.unmatched('ton:' + hsh, value, comment)) await tell(OWNER, `⚠️ واریز <b>${W.tonStr(value)}</b> تون از کیف پولی آمد که به چند حساب وصل است (${ml.shared.join('، ')}) و قصد شارژ فعالی نبود؛ دستی تخصیص بده.\nهش: <code>${hsh}</code>`); continue; } iu = ml; } if (iu) { u = await W.user(iu); via = 'intent'; }
+      const iu = await matchIntent(tx, value, hsh); if (iu) { u = await W.user(iu); via = 'intent'; } else { const ml = await matchLinked(tx); if (ml) { if (await W.unmatched('ton:' + hsh, value, comment)) await tell(OWNER, `⚠️ واریز <b>${W.tonStr(value)}</b> تون بدون ممو و بدون «قصد شارژ» مطابق آمد؛ فرستنده به ${ml.shared.length > 1 ? 'چند حساب (' + ml.shared.join('، ') + ')' : 'حساب ' + ml.shared[0]} وصل است ولی خودکار شارژ نشد (احتمالاً مبلغ دقیق مینی‌اپ تغییر کرده یا از بیرون مینی‌اپ پرداخت شده). اگر درست است دستی تخصیص بده.\nهش: <code>${hsh}</code>`); continue; } }
     }
     if (!u && !memo.startsWith(prefix)) {
       if (value >= minTon && (await W.unmatched('ton:' + hsh, value, comment))) {
