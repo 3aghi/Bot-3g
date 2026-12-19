@@ -75,10 +75,11 @@ export async function recordActivity(uid,event,amount=1,xp=0){
   const n=Math.max(0,Math.min(100000,Math.trunc(Number(amount)||0)));
   const gain=Math.max(0,Math.min(1000000,Math.trunc(Number(xp)||0)));
   const today=String(tehranDay());
-  const cases=LEVEL_XP.slice(1).map((v,i)=>({v,level:i+2})).reverse().map(({v,level})=>`WHEN xp+:x >= ${v} THEN ${level}`).join(' ');
+  // یک متغیر :x برای کل جدول سطح‌ها (workerd حداکثر ۱۰۰ متغیر در هر دستور؛ نسخهٔ CASE برای هر سطح یک :x می‌خواست)
+  const tbl='VALUES '+LEVEL_XP.slice(1).map((v,i)=>`(${i+2},${v})`).join(',');
   const sql=`UPDATE users SET
     xp=xp+:x,
-    level=MAX(level,CASE ${cases} ELSE level END),
+    level=MAX(level,COALESCE((SELECT MAX(column1) FROM (${tbl}) WHERE column2<=xp+:x),level)),
     activity_total=activity_total+:n,
     activity_today=CASE WHEN activity_date=:d THEN activity_today+:n ELSE :n END,
     activity_date=:d

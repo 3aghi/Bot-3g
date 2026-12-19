@@ -414,7 +414,7 @@ ok('حذف ربات');
 r = await mini(OWNER, 'POST', '/api/mini/admin/pricing', { plans: [{ kind: 'anonbot', tier: 'normal', rows: [{ days: 30, ton: '', stars: '40' }] }] }); assert.ok(r.ok, r.error);
 const PAYER = 333;
 r = await mini(PAYER, 'GET', '/api/mini/build/kinds'); assert.ok(r.ok, r.error);
-assert.equal(r.result.kinds.length, 13);
+assert.equal(r.result.kinds.length, 14);
 assert.equal(r.result.kinds.find(k => k.id === 'anonbot').auto, false);
 assert.deepEqual(['ready', 'needs_api', 'needs_login'].map(x => r.result.kinds.find(k => k.id === 'gifthunter')[x]), [true, true, false]);
 assert.deepEqual([r.result.kinds.find(k => k.id === 'selfbot').ready, r.result.kinds.find(k => k.id === 'selfbot').needs_api], [true, true]);

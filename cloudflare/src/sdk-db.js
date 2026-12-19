@@ -103,7 +103,7 @@ function update(t) {
       let w = null;
       const chain = {
         where(x) { w = x; return chain; },
-        async run() { const wh = whereSql(w); exec(`UPDATE ${t[TABLE].name} SET ${keys.map(k => `${k} = ?`).join(',')}${wh.sql}`, [...keys.map(k => bindable(v[k])), ...wh.params]).toArray(); }
+        async run() { const wh = whereSql(w), per = Math.max(1, 90 - wh.params.length); for (let i = 0; i < keys.length; i += per) { const ks = keys.slice(i, i + per); exec(`UPDATE ${t[TABLE].name} SET ${ks.map(k => `${k} = ?`).join(',')}${wh.sql}`, [...ks.map(k => bindable(v[k])), ...wh.params]).toArray(); } } // workerd: حداکثر ۱۰۰ متغیر در هر دستور
       };
       return chain;
     }
