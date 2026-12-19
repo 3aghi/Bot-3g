@@ -31,11 +31,11 @@ async function gateCheck(uid,u,force=false){
  if(cached&&!force&&now-cached.at<(cached.value.ok?45000:6000))return cached.value;
  const checked=[];
  for(const ch of channels){let joined=true;try{
-  const ref=/^-?\\d+$/.test(ch.ref)?Number(ch.ref):ch.ref;
+  const ref=/^-?\d+$/.test(ch.ref)?Number(ch.ref):ch.ref;
   const m=await api.getChatMember({chat_id:ref,user_id:uid});
   const st=typeof m.status==='object'?(m.status.value||''):m.status;
   joined=['creator','administrator','member'].includes(st)||(st==='restricted'&&!!m.is_member);delete gateErrors[ch.ref];
- }catch(e){joined=true;gateErrors[ch.ref]=String(e?.name||'TelegramApiError');}
+ }catch(e){joined=false;gateErrors[ch.ref]=String(e?.name||'TelegramApiError');}
  checked.push({...ch,joined});
  }
  let tag_ok=tagOk(tag,u);
