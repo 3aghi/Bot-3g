@@ -62,7 +62,7 @@ function attachBrains(eng,state){
 }
 function saveBrainStates(eng,state){state.brains={};for(const [i,b] of Object.entries(eng.brains||{}))state.brains[i]=b.toJSON();}
 function advanceEngine(eng,state,now,cap=10000){
- attachBrains(eng,state);
+ if(!Object.keys(eng.brains||{}).length)attachBrains(eng,state);
  if(state.game==='chess')for(const [i,b] of Object.entries(eng.brains||{}))b.tick?.(eng,Number(i),now);
  eng.stepTo(now,cap);saveBrainStates(eng,state);
 }
