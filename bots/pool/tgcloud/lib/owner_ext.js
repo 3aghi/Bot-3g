@@ -6,6 +6,7 @@
  */
 import { all, get, run, now, esc, btn, kb, panel, tg, send, kvGet, kvSet, kvDel, ownerId, toEn } from './kit.js';
 import { auditLedger } from './economy.js';
+import * as MORE from './owner_more.js';
 
 const S = 'pool_owner:';
 const put = (k, v) => run('INSERT INTO settings(key,value) VALUES(:k,:v) ON CONFLICT(key) DO UPDATE SET value=:v', { k: S + k, v: String(v) });
@@ -41,6 +42,7 @@ export function mainRows(uid) {
     [btn('📈 رصدخانه', `o:${uid}:obs`, 'primary'), btn('🔁 بازگشت کاربران', `o:${uid}:ret`, 'primary')],
     [btn('📊 سلامت', `o:${uid}:hl`, 'primary'), btn('🚫 بن‌شده‌ها', `o:${uid}:bn`, 'primary')],
     r ? [btn('📣 پیام همگانی', `o:${uid}:bc`, 'success'), btn('🔐 قفل قابلیت‌ها', `o:${uid}:lk`, 'success')] : null,
+    ...MORE.mainRows(uid),
     [btn('📚 راهنمای مالک', `o:${uid}:gd`, '')]
   ].filter(Boolean);
 }
@@ -56,6 +58,7 @@ export const GUIDE_LINES = [
   '🚫 <b>بن‌شده‌ها</b> — فهرست کاربران مسدود و رفع بن',
   '📣 <b>پیام همگانی</b> (فقط مالک) — ارسال متن به همهٔ کاربران، فعال‌های ۲۴ساعت یا گروه‌ها، با تأیید و ارسال دسته‌ای',
   '🔐 <b>قفل قابلیت‌ها</b> (فقط مالک) — خاموش/روشن‌کردن هر بخش بازی برای بازیکنان',
+  ...MORE.GUIDE,
   '💰 <b>افزودن/کسر</b> (فقط مالک، در صفحهٔ کاربر) — با تأیید دوم و ثبت در دفتر حسابرسی'
 ];
 
@@ -201,6 +204,7 @@ export async function action(q, parts) {
     return ok('', [panel('📣 در حال ارسال', [`✅ تاکنون: ${j.ok} · ❌ ${j.fail}`, 'برای ادامه دکمه را بزنید.']), kb([btn('▶️ ادامهٔ ارسال', `o:${uid}:bn2`, 'success'), btn('⏹ توقف', `o:${uid}:bx`, 'danger')])]);
   }
   if (act === 'bx') { await kvDel(`bj:${uid}`); return ok('متوقف شد', [panel('📣 ارسال متوقف شد', []), kb([back(uid)])]); }
+  const mo = await MORE.handle(uid, act, a); if (mo) return mo;
   const v = await section(uid, act, a);
   return v ? { handled: true, text: v[0], keyboard: v[1] } : { handled: false };
 }
@@ -211,6 +215,7 @@ export async function input(m) {
   const uid = m.from.id, st = await kvGet(`os:${uid}`); if (!st) return false;
   const text = toEn(String(m.text || '').trim()), say = (t, k) => send(m.chat.id, t, k);
   await kvDel(`os:${uid}`);
+  if (st.s === 'fj' || st.s === 'nw') return MORE.input(m, st);
   if (st.s === 'find') {
     if (!/^\d{3,15}$/.test(text)) { await say('❌ آیدی عددی بفرستید.'); return true; }
     const [t, k] = await userProfile(uid, Number(text)); await say(t, k); return true;

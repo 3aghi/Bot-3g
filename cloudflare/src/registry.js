@@ -71,6 +71,7 @@ import { tick as storeTick } from '../../bots/store/tgcloud/lib/store_main.js';
 import * as poolSchema from '../../bots/pool/tgcloud/schema.js';
 import poolMessage from '../../bots/pool/tgcloud/handlers/message.js';
 import poolCallbackQuery from '../../bots/pool/tgcloud/handlers/callback_query.js';
+import { tick as poolTick } from '../../bots/pool/tgcloud/lib/pool_main.js';
 import { tick as anonTick } from '../../bots/anon/tgcloud/lib/main.js';
 import * as giftSchema from '../../bots/gift/tgcloud/schema.js';
 import giftMessage from '../../bots/gift/tgcloud/handlers/message.js';
@@ -94,6 +95,6 @@ export const KINDS = {
   react: { schema: reactSchema, commands: [start], handlers: { message: reactMessage, callback_query: reactCallbackQuery, channel_post: reactChannelPost, my_chat_member: reactMyChatMember } },
   store: { schema: storeSchema, commands: [start], handlers: { message: storeMessage, callback_query: storeCallbackQuery, pre_checkout_query: storePreCheckoutQuery }, tick: storeTick },
   talk: { schema: talkSchema, commands: [start], handlers: { message: talkMessage, callback_query: talkCallback, my_chat_member: talkMyChat }, tick: talkTick },
-  pool: { schema: poolSchema, commands: [start], handlers: { message: poolMessage, callback_query: poolCallbackQuery } },
+  pool: { schema: poolSchema, commands: [start], handlers: { message: poolMessage, callback_query: poolCallbackQuery }, tick: poolTick },
   gift: { schema: giftSchema, commands: [start], handlers: { message: giftMessage, callback_query: giftCallback }, tick: giftTick, purge: giftPurge }
 };

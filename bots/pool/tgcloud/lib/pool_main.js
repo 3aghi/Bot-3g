@@ -11,6 +11,7 @@ import { factoryView, factoryCallback } from './factory.js';
 import { cityView } from './city.js';
 import { relationshipView, propose, acceptProposal, rejectProposal, relationshipCallback } from './relationships.js';
 import { ownerView, ownerCallback, ownerCommand, isAdmin, isEconomyFrozen, getBankRate } from './owner.js';
+import { joinGate, joinSectionOfWord, newsTick } from './owner_more.js';
 import { input as ownerInput, isBanned, featureOff, featureOfCallback, featureOfWord } from './owner_ext.js';
 import { homeView, homeCallback } from './life.js';
 import { shopMain, pharmacyView, bagView, arenaCallback, useMedicine, MED_ALIASES, fight } from './arena.js';
@@ -218,6 +219,8 @@ async function ensurePoolSchema(){
 
 const HELP = ['منو — پنل اصلی بازی','سطح / پیشرفت — نمایش سطح، XP و قابلیت‌های بازشونده','ماموریت — ۳۰ مأموریت روزانه و جایزه','دستاوردها — نشان‌های بلندمدت','حیوانات — خانه چهار حیوان','هاپ / میو / پو / قور — صدای حیوان و دریافت کوین مخصوص','کباب / شیر / گندم / ملخ — دریافت غذای خام حیوان', 'مزرعه — کاشت و برداشت با دکمه', 'ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
 
+export async function tick() { try { await newsTick(); } catch { /* */ } return 'idle'; }
+
 export async function onMessage(m) {
   if (!m.from || m.from.is_bot || !m.text) return;
   await ensurePoolSchema();
@@ -229,6 +232,7 @@ export async function onMessage(m) {
   else {
     if (await isBanned(m.from.id)) return;
     const ft = featureOfWord(word); if (ft && await featureOff(ft)) return void await say('🔒 این بخش فعلاً توسط مدیریت غیرفعال است.');
+    const js = joinSectionOfWord(word); if (js || ft) { const g = await joinGate(m.from.id, js); if (g) return void await say(g.text, g.keyboard); }
   }
   if(m.chat.type==='private'&&w==='start'&&a1?.startsWith('ref_')){const u=await load(m.from),ref=Number(a1.slice(4)),r=await beginReferral(u.id,ref);return void await send(chat,r.text||r.message,r.keyboard);}
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
@@ -301,6 +305,7 @@ export async function onCallback(q) {
   if (kind !== 'o' && !(await isAdmin(q.from.id))) {
     if (await isBanned(q.from.id)) return void await answer(q, '🚫 دسترسی شما مسدود شده است.', true);
     const ft = featureOfCallback(kind, act); if (ft && await featureOff(ft)) return void await answer(q, '🔒 این بخش فعلاً توسط مدیریت غیرفعال است.', true);
+    if (q.message?.chat?.type === 'private' || kind !== 'm') { const g = await joinGate(q.from.id, null); if (g) { await answer(q, '🔒 اول در کانال اجباری عضو شو.', true); return void await send(q.from.id, g.text, g.keyboard); } }
   }
   const frozenMutation =
     (kind==='m' && act==='claim') ||
