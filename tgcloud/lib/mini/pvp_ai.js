@@ -228,6 +228,7 @@ class TankBrain extends BaseBrain{
   // No route: shoot a blocking brick.
   for(const d of T.DKEYS){const [dx,dy]=T.DIRS[d],x=me[0]+dx,y=me[1]+dy;if(x>=0&&x<T.W&&y>=0&&y<T.H&&g.tiles[y][x]===2){p.face=d;p.want=t+.1;return;}}
  }
+}
 
 // ─────────────────────────── CHESS ───────────────────────────
 const VAL={p:100,n:320,b:335,r:500,q:950,k:0},PST_C=[0,0,5,10,10,5,0,0];
