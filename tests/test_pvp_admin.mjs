@@ -17,6 +17,7 @@ assert.equal(a.sys.link_tax,'4');
 a=await call(OWNER,'POST','/api/mini/admin/pvp',{game:'gate',channels:'@testchannel',tag:'Saqi'});
 assert.equal(a.gate.channels,'@testchannel');assert.equal(a.gate.tag,'Saqi');
 let ai=await call(OWNER,'GET','/api/mini/admin/pvp/ai');assert.equal(ai.bots.length,0);
+await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'save',id:-1,name:'bad',skill:50,acc:50,games:['duel']}),/شناسهٔ حریف نامعتبر/);
 ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'save',name:'حریف آزمایشی',skill:70,acc:80,games:['duel','chess']});
 assert.equal(ai.bots.length,1);assert.deepEqual(ai.bots[0].games,['duel','chess']);
 ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'delete',id:1});assert.equal(ai.bots.length,0);
