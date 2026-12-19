@@ -83,8 +83,10 @@ async function aiMatch(now){
    if(!claimed.length)continue;
    const ownerUsed=await W.spend(ownerUid,row.cur1,Number(row.stake1),'ورودی حریف هوشمند','pvp_ai');
    if(!ownerUsed){await run("UPDATE pvp_matches SET status='queued',p2=NULL,cur2=NULL,stake2=0,used2='[]' WHERE id=:id AND status='active' AND p2=:b",{id:row.id,b:botUid});continue;}
-   try{await run("UPDATE pvp_matches SET used2=:used WHERE id=:id AND status='active' AND p2=:b",{used:j(ownerUsed),id:row.id,b:botUid});}
+   let recorded;
+   try{recorded=await ret("UPDATE pvp_matches SET used2=:used WHERE id=:id AND status='active' AND p2=:b RETURNING id",{used:j(ownerUsed),id:row.id,b:botUid});}
    catch(e){await W.pvpRefund(row.id,ownerUid,row.cur1,ownerUsed);await W.pvpRefund(row.id,Number(row.p1),row.cur1,parse(row.used1,[]));await run("UPDATE pvp_matches SET status='cancelled_ai_funding_error' WHERE id=:id AND status='active' AND p2=:b",{id:row.id,b:botUid});await delQueue(Number(row.p1));throw e;}
+   if(!recorded.length){await W.pvpRefund(row.id,ownerUid,row.cur1,ownerUsed);continue;}
    const ent={uid:Number(row.p1),name:clean(q.name),cur:row.cur1,stake:Number(row.stake1),used:parse(row.used1,[])};
    const ai={uid:botUid,walletUid:ownerUid,name:bot.name,cur:row.cur1,stake:Number(row.stake1),used:ownerUsed,bot:true,bid:bot.id,skill:bot.skill,acc:bot.acc};
    const seed=tok(),eng=await newEngine(game,now,c.secs,seed),state={mid:Number(row.id),game,ents:[ent,ai],taxPct:c.tax,taxKey:'q',seed,brains:{},engine:eng.toJSON()};
