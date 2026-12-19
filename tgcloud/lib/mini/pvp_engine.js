@@ -163,7 +163,7 @@ export async function join(uid,name,game,cur){
 }
 export async function createLink(uid,name,game,cur,amount){
  return locked(async()=>{await ensure();await sweep();if(!GAMES[game])throw new Error('بازی نامعتبر است.');const c=await cfg(game),s=await sys();if(!s.link_on)throw new Error('بازی با لینک فعلاً خاموش است.');if(!c.enabled)throw new Error('این بازی فعلاً فعال نیست.');if(!W.CURS.includes(cur))throw new Error('ارز نامعتبر است.');if(await rowFor(uid))throw new Error('همین الان در یک بازی یا صف هستی.');
- const stake=Number(W.toUnits(cur,String(amount).replace(',','.'))||0),lo=s.link_min[cur],hi=Number(W.toUnits(cur,cur==='stars'?'150000':'1000'));
+ const stake=Number(W.toUnits(cur,String(amount).replace(',','.'))||0),lo=s.link_min[cur],hi=Number(W.toUnits(cur,cur==='stars'?'100000':'1000'));
  if(stake<lo)throw new Error('حداقل ورودی این بازی '+fmt(cur,lo)+' است.');if(stake>hi)throw new Error('مبلغ بیش از حد بزرگ است.');
  const used=await W.spend(uid,cur,stake,'ورودی '+GAMES[game].title+' (بازی با لینک)','pvp');if(!used)throw new Error('موجودی کافی نیست.');await delDone(uid);
  const code=tok(),now=epoch(),[r]=await ret("INSERT INTO pvp_matches(game,status,p1,cur1,stake1,used1,created_at,link,taxpct) VALUES(:g,'queued',:u,:c,:s,:used,:n,:l,:tax) RETURNING id",{g:game,u:uid,c:cur,s:stake,used:j(used),n:now,l:code,tax:s.link_tax});
