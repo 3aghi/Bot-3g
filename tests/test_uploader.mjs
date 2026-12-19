@@ -81,7 +81,7 @@ await U.onCallback(cb(USER, wrong.callback_data)); c = take(); assert.ok(c.some(
 const cap2 = c.find(x => x.m === 'editMessageText'); const [, a2, b2] = /(\d+) \+ (\d+)/.exec(cap2.p.text);
 await U.onCallback(cb(USER, `cap:${code}:${+a2 + +b2}`)); c = take();
 const v = c.find(x => x.m === 'sendVideo'); assert.equal(v.p.protect_content, true);
-assert.ok(c.some(x => x.m === 'sendMessage' && /پس از <b>30 ثانیه/.test(x.p.text)));
+assert.ok(c.some(x => x.m === 'sendMessage' && /پس از <b>30 ثانیه.*فور بزن برای دوستانت/.test(x.p.text)));
 assert.equal((await db.get('SELECT COUNT(*) n FROM del_queue')).n, 4);
 ok('جوین اجباری ← کپچا (غلط/درست) ← ارسال با protect و ثبت صف حذف');
 // ۵) حذف خودکار با sweep
@@ -147,5 +147,19 @@ ok('خطای ارسال تلگرام باعث کرش نمی‌شود');
   await U.onMessage(msg(72, { text: '/start XTRA0001' })); c3 = take();
   assert.ok(c3.some(x => x.p?.text === 'سلام لینک ویژه') && c3.some(x => x.p?.text === 'تبلیغ مادر'), 'تحویل + تبلیغ مادر');
   delete globalThis.__saghiGj; delete globalThis.__saghiAd; ok('جوین/تبلیغ مادر روی آپلودر رایگان');
+}
+{
+  // کانال منبع + متن تایمر
+  await db.run("INSERT OR REPLACE INTO settings(key,value) VALUES('autodel','30')");
+  await U.onCallback(cb(OWN, 'cf:in:src_ch')); take(); await U.onMessage(msg(OWN, { text: 'bad' })); assert.ok(take().some(x => /@username/.test(x.p.text || '')));
+  await U.onMessage(msg(OWN, { text: '@chan' })); assert.ok(take().some(x => /کانال منبع ثبت شد/.test(x.p.text || '')));
+  await U.onCallback(cb(OWN, 'cf:in:timer_txt')); take(); await U.onMessage(msg(OWN, { text: 'بفرست برای رفیقت' })); take();
+  await db.run("INSERT INTO links(code,creator_id,created_at,autodel) VALUES('SRC00001',:o,1,-1)", { ':o': OWN });
+  await db.run("INSERT INTO items(code,pos,kind,file_id,body) VALUES('SRC00001',0,'video','V9','کپشن')");
+  await db.run("INSERT INTO items(code,pos,kind,file_id,body) VALUES('SRC00001',1,'sticker','S9','')");
+  await U.onMessage(msg(73, { text: '/start SRC00001' })); const c4 = take();
+  assert.equal(c4.find(x => x.m === 'sendVideo').p.caption, 'کپشن\n\nمنبع: @chan');
+  assert.ok(c4.some(x => x.m === 'sendMessage' && /بفرست برای رفیقت/.test(x.p.text)));
+  console.log('ok source+timer');
 }
 console.log(`\n${pass} آزمون آپلودر سبز`);

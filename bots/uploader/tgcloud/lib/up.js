@@ -8,7 +8,7 @@ export const MEDIA = { photo: 'sendPhoto', video: 'sendVideo', document: 'sendDo
 const NO_CAPTION = ['video_note', 'sticker'];
 export const AUTODEL = [0, 30, 60, 300, 600, 1800];
 export const MAX_ITEMS = 50;
-const DEF = { fj: '[]', captcha: '0', autodel: '0', protect: '0', ad_text: '', ad_btn: '', ad_url: '', wide_on: '0', welcome: 'سلام 👋\nبرای دریافت فایل، لینک اختصاصی را باز کنید.' };
+const DEF = { fj: '[]', captcha: '0', autodel: '0', protect: '0', ad_text: '', ad_btn: '', ad_url: '', wide_on: '0', src_ch: '', timer_txt: 'فور بزن برای دوستانت', welcome: 'سلام 👋\nبرای دریافت فایل، لینک اختصاصی را باز کنید.' };
 const S = async k => getS(k, DEF[k] ?? '');
 const F = k => flag(k, DEF[k] ?? '0');
 
@@ -105,11 +105,12 @@ export function extract(m) {
   if (m.text) return { kind: 'text', file_id: null, body: m.text, ents: m.entities || [] };
   return null;
 }
-async function sendItem(chat_id, it, protect) {
+const srcLine = src => (src ? `\n\nمنبع: ${src}` : '');
+async function sendItem(chat_id, it, protect, src = '') {
   const ents = (() => { try { return JSON.parse(it.ents || '[]'); } catch { return []; } })();
-  if (it.kind === 'text') return tg('sendMessage', { chat_id, text: it.body, ...(ents.length ? { entities: ents } : {}), protect_content: protect, disable_web_page_preview: true });
+  if (it.kind === 'text') return tg('sendMessage', { chat_id, text: it.body + srcLine(src), ...(ents.length ? { entities: ents } : {}), protect_content: protect, disable_web_page_preview: true });
   const p = { chat_id, [it.kind]: it.file_id, protect_content: protect };
-  if (!NO_CAPTION.includes(it.kind) && it.body) { p.caption = it.body; if (ents.length) p.caption_entities = ents; }
+  if (!NO_CAPTION.includes(it.kind) && (it.body || src)) { p.caption = ((it.body || '').slice(0, 1024 - srcLine(src).length) + srcLine(src)); if (ents.length) p.caption_entities = ents; }
   return tg(MEDIA[it.kind], p);
 }
 const HOURS = [[0, 'بدون انقضا'], [1, '۱ ساعت'], [24, '۱ روز'], [168, '۷ روز'], [720, '۳۰ روز']], MAXES = [0, 10, 50, 100, 500, 1000];
@@ -130,7 +131,10 @@ export async function deliver(uid, chat_id, code) {
   const prob = linkProblem(lk); if (prob) return send(chat_id, prob);
   if (lk.pass && !(await kvGet(`pwok:${uid}:${code}`))) { await kvSet(`pw:${uid}`, { code, n: 0 }, 600); return send(chat_id, '🔑 این لینک رمز دارد. رمز را بفرستید (لغو: /cancel):'); }
   const protect = lk.protect >= 0 ? !!lk.protect : await F('protect'), ids = [];
-  for (const it of items) { const r = await sendItem(chat_id, it, protect); if (r.ok) ids.push(r.r.message_id); }
+  const src = (await S('src_ch')).trim(), tmsg = (await S('timer_txt')).trim() || DEF.timer_txt;
+  let plain = true;
+  for (const it of items) { const r = await sendItem(chat_id, it, protect, src); if (r.ok) ids.push(r.r.message_id); if (!NO_CAPTION.includes(it.kind)) plain = false; }
+  if (src && plain) { const r = await send(chat_id, `منبع: ${esc(src)}`); if (r.ok) ids.push(r.r.message_id); }
   await run('UPDATE links SET opens=opens+1 WHERE code=:c', { c: code });
   const fresh = !(await get('SELECT 1 AS x FROM users WHERE user_id=:u AND deliveries>0', { u: uid }));
   await userTouch(uid); await run('UPDATE users SET deliveries=deliveries+1,last_seen=:t WHERE user_id=:u', { u: uid, t: now() });
@@ -144,7 +148,7 @@ export async function deliver(uid, chat_id, code) {
   }
   const sec = lk.autodel >= 0 ? lk.autodel : Number(await S('autodel')) || 0;
   if (sec > 0 && ids.length) {
-    const n = await send(chat_id, `⏱ این پیام‌ها پس از <b>${fmtSec(sec)}</b> حذف می‌شوند؛ آن‌ها را ذخیره یا فوروارد کنید.`);
+    const n = await send(chat_id, `⏱ این پیام‌ها پس از <b>${fmtSec(sec)}</b> حذف می‌شوند؛ ${esc(tmsg)}`);
     if (n.ok) ids.push(n.r.message_id);
     for (const id of ids) await run('INSERT INTO del_queue(chat_id,message_id,at) VALUES(:c,:m,:a)', { c: chat_id, m: id, a: now() + sec });
   }
@@ -190,8 +194,9 @@ export async function cfgPanel() {
     `🤖 کپچا: <b>${await onoff('captcha')}</b>`, `🔒 ضد فوروارد/ذخیره: <b>${await onoff('protect')}</b>`,
     `⏱ حذف خودکار: <b>${sec ? fmtSec(sec) : 'خاموش'}</b>`,
     `📣 جوین اجباری: <b>${fj.length}</b> کانال` + fj.map(x => `\n   • ${esc(x.title || x.chat_id)}`).join(''),
-    `📝 تبلیغ بعد از فایل: <b>${esc((await S('ad_text')).slice(0, 60)) || '—'}</b>`, `🌐 گسترده: <b>${await onoff('wide_on')}</b>`],
-    [ '', '<b>دکمه‌ها:</b>', '🤖 <b>کپچا</b> — قبل از دریافت فایل، کاربر یک سؤال ساده جواب می‌دهد', '🔒 <b>محافظت</b> — جلوی فوروارد و ذخیرهٔ فایل را می‌گیرد', '⏱ <b>اعداد پایین‌تر</b> — فایل بعد از این مدت از چت کاربر پاک می‌شود', '➕ <b>کانال جوین اجباری</b> — کاربر باید عضو آن کانال باشد (🗑 برای حذف)', '📝 <b>متن تبلیغ</b> و 🔘 <b>دکمهٔ تبلیغ</b> — پیامی که بعد از هر فایل می‌آید', '👋 <b>متن خوشامد</b> — پیام /start', '🌐 <b>گسترده</b> — توضیح پایین', '📣 <b>ارسال همگانی</b> — یک پیام برای همهٔ کاربران ربات'].join('\n') + '\n\nگسترده: کاربران عضو کانال‌های همکار می‌شوند و درآمد آن به حساب کارخانهٔ سازندهٔ ربات می‌رود. ربات باید در کانال‌های جوین اجباری شما ادمین باشد.');
+    `📝 تبلیغ بعد از فایل: <b>${esc((await S('ad_text')).slice(0, 60)) || '—'}</b>`, `🌐 گسترده: <b>${await onoff('wide_on')}</b>`,
+    `📢 کانال منبع: <b>${esc((await S('src_ch')) || 'ثبت نشده')}</b>`, `💬 متن تایمر: <b>${esc((await S('timer_txt')) || DEF.timer_txt)}</b>`],
+    [ '', '<b>دکمه‌ها:</b>', '📢 <b>کانال منبع</b> — زیر هر فایل «منبع: @کانال_شما» می‌آید؛ کاربر فایل را برای دوستانش می‌فرستد و آن‌ها عضو کانال می‌شوند', '💬 <b>متن تایمر</b> — جملهٔ کنار پیام حذف‌خودکار (پیش‌فرض: فور بزن برای دوستانت)', '🤖 <b>کپچا</b> — قبل از دریافت فایل، کاربر یک سؤال ساده جواب می‌دهد', '🔒 <b>محافظت</b> — جلوی فوروارد و ذخیرهٔ فایل را می‌گیرد', '⏱ <b>اعداد پایین‌تر</b> — فایل بعد از این مدت از چت کاربر پاک می‌شود', '➕ <b>کانال جوین اجباری</b> — کاربر باید عضو آن کانال باشد (🗑 برای حذف)', '📝 <b>متن تبلیغ</b> و 🔘 <b>دکمهٔ تبلیغ</b> — پیامی که بعد از هر فایل می‌آید', '👋 <b>متن خوشامد</b> — پیام /start', '🌐 <b>گسترده</b> — توضیح پایین', '📣 <b>ارسال همگانی</b> — یک پیام برای همهٔ کاربران ربات'].join('\n') + '\n\nگسترده: کاربران عضو کانال‌های همکار می‌شوند و درآمد آن به حساب کارخانهٔ سازندهٔ ربات می‌رود. ربات باید در کانال‌های جوین اجباری شما ادمین باشد.');
   const st = async k => ((await F(k)) ? 'success' : 'danger');
   const rows = [[btn('🤖 کپچا', 'cf:t:captcha', await st('captcha')), btn('🔒 محافظت', 'cf:t:protect', await st('protect'))],
     AUTODEL.slice(0, 3).map(s => btn((sec === s ? '✅ ' : '') + (s ? fmtSec(s) : 'خاموش'), `cf:ad:${s}`)),
@@ -199,7 +204,7 @@ export async function cfgPanel() {
     [btn('➕ کانال جوین اجباری', 'cf:in:fj', 'success')]];
   if (fj.length) rows.push(fj.slice(0, 4).map((x, i) => btn(`🗑 ${x.title || x.chat_id}`.slice(0, 28), `fjr:${i}`, 'danger')));
   rows.push([btn('📝 متن تبلیغ', 'cf:in:ad_text'), btn('🔘 دکمهٔ تبلیغ', 'cf:in:ad_btn')],
-    [btn('👋 متن خوشامد', 'cf:in:welcome'), btn('🌐 گسترده', 'cf:t:wide_on', await st('wide_on'))], [btn('📣 ارسال همگانی به کاربران', 'cf:in:bcast')], [btn('🔙 پنل', 'pn', 'danger')]);
+    [btn('👋 متن خوشامد', 'cf:in:welcome'), btn('🌐 گسترده', 'cf:t:wide_on', await st('wide_on'))], [btn('📢 کانال منبع', 'cf:in:src_ch'), btn('💬 متن تایمر', 'cf:in:timer_txt')], [btn('📣 ارسال همگانی به کاربران', 'cf:in:bcast')], [btn('🔙 پنل', 'pn', 'danger')]);
   return [text, kb(...rows)];
 }
 export async function adminsPanel() {
@@ -299,6 +304,16 @@ async function handleInput(m, uid, state) {
     lst.push({ chat_id: String(ch.id), title: ch.title || '', url }); await fjSave(lst);
     ok = '✅ کانال اضافه شد.';
   } else if (state === 'ad_text') { await putS('ad_text', txt.slice(0, 500)); ok = '✅ ذخیره شد.'; }
+  else if (state === 'timer_txt') { await putS('timer_txt', txt.trim() === 'حذف' ? '' : txt.slice(0, 200)); ok = '✅ ذخیره شد.'; }
+  else if (state === 'src_ch') {
+    let t = txt.trim().replace('https://t.me/', '@').replace('t.me/', '@').replace(/\/$/, '');
+    if (t === 'حذف') { await putS('src_ch', ''); ok = '✅ کانال منبع پاک شد.'; }
+    else {
+      if (!/^@[A-Za-z][A-Za-z0-9_]{3,31}$/.test(t)) return send(chat, '❌ آیدی کانال را به شکل @username بفرستید (کانال باید عمومی باشد).');
+      const g = await tg('getChat', { chat_id: t }); if (!g.ok) return send(chat, '❌ کانال پیدا نشد.');
+      await putS('src_ch', t); ok = '✅ کانال منبع ثبت شد؛ زیر هر فایل «منبع: ' + esc(t) + '» می‌آید.';
+    }
+  }
   else if (state === 'welcome') { await putS('welcome', txt.slice(0, 500)); ok = '✅ ذخیره شد.'; }
   else if (state === 'ad_btn') {
     const parts = txt.split('|').map(x => x.trim()); const label = parts.shift(), url = parts.join('|').trim();
@@ -407,9 +422,9 @@ export async function onCallback(c) {
     if (!p.has('cfg')) return answer(c, 'دسترسی ندارید.', true);
     if (d.startsWith('cf:t:') && ['captcha', 'protect', 'wide_on'].includes(d.slice(5))) await toggle(d.slice(5), DEF[d.slice(5)]);
     else if (d.startsWith('cf:ad:') && /^\d+$/.test(d.slice(6)) && AUTODEL.includes(Number(d.slice(6)))) await putS('autodel', d.slice(6));
-    else if (d.startsWith('cf:in:') && ['fj', 'ad_text', 'ad_btn', 'welcome', 'bcast'].includes(d.slice(6))) {
+    else if (d.startsWith('cf:in:') && ['fj', 'ad_text', 'ad_btn', 'welcome', 'bcast', 'src_ch', 'timer_txt'].includes(d.slice(6))) {
       const s = d.slice(6); await kvSet(`st:${uid}`, { s }, 1800);
-      const hint = { bcast: 'پیامی که باید برای همهٔ کاربران ربات فرستاده شود را بفرستید (هر نوع پیام).', fj: 'آیدی کانال (@username) را بفرستید یا از آن فوروارد کنید. ربات باید ادمین باشد.', ad_text: 'متن تبلیغ را بفرستید.', ad_btn: 'دکمه را به شکل «متن | https://لینک» بفرستید.', welcome: 'متن خوشامد را بفرستید.' }[s];
+      const hint = { bcast: 'پیامی که باید برای همهٔ کاربران ربات فرستاده شود را بفرستید (هر نوع پیام).', fj: 'آیدی کانال (@username) را بفرستید یا از آن فوروارد کنید. ربات باید ادمین باشد.', ad_text: 'متن تبلیغ را بفرستید.', ad_btn: 'دکمه را به شکل «متن | https://لینک» بفرستید.', welcome: 'متن خوشامد را بفرستید.', src_ch: 'آیدی کانال خودتان را بفرستید (مثل @mychannel). زیر هر فایل «منبع: @mychannel» نوشته می‌شود تا کاربر و دوستانش با دیدنش عضو شوند. برای پاک‌کردن بنویسید: حذف', timer_txt: 'متنی که زیر پیام تایمر می‌آید را بفرستید. پیش‌فرض: «فور بزن برای دوستانت». برای بازگشت به پیش‌فرض بنویسید: حذف' }[s];
       await answer(c); return show(panel('✏️ ورودی', [hint]), kb([btn('❌ انصراف', 'cf', 'danger')]));
     } else if (d.startsWith('fjr:') && /^\d+$/.test(d.slice(4))) { const l = await fjList(); const i = Number(d.slice(4)); if (i < l.length) { l.splice(i, 1); await fjSave(l); } }
     await kvDel(`st:${uid}`); await answer(c); return show(...(await cfgPanel()));
