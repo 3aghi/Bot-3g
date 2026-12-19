@@ -22,7 +22,7 @@ const fmt=(cur,v)=>cur==='ton'?(Number(v)/W.NANO).toFixed(3).replace(/0+$/,'').r
 const clean=s=>String(s||'').replace(/[\u{1F000}-\u{1FFFF}\u2600-\u27FF]/gu,'').replace(/\s+/g,' ').trim().slice(0,14)||'کاربر';
 async function ensure(){for(const [k,v] of Object.entries(DEFAULTS))await W.setSetting(k,await W.setting(k,v));}
 async function raw(key){return W.setting(key,DEFAULTS[key]??'');}
-function parseBots(raw){let arr=[];try{arr=JSON.parse(raw||'[]')}catch{};return (Array.isArray(arr)?arr:[]).flatMap(b=>{try{const id=Number(b.id),skillRaw=Number(b.skill),accRaw=Number(b.acc);if(!Number.isSafeInteger(id)||id<1||!Number.isFinite(skillRaw)||!Number.isFinite(accRaw))return [];const skill=Math.max(0,Math.min(100,Math.trunc(skillRaw))),acc=Math.max(0,Math.min(100,Math.trunc(accRaw))),games=[...new Set((Array.isArray(b.games)?b.games:[]).filter(g=>GAMES[g]))];return [{id,name:clean(b.name),skill,acc,games,on:!(b.on===false||b.on===0||b.on==='0'||b.on==='false')}];}catch{return [];}});}
+function parseBots(raw){let arr=[];try{arr=JSON.parse(raw||'[]')}catch{};const seen=new Set();return (Array.isArray(arr)?arr:[]).flatMap(b=>{try{const id=Number(b.id),skillRaw=Number(b.skill),accRaw=Number(b.acc);if(!Number.isSafeInteger(id)||id<1||seen.has(id)||!Number.isFinite(skillRaw)||!Number.isFinite(accRaw))return [];seen.add(id);const skill=Math.max(0,Math.min(100,Math.trunc(skillRaw))),acc=Math.max(0,Math.min(100,Math.trunc(accRaw))),games=[...new Set((Array.isArray(b.games)?b.games:[]).filter(g=>GAMES[g]))];return [{id,name:clean(b.name),skill,acc,games,on:!(b.on===false||b.on===0||b.on==='0'||b.on==='false')}];}catch{return [];}});}
 async function gameState(){
  const out={};
  for(const [g,spec] of Object.entries(GAMES)){
