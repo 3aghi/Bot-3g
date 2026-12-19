@@ -113,7 +113,7 @@ async function finish(row,state,eng,now){
    outcome='win';
    if(ents[w].bot)await W.pvpAiPnlOnce(mid,human.cur,human.stake);
    else{for(const cur of Object.keys(pot)){const r=await W.pvpSettle(human.uid,bot.uid,cur,pot[cur],human.used||[],game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;await W.pvpAiPnlOnce(mid,cur,-Math.max(0,bot.stake-(tax[cur]||0)));}}
-  }else if(w===2){outcome='burn';await W.pvpAiPnl(human.cur,human.stake);}
+  }else if(w===2){outcome='burn';await W.pvpAiPnlOnce(mid,human.cur,human.stake);}
   else await W.pvpRefund(mid,human.uid,human.cur,human.used||[]);
  }else if(w===0||w===1){
   outcome='win';const winner=ents[w],loser=ents[1-w];
@@ -123,9 +123,10 @@ async function finish(row,state,eng,now){
 
  const snaps=[eng.snapshot(0,now),eng.snapshot(1,now)];
  const winnerUid=(w===0||w===1)?ents[w].uid:null;
- await run('UPDATE pvp_matches SET status=:s,winner=:w,tax_stars=:ts,tax_ton=:tt,reason=:r,ended_at=:n WHERE id=:id',{s:outcome==='burn'?'burned':'done',w:winnerUid,ts:tax.stars||0,tt:tax.ton||0,r:String(eng.reason||outcome),n:now,id:mid});
  const done={mid,game,outcome,winner:w,reason:String(eng.reason||outcome),names:state.ents.map(e=>e.name),uids:state.ents.map(e=>e.uid),pot,tax,cur:state.ents.map(e=>e.cur),snap:snaps,t:now};
+ // Persist each human's result before closing the match row; a failed write leaves an active row for retry.
  for(const e of ents)if(!e.bot)await W.setSetting('pvp_done_'+e.uid,j(done));
+ await run('UPDATE pvp_matches SET status=:s,winner=:w,tax_stars=:ts,tax_ton=:tt,reason=:r,ended_at=:n WHERE id=:id',{s:outcome==='burn'?'burned':'done',w:winnerUid,ts:tax.stars||0,tt:tax.ton||0,r:String(eng.reason||outcome),n:now,id:mid});
  for(const e of ents)if(!e.bot)await delQueue(e.uid);
  await delMatch(mid);
  return done;
