@@ -7,7 +7,7 @@ import {sq as chessSq} from './pvp_chess.js';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lerp=(a,b,k)=>a+(b-a)*k;
 function makeRng(seed,state){
- let s=Number(state)||Number(seed)||1;s=(s>>>0)||1;
+ let s=Number(state)||0;if(!s){s=2166136261;for(const c of String(seed??'')){s^=c.charCodeAt(0);s=Math.imul(s,16777619);}}s=(s>>>0)||1;
  return {get state(){return s;},next(){s^=s<<13;s^=s>>>17;s^=s<<5;s>>>=0;return s/4294967296;},uniform(a,b){return a+(b-a)*this.next();},pick(a){return a[Math.floor(this.next()*a.length)];}};
 }
 class BaseBrain{
