@@ -71,9 +71,19 @@ export const nodeFreshReset = () => { fresh = { at: 0, v: false }; };
 export async function nodeFresh() {
   if (Date.now() - fresh.at < 120000) return fresh.v;
   let v = false;
-  try { const n = await nodeCfg(); if (n) { const [a, b] = await Promise.all([call('ver', {}, CF), call('ver', {}, n)]); v = Boolean(a?.build && a.build === b?.build); } } catch { v = false; }
+  try { const n = await nodeCfg(); if (n) { const [a, b] = await Promise.all([call('ver', {}, CF), call('ver', {}, n)]); v = Boolean(a?.build && a.build === b?.build); await buildSeen(a?.build); } } catch { v = false; }
   fresh = { at: Date.now(), v }; return v;
 }
+/** از کِی نسخهٔ کد Cloudflare عوض نشده؟ (برای قانون ۲۴ ساعت ثابت) */
+async function buildSeen(id) {
+  if (!id) return;
+  let o = {}; try { o = JSON.parse((await S.get('bld_seen')) || '{}'); } catch { /* */ }
+  if (o.id !== id) await S.set('bld_seen', JSON.stringify({ id, since: Date.now() }));
+}
+export const STABLE_MS = 24 * 3600 * 1000;
+export async function stableSince() { try { const o = JSON.parse((await S.get('bld_seen')) || '{}'); return Number(o.since) || 0; } catch { return 0; } }
+export const nodeMax = async () => Number(await S.get('nd_max')) || 30;
+export const nodeSetMax = async n => { await S.set('nd_max', Math.max(1, Math.floor(Number(n) || 30))); };
 export const nodeCap = async () => Number(await S.get('nd_cap')) || 80000;
 export const overCap = async () => (await cfToday()).n >= await nodeCap();
 
@@ -180,7 +190,7 @@ export async function rebalanceTick() {
     }
     return out;
   }
-  if (!(await overCap())) return [];
+  if (!(await overCap())) return stableMove();
   const st = await cfToday(), out = [];
   const ids = Object.entries(st.bots || {}).sort((a, b) => b[1] - a[1]).map(([id]) => id);
   for (const id of ids) {
@@ -189,12 +199,29 @@ export async function rebalanceTick() {
   }
   return out;
 }
+/** ربات‌هایی که ≥۲۴ ساعت کدشان عوض نشده (بدون دیپلوی) از Cloudflare به سرور سوم می‌روند؛ حداکثر ۲ تا در هر نوبت و تا سقف تعداد nd_max. */
+async function stableMove() {
+  const since = await stableSince(); if (!since || Date.now() - since < STABLE_MS) return [];
+  const on = Number((await get("SELECT COUNT(*) AS c FROM child_bots b JOIN mk_settings s ON s.key='nd:'||b.deploymentRef WHERE s.value='1'"))?.c || 0);
+  const room = (await nodeMax()) - on; if (room <= 0) return [];
+  const out = [];
+  for (const b of await all("SELECT deploymentRef AS id FROM child_bots b WHERE deploymentRef IS NOT NULL AND deploymentRef!='' AND kind!='selfbot' AND NOT EXISTS (SELECT 1 FROM mk_settings s WHERE s.key='nd:'||b.deploymentRef AND s.value='1') ORDER BY b.rowid LIMIT 12")) {
+    if (out.length >= Math.min(2, room)) break;
+    if (!/^\d{5,15}$/.test(String(b.id))) continue;
+    try {
+      const tb = (await call('tables', { id: b.id }, CF)) || [];
+      if (tb.reduce((a, t) => a + (Number(t.rows ?? t.count) || 0), 0) > 3000) continue; // دادهٔ زیاد: روی Cloudflare بماند
+      out.push(await moveBot(b.id));
+    } catch (e) { out.push({ id: b.id, error: String(e?.message || e).slice(0, 100) }); }
+  }
+  return out;
+}
 export async function nodeStatus() {
   const n = await nodeCfg(); const st = await cfToday();
   let up = null; if (n) { try { await call('reqstats', {}, n); up = true; } catch { up = false; } }
   const tot = Number((await get("SELECT COUNT(*) AS c FROM child_bots WHERE deploymentRef IS NOT NULL AND deploymentRef!=''"))?.c || 0);
   const cnt = Number((await get("SELECT COUNT(*) AS c FROM child_bots b JOIN mk_settings s ON s.key='nd:'||b.deploymentRef WHERE s.value='1'"))?.c || 0);
-  return { configured: Boolean(n), url: n?.url || '', up, fresh: n ? await nodeFresh() : false, bots: cnt, total: tot, cf: Math.max(0, tot - cnt), cfToday: st.n, cap: await nodeCap() };
+  return { configured: Boolean(n), url: n?.url || '', up, fresh: n ? await nodeFresh() : false, bots: cnt, total: tot, cf: Math.max(0, tot - cnt), cfToday: st.n, cap: await nodeCap(), max: await nodeMax(), stableH: Math.floor(((await stableSince()) ? Date.now() - (await stableSince()) : 0) / 3600000) };
 }
 export async function nodeSet(url, key) { if (!/^https:\/\/[^\s]+$/.test(url) || String(key || '').length < 16) throw new Error('فرمت: /node set https://آدرس کلید'); await S.set('nd_url', url); await S.set('nd_key', key); nodeReset(); }
 export async function nodeOff() { await S.del('nd_url'); await S.del('nd_key'); nodeReset(); }

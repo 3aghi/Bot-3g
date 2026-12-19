@@ -78,8 +78,25 @@ const back = await HR.moveBack('111111'); assert.equal(back.rows, 3);
 assert.deepEqual(ops(nd.log).slice(0, 4), ['cfg:111111', 'token:111111', 'stop:111111', 'tables:111111']);
 assert.deepEqual(ops(cf.log), ['provision:111111', 'restoreRows:111111', 'start:111111']);
 assert.equal(await get("SELECT value v FROM mk_settings WHERE key='nd:111111'"), null);
-await HR.moveBot('111111');
 
+// قانون ۲۴ ساعت ثابت: زیر سقف سرریز، ربات‌هایی که کدشان ≥۲۴ ساعت عوض نشده به سرور سوم می‌روند
+const { all } = await import('../tgcloud/lib/wallet/sql.js');
+await HR.nodeSetCap(80000); cf.setCount(10); await run("DELETE FROM mk_settings WHERE key='nd_cnt'");
+await run("INSERT INTO child_bots (deploymentRef, ownerTelegramId, kind, displayName, createdAt, updatedAt) VALUES ('333333', 5, 'member', 'b3', 1, 1)");
+const tick = async () => { await run("DELETE FROM mk_settings WHERE key='nd_tick'"); HR.nodeFreshReset(); return HR.rebalanceTick(); };
+await run("DELETE FROM mk_settings WHERE key='bld_seen'");
+assert.deepEqual(await tick(), [], 'تازه دیده‌شده ⇒ هنوز ۲۴ ساعت نشده');
+await run(`INSERT OR REPLACE INTO mk_settings (key,value) VALUES ('bld_seen', '${JSON.stringify({ id: 'aaa', since: Date.now() - 25 * 3600e3 })}')`);
+nd.log.length = 0;
+const mv = await tick(); assert.ok(mv.some(x => x.id === '333333' && x.rows === 3), 'ثابت ۲۵ ساعت ⇒ منتقل شد');
+assert.equal((await get("SELECT value v FROM mk_settings WHERE key='nd:333333'")).v, '1');
+await run("INSERT INTO child_bots (deploymentRef, ownerTelegramId, kind, displayName, createdAt, updatedAt) VALUES ('111111', 5, 'member', 'b1', 1, 1)");
+await HR.nodeSetMax(1); nd.setBuild('aaa');
+await HR.moveBack('333333');
+await HR.moveBot('111111');
+assert.deepEqual(await tick(), [], 'سقف تعداد ربات روی سرور سوم');
+await HR.moveBack('111111'); await HR.nodeSetMax(30);
+await HR.moveBot('111111');
 
 // خرابی در میانهٔ انتقال: CF دوباره روشن می‌شود و ثبت نمی‌شود
 nd.srv.close();

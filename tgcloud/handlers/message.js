@@ -24,7 +24,7 @@ import { getLang } from '../lib/ui.js';
 import { dueTick } from '../lib/sb/smart.js';
 import { appUrl, MINI_APP_TITLE } from '../lib/app.js';
 import { backupAll, backupStatus, restoreBot, lastBackupAt } from '../lib/child_backup.js';
-import { nodeStatus, nodeSet, nodeOff, nodeSetCap, moveBot, moveBack, onNode } from '../lib/host_remote.js';
+import { nodeStatus, nodeSet, nodeOff, nodeSetCap, nodeSetMax, moveBot, moveBack, onNode } from '../lib/host_remote.js';
 
 async function countFor(table, column, value) {
   const rows = await db.select().from(table).where(eq(column, value)).limit(500).all();
@@ -103,9 +103,10 @@ export default async function(message) {
       }
       if(a[0]==='set') { await nodeSet(a[1]||'',a[2]||''); return send(chatId,'{ok} سرور سوم ثبت شد. وضعیت: /node'); }
       if(a[0]==='off') { await nodeOff(); return send(chatId,'{ok} سرور سوم خاموش شد؛ ربات‌های جدید فقط روی Cloudflare ساخته می‌شوند.'); }
+      if(a[0]==='max') { await nodeSetMax(a[1]); return send(chatId,'{ok} سقف تعداد ربات روی سرور سوم تنظیم شد.'); }
       if(a[0]==='cap') { await nodeSetCap(a[1]); return send(chatId,'{ok} سقف سرریز تنظیم شد.'); }
       const st=await nodeStatus();
-      return send(chatId,`🖥 سرور سوم: ${st.configured?(st.up?'روشن ✅':'پاسخ نمی‌دهد ❌'):'تنظیم نشده'}\nآدرس: ${st.url||'—'}\nکل ربات‌ها: ${st.total}\nروی سرور سوم: ${st.bots}\nروی Cloudflare: ${st.cf}\nدرخواست امروز Cloudflare: ${st.cfToday} از سقف سرریز ${st.cap}\n\n&\n/back شناسه · /back all`);
+      return send(chatId,`🖥 سرور سوم: ${st.configured?(st.up?'روشن ✅':'پاسخ نمی‌دهد ❌'):'تنظیم نشده'}\nآدرس: ${st.url||'—'}\nکل ربات‌ها: ${st.total}\nروی سرور سوم: ${st.bots}\nروی Cloudflare: ${st.cf}\nدرخواست امروز Cloudflare: ${st.cfToday} از سقف سرریز ${st.cap}\nثابت‌ماندن کد: ${st.stableH} ساعت (بعد از ۲۴ ساعت ربات‌ها خودکار به سرور سوم می‌روند، تا ${st.max} ربات؛ /node max N)\n\n&\n/back شناسه · /back all`);
     } catch(e) { return send(chatId,'{err} '+String(e?.message||e).slice(0,300)); }
   }
   if(command==='/backup' || command==='/restore') {
