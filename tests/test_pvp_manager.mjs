@@ -56,7 +56,7 @@ await run("CREATE TRIGGER fail_pvp_prize BEFORE INSERT ON mk_tx WHEN NEW.kind='g
 await assert.rejects(()=>P.act(C,{resign:true}),/temporary settlement failure/);
 await assert.rejects(()=>P.act(D,{resign:true}),/temporary settlement failure/,'a second resign must not flip an already terminal winner');
 let saved=JSON.parse((await W.setting('pvp_match_'+qc.mid,'')));
-assert.equal(saved.engine.over,true,'terminal engine state is durably saved before payout');assert.equal(saved.engine.winner,0,'retry actions cannot replace the original winner');
+assert.equal(saved.engine.over,true,'terminal engine state is durably saved before payout');assert.equal(saved.engine.winner,saved.ents.findIndex(e=>e.uid===D),'retry actions cannot replace the original winner');
 await run('DROP TRIGGER fail_pvp_prize');
 const recovered=await P.state(C,'chess');assert.equal(recovered.me.status,'done');assert.equal(recovered.me.result,'lose');
 const recoveredD=await P.state(D,'chess');assert.equal(recoveredD.me.result,'win');
