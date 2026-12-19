@@ -5,6 +5,7 @@ import { all,get,run,ret,epoch,randomChars,sleep } from '../wallet/sql.js';
 import { BombGame } from './pvp_bomb.js';
 import { TankGame } from './pvp_tank.js';
 import { ChessGame } from './pvp_chess.js';
+import { makeBrain } from './pvp_ai.js';
 
 export const GAMES={
  duel:{title:'دوئل بمب',Engine:BombGame,secs:150,lo:60,hi:600},
@@ -23,7 +24,7 @@ async function locked(fn){
  try{return await fn();}finally{await run("DELETE FROM fun_locks WHERE key='pvp' AND token=:t",{t:token});}
 }
 async function ensure(){
- const defs={duel_enabled:'0',duel_price_stars:'10',duel_price_ton:'0',duel_tax:'2',duel_secs:'150',tank_enabled:'0',tank_price_stars:'10',tank_price_ton:'0',tank_tax:'2',tank_secs:'150',chess_enabled:'0',chess_price_stars:'10',chess_price_ton:'0',chess_tax:'2',chess_secs:'600',pvp_queue_on:'1',pvp_link_on:'1',pvp_link_tax:'3',pvp_link_min_stars:'10',pvp_link_min_ton:'0.1'};
+ const defs={duel_enabled:'0',duel_price_stars:'10',duel_price_ton:'0',duel_tax:'2',duel_secs:'150',tank_enabled:'0',tank_price_stars:'10',tank_price_ton:'0',tank_tax:'2',tank_secs:'150',chess_enabled:'0',chess_price_stars:'10',chess_price_ton:'0',chess_tax:'2',chess_secs:'600',pvp_queue_on:'1',pvp_link_on:'1',pvp_link_tax:'3',pvp_link_min_stars:'10',pvp_link_min_ton:'0.1',pvp_ai_on:'0',pvp_ai_bots:'[]',pvp_ai_wait_min:'5',pvp_ai_wait_max:'14',pvp_ai_pnl_stars:'0',pvp_ai_pnl_ton:'0'};
  for(const [k,v] of Object.entries(defs))await W.setSetting(k,await W.setting(k,v));
 }
 async function cfg(game){
@@ -47,6 +48,46 @@ async function delDone(uid){await run('DELETE FROM mk_settings WHERE key=:k',{k:
 async function newEngine(game,now,secs,seed){const E=GAMES[game].Engine;return new E(now,secs,seed);}
 function engineFrom(game,s){const E=GAMES[game].Engine;return E.fromJSON(s);}
 async function openRow(game,status='queued'){return await all('SELECT * FROM pvp_matches WHERE game=:g AND status=:s ORDER BY created_at,id LIMIT 30',{g:game,s:status});}
+async function aiBots(){
+ let rows=[];try{rows=JSON.parse(await W.setting('pvp_ai_bots','[]')||'[]');}catch{}
+ return (Array.isArray(rows)?rows:[]).flatMap(b=>{
+  const id=Number(b?.id),skill=Number(b?.skill),acc=Number(b?.acc),games=Array.isArray(b?.games)?b.games.filter(g=>GAMES[g]):[];
+  if(!Number.isSafeInteger(id)||id<1||!Number.isFinite(skill)||!Number.isFinite(acc)||!games.length)return [];
+  return [{id,name:clean(b.name),skill:Math.max(0,Math.min(100,Math.trunc(skill))),acc:Math.max(0,Math.min(100,Math.trunc(acc))),games,on:b.on!==false}];
+ });
+}
+function attachBrains(eng,state){
+ eng.brains={};
+ for(let i=0;i<state.ents.length;i++){const e=state.ents[i];if(e.bot)eng.brains[i]=makeBrain(state.game,e.skill,e.acc,state.seed||String(state.mid||'1'),state.brains?.[i]);}
+}
+function saveBrainStates(eng,state){state.brains={};for(const [i,b] of Object.entries(eng.brains||{}))state.brains[i]=b.toJSON();}
+function advanceEngine(eng,state,now,cap=10000){
+ attachBrains(eng,state);
+ if(state.game==='chess')for(const [i,b] of Object.entries(eng.brains||{}))b.tick?.(eng,Number(i),now);
+ eng.stepTo(now,cap);saveBrainStates(eng,state);
+}
+async function aiMatch(now){
+ if(await W.setting('pvp_ai_on','0')!=='1')return;
+ const bots=(await aiBots()).filter(b=>b.on);if(!bots.length)return;
+ const active=await all("SELECT p2 FROM pvp_matches WHERE status='active' AND p2<0");
+ const busy=new Set(active.map(x=>Math.abs(Number(x.p2))));
+ for(const game of Object.keys(GAMES)){
+  const c=await cfg(game);if(!c.enabled)continue;
+  for(const row of await openRow(game)){
+   if(row.link)continue;
+   const q=await queueMeta(row.p1),botAt=Number(q?.botAt||0);
+   if(!q||!botAt||now<botAt||now-Number(q.seen||row.created_at)>QUEUE_STALE)continue;
+   const bot=bots.find(x=>!busy.has(x.id)&&x.games.includes(game));if(!bot)continue;
+   const botUid=-bot.id,claimed=await ret("UPDATE pvp_matches SET status='active',p2=:b,cur2=cur1,stake2=stake1,used2='[]' WHERE id=:id AND status='queued' AND p2 IS NULL RETURNING *",{b:botUid,id:row.id});
+   if(!claimed.length)continue;
+   const ent={uid:Number(row.p1),name:clean(q.name),cur:row.cur1,stake:Number(row.stake1),used:parse(row.used1,[])};
+   const ai={uid:botUid,name:bot.name,cur:row.cur1,stake:Number(row.stake1),used:[],bot:true,bid:bot.id,skill:bot.skill,acc:bot.acc};
+   const seed=tok(),eng=await newEngine(game,now,c.secs,seed),state={mid:Number(row.id),game,ents:[ent,ai],taxPct:c.tax,taxKey:'q',seed,brains:{},engine:eng.toJSON()};
+   attachBrains(eng,state);saveBrainStates(eng,state);state.engine=eng.toJSON();
+   await saveMatch(row.id,state);await delQueue(ent.uid);busy.add(bot.id);
+  }
+ }
+}
 async function refundRow(row,why){
  for(const [uid,cur,used] of [[row.p1,row.cur1,row.used1],[row.p2,row.cur2,row.used2]])if(uid&&cur&&used){await W.pvpRefund(row.id,uid,cur,parse(used,[]));await delQueue(uid);}
  await delMatch(row.id);await run('UPDATE pvp_matches SET status=:s,ended_at=:n,reason=:r WHERE id=:id',{s:'cancelled_'+why,n:epoch(),r:why,id:row.id});
@@ -55,25 +96,37 @@ async function sweep(){
  const now=epoch();
  for(const r of await openRow('duel')){const q=await queueMeta(r.p1);if(r.link){if(now-r.created_at>LINK_TTL||!(await sys()).link_on||!(await cfg(r.game)).enabled)await refundRow(r,'expired');}else if(!q||now-Number(q.seen||r.created_at)>QUEUE_STALE||!(await sys()).queue_on||!(await cfg(r.game)).enabled)await refundRow(r,'stale');}
  for(const g of ['tank','chess'])for(const r of await openRow(g)){const q=await queueMeta(r.p1);if(r.link){if(now-r.created_at>LINK_TTL||!(await sys()).link_on||!(await cfg(g)).enabled)await refundRow(r,'expired');}else if(r.status==='queued'&&(!q||now-Number(q.seen||r.created_at)>QUEUE_STALE||!(await sys()).queue_on||!(await cfg(g)).enabled))await refundRow(r,'stale');}
+ await aiMatch(now);
  for(const r of await all("SELECT * FROM pvp_matches WHERE status='active' ORDER BY id LIMIT 200")){
   const state=await matchState(r.id);if(!state){await refundRow(r,'missing_state');continue;}
-  const eng=engineFrom(r.game,state.engine);eng.stepTo(now,10000);
-  if(eng.over)await finish(r,state,eng,now);else{state.engine=eng.toJSON();await saveMatch(r.id,state);}
+  const eng=engineFrom(r.game,state.engine);advanceEngine(eng,state,now,10000);state.engine=eng.toJSON();await saveMatch(r.id,state);
+  if(eng.over)await finish(r,state,eng,now);
  }
 }
 function outcomeFor(w,i,outcome){return w===i?'win':outcome==='burn'?'burn':w===-1?'draw':'lose';}
 async function finish(row,state,eng,now){
  const w=eng.winner,ents=state.ents,game=row.game,mid=row.id,pot={},tax={};let outcome='draw';
  for(const e of ents)pot[e.cur]=(pot[e.cur]||0)+e.stake;
- if(w===0||w===1){outcome='win';const winner=ents[w],loser=ents[1-w];for(const cur of Object.keys(pot)){const used=ents.filter(e=>e.cur===cur).flatMap(e=>e.used||[]);const r=await W.pvpSettle(winner.uid,loser.uid,cur,pot[cur],used,game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;}}
- else if(w===2){outcome='burn';}
+ const bot=ents.find(e=>e.bot),human=ents.find(e=>!e.bot);
+ if(bot){
+  if(w===0||w===1){
+   outcome='win';
+   if(ents[w].bot)await W.pvpAiPnl(human.cur,human.stake);
+   else{for(const cur of Object.keys(pot)){const r=await W.pvpSettle(human.uid,bot.uid,cur,pot[cur],human.used||[],game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;await W.pvpAiPnl(cur,-Math.max(0,bot.stake-(tax[cur]||0)));}}
+  }else if(w===2){outcome='burn';await W.pvpAiPnl(human.cur,human.stake);}
+  else await W.pvpRefund(mid,human.uid,human.cur,human.used||[]);
+ }else if(w===0||w===1){
+  outcome='win';const winner=ents[w],loser=ents[1-w];
+  for(const cur of Object.keys(pot)){const used=ents.filter(e=>e.cur===cur).flatMap(e=>e.used||[]);const r=await W.pvpSettle(winner.uid,loser.uid,cur,pot[cur],used,game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;}
+ }else if(w===2){outcome='burn';}
  else{for(const e of ents)await W.pvpRefund(mid,e.uid,e.cur,e.used||[]);}
+
  const snaps=[eng.snapshot(0,now),eng.snapshot(1,now)];
  const winnerUid=(w===0||w===1)?ents[w].uid:null;
  await run('UPDATE pvp_matches SET status=:s,winner=:w,tax_stars=:ts,tax_ton=:tt,reason=:r,ended_at=:n WHERE id=:id',{s:outcome==='burn'?'burned':'done',w:winnerUid,ts:tax.stars||0,tt:tax.ton||0,r:String(eng.reason||outcome),n:now,id:mid});
  const done={mid,game,outcome,winner:w,reason:String(eng.reason||outcome),names:state.ents.map(e=>e.name),uids:state.ents.map(e=>e.uid),pot,tax,cur:state.ents.map(e=>e.cur),snap:snaps,t:now};
- for(let i=0;i<2;i++)await W.setSetting('pvp_done_'+state.ents[i].uid,j(done));
- for(const e of ents)await delQueue(e.uid);
+ for(const e of ents)if(!e.bot)await W.setSetting('pvp_done_'+e.uid,j(done));
+ for(const e of ents)if(!e.bot)await delQueue(e.uid);
  await delMatch(mid);
  return done;
 }
@@ -88,10 +141,10 @@ export async function join(uid,name,game,cur){
  const used=await W.spend(uid,cur,stake,'ورودی '+GAMES[game].title,'pvp');if(!used)throw new Error('موجودی کافی نیست.');await delDone(uid);
  const candidates=await all("SELECT * FROM pvp_matches WHERE game=:g AND status='queued' AND link IS NULL AND p1<>:u ORDER BY created_at,id LIMIT 20",{g:game,u:uid});let opp=null;
  for(const r of candidates){const q=await queueMeta(r.p1);if(q&&epoch()-Number(q.seen||r.created_at)<=QUEUE_STALE){opp=r;break;}await refundRow(r,'stale');}
- if(!opp){const [r]=await ret("INSERT INTO pvp_matches(game,status,p1,cur1,stake1,used1,created_at) VALUES(:g,'queued',:u,:c,:s,:used,:n) RETURNING id",{g:game,u:uid,c:cur,s:stake,used:j(used),n:epoch()});await saveQueue(uid,{name:clean(name),seen:epoch(),t0:epoch()});return {status:'queued',mid:r.id};}
+ if(!opp){const [r]=await ret("INSERT INTO pvp_matches(game,status,p1,cur1,stake1,used1,created_at) VALUES(:g,'queued',:u,:c,:s,:used,:n) RETURNING id",{g:game,u:uid,c:cur,s:stake,used:j(used),n:epoch()});const waitMin=Math.max(1,Number(await W.setting('pvp_ai_wait_min','5'))||5),waitMax=Math.max(waitMin,Number(await W.setting('pvp_ai_wait_max','14'))||14),queuedAt=epoch();await saveQueue(uid,{name:clean(name),seen:queuedAt,t0:queuedAt,botAt:queuedAt+Math.floor(waitMin+Math.random()*(waitMax-waitMin+1))});return {status:'queued',mid:r.id};}
  await delDone(Number(opp.p1));const oq=await queueMeta(opp.p1);const ent1={uid:Number(opp.p1),name:clean(oq?.name),cur:opp.cur1,stake:Number(opp.stake1),used:parse(opp.used1,[])},ent2={uid,name:clean(name),cur,stake,used};
  await run("UPDATE pvp_matches SET status='active',p2=:u,cur2=:c,stake2=:s,used2=:used WHERE id=:id",{u:uid,c:cur,s:stake,used:j(used),id:opp.id});
- const now=epoch(),seed=tok(),eng=await newEngine(game,now,c.secs,seed),state={game,ents:[ent1,ent2],taxPct:c.tax,taxKey:'q',engine:eng.toJSON()};
+ const now=epoch(),seed=tok();if(game==='chess'&&Math.random()<.5)[ent1,ent2]=[ent2,ent1];const eng=await newEngine(game,now,c.secs,seed),state={mid:Number(opp.id),game,ents:[ent1,ent2],taxPct:c.tax,taxKey:'q',seed,brains:{},engine:eng.toJSON()};
  await saveMatch(opp.id,state);await delQueue(opp.p1);await delQueue(uid);return {status:'playing',mid:opp.id};
  });
 }
@@ -114,7 +167,7 @@ export async function joinLink(uid,name,code){
  const used=await W.spend(uid,r.cur1,Number(r.stake1),'ورودی '+GAMES[r.game].title+' (بازی با لینک)','pvp');if(!used)throw new Error('موجودی کافی نیست.');await delDone(uid);await delDone(Number(r.p1));
  const q=await queueMeta(r.p1),ent1={uid:Number(r.p1),name:clean(q?.name),cur:r.cur1,stake:Number(r.stake1),used:parse(r.used1,[])},ent2={uid,name:clean(name),cur:r.cur1,stake:Number(r.stake1),used};
  await run("UPDATE pvp_matches SET status='active',p2=:u,cur2=:c,stake2=:s,used2=:used WHERE id=:id",{u:uid,c:r.cur1,s:r.stake1,used:j(used),id:r.id});
- const now=epoch(),eng=await newEngine(r.game,now,c.secs,tok()),state={game:r.game,ents:[ent1,ent2],taxPct:Number(r.taxpct??s.link_tax),taxKey:'link',engine:eng.toJSON()};
+ const now=epoch(),seed=tok(),eng=await newEngine(r.game,now,c.secs,seed),state={mid:Number(r.id),game:r.game,ents:[ent1,ent2],taxPct:Number(r.taxpct??s.link_tax),taxKey:'link',seed,brains:{},engine:eng.toJSON()};
  await saveMatch(r.id,state);await delQueue(r.p1);return {ok:true,game:r.game,mid:r.id};
  });
 }
@@ -122,7 +175,7 @@ export async function cancel(uid){
  return locked(async()=>{await ensure();await sweep();const r=await rowFor(uid);if(!r)return {ok:false};if(r.status!=='queued')throw new Error('بازی شروع شده است؛ از داخل بازی تسلیم شو یا ادامه بده.');await refundRow(r,'user');await delDone(uid);return {ok:true};});
 }
 export async function act(uid,payload){
- return locked(async()=>{await ensure();const r=await rowFor(uid);if(!r||r.status!=='active')throw new Error('بازی فعالی پیدا نشد.');const state=await matchState(r.id);if(!state)throw new Error('وضعیت بازی بازیابی نشد؛ برای جلوگیری از گم‌شدن ورودی‌ها بازی لغو و ورودی‌ها برگردانده می‌شود.');const eng=engineFrom(r.game,state.engine),i=state.ents.findIndex(e=>e.uid===uid);if(i<0)throw new Error('بازیکن این مسابقه نیست.');const now=epoch();if(payload?.resign){eng.over=true;eng.winner=1-i;eng.reason='resign';}else eng.act(i,payload||{},now);eng.stepTo(now,10000);state.engine=eng.toJSON();await saveMatch(r.id,state);if(eng.over){const done=await finish(r,state,eng,now);return {ok:true,done:true,state:doneState(done,uid,await W.balances(uid))};}return {ok:true};});
+ return locked(async()=>{await ensure();const r=await rowFor(uid);if(!r||r.status!=='active')throw new Error('بازی فعالی پیدا نشد.');const state=await matchState(r.id);if(!state)throw new Error('وضعیت بازی بازیابی نشد؛ برای جلوگیری از گم‌شدن ورودی‌ها بازی لغو و ورودی‌ها برگردانده می‌شود.');const eng=engineFrom(r.game,state.engine),i=state.ents.findIndex(e=>e.uid===uid);attachBrains(eng,state);if(i<0)throw new Error('بازیکن این مسابقه نیست.');const now=epoch();if(payload?.resign){eng.over=true;eng.winner=1-i;eng.reason='resign';}else eng.act(i,payload||{},now);advanceEngine(eng,state,now,10000);state.engine=eng.toJSON();await saveMatch(r.id,state);if(eng.over){const done=await finish(r,state,eng,now);return {ok:true,done:true,state:doneState(done,uid,await W.balances(uid))};}return {ok:true};});
 }
 export async function state(uid,game){
  return locked(async()=>{await ensure();await sweep();if(!GAMES[game])throw new Error('بازی نامعتبر است.');const base=await lobby(game),now=epoch(),out={...base,now:now*1000};let r=await rowFor(uid);
