@@ -32,8 +32,17 @@ assert.equal((await get("SELECT status FROM pvp_matches WHERE id=:id",{id:a.mid}
 const q=await call(A,'POST','/api/mini/pvp/chess/join',{cur:'stars'});assert.equal(q.status,'queued');
 const cancelled=await call(A,'POST','/api/mini/pvp/chess/cancel',{});assert.equal(cancelled.state.me.status,'idle');lobby=await call(A,'GET','/api/mini/pvp/lobby');assert.equal(lobby.busy,null);
 assert.equal((await W.balances(A)).stars,490);
+await run("CREATE TRIGGER fail_pvp_link_insert BEFORE INSERT ON pvp_matches WHEN NEW.p1=55555555 AND NEW.link IS NOT NULL BEGIN SELECT RAISE(ABORT,'temporary link insert failure'); END");
+await assert.rejects(()=>P.createLink(E,'Player'+E,'chess','stars','10'),/temporary link insert failure/);
+assert.equal((await W.balances(E)).stars,100,'failed link creation must roll back creator stake');
+await run('DROP TRIGGER fail_pvp_link_insert');
 const link=await call(A,'POST','/api/mini/pvp/chess/link',{cur:'stars',amount:'10'});assert.ok(link.code);assert.equal(link.state.me.status,'link');
 const info=await call(B,'GET','/api/mini/pvp/link/'+link.code);assert.equal(info.creator,'Player'+A);assert.equal(info.stake,'10');
+await run("CREATE TRIGGER fail_pvp_link_pair BEFORE UPDATE ON pvp_matches WHEN NEW.p2=22222222 AND NEW.link IS NOT NULL BEGIN SELECT RAISE(ABORT,'temporary link pair failure'); END");
+await assert.rejects(()=>P.joinLink(B,'Player'+B,link.code),/temporary link pair failure/);
+assert.equal((await W.balances(B)).stars,509,'failed link pairing must roll back invitee stake');
+assert.equal((await get('SELECT status FROM pvp_matches WHERE id=:id',{id:link.mid})).status,'queued');
+await run('DROP TRIGGER fail_pvp_link_pair');
 const joinedLink=await call(B,'POST','/api/mini/pvp/link/'+link.code+'/join',{});assert.equal(joinedLink.state.me.status,'playing');
 await call(A,'POST','/api/mini/pvp/chess/act',{resign:true});
 const linked=await call(B,'GET','/api/mini/pvp/chess/state');assert.equal(linked.me.result,'win');
