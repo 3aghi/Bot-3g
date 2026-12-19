@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {rmSync,existsSync} from 'node:fs';
 import {openDb} from './mock-sdk.mjs';
 import * as W from '../tgcloud/lib/wallet/core.js';
-import {epoch} from '../tgcloud/lib/wallet/sql.js';
+import {epoch,run} from '../tgcloud/lib/wallet/sql.js';
 import * as P from '../tgcloud/lib/mini/pvp_engine.js';
 const path='/tmp/saghi-pvp-ai.db';for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);openDb(path);
 const OWNER=7535343420,A=51515151,B=61616161;
@@ -27,8 +27,12 @@ let live=await P.state(A,'chess');assert.equal(live.me.status,'playing');
 saved=JSON.parse(await W.setting('pvp_match_'+first.mid,'{}'));
 assert.equal(saved.engine.pos.turn,'w','AI answered the human move');assert.equal(saved.engine.moves.length,2);
 saved.engine.over=true;saved.engine.winner=1;saved.engine.reason='test_bot_win';await W.setSetting('pvp_match_'+first.mid,JSON.stringify(saved));
+await run("CREATE TRIGGER fail_ai_finalize BEFORE UPDATE OF status ON pvp_matches WHEN NEW.status='done' BEGIN SELECT RAISE(ABORT,'temporary finalize failure'); END");
+await assert.rejects(()=>P.act(A,{resign:true}),/temporary finalize failure/);
+assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),10);
+await run('DROP TRIGGER fail_ai_finalize');
 live=await P.state(A,'chess');assert.equal(live.me.status,'done');assert.equal(live.me.result,'lose');
-assert.equal((await W.balances(A)).stars,90);assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),10);
+assert.equal((await W.balances(A)).stars,90);assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),10,'AI PnL must not double count when finalization retries');
 
 // Human win pays the combined pot once, applies the configured tax and records AI loss.
 const second=await queueFor(B,'tank');
