@@ -346,7 +346,8 @@ PR کاری: https://github.com/amir3aghi/-/pull/2
 - تست‌های جدید: crash قطعی، auto cashout، برداشت دستی، rollback هنگام خطای ذخیره، باخت، خاموش‌کردن و refund، و fail-closed عضویت.
 
 ### وضعیت تأیید
-- OFFLINE VERIFIED: commit `e1102db0e92baafec59c78f9194f61168c57db58` — JavaScript syntax/import check و Full offline regression suite موفق؛ شامل Fun engine/gate و PVP parity/manager/AI.
-- آخرین HEAD: `e1102db0e92baafec59c78f9194f61168c57db58`؛ CI موفق.
+- OFFLINE VERIFIED: commit `27fd257a5756d92209455d7f23f255a4b7af565a` — JavaScript syntax/import check و Full offline regression suite موفق؛ شامل Fun engine/gate و PVP parity/manager/AI، به‌همراه تست rollback برای صف و لینک انسانی.
+- Deploy workflow در PR به‌درستی SKIPPED شد؛ هیچ Deploy تولیدی انجام نشده است.
+- آخرین HEAD: `27fd257a5756d92209455d7f23f255a4b7af565a`؛ CI موفق.
 - TELEGRAM LIVE VERIFIED: هنوز انجام نشده است.
 - AI جاوااسکریپت عمداً بازنویسی شده و دنبالهٔ تصمیم‌ها قرار نیست با Python یکسان باشد؛ منطق استراتژیک و محدودیت مصرف CPU پیاده‌سازی شده، اما کیفیت بازی واقعی هر سطح مهارت هنوز به تست زنده و بازخورد بازیکن نیاز دارد.
