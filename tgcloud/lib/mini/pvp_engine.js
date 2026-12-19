@@ -186,7 +186,7 @@ export async function linkInfo(code){
  });
 }
 export async function joinLink(uid,name,code){
- return locked(async()=>{await ensure();await sweep();const r=await get("SELECT * FROM pvp_matches WHERE link=:c AND status='queued'",{c:String(code)});if(!r)throw new Error('این بازی دیگر وجود ندارد (لغو شده، شروع شده یا منقضی شده).');if(Number(r.p1)===uid)throw new Error('این بازی را خودت ساخته‌ای؛ لینک را برای دوستت بفرست.');if(await rowFor(uid))throw new Error('همین الان در یک بازی یا صف هستی.');const c=await cfg(r.game),s=await sys();if(!c.enabled||!s.link_on)throw new Error('این بازی الان فعال نیست.');
+ return locked(async()=>{await ensure();await sweep();const r=await get("SELECT * FROM pvp_matches WHERE link=:c AND status='queued'",{c:String(code)});if(!r)throw new Error('این بازی دیگر وجود ندارد (لغو شده، شروع شده یا منقضی شده).');if(Number(r.created_at)+LINK_TTL<=epoch()){await refundRow(r,'expired');throw new Error('مهلت این لینک تمام شده و ورودی سازنده برگشت خورد.');}if(Number(r.p1)===uid)throw new Error('این بازی را خودت ساخته‌ای؛ لینک را برای دوستت بفرست.');if(await rowFor(uid))throw new Error('همین الان در یک بازی یا صف هستی.');const c=await cfg(r.game),s=await sys();if(!c.enabled||!s.link_on)throw new Error('این بازی الان فعال نیست.');
  const q=await queueMeta(r.p1),used=await W.pvpLinkMatch(r.id,uid,r.cur1,Number(r.stake1),String(code));if(!used)throw new Error('موجودی کافی نیست.');
  try{
   await delDone(uid);await delDone(Number(r.p1));
