@@ -6,6 +6,11 @@ on:
     branches: [saghigameJS]
     paths:
       - 'bots/pool/**'
+      - 'tgcloud/lib/mini/pvp_*.js'
+      - 'tests/test_pvp_*.mjs'
+      - 'legacy-v32/factory_pvp.py'
+      - 'legacy-v32/pvp_*.py'
+      - 'legacy-v32/tests/offline_test_pvp.py'
       - 'tests/test_pool_*.mjs'
       - 'tests/run_all.sh'
       - 'tests/run_parity.sh'
