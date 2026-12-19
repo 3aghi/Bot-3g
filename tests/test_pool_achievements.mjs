@@ -1,0 +1,20 @@
+// Achievements are progress-derived, one-time visual claims and do not mint currency.
+import assert from 'node:assert/strict';
+import {rmSync,existsSync} from 'node:fs';
+const {openDb}=await import('./mock-sdk.mjs');
+const S=await import('../bots/pool/tgcloud/schema.js');
+const path='/tmp/saghi-pool-achievements.db';
+for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);
+openDb(path,Object.values(S).map(t=>t.ddl()));
+const K=await import('../bots/pool/tgcloud/lib/kit.js');
+const P=await import('../bots/pool/tgcloud/lib/progression.js');
+const A=await import('../bots/pool/tgcloud/lib/achievements.js');
+await K.run('INSERT INTO users(id,name,calc) VALUES(:i,:n,:t)',{i:99,n:'Ach',t:Math.floor(Date.now()/1000)});
+await P.recordActivity(99,'game_finish',50,0);
+let [view,markup]=await A.achievementView(99,'Ach');
+assert.match(view,/بازیکن ثابت/);
+assert.ok(markup.inline_keyboard.flat().some(b=>b.callback_data==='a:99:claim:games_50'));
+assert.equal((await A.claimAchievement(99,'games_50')).ok,true);
+assert.equal((await A.claimAchievement(99,'games_50')).ok,false);
+assert.equal(Number((await K.get('SELECT money FROM users WHERE id=:i',{i:99})).money),20,'visual achievement must not grant money');
+console.log('Saghipool achievements: progress display, one-time claim and no hidden reward OK');

@@ -1,0 +1,27 @@
+// Home and health: lazy regeneration, rest cooldown, chores and atomic upgrades.
+import assert from 'node:assert/strict';
+import {rmSync,existsSync} from 'node:fs';
+const {openDb}=await import('./mock-sdk.mjs');
+const S=await import('../bots/pool/tgcloud/schema.js');
+const path='/tmp/saghi-pool-life.db';
+for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);
+openDb(path,Object.values(S).map(t=>t.ddl()));
+const K=await import('../bots/pool/tgcloud/lib/kit.js');
+const L=await import('../bots/pool/tgcloud/lib/life.js');
+await K.run('INSERT INTO users(id,name,level,money,calc) VALUES(:i,:n,:l,:m,:t)',{i:333,n:'Home',l:10,m:5000,t:Math.floor(Date.now()/1000)});
+let [view,kb]=await L.homeView(333,'Home');assert.match(view,/145/);
+let r=await L.homeAction(333,'rest');assert.equal(r.ok,true);assert.match(r.message,/استراحت ۴۵ دقیقه‌ای/);
+r=await L.homeAction(333,'rest');assert.equal(r.ok,false,'rest cooldown must be enforced');
+r=await L.homeAction(333,'upgrade','bed');assert.equal(r.ok,true);
+let u=await K.get('SELECT money,life_state FROM users WHERE id=:i',{i:333});assert.equal(Number(u.money),4880);
+let st=JSON.parse(u.life_state);assert.equal(st.home.bed,1);
+st.hp=50;st.hp_at=Math.floor(Date.now()/1000)-600;st.rest_until=0;st.cd.chore=0;
+await K.run('UPDATE users SET life_state=:v WHERE id=:i',{v:JSON.stringify(st),i:333});
+[view,kb]=await L.homeView(333,'Home');
+u=await K.get('SELECT life_state FROM users WHERE id=:i',{i:333});st=JSON.parse(u.life_state);
+assert.ok(st.hp>50,'health regenerates lazily over elapsed time');
+r=await L.homeAction(333,'chore');assert.equal(r.ok,true);assert.match(r.message,/کار خانه انجام شد/);
+u=await K.get('SELECT money,life_state FROM users WHERE id=:i',{i:333});assert.ok(Number(u.money)>4880);
+st=JSON.parse(u.life_state);assert.equal(st.stats.chores,1);
+const [up,upKb]=await L.homeUpgradeView(333,'Home');assert.match(up,/تخت راحتی/);assert.ok(upKb.inline_keyboard.length);
+console.log('Saghipool home: health regeneration, rest cooldown, chore rewards and home upgrades OK');

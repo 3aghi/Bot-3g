@@ -1,0 +1,26 @@
+// Group competition core: group/member registration, daily mission, treasury points and rankings.
+import assert from 'node:assert/strict';
+import {rmSync,existsSync} from 'node:fs';
+const {openDb}=await import('./mock-sdk.mjs');
+const S=await import('../bots/pool/tgcloud/schema.js');
+const path='/tmp/saghi-pool-groups.db';
+for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);
+openDb(path,Object.values(S).map(t=>t.ddl()));
+const G=await import('../bots/pool/tgcloud/lib/groups.js');
+const K=await import('../bots/pool/tgcloud/lib/kit.js');
+await G.ensureGroup(-1001,'Test Group',1);
+for(let i=0;i<25;i++)await G.recordGroupEvent(-1001,1,'messages',1);
+let g=await K.get('SELECT points,weekly_points,state FROM pool_groups WHERE chat_id=:c',{c:-1001});
+let st=JSON.parse(g.state);assert.equal(Number(g.points),25);assert.equal(st.mission.progress,25);
+let r=await G.claimGroupMission(-1001,1);assert.equal(r.ok,true);
+g=await K.get('SELECT points,state FROM pool_groups WHERE chat_id=:c',{c:-1001});st=JSON.parse(g.state);
+assert.equal(Number(g.points),525);assert.equal(st.treasury.points,500);assert.equal(st.members['1'].points,125);
+assert.equal((await G.claimGroupMission(-1001,1)).ok,false,'group mission reward is once per day');
+await G.recordGroupEvent(-1001,2,'messages',1);
+r=await G.setGroupAdmin(-1001,1,2,true);assert.equal(r.ok,true);
+let [admins]=await G.groupAdminsView(-1001,1);assert.match(admins,/2/);
+assert.equal((await G.setGroupAdmin(-1001,2,1,true)).ok,false,'only founder can manage group admins');
+g=await K.get('SELECT state FROM pool_groups WHERE chat_id=:c',{c:-1001});st=JSON.parse(g.state);assert.ok(st.members['2']);
+const [view,kb]=await G.groupView(-1001,1,'Test Group');assert.match(view,/Test Group/);assert.ok(kb.inline_keyboard.length);
+const [rank]=await G.groupRankView(-1001,1);assert.match(rank,/Test Group/);
+console.log('Saghipool groups: member registration, daily mission, treasury points and rankings OK');

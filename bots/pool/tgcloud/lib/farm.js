@@ -1,5 +1,7 @@
 // مزرعهٔ ساقی‌پول: هر زمین یک دکمه است و پنل خودش را باز می‌کند (کاشت، آبیاری، برداشت). همه‌چیز با دکمه، داخل گروه.
 import { all, get, run, now, esc, btn, kb, panel, edit, answer, kvGet, kvSet } from './kit.js';
+import { recordActivity } from './progression.js';
+import { auditLedger } from './economy.js';
 
 // [نماد، نام، قیمت بذر، ثانیهٔ رشد، قیمت فروش، سطح لازم]
 export const CROPS = {
@@ -13,8 +15,8 @@ const landCost = n => 150 * 2 ** (n - START_LAND);
 const dur = s => (s >= 3600 ? `${Math.floor(s / 3600)}س ${Math.floor(s % 3600 / 60)}د` : s >= 60 ? `${Math.ceil(s / 60)}د` : `${Math.max(1, s)}ث`);
 const fresh = () => ({ land: START_LAND, plots: Array(START_LAND).fill(null), barn: {}, xp: 0 });
 const barnN = f => Object.values(f.barn).reduce((a, b) => a + b, 0);
-const spend = async (uid, n) => (await all('UPDATE users SET money=money-:n WHERE id=:i AND money>=:n RETURNING id', { i: uid, n })).length === 1;
-const earn = (uid, n) => run('UPDATE users SET money=money+:n WHERE id=:i', { i: uid, n });
+const spend = async (uid, n) => {const ok=(await all('UPDATE users SET money=money-:n WHERE id=:i AND money>=:n RETURNING id',{i:uid,n})).length===1;if(ok)await auditLedger(uid,'money',-n,'farm_seed_or_land');return ok;};
+const earn = async (uid,n) => {const rows=await all('UPDATE users SET money=money+:n WHERE id=:i RETURNING id',{i:uid,n});if(rows.length)await auditLedger(uid,'money',n,'farm_sell');return rows.length>0;};
 
 // هر کاربر هم‌زمان فقط یک تغییر روی مزرعه‌اش دارد (دوبار زدن دکمه نباید دوبار حساب شود)
 async function withFarm(uid, fn) {
@@ -83,11 +85,11 @@ export async function farmCallback(q) {
     }
     if (act.startsWith('h') && i >= 0) {
       if (!p || p.e > t) { note = 'هنوز نرسیده.'; return; }
-      const h = harvest(i); note = h ? `${h[0]} برداشت شد (+${Math.round(h[2] / 4) + 2} تجربه).` : '🧺 انبار پر است؛ اول بفروش.'; return;
+      const h = harvest(i); if (h) await recordActivity(uid,'farm_harvest',1,5); note = h ? `${h[0]} برداشت شد (+${Math.round(h[2] / 4) + 2} تجربه مزرعه · ⭐ +5 XP).` : '🧺 انبار پر است؛ اول بفروش.'; return;
     }
     if (act === 'ha') {
       let n = 0; for (let k = 0; k < f.plots.length; k++) if (f.plots[k] && f.plots[k].e <= t && harvest(k)) n++;
-      note = n ? `🧺 ${n} محصول برداشت شد.` : 'چیزی برای برداشت نیست یا انبار پر است.'; return;
+      if (n) await recordActivity(uid,'farm_harvest',n,5*n); note = n ? `🧺 ${n} محصول برداشت شد · ⭐ +${5*n} XP.` : 'چیزی برای برداشت نیست یا انبار پر است.'; return;
     }
     if (act === 'land') {
       if (f.land >= MAX_LAND) { note = 'بیشتر از این زمین نمی‌شود.'; return; }
@@ -97,7 +99,7 @@ export async function farmCallback(q) {
     }
     if (act === 'barn' || act === 'sell') {
       let total = 0, n = 0;
-      if (act === 'sell') { for (const [k, c] of Object.entries(f.barn)) { total += c * CROPS[k][4]; n += c; } f.barn = {}; if (total) await earn(uid, total); note = total ? `🏪 ${n} محصول فروخته شد: +${total} پول.` : 'انبار خالی است.'; return; }
+      if (act === 'sell') { for (const [k, c] of Object.entries(f.barn)) { total += c * CROPS[k][4]; n += c; } f.barn = {}; if (total) { await earn(uid,total); await recordActivity(uid,'farm_sell',n,1); } note = total ? `🏪 ${n} محصول فروخته شد: +${total} پول.` : 'انبار خالی است.'; return; }
       const lines = Object.entries(f.barn).filter(([, c]) => c > 0).map(([k, c]) => `${CROPS[k][0]} ${CROPS[k][1]} × ${c} = ${c * CROPS[k][4]}`);
       const sum = Object.entries(f.barn).reduce((a, [k, c]) => a + c * CROPS[k][4], 0);
       screen = [panel('🧺 انبار', [...(lines.length ? lines : ['خالی است.']), ...(sum ? [`جمع: ${sum} پول`] : [])]), kb(sum ? [btn(`🏪 فروش همه (+${sum})`, cb('sell'), 'success')] : [], [btn('⬅️ مزرعه', cb('farm'), '')])];
