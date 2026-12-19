@@ -131,6 +131,7 @@ async function adminStateUnsafe(){
 function stateView(s,uid,nowSec,on,coins,note){
  const r=s.round,out={enabled:on,now:Math.floor(nowSec*1000),history:(s.history||[]).map(x=>Math.round(x*100)/100),max_bet:0,phase:'off',bets:[]};
  if(coins!==undefined)out.coins=coins;
+ if(note)out.note=note;
  if(!r)return out;
  const ph=on?phase(r,nowSec):'off';
  Object.assign(out,{phase:ph,round:r.id,hash:r.hash,bet_end:Math.floor(r.t_fly*1000),fly_start:Math.floor(r.t_fly*1000),next_at:Math.floor(r.t_next*1000)});
@@ -146,7 +147,6 @@ function stateView(s,uid,nowSec,on,coins,note){
  rows.sort((a,b)=>b.amount-a.amount);out.bets=rows.slice(0,40);out.bettors=rows.length;
  if(uid!==undefined&&r.bets?.[String(uid)]){const b=r.bets[String(uid)];out.my={amount:b.amount,cash:b.cash,auto:b.auto};}
  if(uid!==undefined&&s.next_q?.[String(uid)]){const q=s.next_q[String(uid)];out.next={amount:q.amount,auto:q.auto};}
- if(note)out.note=note;
  return out;
 }
 async function stateUnsafe(uid,nowSec,t,loaded){
@@ -179,8 +179,9 @@ async function userAction(uid,kind,body={},user={},nowSec=Date.now()/1000){
     const m=floor2(multAt(nowSec-r.t_fly));if(m>=r.crash)throw new Error('دیر شد؛ موشک ترکید.');
     b.cash=m;await addCoins(t,uid,Math.floor(b.amount*m));
    }
+   const note=s.q_note?.[String(uid)];if(note)delete s.q_note[String(uid)];
    await save(s,l,t);
-   const coins=await getCoins(t,uid),note=s.q_note?.[String(uid)];if(note)delete s.q_note[String(uid)];
+   const coins=await getCoins(t,uid);
    const state=stateView(s,uid,nowSec,on,coins,note);state.max_bet=await maxBet();
    return {ok:true,mult:kind==='cashout'?r.bets[String(uid)].cash:undefined,state};
   },'fun game action');
@@ -204,7 +205,7 @@ export async function funAdminPost(action,body={}){
   await ensure();
   return withTx('fun_admin',async t=>{
    if(action==='toggle'){
-    const on=!!body.on;await put(t,'fun_enabled',on?'1':'0');
+    const on=body.on===true||body.on===1||body.on==='1'||body.on==='true';await put(t,'fun_enabled',on?'1':'0');
     if(!on){const l=await load();await advance(l.s,false,Date.now()/1000,t);await save(l.s,l,t);}
    }else if(action==='event'){
     const [grant,mx]=[Number(body.grant),body.max_bet==null||body.max_bet===''?await maxBet():Number(body.max_bet)];
