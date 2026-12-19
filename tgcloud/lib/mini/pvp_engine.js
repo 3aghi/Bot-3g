@@ -174,9 +174,10 @@ export async function createLink(uid,name,game,cur,amount){
  return locked(async()=>{await ensure();await sweep();if(!GAMES[game])throw new Error('بازی نامعتبر است.');const c=await cfg(game),s=await sys();if(!s.link_on)throw new Error('بازی با لینک فعلاً خاموش است.');if(!c.enabled)throw new Error('این بازی فعلاً فعال نیست.');if(!W.CURS.includes(cur))throw new Error('ارز نامعتبر است.');if(await rowFor(uid))throw new Error('همین الان در یک بازی یا صف هستی.');
  const stake=Number(W.toUnits(cur,String(amount).replace(',','.'))||0),lo=s.link_min[cur],hi=Number(W.toUnits(cur,cur==='stars'?'100000':'1000'));
  if(stake<lo)throw new Error('حداقل ورودی این بازی '+fmt(cur,lo)+' است.');if(stake>hi)throw new Error('مبلغ بیش از حد بزرگ است.');
- const used=await W.spend(uid,cur,stake,'ورودی '+GAMES[game].title+' (بازی با لینک)','pvp');if(!used)throw new Error('موجودی کافی نیست.');await delDone(uid);
- const code=tok(),now=epoch(),[r]=await ret("INSERT INTO pvp_matches(game,status,p1,cur1,stake1,used1,created_at,link,taxpct) VALUES(:g,'queued',:u,:c,:s,:used,:n,:l,:tax) RETURNING id",{g:game,u:uid,c:cur,s:stake,used:j(used),n:now,l:code,tax:s.link_tax});
- await saveQueue(uid,{name:clean(name),seen:now,t0:now,link:code});return {ok:true,code,mid:r.id};
+ const code=tok(),now=epoch(),reserved=await W.pvpLinkReserve(uid,game,cur,stake,code,s.link_tax);if(!reserved)throw new Error('موجودی کافی نیست.');
+ let queuedRow=null;try{queuedRow=await get('SELECT * FROM pvp_matches WHERE id=:id',{id:reserved.id});await delDone(uid);await saveQueue(uid,{name:clean(name),seen:now,t0:now,link:code});}
+ catch(e){if(queuedRow)await refundRow(queuedRow,'link_setup_error');else await W.pvpRefund(reserved.id,uid,cur,reserved.used);throw e;}
+ return {ok:true,code,mid:reserved.id};
  });
 }
 export async function linkInfo(code){
@@ -186,11 +187,14 @@ export async function linkInfo(code){
 }
 export async function joinLink(uid,name,code){
  return locked(async()=>{await ensure();await sweep();const r=await get("SELECT * FROM pvp_matches WHERE link=:c AND status='queued'",{c:String(code)});if(!r)throw new Error('این بازی دیگر وجود ندارد (لغو شده، شروع شده یا منقضی شده).');if(Number(r.p1)===uid)throw new Error('این بازی را خودت ساخته‌ای؛ لینک را برای دوستت بفرست.');if(await rowFor(uid))throw new Error('همین الان در یک بازی یا صف هستی.');const c=await cfg(r.game),s=await sys();if(!c.enabled||!s.link_on)throw new Error('این بازی الان فعال نیست.');
- const used=await W.spend(uid,r.cur1,Number(r.stake1),'ورودی '+GAMES[r.game].title+' (بازی با لینک)','pvp');if(!used)throw new Error('موجودی کافی نیست.');await delDone(uid);await delDone(Number(r.p1));
- const q=await queueMeta(r.p1),ent1={uid:Number(r.p1),name:clean(q?.name),cur:r.cur1,stake:Number(r.stake1),used:parse(r.used1,[])},ent2={uid,name:clean(name),cur:r.cur1,stake:Number(r.stake1),used};
- await run("UPDATE pvp_matches SET status='active',p2=:u,cur2=:c,stake2=:s,used2=:used WHERE id=:id",{u:uid,c:r.cur1,s:r.stake1,used:j(used),id:r.id});
- const now=epoch(),seed=tok(),eng=await newEngine(r.game,now,c.secs,seed),state={mid:Number(r.id),game:r.game,ents:[ent1,ent2],taxPct:Number(r.taxpct??s.link_tax),taxKey:'link',seed,brains:{},engine:eng.toJSON()};
- await saveMatch(r.id,state);await delQueue(r.p1);return {ok:true,game:r.game,mid:r.id};
+ const q=await queueMeta(r.p1),used=await W.pvpLinkMatch(r.id,uid,r.cur1,Number(r.stake1),String(code));if(!used)throw new Error('موجودی کافی نیست.');
+ try{
+  await delDone(uid);await delDone(Number(r.p1));
+  const ent1={uid:Number(r.p1),name:clean(q?.name),cur:r.cur1,stake:Number(r.stake1),used:parse(r.used1,[])},ent2={uid,name:clean(name),cur:r.cur1,stake:Number(r.stake1),used};
+  const now=epoch(),seed=tok(),eng=await newEngine(r.game,now,c.secs,seed),state={mid:Number(r.id),game:r.game,ents:[ent1,ent2],taxPct:Number(r.taxpct??s.link_tax),taxKey:'link',seed,brains:{},engine:eng.toJSON()};
+  await saveMatch(r.id,state);
+ }catch(e){const current=await get('SELECT * FROM pvp_matches WHERE id=:id',{id:r.id});if(current&&!await matchState(r.id))await refundRow(current,'link_match_setup_error');throw e;}
+ await delQueue(r.p1).catch(()=>{});return {ok:true,game:r.game,mid:r.id};
  });
 }
 export async function cancel(uid){
