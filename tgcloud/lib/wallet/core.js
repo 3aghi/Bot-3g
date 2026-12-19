@@ -566,6 +566,24 @@ export async function pvpAiPnl(cur,delta) {
     await setSetting(key,String(next));return next;
   },`pvp AI PnL ${cur}`);
 }
+/** Per-match AI PnL journal: safe when payout succeeded but final match-row update must retry. */
+export async function pvpAiPnlOnce(mid,cur,delta) {
+  mid=toInt(mid);delta=Number(delta);
+  if(!mid||!CURS.includes(cur)||!Number.isSafeInteger(delta)||!delta)return;
+  const id=`${mid}:ai_pnl:${cur}`;
+  const prior=await get('SELECT payload FROM pvp_settlements WHERE id=:id',{id});
+  if(prior)return JSON.parse(prior.payload);
+  return withTx('pvp_ai_pnl_once',async t=>{
+    const again=await get('SELECT payload FROM pvp_settlements WHERE id=:id',{id});
+    if(again)return JSON.parse(again.payload);
+    const key=`pvp_ai_pnl_${cur}`,old=await get('SELECT value FROM mk_settings WHERE key=:k',{k:key});
+    const next=Math.trunc(Number(old?.value||0))+delta;
+    t.undo(()=>run('DELETE FROM pvp_settlements WHERE id=:id',{id}));
+    await run('INSERT INTO pvp_settlements(id,payload,created_at) VALUES(:id,:p,:n)',{id,p:JSON.stringify(next),n:epoch()});
+    t.undo(()=>old?setSetting(key,old.value):run('DELETE FROM mk_settings WHERE key=:k',{k:key}));
+    await setSetting(key,String(next));return next;
+  },`pvp AI PnL once ${mid} ${cur}`);
+}
 export async function history(uid, limit = 10) { return await all('SELECT * FROM mk_tx WHERE user_id=:u ORDER BY id DESC LIMIT :l', { u: toInt(uid), l: limit }); }
 export async function referralStats(uid) {
   const n = Number((await get('SELECT COUNT(*) AS n FROM mk_users WHERE ref_by=:u', { u: toInt(uid) })).n);
