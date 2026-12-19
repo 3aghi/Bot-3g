@@ -584,6 +584,19 @@ export async function pvpAiPnlOnce(mid,cur,delta) {
     await setSetting(key,String(next));return next;
   },`pvp AI PnL once ${mid} ${cur}`);
 }
+/** Debit the owner's real wallet and claim the queued PVP row as one compensating transaction. */
+export async function pvpAiReserve(mid,botUid,ownerUid,cur,stake) {
+  mid=toInt(mid);botUid=toInt(botUid);ownerUid=toInt(ownerUid);stake=toInt(stake);
+  if(!mid||botUid>=0||!ownerUid||!CURS.includes(cur)||stake<=0)throw new Error('bad AI reservation');
+  return withTx('pvp_ai_reserve',async t=>{
+    const used=await debit(t,ownerUid,cur,stake,'purchase','ورودی حریف هوشمند','pvp_ai');
+    if(used===null)return null;
+    const rows=await ret("UPDATE pvp_matches SET status='active',p2=:b,cur2=cur1,stake2=stake1,used2=:used WHERE id=:id AND status='queued' AND p2 IS NULL AND p1<>:o RETURNING id",{b:botUid,used:JSON.stringify(used),id:mid,o:ownerUid});
+    if(!rows.length)throw new Error('AI queue claim lost');
+    t.undo(()=>run("UPDATE pvp_matches SET status='queued',p2=NULL,cur2=NULL,stake2=0,used2='[]' WHERE id=:id AND status='active' AND p2=:b",{id:mid,b:botUid}));
+    return used;
+  },`PVP AI reserve ${mid}`);
+}
 export async function history(uid, limit = 10) { return await all('SELECT * FROM mk_tx WHERE user_id=:u ORDER BY id DESC LIMIT :l', { u: toInt(uid), l: limit }); }
 export async function referralStats(uid) {
   const n = Number((await get('SELECT COUNT(*) AS n FROM mk_users WHERE ref_by=:u', { u: toInt(uid) })).n);
