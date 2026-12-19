@@ -155,8 +155,8 @@ export async function join(uid,name,game,cur){
  for(const r of candidates){const q=await queueMeta(r.p1);if(q&&epoch()-Number(q.seen||r.created_at)<=QUEUE_STALE){opp=r;break;}await refundRow(r,'stale');}
  if(!opp){
   const reserved=await W.pvpJoinReserve(uid,game,cur,stake);if(!reserved)throw new Error('موجودی کافی نیست.');
-  const queuedRow=await get('SELECT * FROM pvp_matches WHERE id=:id',{id:reserved.id});
-  try{await delDone(uid);const waitMin=Math.max(1,Number(await W.setting('pvp_ai_wait_min','5'))||5),waitMax=Math.max(waitMin,Number(await W.setting('pvp_ai_wait_max','14'))||14),queuedAt=epoch();await saveQueue(uid,{name:clean(name),seen:queuedAt,t0:queuedAt,botAt:queuedAt+Math.floor(waitMin+Math.random()*(waitMax-waitMin+1))});}
+  let queuedRow=null;
+  try{queuedRow=await get('SELECT * FROM pvp_matches WHERE id=:id',{id:reserved.id});await delDone(uid);const waitMin=Math.max(1,Number(await W.setting('pvp_ai_wait_min','5'))||5),waitMax=Math.max(waitMin,Number(await W.setting('pvp_ai_wait_max','14'))||14),queuedAt=epoch();await saveQueue(uid,{name:clean(name),seen:queuedAt,t0:queuedAt,botAt:queuedAt+Math.floor(waitMin+Math.random()*(waitMax-waitMin+1))});}
   catch(e){if(queuedRow)await refundRow(queuedRow,'queue_setup_error');else await W.pvpRefund(reserved.id,uid,cur,reserved.used);throw e;}
   return {status:'queued',mid:reserved.id};
  }
