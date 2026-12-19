@@ -22,6 +22,7 @@ $N tests/test_pool_pets.mjs
 $N tests/test_pool_factory.mjs
 $N tests/test_pool_relationships.mjs
 $N tests/test_pool_owner.mjs
+$N tests/test_pool_owner_ext.mjs
 $N tests/test_pool_life.mjs
 $N tests/test_pool_arena.mjs
 $N tests/test_pool_fight.mjs

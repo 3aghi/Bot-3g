@@ -11,6 +11,7 @@ import { factoryView, factoryCallback } from './factory.js';
 import { cityView } from './city.js';
 import { relationshipView, propose, acceptProposal, rejectProposal, relationshipCallback } from './relationships.js';
 import { ownerView, ownerCallback, ownerCommand, isAdmin, isEconomyFrozen, getBankRate } from './owner.js';
+import { input as ownerInput, isBanned, featureOff, featureOfCallback, featureOfWord } from './owner_ext.js';
 import { homeView, homeCallback } from './life.js';
 import { shopMain, pharmacyView, bagView, arenaCallback, useMedicine, MED_ALIASES, fight } from './arena.js';
 import { groupCommand, groupCallback, ensureGroup, recordGroupEvent } from './groups.js';
@@ -224,6 +225,11 @@ export async function onMessage(m) {
   const say = (t, k) => send(chat, t, k, { reply_parameters: { message_id: m.message_id } });
   const word = text.replace(/^\//, '').split('@')[0];
   const [w, a1] = word.split(' ');
+  if (await isAdmin(m.from.id)) { if (await ownerInput(m)) return; }
+  else {
+    if (await isBanned(m.from.id)) return;
+    const ft = featureOfWord(word); if (ft && await featureOff(ft)) return void await say('🔒 این بخش فعلاً توسط مدیریت غیرفعال است.');
+  }
   if(m.chat.type==='private'&&w==='start'&&a1?.startsWith('ref_')){const u=await load(m.from),ref=Number(a1.slice(4)),r=await beginReferral(u.id,ref);return void await send(chat,r.text||r.message,r.keyboard);}
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
@@ -292,6 +298,10 @@ export async function onMessage(m) {
 export async function onCallback(q) {
   await ensurePoolSchema();
   const [kind, owner, act, x, y] = String(q.data || '').split(':');
+  if (kind !== 'o' && !(await isAdmin(q.from.id))) {
+    if (await isBanned(q.from.id)) return void await answer(q, '🚫 دسترسی شما مسدود شده است.', true);
+    const ft = featureOfCallback(kind, act); if (ft && await featureOff(ft)) return void await answer(q, '🔒 این بخش فعلاً توسط مدیریت غیرفعال است.', true);
+  }
   const frozenMutation =
     (kind==='m' && act==='claim') ||
     (kind==='h' && ['rest','chore','upgrade'].includes(act)) ||

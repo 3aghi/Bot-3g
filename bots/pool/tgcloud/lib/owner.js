@@ -4,6 +4,7 @@
  * مالک می‌تواند آمار، ledger، تنظیم نرخ سود بانک، توقف موقت اقتصاد و مدیران را ببیند/مدیریت کند.
  */
 import { all,get,run,ownerId,esc,panel,btn,kb } from './kit.js';
+import { mainRows, GUIDE_LINES, action as extAction } from './owner_ext.js';
 const setting=async key=>{const r=await get('SELECT value FROM settings WHERE key=:k',{k:`pool_owner:${key}`});return r?.value??null;};
 const put=async(key,value)=>run('INSERT INTO settings(key,value) VALUES(:k,:v) ON CONFLICT(key) DO UPDATE SET value=:v',{k:`pool_owner:${key}`,v:String(value)});
 export const getBankRate=async()=>{const raw=await setting('bank_rate');if(raw===null)return .005;const n=Number(raw);return Number.isFinite(n)?Math.max(0,Math.min(.05,n)):.005;};
@@ -34,8 +35,10 @@ export async function ownerView(uid,section='main'){
   `دسترسی فعلی: ${root?'مالک اصلی':'مدیر'}`,
   `وضعیت اقتصاد: ${frozen?'⛔ متوقف':'🟢 فعال'}`,
   `نرخ سود بانک: ${(rate*100).toFixed(2)}٪ روزانه`,
-  'این پنل فقط ابزارهای امن و قابل حسابرسی را نمایش می‌دهد.'
- ]),kb([btn('📊 آمار اقتصاد',`o:${uid}:stats`,'primary'),btn('🧾 دفتر حسابرسی',`o:${uid}:ledger`,'primary')],[btn('⚙️ تنظیمات اقتصاد',`o:${uid}:settings`,'primary'),btn('🛡 مدیران',`o:${uid}:admins`,'primary')])];
+  'همهٔ تغییرات مالی در دفتر حسابرسی ثبت می‌شود.','',
+  '📊 <b>آمار اقتصاد</b> — کل کاربران و پول','🧾 <b>دفتر حسابرسی</b> — آخرین حرکت‌های مالی','⚙️ <b>تنظیمات اقتصاد</b> — نرخ سود بانک و توقف اقتصاد','🛡 <b>مدیران</b> — فهرست مدیران',
+  ...GUIDE_LINES
+ ]),kb([btn('📊 آمار اقتصاد',`o:${uid}:stats`,'primary'),btn('🧾 دفتر حسابرسی',`o:${uid}:ledger`,'primary')],[btn('⚙️ تنظیمات اقتصاد',`o:${uid}:settings`,'primary'),btn('🛡 مدیران',`o:${uid}:admins`,'primary')],...mainRows(uid))];
 }
 export async function ownerCommand(uid,text){
  if(Number(uid)!==Number(ownerId()))return {handled:true,message:'فقط مالک اصلی می‌تواند مدیران را مدیریت کند.'};
@@ -53,5 +56,6 @@ export async function ownerCallback(q){
  if(Number(owner)!==q.from.id||!(await isAdmin(q.from.id)))return {handled:true,message:'دسترسی این پنل برای تو فعال نیست.',alert:true};
  if(action==='freeze'){await put('economy_frozen',String((await isEconomyFrozen())?'0':'1'));const [t,k]=await ownerView(q.from.id,'settings');return {handled:true,message:'وضعیت اقتصاد تغییر کرد.',text:t,keyboard:k};}
  if(action==='rate_up'||action==='rate_down'){const next=Math.max(0,Math.min(.05,Math.round((await getBankRate()+(action==='rate_up'?.001:-.001))*1000)/1000));await put('bank_rate',next);const [t,k]=await ownerView(q.from.id,'settings');return {handled:true,message:`نرخ سود روزانه به ${(next*100).toFixed(2)}٪ تغییر کرد.`,text:t,keyboard:k};}
+ if(!['main','stats','ledger','admins','settings'].includes(action)){const r=await extAction(q,String(q.data||'').split(':'));if(r.handled)return r;}
  const [t,k]=await ownerView(q.from.id,action);return {handled:true,text:t,keyboard:k};
 }
