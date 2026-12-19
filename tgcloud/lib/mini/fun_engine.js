@@ -107,7 +107,7 @@ async function settle(s,r,force,t){
  if(!force)s.history=([r.crash,...(s.history||[])]).slice(0,HISTORY);
 }
 async function advance(s,on,now,t){
- if(!on){if(s.round)await settle(s,s.round,true,t);s.round=null;s.next_q={};return null;}
+ if(!on){if(s.round){const ended=s.round;await settle(s,ended,true,t);const refunds=Object.fromEntries(Object.entries(ended.bets||{}).filter(([,b])=>b.refund).map(([id,b])=>[id,{round:ended.id,amount:Number(b.amount)||0,at:Math.floor(now)}]));if(Object.keys(refunds).length){s.last_refunds={...(s.last_refunds||{}),...refunds};const ids=Object.keys(s.last_refunds);if(ids.length>200)s.last_refunds=Object.fromEntries(ids.slice(-200).map(id=>[id,s.last_refunds[id]]));}}s.round=null;s.next_q={};return null;}
  let r=s.round;
  if(!r||now>=r.t_next+60){if(r)await settle(s,r,false,t);s.round=await makeRound(s,r?r.t_next:now,t);r=s.round;}
  let guard=0;
@@ -132,6 +132,7 @@ function stateView(s,uid,nowSec,on,coins,note){
  const r=s.round,out={enabled:on,now:Math.floor(nowSec*1000),history:(s.history||[]).map(x=>Math.round(x*100)/100),max_bet:0,phase:'off',bets:[]};
  if(coins!==undefined)out.coins=coins;
  if(note)out.note=note;
+ if(uid!==undefined&&s.last_refunds?.[String(uid)])out.refund=s.last_refunds[String(uid)];
  if(!r)return out;
  const ph=on?phase(r,nowSec):'off';
  Object.assign(out,{phase:ph,round:r.id,hash:r.hash,bet_end:Math.floor(r.t_fly*1000),fly_start:Math.floor(r.t_fly*1000),next_at:Math.floor(r.t_next*1000)});
