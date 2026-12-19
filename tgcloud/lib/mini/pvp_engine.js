@@ -151,14 +151,23 @@ export async function pvpLobby(uid){return locked(async()=>{await ensure();await
 export async function join(uid,name,game,cur){
  return locked(async()=>{await ensure();await sweep();if(!GAMES[game])throw new Error('بازی نامعتبر است.');const c=await cfg(game),s=await sys();if(!c.enabled)throw new Error('این بازی فعلاً فعال نیست.');if(!s.queue_on)throw new Error('حریف‌یابی خودکار فعلاً خاموش است؛ از بازی با لینک استفاده کن.');
  if(await rowFor(uid))throw new Error('همین الان در یک بازی یا صف هستی.');const stake=c.prices[cur];if(!stake)throw new Error('این ارز برای این بازی فعال نیست.');
- const used=await W.spend(uid,cur,stake,'ورودی '+GAMES[game].title,'pvp');if(!used)throw new Error('موجودی کافی نیست.');await delDone(uid);
  const candidates=await all("SELECT * FROM pvp_matches WHERE game=:g AND status='queued' AND link IS NULL AND p1<>:u ORDER BY created_at,id LIMIT 20",{g:game,u:uid});let opp=null;
  for(const r of candidates){const q=await queueMeta(r.p1);if(q&&epoch()-Number(q.seen||r.created_at)<=QUEUE_STALE){opp=r;break;}await refundRow(r,'stale');}
- if(!opp){const [r]=await ret("INSERT INTO pvp_matches(game,status,p1,cur1,stake1,used1,created_at) VALUES(:g,'queued',:u,:c,:s,:used,:n) RETURNING id",{g:game,u:uid,c:cur,s:stake,used:j(used),n:epoch()});const waitMin=Math.max(1,Number(await W.setting('pvp_ai_wait_min','5'))||5),waitMax=Math.max(waitMin,Number(await W.setting('pvp_ai_wait_max','14'))||14),queuedAt=epoch();await saveQueue(uid,{name:clean(name),seen:queuedAt,t0:queuedAt,botAt:queuedAt+Math.floor(waitMin+Math.random()*(waitMax-waitMin+1))});return {status:'queued',mid:r.id};}
- await delDone(Number(opp.p1));const oq=await queueMeta(opp.p1);let ent1={uid:Number(opp.p1),name:clean(oq?.name),cur:opp.cur1,stake:Number(opp.stake1),used:parse(opp.used1,[])},ent2={uid,name:clean(name),cur,stake,used};
- await run("UPDATE pvp_matches SET status='active',p2=:u,cur2=:c,stake2=:s,used2=:used WHERE id=:id",{u:uid,c:cur,s:stake,used:j(used),id:opp.id});
- const now=epoch(),seed=tok();if(game==='chess'&&Math.random()<.5)[ent1,ent2]=[ent2,ent1];const eng=await newEngine(game,now,c.secs,seed),state={mid:Number(opp.id),game,ents:[ent1,ent2],taxPct:c.tax,taxKey:'q',seed,brains:{},engine:eng.toJSON()};
- await saveMatch(opp.id,state);await delQueue(opp.p1);await delQueue(uid);return {status:'playing',mid:opp.id};
+ if(!opp){
+  const reserved=await W.pvpJoinReserve(uid,game,cur,stake);if(!reserved)throw new Error('موجودی کافی نیست.');
+  const queuedRow=await get('SELECT * FROM pvp_matches WHERE id=:id',{id:reserved.id});
+  try{await delDone(uid);const waitMin=Math.max(1,Number(await W.setting('pvp_ai_wait_min','5'))||5),waitMax=Math.max(waitMin,Number(await W.setting('pvp_ai_wait_max','14'))||14),queuedAt=epoch();await saveQueue(uid,{name:clean(name),seen:queuedAt,t0:queuedAt,botAt:queuedAt+Math.floor(waitMin+Math.random()*(waitMax-waitMin+1))});}
+  catch(e){if(queuedRow)await refundRow(queuedRow,'queue_setup_error');else await W.pvpRefund(reserved.id,uid,cur,reserved.used);throw e;}
+  return {status:'queued',mid:reserved.id};
+ }
+ const oq=await queueMeta(opp.p1),used=await W.pvpJoinMatch(opp.id,uid,cur,stake);if(!used)throw new Error('موجودی کافی نیست.');
+ try{
+  await delDone(uid);await delDone(Number(opp.p1));
+  let ent1={uid:Number(opp.p1),name:clean(oq?.name),cur:opp.cur1,stake:Number(opp.stake1),used:parse(opp.used1,[])},ent2={uid,name:clean(name),cur,stake,used};
+  const now=epoch(),seed=tok();if(game==='chess'&&Math.random()<.5)[ent1,ent2]=[ent2,ent1];const eng=await newEngine(game,now,c.secs,seed),state={mid:Number(opp.id),game,ents:[ent1,ent2],taxPct:c.tax,taxKey:'q',seed,brains:{},engine:eng.toJSON()};
+  await saveMatch(opp.id,state);
+ }catch(e){const current=await get('SELECT * FROM pvp_matches WHERE id=:id',{id:opp.id});if(current&&!await matchState(opp.id))await refundRow(current,'match_setup_error');throw e;}
+ await delQueue(opp.p1).catch(()=>{});await delQueue(uid).catch(()=>{});return {status:'playing',mid:opp.id};
  });
 }
 export async function createLink(uid,name,game,cur,amount){
