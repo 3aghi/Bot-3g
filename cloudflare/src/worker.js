@@ -30,7 +30,7 @@ export class Bot extends DurableObject {
   }
   run(module, store, fn) {
     if (!this.migrated.has(module)) { migrate(this.ctx.storage.sql, module.schema); this.migrated.add(module); }
-    return als.run({ sql: this.ctx.storage.sql, apiBase: apiBase(this.env), waitUntil: promise => this.ctx.waitUntil(promise), account: (op, args) => accountOp(this.env, master(this.env), op, args), ai: async req => aiGenerate(await this.aiCfg(), { ...req, ownerId: store.ownerId }), ...store }, fn);
+    return als.run({ sql: this.ctx.storage.sql, apiBase: apiBase(this.env), waitUntil: promise => this.ctx.waitUntil(promise), account: (op, args) => accountOp(this.env, master(this.env), op, args), ai: async req => aiGenerate(await this.aiCfg(), { ...req, ownerId: store.ownerId, dir: store.dir }), ...store }, fn);
   }
 
   // ── ربات مادر ──
@@ -75,7 +75,7 @@ export class Bot extends DurableObject {
 
   // ── ربات فرزند ──
   async config() { return (await this.ctx.storage.get('cfg')) || null; }
-  async childStore(cfg) { return { token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: cfg.sub ? !!cfg.fac : String(cfg.ownerId) === '7535343420', sub: cfg.sub || 0, acctMe: cfg.me || 0, subApi: cfg.dir === 'self' && !cfg.sub ? this.subApi(cfg) : null, tier: cfg.tier, acctTier: cfg.sub ? (cfg.subTier || 'normal') : (String(cfg.ownerId) === '7535343420' ? 'vip' : cfg.tier), gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : cfg.dir === 'uploader' ? uid => this.uploaderMissing(cfg, uid) : null, ad: cfg.dir === 'uploader' ? () => this.uploaderAd(cfg) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
+  async childStore(cfg) { return { dir: cfg.dir, token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: cfg.sub ? !!cfg.fac : String(cfg.ownerId) === '7535343420', sub: cfg.sub || 0, acctMe: cfg.me || 0, subApi: cfg.dir === 'self' && !cfg.sub ? this.subApi(cfg) : null, tier: cfg.tier, acctTier: cfg.sub ? (cfg.subTier || 'normal') : (String(cfg.ownerId) === '7535343420' ? 'vip' : cfg.tier), gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : cfg.dir === 'uploader' ? uid => this.uploaderMissing(cfg, uid) : null, ad: cfg.dir === 'uploader' ? () => this.uploaderAd(cfg) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
   // ── پل ری‌اکشن: ممبرگیر سلطنتی ← اکانت‌های سلف (استخر در DO سراسری) ──
   async poolAdd(id) { const l = (await this.ctx.storage.get('pl')) || []; id = String(id); if (!l.includes(id)) { l.push(id); await this.ctx.storage.put('pl', l.slice(-200)); } return true; }
   async poolDel(id) { const l = (await this.ctx.storage.get('pl')) || []; await this.ctx.storage.put('pl', l.filter(x => x !== String(id))); return true; }

@@ -57,7 +57,7 @@ async function groq(cfg, req) {
 }
 export async function aiGenerate(cfg, req) {
   if ((!cfg?.key && !cfg?.groq_key && !(cfg?.llm_key && cfg?.llm_url)) || !cfg.on) throw new Error('AI_OFF');
-  if (cfg.owner && String(cfg.owner) !== String(req.ownerId)) throw new Error('AI_NOT_ALLOWED'); // فقط سلف خودِ مالک کارخانه
+  if (cfg.owner && String(cfg.owner) !== String(req.ownerId) && req.dir !== 'talk') throw new Error('AI_NOT_ALLOWED'); // فقط سلف خودِ مالک کارخانه
   const order0 = (cfg.order === 'llm' ? ['llm', 'gemini', 'groq'] : cfg.order === 'groq' ? ['groq', 'gemini', 'llm'] : ['gemini', 'groq', 'llm']).filter(p => (p === 'gemini' ? cfg.key : p === 'groq' ? cfg.groq_key : cfg.llm_key && cfg.llm_url)), order = req.only ? order0.filter(p => p === req.only) : order0;
   let last = 'AI_EMPTY', allNet = true;
   for (const p of order) {

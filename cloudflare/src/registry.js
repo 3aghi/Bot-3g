@@ -46,6 +46,11 @@ import selfBizConn from '../../bots/self/tgcloud/handlers/business_connection.js
 import selfInline from '../../bots/self/tgcloud/handlers/inline_query.js';
 import selfBizMsg from '../../bots/self/tgcloud/handlers/business_message.js';
 import { tick as selfTick, cleanup as selfCleanup, purge as selfPurge, deliver as selfDeliver } from '../../bots/self/tgcloud/lib/self_main.js';
+import * as talkSchema from '../../bots/talk/tgcloud/schema.js';
+import talkMessage from '../../bots/talk/tgcloud/handlers/message.js';
+import talkCallback from '../../bots/talk/tgcloud/handlers/callback_query.js';
+import talkMyChat from '../../bots/talk/tgcloud/handlers/my_chat_member.js';
+import { tick as talkTick } from '../../bots/talk/tgcloud/lib/talk_main.js';
 import { deliver as anonDeliver } from '../../bots/anon/tgcloud/lib/core.js';
 import * as gameSchema from '../../bots/game/tgcloud/schema.js';
 import gameMessage from '../../bots/game/tgcloud/handlers/message.js';
@@ -88,6 +93,7 @@ export const KINDS = {
   media: { schema: mediaSchema, commands: [start], handlers: { message: mediaMessage, callback_query: mediaCallbackQuery } },
   react: { schema: reactSchema, commands: [start], handlers: { message: reactMessage, callback_query: reactCallbackQuery, channel_post: reactChannelPost, my_chat_member: reactMyChatMember } },
   store: { schema: storeSchema, commands: [start], handlers: { message: storeMessage, callback_query: storeCallbackQuery, pre_checkout_query: storePreCheckoutQuery }, tick: storeTick },
+  talk: { schema: talkSchema, commands: [start], handlers: { message: talkMessage, callback_query: talkCallback, my_chat_member: talkMyChat }, tick: talkTick },
   pool: { schema: poolSchema, commands: [start], handlers: { message: poolMessage, callback_query: poolCallbackQuery } },
   gift: { schema: giftSchema, commands: [start], handlers: { message: giftMessage, callback_query: giftCallback }, tick: giftTick, purge: giftPurge }
 };

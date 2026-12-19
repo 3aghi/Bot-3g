@@ -17,7 +17,7 @@ function leftText(r) {
   return d > 0 ? `${d} روز` : 'منقضی';
 }
 const view = r => ({ id: r.id, name: r.displayName, username: r.botUsername || '', kind: r.kind, kind_name: findBotKind(r.kind)?.name || r.kind, status: r.status === 'running' ? 'running' : 'stopped', left: leftText(r), mine: true });
-const ORDER = ['member13', 'selfbot', 'gifthunter', 'groupmgr', 'saghipool', 'mediabot', 'anonbot', 'contest', 'storebuilder', 'gamebot', 'ultrabot', 'reactionbot', 'uploader'];
+const ORDER = ['member13', 'selfbot', 'gifthunter', 'groupmgr', 'saghipool', 'mediabot', 'anonbot', 'contest', 'storebuilder', 'gamebot', 'ultrabot', 'reactionbot', 'uploader', 'talkbot'];
 const mine = async uid => (F.host() ? (await F.listBots(uid)).filter(r => r.deploymentRef) : []); // بدون میزبان، ربات فرزندی وجود ندارد
 async function statsOf(row) { try { return (await F.host()?.stats(row.deploymentRef)) || {}; } catch { return {}; } }
 

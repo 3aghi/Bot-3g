@@ -5,7 +5,7 @@ const path='/tmp/saghi-mini-build.db';for(const s of ['', '-wal','-shm'])if(exis
 const mini=(await import('../tgcloud/endpoints/mini.js')).default,OWNER=7535343420,USER=44444444;
 const ctx=id=>({initData:{user:{id,first_name:'Test'}}}),call=(id,m,p,b)=>mini({m,p,b},ctx(id));
 const kinds=await call(USER,'GET','/api/mini/build/kinds');
-assert.equal(kinds.kinds.length,13);assert.equal(kinds.allowed,true);assert.ok(kinds.kinds.some(k=>k.id==='gifthunter'&&k.needs_login));
+assert.equal(kinds.kinds.length,14);assert.equal(kinds.allowed,true);assert.ok(kinds.kinds.some(k=>k.id==='gifthunter'&&k.needs_login));
 await call(OWNER,'POST','/api/mini/admin/coupon',{code:'TEST20',pct:20,max_uses:2});
 const q=await call(USER,'POST','/api/mini/build/quote',{kind:'member13',tier:'normal',coupon:'TEST20'});
 assert.equal(q.quote.mode,'free');

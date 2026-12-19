@@ -4,10 +4,10 @@ import { BOT_CATALOG, findBotKind } from '../tgcloud/lib/catalog.js';
 const expected = [
   'selfbot', 'member13', 'gifthunter', 'groupmgr', 'saghipool',
   'mediabot', 'anonbot', 'contest', 'storebuilder', 'gamebot',
-  'ultrabot', 'reactionbot', 'uploader'
+  'ultrabot', 'reactionbot', 'uploader', 'talkbot'
 ];
 
-assert.equal(BOT_CATALOG.length, 13, 'v32 factory catalog must contain exactly 13 kinds');
+assert.equal(BOT_CATALOG.length, 14, 'v32 has 13 kinds + talkbot (owner request 2026-12-18)');
 assert.deepEqual(BOT_CATALOG.map(x => x.id), expected, 'catalog order/IDs must remain aligned with v32');
 assert.equal(new Set(BOT_CATALOG.map(x => x.id)).size, BOT_CATALOG.length, 'catalog IDs must be unique');
 

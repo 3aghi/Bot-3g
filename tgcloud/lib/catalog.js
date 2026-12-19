@@ -1,5 +1,5 @@
 // Catalog transcribed from v32 factory_minibuild.py KIND_ORDER/KIND_DESC.
-// v32 defines 13 kinds, not 14. Do not fabricate a fourteenth kind; reconcile against owner requirements.
+// v32 defines 13 kinds; «talkbot» (ربات سخنگو) is the 14th, requested by the owner on 2026-12-18 (JS-only, not in v32).
 export const BOT_CATALOG = [
   ['selfbot','سلف‌ساز','سلف رسمی: پاسخ خودکار، منشی، ساعت کنار نام؛ بدون شماره و کد ورود'],
   ['member13','ممبرگیر','ممبرگیری و فروشگاه با سطوح اشتراک'],
@@ -13,6 +13,7 @@ export const BOT_CATALOG = [
   ['gamebot','ربات بازی','بازی سبک گروهی: پاداش روزانه، شیرخط، دوئل، مسابقه و هدیه (امتیاز مجازی)'],
   ['ultrabot','استارزگیر','دعوت، امتیاز و درخواست برداشت'],
   ['reactionbot','شبکه ری‌اکشن','واکنش خودکار ربات روی پست‌های کانال خودت'],
-  ['uploader','آپلودر','آپلود فایل و لینک‌دهی']
+  ['uploader','آپلودر','آپلود فایل و لینک‌دهی'],
+  ['talkbot','ربات سخنگو','گپ‌زن گروه: جواب، جوک، داستان، بیو، بازی و تگ دوستانهٔ اعضا']
 ].map(([id,name,description])=>({id,name,description}));
 export const findBotKind = id => BOT_CATALOG.find(x=>x.id===id) || null;

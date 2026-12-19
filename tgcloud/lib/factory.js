@@ -18,7 +18,7 @@ const fail = m => { throw new FactoryError(m); };
 // فقط انواعی که کد اجرایی و آزمون دارند. ترتیب = اولویت نمایش (ممبرگیر اول).
 export const RUNNABLE = {
   member13: 'member', uploader: 'uploader', anonbot: 'anon', groupmgr: 'groupmgr', contest: 'contest', ultrabot: 'stars', selfbot: 'self',
-  gamebot: 'game', mediabot: 'media', reactionbot: 'react', storebuilder: 'store', saghipool: 'pool', gifthunter: 'gift'
+  gamebot: 'game', mediabot: 'media', reactionbot: 'react', storebuilder: 'store', saghipool: 'pool', gifthunter: 'gift', talkbot: 'talk'
 };
 const PREFIX = { member13: 'member', uploader: 'upload', anonbot: 'anon', groupmgr: 'group', contest: 'contest', ultrabot: 'stars', selfbot: 'self', gamebot: 'game', mediabot: 'media', reactionbot: 'react', storebuilder: 'store', saghipool: 'pool', gifthunter: 'gift' };
 export const runnableKinds = () => Object.keys(RUNNABLE).map(findBotKind);

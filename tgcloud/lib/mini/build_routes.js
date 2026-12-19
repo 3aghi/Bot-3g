@@ -22,9 +22,10 @@ const DESC={
  gamebot:'بازی سبک گروهی: امتیاز فعالیت، پاداش روزانه، شیرخط، دوئل، مسابقهٔ سریع و هدیهٔ گروهی. امتیاز مجازی است.',
  ultrabot:'دعوت دوستان، جمع‌کردن استارز و درخواست برداشت.',
  reactionbot:'ربات را ادمین کانالت کن تا روی هر پست تازه یک واکنش بزند.',
- uploader:'آپلود فایل و گرفتن لینک؛ جوین اجباری، کپچا و حذف خودکار.'
+ uploader:'آپلود فایل و گرفتن لینک؛ جوین اجباری، کپچا و حذف خودکار.',
+ talkbot:'ربات گپ‌زن گروه: به اعضا جواب می‌دهد، جوک و داستان و بیو و بازی دارد و گاهی دوستانه تگشان می‌کند. پاسخ‌ها از بانک ثبت‌شده می‌آید.'
 };
-const ORDER=['selfbot','member13','gifthunter','groupmgr','saghipool','mediabot','anonbot','contest','storebuilder','gamebot','ultrabot','reactionbot','uploader'];
+const ORDER=['selfbot','member13','gifthunter','groupmgr','saghipool','mediabot','anonbot','contest','storebuilder','gamebot','ultrabot','reactionbot','uploader','talkbot'];
 const TIER_NAME={normal:'پایه',silver:'نقره‌ای',pro:'حرفه‌ای'};
 // خلاصهٔ هر نسخه (هماهنگ با قفل‌های واقعی داخل ربات)
 const TIER_INFO={selfbot:{normal:'ساعت نام/بیو، پاسخ خودکار، منشی، روابط، خوشامد؛ سقف پاسخ ۳۰ در ساعت',silver:'همهٔ پایه + جوین اجباری PV، آنالیز گروه، تبچی و فوروارد کانال؛ سقف پاسخ ۲۰۰ در ساعت',pro:'همهٔ امکانات + خرید خودکار گیفت و Premium/Gift در آنالیز؛ پاسخ نامحدود'},

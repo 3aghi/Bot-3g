@@ -12,7 +12,7 @@ export const SOURCE_LABEL = {
   admin: 'شارژ مدیر', restore: 'بازگشت برداشت ردشده', duel: 'برد دوئل بمب', game: 'برد بازی', wheel: 'جایزهٔ چرخش', stake_profit: 'سود استیک', check: 'جایزهٔ چک'
 };
 export const PLAN_DAYS = [1, 3, 7, 15, 30, 90, 120, 365];
-export const KINDS = ['selfbot', 'gifthunter', 'groupmgr', 'saghipool', 'mediabot', 'anonbot', 'contest', 'storebuilder', 'gamebot', 'ultrabot', 'reactionbot', 'member13', 'uploader'];
+export const KINDS = ['selfbot', 'gifthunter', 'groupmgr', 'saghipool', 'mediabot', 'anonbot', 'contest', 'storebuilder', 'gamebot', 'ultrabot', 'reactionbot', 'member13', 'uploader', 'talkbot'];
 export const PRO_KINDS = ['selfbot', 'member13', 'uploader', 'gamebot'];
 export const FREE_TIER_KINDS = ['member13', 'uploader', 'gamebot'];
 const FREE_DAYS_DEFAULT = { member13: '30' };

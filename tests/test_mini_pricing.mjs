@@ -6,7 +6,7 @@ const path='/tmp/saghi-mini-pricing.db';for(const s of ['', '-wal','-shm'])if(ex
 const mini=(await import('../tgcloud/endpoints/mini.js')).default,OWNER=7535343420,USER=44444444;
 const ctx=id=>({initData:{user:{id,first_name:'Test'}}}),call=(id,m,p,b)=>mini({m,p,b},ctx(id));
 await assert.rejects(()=>call(USER,'GET','/api/mini/admin/pricing'),/فقط مالک/);
-let s=await call(OWNER,'GET','/api/mini/admin/pricing');assert.equal(s.kinds.length,13);
+let s=await call(OWNER,'GET','/api/mini/admin/pricing');assert.equal(s.kinds.length,14);
 const saved=await call(OWNER,'POST','/api/mini/admin/pricing',{items:[{key:'build:anonbot',ton:'0.5',stars:'20'}],plans:[{kind:'selfbot',tier:'normal',rows:[{days:7,ton:'1.2',stars:'50'}]}],free_days:{member13:45}});
 assert.equal(saved.ok,true);assert.equal(await setting('build:anonbot:ton'),'0.5');assert.equal(await setting('free_days:member13'),'45');
 await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/pricing',{plans:[{kind:'selfbot',tier:'normal',rows:[{days:7,ton:'0',stars:'0'}]}]}),/حداقل یک قیمت/);
