@@ -8,6 +8,7 @@ import { mkdirSync, existsSync, writeFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { buildId } from '../scripts/build_id.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '..');
 const PORT = Number(process.env.PORT) || 8080;
@@ -42,6 +43,7 @@ const config :Workerd.Config = (
         (name = "ASSETS", service = "assets"),
         (name = "MASTER_KEY", text = ${q(MASTER)}),
         (name = "BOT_TOKEN", text = ${q(process.env.BOT_TOKEN || 'node-host')}),
+        (name = "BUILD", text = ${q(buildId())}),
         (name = "PUBLIC_URL", text = ${q(PUBLIC)})${process.env.HOST_KEY ? `,
         (name = "HOST_KEY", text = ${q(process.env.HOST_KEY)})` : ''}
       ])),

@@ -24,7 +24,7 @@ import { getLang } from '../lib/ui.js';
 import { dueTick } from '../lib/sb/smart.js';
 import { appUrl, MINI_APP_TITLE } from '../lib/app.js';
 import { backupAll, backupStatus, restoreBot, lastBackupAt } from '../lib/child_backup.js';
-import { nodeStatus, nodeSet, nodeOff, nodeSetCap, moveBot, onNode } from '../lib/host_remote.js';
+import { nodeStatus, nodeSet, nodeOff, nodeSetCap, moveBot, moveBack, onNode } from '../lib/host_remote.js';
 
 async function countFor(table, column, value) {
   const rows = await db.select().from(table).where(eq(column, value)).limit(500).all();
@@ -86,10 +86,15 @@ export default async function(message) {
     if(r.audit) await db.insert(auditLog).values({actorTelegramId:telegramId,action:'owner.charge',target:r.audit.target,detailJson:JSON.stringify(r.audit.detail),createdAt:now}).run();
     return send(chatId, r.text);
   }
-  if(command==='/node' || command==='/move') { // سرور سوم: فقط مالک
+  if(command==='/node' || command==='/move' || command==='/back') { // سرور سوم: فقط مالک
     if(!isOwner(telegramId)) return send(chatId,'{err} فقط مالک اصلی مجاز است.');
     try {
       const a=String(message.text||'').trim().split(/\s+/).slice(1);
+      if(command==='/back') {
+        const ids=a[0]==='all' ? (await db.select().from(childBots).limit(500).all()).filter(b=>b.deploymentRef&&b.kind!=='selfbot') : [{deploymentRef:a[0]}];
+        const out=[]; for(const b of ids) { if(out.length>=3) break; if(!/^\d{5,15}$/.test(String(b.deploymentRef))||!(await onNode(b.deploymentRef))) continue; try { const r=await moveBack(b.deploymentRef); out.push(`{ok} ${r.id}: ${r.rows} ردیف به Cloudflare برگشت`); } catch(e) { out.push(`{err} ${b.deploymentRef}: ${String(e?.message||e).slice(0,120)}`); } }
+        return send(chatId,out.join('\n')||'{ok} ربات روی سرور سوم برای برگرداندن نیست.');
+      }
       if(command==='/move') {
         const ids=a[0]==='all' ? (await db.select().from(childBots).limit(500).all()).filter(b=>b.deploymentRef&&String(b.ownerTelegramId)===String(FACTORY_OWNER_ID)&&b.kind!=='selfbot') : [{deploymentRef:a[0]}];
         if(!ids.length||!/^\d{5,15}$/.test(String(ids[0].deploymentRef))) return send(chatId,'{warn} فرمت: /move شناسه‌ی_ربات  یا  /move all (ربات‌های مالک، غیر سلف؛ هر بار حداکثر ۳ تا)');
@@ -100,7 +105,7 @@ export default async function(message) {
       if(a[0]==='off') { await nodeOff(); return send(chatId,'{ok} سرور سوم خاموش شد؛ ربات‌های جدید فقط روی Cloudflare ساخته می‌شوند.'); }
       if(a[0]==='cap') { await nodeSetCap(a[1]); return send(chatId,'{ok} سقف سرریز تنظیم شد.'); }
       const st=await nodeStatus();
-      return send(chatId,`🖥 سرور سوم: ${st.configured?(st.up?'روشن ✅':'پاسخ نمی‌دهد ❌'):'تنظیم نشده'}\nآدرس: ${st.url||'—'}\nکل ربات‌ها: ${st.total}\nروی سرور سوم: ${st.bots}\nروی Cloudflare: ${st.cf}\nدرخواست امروز Cloudflare: ${st.cfToday} از سقف سرریز ${st.cap}\n\n/node set آدرس کلید · /node off · /node cap عدد\n/move شناسه · /move all`);
+      return send(chatId,`🖥 سرور سوم: ${st.configured?(st.up?'روشن ✅':'پاسخ نمی‌دهد ❌'):'تنظیم نشده'}\nآدرس: ${st.url||'—'}\nکل ربات‌ها: ${st.total}\nروی سرور سوم: ${st.bots}\nروی Cloudflare: ${st.cf}\nدرخواست امروز Cloudflare: ${st.cfToday} از سقف سرریز ${st.cap}\n\n&\n/back شناسه · /back all`);
     } catch(e) { return send(chatId,'{err} '+String(e?.message||e).slice(0,300)); }
   }
   if(command==='/backup' || command==='/restore') {

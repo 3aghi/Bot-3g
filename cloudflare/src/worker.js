@@ -584,7 +584,7 @@ function countReq(env, ctx, key, by = 1) {
 }
 const reqKey = (method, path) => {
   const h = /^\/hook\/(mother|\d{5,15})$/.exec(path); if (h) return h[1] === 'mother' ? 'mother' : 'bot:' + h[1];
-  if (path === '/api/mini') return 'mini'; if (path === '/host/reqstats') return '';
+  if (path === '/api/mini') return 'mini'; if (path === '/host/reqstats' || path === '/host/ver') return '';
   if (path.startsWith('/host/')) return 'host'; if (path === '/ipcheck') return 'ipcheck'; if (path === '/setup') return 'host';
   return method === 'GET' ? 'static' : 'other';
 };
@@ -669,6 +669,10 @@ export default {
       if (path === '/host/cron') { // سرور سوم (workerd) تایمر ندارد؛ اجراکننده هر ۱۴ دقیقه این را صدا می‌زند
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
         ctx.waitUntil(keeperRun(env, ctx)); return json({ ok: true });
+      }
+      if (path === '/host/ver') { // شناسهٔ نسخهٔ کد (برای تشخیص قدیمی‌بودن سرور سوم)
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
+        return json({ ok: true, result: { build: String(env.BUILD || '') } });
       }
       if (path === '/host/reqstats') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);

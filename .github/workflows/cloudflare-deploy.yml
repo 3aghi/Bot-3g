@@ -36,7 +36,7 @@ jobs:
       - name: استقرار
         working-directory: cloudflare
         run: |
-          npx --yes wrangler@4.159.0 deploy 2>&1 | tee deploy.log
+          npx --yes wrangler@4.159.0 deploy --var "BUILD:$(node ../scripts/build_id.mjs)" 2>&1 | tee deploy.log
           URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' deploy.log | head -1)
           if [ -z "$URL" ]; then echo "::error::آدرس workers.dev پیدا نشد؛ در داشبورد Cloudflare یک‌بار Workers & Pages را باز کن و subdomain بساز."; exit 1; fi
           echo "URL=$URL" >> "$GITHUB_ENV"

@@ -2,7 +2,7 @@
 // به میزبان Cloudflare دستور می‌دهد. (Serverless فقط وب‌هوک ربات خودش را می‌پذیرد؛ فرزندها باید جای دیگر اجرا شوند.)
 // مخزن خصوصی است و صاحب پروژه خواسته کلید داخل فایل بماند. کلید = sha256(MASTER_KEY + ':host').
 import { fetch, api } from 'sdk';
-import { get, run } from './wallet/sql.js';
+import { all, get, run } from './wallet/sql.js';
 import { FACTORY_OWNER_ID } from './access.js';
 
 export const HOST_URL = (typeof globalThis !== 'undefined' && globalThis.__saghiHostUrl) || 'https://saghi-bot-factory.soroshsamad.workers.dev';
@@ -65,6 +65,15 @@ export async function cfToday() {
     await S.set('nd_cnt', JSON.stringify(out)); return out;
   } catch { return { day, at: 0, n: 0, bots: {} }; }
 }
+// سرور سوم فقط «کمکی» است: وقتی نسخهٔ کدش با Cloudflare یکی نیست (مثلاً فیدهاست سقف دیپلوی دارد) ربات‌ها روی Cloudflare می‌مانند
+let fresh = { at: 0, v: false };
+export const nodeFreshReset = () => { fresh = { at: 0, v: false }; };
+export async function nodeFresh() {
+  if (Date.now() - fresh.at < 120000) return fresh.v;
+  let v = false;
+  try { const n = await nodeCfg(); if (n) { const [a, b] = await Promise.all([call('ver', {}, CF), call('ver', {}, n)]); v = Boolean(a?.build && a.build === b?.build); } } catch { v = false; }
+  fresh = { at: Date.now(), v }; return v;
+}
 export const nodeCap = async () => Number(await S.get('nd_cap')) || 80000;
 export const overCap = async () => (await cfToday()).n >= await nodeCap();
 
@@ -79,14 +88,14 @@ const lock = async (key, fn) => {
 export const remoteHost = {
   apiBase: 'https://api.telegram.org',
   lock,
-  // ربات جدید: ربات‌های مالک همیشه سرور سوم؛ بقیه Cloudflare تا وقتی امروز به سقف (۸۰ هزار) نرسیده. سرور سوم در دسترس نبود → Cloudflare.
+  // ربات جدید: همیشه Cloudflare؛ فقط وقتی امروز به سقف (۸۰ هزار) رسید و سرور سوم هم هم‌نسخه و در دسترس بود → سرور سوم.
   provision: async (id, cfg) => {
     id = String(id);
     if (await onNode(id)) return call('provision', { id, cfg });
     const n = await nodeCfg();
-    if (n && (String(cfg?.ownerId) === String(FACTORY_OWNER_ID) || await overCap())) {
+    if (n && await overCap() && await nodeFresh()) {
       try { const r = await call('provision', { id, cfg }, n); await S.set('nd:' + id, '1'); placed.set(id, true); return r; }
-      catch (e) { if (cfg?.dir === 'self') throw e; console.error('provision on node failed, using Cloudflare', e?.message || e); }
+      catch (e) { console.error('provision on node failed, using Cloudflare', e?.message || e); }
     }
     return call('provision', { id, cfg }, CF);
   },
@@ -116,41 +125,61 @@ export const remoteHost = {
 };
 
 /** انتقال یک ربات (غیر سلف) از Cloudflare به سرور سوم: خاموش روی CF ← ساخت روی سرور سوم ← کپی جدول‌ها ← روشن. دادهٔ CF پاک نمی‌شود. */
+async function relocate(id, from, to) {
+  const toNode = Boolean(to.node);
+  const cfg0 = await call('cfg', { id }, from); if (!cfg0) throw new Error('ربات روی میزبان مبدأ پیدا نشد.');
+  if (cfg0.dir === 'self') throw new Error('ربات سلف (نشست اکانت) فعلاً جابه‌جا نمی‌شود.');
+  let token = null;
+  try { token = await call('token', { id }, from); } catch { /* */ }
+  if (!token) token = await api.getManagedBotToken({ user_id: Number(id) });
+  await call('stop', { id }, from); // وب‌هوک برداشته می‌شود؛ تلگرام پیام‌ها را تا ۲۴ ساعت نگه می‌دارد
+  try {
+    await call('provision', { id, cfg: { token, kind: cfg0.kind, dir: cfg0.dir, ownerId: cfg0.ownerId, username: cfg0.username, expiresAt: cfg0.expiresAt, tier: cfg0.tier, keepStopped: true } }, to);
+    let rows = 0;
+    for (const t of (await call('tables', { id }, from)) || []) {
+      for (let off = 0; ; off += 150) {
+        const r = await call('rows', { id, table: t.name, offset: off, limit: 150 }, from);
+        if (!r?.rows?.length) break;
+        rows += await call('restoreRows', { id, table: t.name, columns: r.columns, rows: r.rows }, to) || 0;
+        if (r.rows.length < 150) break;
+      }
+    }
+    if (cfg0.enabled !== false) await call('start', { id }, to);
+    if (toNode) await S.set('nd:' + id, '1'); else await S.del('nd:' + id);
+    placed.set(id, toNode);
+    return { id, rows };
+  } catch (e) {
+    if (cfg0.enabled !== false) { try { await call('start', { id }, from); } catch { /* */ } }
+    throw e;
+  }
+}
 export async function moveBot(id) {
   id = String(id);
   if (await onNode(id)) throw new Error('این ربات همین الان روی سرور سوم است.');
   const n = await nodeCfg(); if (!n) throw new Error('سرور سوم تنظیم نشده است. /node set آدرس کلید');
-  const cfg0 = await call('cfg', { id }, CF); if (!cfg0) throw new Error('ربات روی Cloudflare پیدا نشد.');
-  if (cfg0.dir === 'self') throw new Error('ربات سلف (نشست اکانت) فعلاً جابه‌جا نمی‌شود.');
-  let token = null;
-  try { token = await call('token', { id }, CF); } catch { /* */ }
-  if (!token) token = await api.getManagedBotToken({ user_id: Number(id) });
-  await call('stop', { id }, CF); // وب‌هوک برداشته می‌شود؛ تلگرام پیام‌ها را تا ۲۴ ساعت نگه می‌دارد
-  try {
-    await call('provision', { id, cfg: { token, kind: cfg0.kind, dir: cfg0.dir, ownerId: cfg0.ownerId, username: cfg0.username, expiresAt: cfg0.expiresAt, tier: cfg0.tier, keepStopped: true } }, n);
-    let rows = 0;
-    for (const t of (await call('tables', { id }, CF)) || []) {
-      for (let off = 0; ; off += 150) {
-        const r = await call('rows', { id, table: t.name, offset: off, limit: 150 }, CF);
-        if (!r?.rows?.length) break;
-        rows += await call('restoreRows', { id, table: t.name, columns: r.columns, rows: r.rows }, n) || 0;
-        if (r.rows.length < 150) break;
-      }
-    }
-    if (cfg0.enabled !== false) await call('start', { id }, n);
-    await S.set('nd:' + id, '1'); placed.set(id, true);
-    return { id, rows };
-  } catch (e) {
-    if (cfg0.enabled !== false) { try { await call('start', { id }, CF); } catch { /* */ } }
-    throw e;
-  }
+  if (!(await nodeFresh())) throw new Error('کد سرور سوم با Cloudflare هم‌نسخه نیست؛ اول سرور سوم را آپدیت (redeploy) کن.');
+  return relocate(id, CF, n);
+}
+/** برگرداندن ربات از سرور سوم به Cloudflare (داده هم کپی می‌شود؛ داده روی سرور سوم پاک نمی‌شود). */
+export async function moveBack(id) {
+  id = String(id);
+  if (!(await onNode(id))) throw new Error('این ربات روی Cloudflare است.');
+  const n = await nodeCfg(); if (!n) throw new Error('سرور سوم تنظیم نشده است؛ /node set آدرس کلید');
+  return relocate(id, n, CF);
 }
 
 /** با فعالیت ربات مادر هر ≥۱۰ دقیقه: اگر Cloudflare به سقف رسیده، حداکثر ۲ ربات پرمصرف (غیر سلف) را به سرور سوم می‌برد. */
 export async function rebalanceTick() {
   const n = await nodeCfg(); if (!n) return [];
-  const last = Number(await S.get('nd_tick')) || 0; if (Date.now() - last < 600000) return [];
+  const last = Number(await S.get('nd_tick')) || 0; if (Date.now() - last < 120000) return [];
   await S.set('nd_tick', Date.now());
+  if (!(await nodeFresh())) { // سرور سوم قدیمی است ⇒ ربات‌های روی آن (غیر سلف) به Cloudflare برمی‌گردند تا کد آپدیت‌شده کار کند
+    const out = [];
+    for (const b of await all("SELECT deploymentRef AS id, kind FROM child_bots b JOIN mk_settings s ON s.key='nd:'||b.deploymentRef WHERE s.value='1' AND b.kind!='selfbot' LIMIT 2")) {
+      try { out.push(await moveBack(b.id)); } catch (e) { out.push({ id: b.id, error: String(e?.message || e).slice(0, 100) }); }
+    }
+    return out;
+  }
   if (!(await overCap())) return [];
   const st = await cfToday(), out = [];
   const ids = Object.entries(st.bots || {}).sort((a, b) => b[1] - a[1]).map(([id]) => id);
@@ -165,7 +194,7 @@ export async function nodeStatus() {
   let up = null; if (n) { try { await call('reqstats', {}, n); up = true; } catch { up = false; } }
   const tot = Number((await get("SELECT COUNT(*) AS c FROM child_bots WHERE deploymentRef IS NOT NULL AND deploymentRef!=''"))?.c || 0);
   const cnt = Number((await get("SELECT COUNT(*) AS c FROM child_bots b JOIN mk_settings s ON s.key='nd:'||b.deploymentRef WHERE s.value='1'"))?.c || 0);
-  return { configured: Boolean(n), url: n?.url || '', up, bots: cnt, total: tot, cf: Math.max(0, tot - cnt), cfToday: st.n, cap: await nodeCap() };
+  return { configured: Boolean(n), url: n?.url || '', up, fresh: n ? await nodeFresh() : false, bots: cnt, total: tot, cf: Math.max(0, tot - cnt), cfToday: st.n, cap: await nodeCap() };
 }
 export async function nodeSet(url, key) { if (!/^https:\/\/[^\s]+$/.test(url) || String(key || '').length < 16) throw new Error('فرمت: /node set https://آدرس کلید'); await S.set('nd_url', url); await S.set('nd_key', key); nodeReset(); }
 export async function nodeOff() { await S.del('nd_url'); await S.del('nd_key'); nodeReset(); }

@@ -191,6 +191,7 @@ ok('حذف ربات');
   r = await H('reqstats', {}); const day = Object.values(r.result || {}).pop() || {};
   assert.ok(r.ok && day['bot:' + BID] >= 20, 'شمارندهٔ درخواست ربات: ' + JSON.stringify(day));
   assert.equal((await H('reqstats', {}, 'bad')).s, 403);
+  r = await H('ver', {}); assert.ok(r.ok && typeof r.result.build === 'string'); assert.equal((await H('ver', {}, 'bad')).s, 403);
   ok('آمار درخواست‌های Cloudflare به‌تفکیک ربات');
 }
 // سلف‌ساز: اتصال رسمی به اکانت (Business)
