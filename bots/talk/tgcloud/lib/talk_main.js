@@ -5,7 +5,7 @@ import { ownerId, all, get, run, now, esc, rnd, btn, kb, panel, tg, send, edit, 
 import { JOKES, STORIES, TRUTHS, DARES, TAGS, GENERIC, SEEDS, bioFor } from './talk_data.js';
 
 export const LIMIT = 1000, BATCH = 12;
-const B = (t, d, s = '') => btn(t, d, s);
+const B = (t, d, s = '', u) => btn(t, d, s, u);
 const pick = a => a[rnd(0, a.length - 1)];
 const isOwner = uid => uid === ownerId();
 export const norm = t => toEn(String(t || '')).toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200c\u200d]/g, ' ').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -89,7 +89,7 @@ export async function tagTick() {
 export async function tick() { await tagTick(); await aiTick(); return 'idle'; }
 
 // ── متن‌ها ──
-const HELP = ['<b>🤖 راهنمای ربات سخنگو</b>', '', 'ربات را به گروهت اضافه کن و ادمین گروه یک‌بار «فعال‌سازی» را بزند. بعد در گروه بنویس:',
+const HELP = ['<b>🤖 راهنمای ربات سخنگو</b>', '', 'ربات را به گروهت اضافه کن (بهتر است ادمینش کنی تا همهٔ پیام‌ها را ببیند). نیاز به فعال‌سازی نیست. در گروه بنویس:',
   '😂 <b>جوک</b> — یک جوک', '📖 <b>داستان</b> — یک داستان کوتاه', '🪪 <b>بیو</b> — بیوی بامزه برای خودت (یا ریپلای روی یک نفر)', '🎭 <b>جرات حقیقت</b> — بازی جرات یا حقیقت',
   '🔢 <b>حدس عدد</b> — حدس یک عدد ۱ تا ۱۰۰؛ بقیه عدد می‌فرستند', '🎲 <b>تاس</b> — دوئل تاس با ربات', '⚙️ <b>پنل</b> — تنظیمات گروه (ادمین‌ها)',
   '', 'ربات گاهی خودش هم حرف می‌زند و بعضی اعضا را تگ می‌کند.'].join('\n');
@@ -151,7 +151,7 @@ async function ownerCb(q, act) {
 // ── پیوی ──
 async function privateMsg(m) {
   const uid = m.from.id;
-  return void await send(m.chat.id, '<b>🤖 ربات سخنگو</b>\n━━━━━━━━━━━━━━━━\nمن در گروه‌ها گپ می‌زنم، جوک و داستان می‌گم، اعضا رو تگ می‌کنم و بازی می‌کنم.\n\nمن رو به گروهت اضافه کن و ادمین گروه «فعال‌سازی» رو بزنه.', await homeKb(uid));
+  return void await send(m.chat.id, '<b>🤖 ربات سخنگو</b>\n━━━━━━━━━━━━━━━━\nمن در گروه‌ها گپ می‌زنم، جوک و داستان می‌گم، اعضا رو تگ می‌کنم و بازی می‌کنم.\n\nمن رو به گروهت اضافه کن و ترجیحاً ادمینش کن. همین! نیاز به فعال‌سازی نیست.', await homeKb(uid));
 }
 async function myGroups(q) {
   const uid = q.from.id, out = [];
@@ -171,6 +171,7 @@ export async function onMessage(m) {
   if (m.chat.type !== 'group' && m.chat.type !== 'supergroup') return;
   const text = String(m.text || '').trim(); if (!text) return;
   const chat = m.chat.id, uid = m.from.id, t = now(), me = await botUsername();
+  if ((await getS('mig_on1', '')) !== '1') { await run('UPDATE groups SET enabled=1'); await putS('mig_on1', '1'); } // نسخهٔ اول گروه‌ها را خاموش می‌ساخت
   let g = await grp(chat, m.chat.title, uid);
   const k = cmdOf(text);
   if (k === 'panel' || k === 'پنل') { const rl = await role(chat, uid); if (!rl) return; const [tx, kk] = await groupPanel(chat, rl); await send(chat, tx, kk); return; }
@@ -215,7 +216,7 @@ export async function onCallback(q) {
     await answer(q); const show = async v => { const [t, k] = await v; await edit(q, t, k); };
     if (a === 'gs') return show(myGroups(q));
     if (a === 'help') return edit(q, HELP, kb([B('🔙 خانه', 'm:home')]));
-    if (a === 'home') return edit(q, '<b>🤖 ربات سخنگو</b>\n━━━━━━━━━━━━━━━━\nمن را به گروهت اضافه کن و ادمین گروه «فعال‌سازی» را بزند.', await homeKb(uid));
+    if (a === 'home') return edit(q, '<b>🤖 ربات سخنگو</b>\n━━━━━━━━━━━━━━━━\nمن را به گروهت اضافه کن و ترجیحاً ادمینش کن؛ نیازی به فعال‌سازی نیست.', await homeKb(uid));
   }
 }
 /** ربات به گروه اضافه/حذف شد */
@@ -224,6 +225,6 @@ export async function onMyChat(u) {
   const st = u.new_chat_member?.status;
   if (st === 'member' || st === 'administrator') {
     await grp(c.id, c.title, u.from?.id || 0);
-    await send(c.id, '<b>🤖 سلام! من ربات سخنگو هستم.</b>\nجوک، داستان، بیو، بازی و گپ دارم. ادمین گروه برای شروع «فعال‌سازی» را بزند. «راهنما» را بنویس تا دستورها را ببینی.', kb([B('🟢 فعال‌سازی', `g:${c.id}:on`, 'success'), B('⚙️ پنل', `g:${c.id}:view`)]));
+    await send(c.id, '<b>🤖 سلام! من ربات سخنگو هستم.</b>\nجوک، داستان، بیو، بازی و گپ دارم. همین الان فعالم. برای دیدن همهٔ پیام‌های گروه مرا ادمین کن. «راهنما» را بنویس تا دستورها را ببینی.', kb([B('⚙️ پنل', `g:${c.id}:view`)]));
   } else if (st === 'left' || st === 'kicked') await run('UPDATE groups SET enabled=0 WHERE chat_id=:c', { c: c.id });
 }

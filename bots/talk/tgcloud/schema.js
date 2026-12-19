@@ -4,7 +4,7 @@ export const settings = table('settings', { key: text().primaryKey(), value: tex
 export const kv = table('kv', { k: text().primaryKey(), v: text().notNull(), until: integer().notNull().default(0) });
 // گروه‌ها: enabled=۰ تا ادمین گروه فعالش کند؛ lvl = درصد احتمال پاسخ به پیام‌های عادی؛ tag_h = هر چند ساعت یک نفر را تگ کند (۰ = خاموش)
 export const groups = table('groups', {
-  chat_id: integer().primaryKey(), title: text().notNull().default(''), enabled: integer().notNull().default(0), lvl: integer().notNull().default(25),
+  chat_id: integer().primaryKey(), title: text().notNull().default(''), enabled: integer().notNull().default(1), lvl: integer().notNull().default(25),
   tag_h: integer().notNull().default(12), jokes: integer().notNull().default(1), games: integer().notNull().default(1), learn: integer().notNull().default(1),
   adm_ok: integer().notNull().default(1), added_by: integer().notNull().default(0), last_tag: integer().notNull().default(0), last_at: integer().notNull().default(0), last_say: integer().notNull().default(0)
 });

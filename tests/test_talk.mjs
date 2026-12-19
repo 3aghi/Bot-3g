@@ -16,10 +16,11 @@ const msg = (uid, text, extra = {}) => ({ message_id: 7, from: { id: uid, first_
 const sent = re => calls.some(c => c.m === 'sendMessage' && re.test(c.p.text));
 const cb = async (uid, data) => { calls.length = 0; await T.onCallback({ id: 'q', from: { id: uid, first_name: 'U' }, data, message: { message_id: 1, chat: { id: G } } }); };
 let pass = 0; const ok = n => { pass++; console.log('  ✓', n); };
-// خاموش تا فعال‌سازی
-calls.length = 0; await T.onMessage(msg(9, 'جوک')); assert.equal(calls.filter(c => c.m === 'sendMessage').length, 0); ok('پیش‌فرض خاموش');
-await T.onMessage(msg(9, '/on')); assert.equal(calls.filter(c => c.m === 'sendMessage').length, 0, 'عضو عادی نمی‌تواند');
-await T.onMessage(msg(2, 'on')); assert.ok(sent(/فعال شد/)); ok('ادمین فعال می‌کند');
+// پیش‌فرض روشن
+calls.length = 0; await T.onMessage(msg(9, 'جوک')); assert.ok(sent(/😂/)); ok('بدون فعال‌سازی کار می‌کند');
+await T.onMessage(msg(9, 'off')); calls.length = 0; await T.onMessage(msg(9, 'جوک')); assert.ok(sent(/😂/), 'عضو عادی نمی‌تواند خاموش کند');
+await T.onMessage(msg(2, 'off')); calls.length = 0; await T.onMessage(msg(9, 'جوک')); assert.equal(calls.filter(c => c.m === 'sendMessage').length, 0);
+await T.onMessage(msg(2, 'on')); assert.ok(sent(/فعال شد/)); ok('ادمین دوباره روشن می‌کند');
 // دستورها
 for (const [w, re] of [['جوک', /😂/], ['داستان', /📖/], ['بیو', /🪪/], ['جرات حقیقت', /جرات یا حقیقت/], ['تاس', /🎲/], ['راهنما', /راهنمای ربات/]]) { calls.length = 0; await T.onMessage(msg(9, w)); assert.ok(sent(re), w); }
 ok('جوک/داستان/بیو/بازی/راهنما');
@@ -59,3 +60,8 @@ conn.prepare("INSERT INTO seen(k,chat_id,user_id,name,last) VALUES('x',?,77,'ع�
 const hr = new Date(Date.now() + 12600000).getUTCHours(); calls.length = 0; await T.tagTick();
 if (hr >= 1 && hr < 7) console.log('  (ساعت سکوت؛ تست تگ رد شد)'); else { assert.ok(sent(/tg:\/\/user\?id=77/)); ok('تگ دوستانهٔ عضو ساکت'); }
 console.log('talk: ' + pass + ' passed');
+
+// پیوی /start دکمهٔ لینک‌دار دارد (callback خالی ممنوع)
+calls.length = 0; await T.onMessage({ message_id: 1, from: { id: 3, first_name: 'U' }, chat: { id: 3, type: 'private' }, text: '/start' });
+const st = calls.find(c => c.m === 'sendMessage'); assert.ok(st); for (const b of st.p.reply_markup.inline_keyboard.flat()) assert.ok(b.url || b.callback_data, 'دکمه بدون هدف: ' + b.text);
+assert.ok(st.p.reply_markup.inline_keyboard.flat().some(b => /startgroup/.test(b.url || ''))); console.log('  ✓ /start پیوی');
