@@ -343,11 +343,14 @@ PR کاری: https://github.com/amir3aghi/-/pull/2
 - عملیات شرط، برداشت، تسویهٔ خودکار، بازپرداخت و ذخیرهٔ runtime با `withTx` و undo جبرانی هم‌راستا شده‌اند؛ شکست ذخیره باعث باقی‌ماندن پرداخت/کسر بدون state نمی‌شود.
 - reset یک راند تازه با hash تازه می‌سازد؛ خاموش‌کردن بازی، شرط‌های فعال را فوراً به سکه برمی‌گرداند.
 - دروازهٔ عضویت کانال روی خطای Telegram API دیگر fail-open نیست؛ خطای بررسی عضویت، دسترسی را رد و برای پنل مالک ثبت می‌کند.
-- تست‌های جدید: crash قطعی، auto cashout، برداشت دستی، rollback هنگام خطای ذخیره، باخت، خاموش‌کردن و refund، و fail-closed عضویت.
+- خاموش‌کردن بازی، ورودی‌های فعال را فوراً برمی‌گرداند؛ رسید بازپرداخت شامل مبلغ و شماره راند برای بازیکن نگه داشته می‌شود و در UI نمایش داده می‌شود. reset مالک رسیدهای قدیمی را پاک می‌کند.
+- خطای API بررسی عضویت fail-closed می‌ماند؛ UI پیام «بررسی موقتاً ناموفق است» و نبود لینک دعوت خصوصی را جداگانه توضیح می‌دهد.
+- تست‌های جدید: crash قطعی، auto cashout، برداشت دستی، rollback هنگام خطای ذخیره، باخت، خاموش‌کردن و refund، fail-closed عضویت و rollback تنظیمات مالک.
 
 ### وضعیت تأیید
-- OFFLINE VERIFIED: commit `a94710bb1c665d008797a01d26d6fd5af1afb2f7` — JavaScript syntax/import check و Full offline regression suite موفق؛ شامل Fun engine/gate و PVP parity/manager/AI، تست rollback برای صف/لینک و تست‌های تاکتیکی AI.
+- OFFLINE VERIFIED: commit `793f7238d3310018c546c3e9b84cf5a573dd83dd` — JavaScript syntax/import check و Full offline regression suite موفق؛ شامل Fun engine/gate و PVP admin/parity/manager/AI، تست rollback برای صف/لینک/تنظیمات مالک و تست‌های تاکتیکی AI.
 - Deploy workflow در PR به‌درستی SKIPPED شد؛ هیچ Deploy تولیدی انجام نشده است.
-- آخرین کد تأییدشده: `a94710bb1c665d008797a01d26d6fd5af1afb2f7`؛ CI موفق.
+- Deploy workflow در PR به‌درستی SKIPPED شد؛ هیچ Deploy تولیدی انجام نشده است.
+- آخرین کد تأییدشده: `793f7238d3310018c546c3e9b84cf5a573dd83dd`؛ CI موفق.
 - TELEGRAM LIVE VERIFIED: هنوز انجام نشده است.
 - AI جاوااسکریپت عمداً بازنویسی شده و دنبالهٔ تصمیم‌ها قرار نیست با Python یکسان باشد؛ منطق استراتژیک و محدودیت مصرف CPU پیاده‌سازی شده، اما کیفیت بازی واقعی هر سطح مهارت هنوز به تست زنده و بازخورد بازیکن نیاز دارد.
