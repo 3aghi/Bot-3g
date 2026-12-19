@@ -11,6 +11,7 @@ import { factoryView, factoryCallback } from './factory.js';
 import { cityView } from './city.js';
 import { relationshipView, propose, acceptProposal, rejectProposal, relationshipCallback } from './relationships.js';
 import { ownerView, ownerCallback, ownerCommand, isAdmin, isEconomyFrozen, getBankRate } from './owner.js';
+import { ccTally, ccCommand, ccInput, ccCallback, ccTick } from './cchal.js';
 import { joinGate, joinSectionOfWord, newsTick } from './owner_more.js';
 import { input as ownerInput, isBanned, featureOff, featureOfCallback, featureOfWord } from './owner_ext.js';
 import { homeView, homeCallback } from './life.js';
@@ -208,6 +209,7 @@ async function ensurePoolSchema(){
    catch(e){cols=await all('PRAGMA table_info(users)');if(!cols.some(x=>x.name===name))throw e;}
    cols=await all('PRAGMA table_info(users)');
   }
+  await run('CREATE TABLE IF NOT EXISTS pool_cc_tally(chat_id INTEGER NOT NULL,user_id INTEGER NOT NULL,n INTEGER NOT NULL DEFAULT 0,name TEXT NOT NULL DEFAULT \'\',PRIMARY KEY(chat_id,user_id))');
   await run("CREATE TABLE IF NOT EXISTS pool_ledger(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL,currency TEXT NOT NULL,delta INTEGER NOT NULL,reason TEXT NOT NULL,counterparty INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL)");
   await run("CREATE TABLE IF NOT EXISTS pool_groups(chat_id INTEGER PRIMARY KEY,title TEXT NOT NULL,owner_id INTEGER NOT NULL,state TEXT NOT NULL DEFAULT '{}',points INTEGER NOT NULL DEFAULT 0,weekly_points INTEGER NOT NULL DEFAULT 0,week_key TEXT NOT NULL DEFAULT '',created_at INTEGER NOT NULL)");
   await run("CREATE TABLE IF NOT EXISTS pool_clans(clan_id TEXT PRIMARY KEY,name TEXT NOT NULL,leader_id INTEGER NOT NULL,state TEXT NOT NULL DEFAULT '{}',xp INTEGER NOT NULL DEFAULT 0,treasury_points INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL)");
@@ -219,7 +221,7 @@ async function ensurePoolSchema(){
 
 const HELP = ['منو — پنل اصلی بازی','سطح / پیشرفت — نمایش سطح، XP و قابلیت‌های بازشونده','ماموریت — ۳۰ مأموریت روزانه و جایزه','دستاوردها — نشان‌های بلندمدت','حیوانات — خانه چهار حیوان','هاپ / میو / پو / قور — صدای حیوان و دریافت کوین مخصوص','کباب / شیر / گندم / ملخ — دریافت غذای خام حیوان', 'مزرعه — کاشت و برداشت با دکمه', 'ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
 
-export async function tick() { try { await newsTick(); } catch { /* */ } return 'idle'; }
+export async function tick() { try { await newsTick(); await ccTick(); } catch { /* */ } return 'idle'; }
 
 export async function onMessage(m) {
   if (!m.from || m.from.is_bot || !m.text) return;
@@ -228,6 +230,10 @@ export async function onMessage(m) {
   const say = (t, k) => send(chat, t, k, { reply_parameters: { message_id: m.message_id } });
   const word = text.replace(/^\//, '').split('@')[0];
   const [w, a1] = word.split(' ');
+  if (m.chat.type === 'group' || m.chat.type === 'supergroup') {
+    try { await ccTally(m); if (await ccInput(m)) return; } catch { /* */ }
+    if (/^(چالش چت|چالش_چت|chat_challenge)$/.test(word)) { const r = await ccCommand(m); return void await say(r.text, r.keyboard); }
+  }
   if (await isAdmin(m.from.id)) { if (await ownerInput(m)) return; }
   else {
     if (await isBanned(m.from.id)) return;
@@ -328,6 +334,7 @@ export async function onCallback(q) {
   if (kind === 'gc') { const r=await groupCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'arm') { const r=await arenaCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'h') { const r=await homeCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
+  if (kind === 'cc') { const r=await ccCallback(q); await answer(q,r.message||'',!!r.alert); if(r.text)await edit(q,r.text,r.keyboard); return; }
   if (kind === 'o') { const r=await ownerCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'rel') { const r=await relationshipCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'fc') { const r=await factoryCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
