@@ -22,7 +22,7 @@ for(let seed=0;seed<20;seed++){
  assert.equal(g.p[0].x,x,'stale direction packet cannot reverse movement');
 }
 {
- const g=new BombGame(0,150,'kill');g.p[1].x=2;g.p[1].y=1;g.tiles[1][2]=0;g.tiles[2][1]=0;
+ const g=new BombGame(0,150,'kill');g.p[1].x=2;g.p[1].y=1;g.tiles[1][2]=0;for(let y=2;y<=5;y++)g.tiles[y][1]=0;
  g.act(0,{bomb:true,bx:1,by:1},0.05);assert.equal(g.bombs.length,1);
  g.act(0,{dir:'down',seq:1},0.1);g.stepTo(0.9);assert.ok(g.p[0].y>1);
  g.stepTo(FUSE+0.5,1000);assert.equal(g.over,true);assert.equal(g.winner,0);assert.equal(g.reason,'kill');
