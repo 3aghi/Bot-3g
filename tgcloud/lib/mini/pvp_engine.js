@@ -78,10 +78,12 @@ async function aiMatch(now){
    const q=await queueMeta(row.p1),botAt=Number(q?.botAt||0);
    if(!q||!botAt||now<botAt||now-Number(q.seen||row.created_at)>QUEUE_STALE)continue;
    const bot=bots.find(x=>!busy.has(x.id)&&x.games.includes(game));if(!bot)continue;
-   const botUid=-bot.id,claimed=await ret("UPDATE pvp_matches SET status='active',p2=:b,cur2=cur1,stake2=stake1,used2='[]' WHERE id=:id AND status='queued' AND p2 IS NULL RETURNING *",{b:botUid,id:row.id});
-   if(!claimed.length)continue;
+   const ownerUid=Number(W.OWNER_ID||0);if(!ownerUid||Number(row.p1)===ownerUid)continue;
+   const ownerUsed=await W.spend(ownerUid,row.cur1,Number(row.stake1),'ورودی حریف هوشمند','pvp_ai');if(!ownerUsed)continue;
+   const botUid=-bot.id,claimed=await ret("UPDATE pvp_matches SET status='active',p2=:b,cur2=cur1,stake2=stake1,used2=:used WHERE id=:id AND status='queued' AND p2 IS NULL RETURNING *",{b:botUid,used:j(ownerUsed),id:row.id});
+   if(!claimed.length){await W.pvpRefund(row.id,ownerUid,row.cur1,ownerUsed);continue;}
    const ent={uid:Number(row.p1),name:clean(q.name),cur:row.cur1,stake:Number(row.stake1),used:parse(row.used1,[])};
-   const ai={uid:botUid,name:bot.name,cur:row.cur1,stake:Number(row.stake1),used:[],bot:true,bid:bot.id,skill:bot.skill,acc:bot.acc};
+   const ai={uid:botUid,walletUid:ownerUid,name:bot.name,cur:row.cur1,stake:Number(row.stake1),used:ownerUsed,bot:true,bid:bot.id,skill:bot.skill,acc:bot.acc};
    const seed=tok(),eng=await newEngine(game,now,c.secs,seed),state={mid:Number(row.id),game,ents:[ent,ai],taxPct:c.tax,taxKey:'q',seed,brains:{},engine:eng.toJSON()};
    attachBrains(eng,state);saveBrainStates(eng,state);state.engine=eng.toJSON();
    await saveMatch(row.id,state);await delQueue(ent.uid);busy.add(bot.id);
@@ -89,7 +91,12 @@ async function aiMatch(now){
  }
 }
 async function refundRow(row,why){
- for(const [uid,cur,used] of [[row.p1,row.cur1,row.used1],[row.p2,row.cur2,row.used2]])if(uid&&cur&&used){await W.pvpRefund(row.id,uid,cur,parse(used,[]));await delQueue(uid);}
+ for(const [rawUid,cur,used] of [[row.p1,row.cur1,row.used1],[row.p2,row.cur2,row.used2]]){
+  if(!rawUid||!cur||!used)continue;
+  const uid=Number(rawUid)<0?Number(W.OWNER_ID||0):Number(rawUid);
+  if(uid)await W.pvpRefund(row.id,uid,cur,parse(used,[]));
+  if(Number(rawUid)>0)await delQueue(Number(rawUid));
+ }
  await delMatch(row.id);await run('UPDATE pvp_matches SET status=:s,ended_at=:n,reason=:r WHERE id=:id',{s:'cancelled_'+why,n:epoch(),r:why,id:row.id});
 }
 async function sweep(){
@@ -109,12 +116,16 @@ async function finish(row,state,eng,now){
  for(const e of ents)pot[e.cur]=(pot[e.cur]||0)+e.stake;
  const bot=ents.find(e=>e.bot),human=ents.find(e=>!e.bot);
  if(bot){
+  const aiWallet=Number(bot.walletUid||W.OWNER_ID||0),used=[...(human.used||[]),...(bot.used||[])];
   if(w===0||w===1){
    outcome='win';
-   if(ents[w].bot)await W.pvpAiPnlOnce(mid,human.cur,human.stake);
-   else{for(const cur of Object.keys(pot)){const r=await W.pvpSettle(human.uid,bot.uid,cur,pot[cur],human.used||[],game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;await W.pvpAiPnlOnce(mid,cur,-Math.max(0,bot.stake-(tax[cur]||0)));}}
-  }else if(w===2){outcome='burn';await W.pvpAiPnlOnce(mid,human.cur,human.stake);}
-  else await W.pvpRefund(mid,human.uid,human.cur,human.used||[]);
+   const aiWon=!!ents[w].bot;
+   for(const cur of Object.keys(pot)){
+    const r=await W.pvpSettle(aiWon?aiWallet:human.uid,aiWon?human.uid:aiWallet,cur,pot[cur],used,game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;
+    await W.pvpAiPnlOnce(mid,cur,aiWon?human.stake:-Math.max(0,bot.stake-(tax[cur]||0)));
+   }
+  }else if(w===2){outcome='burn';await W.pvpAiPnlOnce(mid,human.cur,-bot.stake);}
+  else{await W.pvpRefund(mid,human.uid,human.cur,human.used||[]);await W.pvpRefund(mid,aiWallet,bot.cur,bot.used||[]);}
  }else if(w===0||w===1){
   outcome='win';const winner=ents[w],loser=ents[1-w];
   for(const cur of Object.keys(pot)){const used=ents.filter(e=>e.cur===cur).flatMap(e=>e.used||[]);const r=await W.pvpSettle(winner.uid,loser.uid,cur,pot[cur],used,game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;}
