@@ -74,6 +74,6 @@ await P.cancel(D);assert.equal((await W.balances(D)).ton,W.NANO);
 // If durable match state is missing, recovery refunds both human and real owner-funded AI lots.
 const fourth=await queueFor(E,'duel');assert.equal((await W.balances(OWNER)).stars,982);
 await run('DELETE FROM mk_settings WHERE key=:k',{k:'pvp_match_'+fourth.mid});
-await P.state(E,'duel');
+await assert.rejects(()=>P.act(E,{dir:'left'}),/ورودی‌ها بازگردانده شد/);
 assert.equal((await W.balances(E)).stars,100);assert.equal((await W.balances(OWNER)).stars,992);
 console.log('PVP AI: queue matchmaking, owner-funded stakes, persistent brains, retry-safe settlement and PnL OK');
