@@ -65,3 +65,40 @@ console.log('talk: ' + pass + ' passed');
 calls.length = 0; await T.onMessage({ message_id: 1, from: { id: 3, first_name: 'U' }, chat: { id: 3, type: 'private' }, text: '/start' });
 const st = calls.find(c => c.m === 'sendMessage'); assert.ok(st); for (const b of st.p.reply_markup.inline_keyboard.flat()) assert.ok(b.url || b.callback_data, 'دکمه بدون هدف: ' + b.text);
 assert.ok(st.p.reply_markup.inline_keyboard.flat().some(b => /startgroup/.test(b.url || ''))); console.log('  ✓ /start پیوی');
+
+// ── پنل مالک گسترده ──
+{
+  const pm = (uid, text) => ({ message_id: 1, from: { id: uid, first_name: 'U' + uid }, chat: { id: uid, type: 'private' }, text });
+  const edited = re => calls.some(c => c.m === 'editMessageText' && re.test(c.p.text));
+  const ocb = async (uid, data) => { calls.length = 0; await T.onCallback({ id: 'q', from: { id: uid, first_name: 'U' }, data, message: { message_id: 1, chat: { id: uid } } }); };
+  // همهٔ صفحه‌ها باز می‌شوند و هر دکمه هدف دارد
+  for (const d of ['o:home', 'o:st', 'o:gl:0', 'o:bk:0', 'o:ct', 'o:ck:joke', 'o:df', 'o:qh', 'o:bl', 'o:tx', 'o:ad', 'o:bc', 'o:aip']) {
+    await ocb(1, d); const e = calls.find(c => c.m === 'editMessageText'); assert.ok(e, d);
+    for (const b of (e.p.reply_markup?.inline_keyboard || []).flat()) assert.ok(b.url || b.callback_data, d + ' ' + b.text);
+  }
+  await ocb(9, 'o:st'); assert.ok(calls.some(c => c.m === 'answerCallbackQuery' && /مالک/.test(c.p.text || ''))); console.log('  ✓ صفحه‌های پنل و دسترسی'); 
+  // بانک: افزودن دستی
+  await ocb(1, 'o:ba'); await T.onMessage(pm(1, 'سلام خوبی')); calls.length = 0; await T.onMessage(pm(1, 'مرسی عالیم'));
+  assert.equal(Number((await K.get("SELECT COUNT(*) AS n FROM bank WHERE reply='مرسی عالیم'")).n), 1); console.log('  ✓ افزودن دستی بانک');
+  // محتوای دلخواه در جوک
+  await ocb(1, 'o:ca:joke'); await T.onMessage(pm(1, 'جوک اختصاصی من\nجوک دوم من'));
+  assert.equal(Number((await K.get("SELECT COUNT(*) AS n FROM custom WHERE kind='joke'")).n), 2);
+  let seen = false; for (let i = 0; i < 200 && !seen; i++) { calls.length = 0; await T.onMessage(msg(9, 'جوک')); seen = sent(/اختصاصی|دوم من/); } assert.ok(seen); console.log('  ✓ محتوای دلخواه');
+  // پیش‌فرض گروه جدید
+  await ocb(1, 'o:dfs:lvl:50'); await ocb(1, 'o:dfs:jk'); await T.onMessage({ ...msg(9, 'سلام'), chat: { id: -555, type: 'supergroup', title: 'New' } });
+  const ng = await K.get('SELECT lvl,jokes FROM groups WHERE chat_id=-555'); assert.equal(ng.lvl, 50); assert.equal(ng.jokes, 0);
+  await ocb(1, 'o:dfa'); assert.equal((await K.get('SELECT lvl FROM groups WHERE chat_id=:c', { c: G })).lvl, 50); console.log('  ✓ پیش‌فرض گروه‌ها');
+  // بلاک
+  await ocb(1, 'o:bla:u'); await T.onMessage(pm(1, '9'));
+  await ocb(1, 'o:bl'); assert.ok(edited(/کاربران بلاک‌شده: <b>۱/));
+  console.log('  ✓ بلاک ثبت');
+  // پیام همگانی
+  await K.run("INSERT INTO pusers(user_id,name,ts) VALUES(41,'a',1),(42,'b',1)"); await K.run('UPDATE groups SET enabled=1');
+  await ocb(1, 'o:bc1:a'); await T.onMessage(pm(1, 'سلام به همه')); await ocb(1, 'o:bcy'); assert.ok(await K.getS('bc_job', ''));
+  calls.length = 0; for (let i = 0; i < 5 && await K.getS('bc_job', ''); i++) await T.tick();
+  assert.ok(sent(/سلام به همه/)); assert.equal(await K.getS('bc_job', ''), ''); assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === 41)); assert.ok(calls.some(c => c.m === 'sendMessage' && /پیام همگانی تمام شد/.test(c.p.text))); console.log('  ✓ پیام همگانی');
+  // مدیر
+  await ocb(1, 'o:ada'); await T.onMessage(pm(1, '77'));
+  await ocb(77, 'o:home'); assert.ok(calls.some(c => c.m === 'editMessageText' && /پنل مالک/.test(c.p.text))); await ocb(77, 'o:ad'); assert.ok(!calls.some(c => c.m === 'editMessageText'), 'مدیر نمی‌تواند مدیر اضافه کند');
+  console.log('  ✓ مدیرها');
+}

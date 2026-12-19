@@ -2,12 +2,13 @@
 // هوش مصنوعی فقط «بانک پاسخ» را می‌سازد (دسته‌ای، تا سقف ۱۰۰۰ پاسخ برای هر ربات)؛ بعد از پر شدن خودکار خاموش می‌شود و ربات فقط از بانک جواب می‌دهد.
 import { ai } from 'sdk';
 import { ownerId, all, get, run, now, esc, rnd, btn, kb, panel, tg, send, edit, answer, getS, putS, kvGet, kvSet, kvDel, botUsername, toEn } from './kit.js';
+import * as OW from './talk_owner.js';
 import { JOKES, STORIES, TRUTHS, DARES, TAGS, GENERIC, SEEDS, bioFor } from './talk_data.js';
 
 export const LIMIT = 1000, BATCH = 12;
 const B = (t, d, s = '', u) => btn(t, d, s, u);
 const pick = a => a[rnd(0, a.length - 1)];
-const isOwner = uid => uid === ownerId();
+const isOwner = OW.isOwner;
 export const norm = t => toEn(String(t || '')).toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[\u200c\u200d]/g, ' ').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 const toks = k => new Set(k.split(' ').filter(x => x.length > 1));
 const jacc = (a, b) => { let i = 0; for (const x of a) if (b.has(x)) i++; const u = a.size + b.size - i; return u ? i / u : 0; };
@@ -16,12 +17,12 @@ const cleanReply = r => { r = String(r || '').replace(/\s+/g, ' ').trim().slice(
 // ── گروه‌ها و دسترسی ──
 async function grp(chat, title = '', by = 0) {
   let g = await get('SELECT * FROM groups WHERE chat_id=:c', { c: chat });
-  if (!g) { await run('INSERT INTO groups(chat_id,title,added_by) VALUES(:c,:t,:b) ON CONFLICT(chat_id) DO NOTHING', { c: chat, t: String(title).slice(0, 80), b: by }); g = await get('SELECT * FROM groups WHERE chat_id=:c', { c: chat }); }
+  if (!g) { const d = await OW.defaults(); await run('INSERT INTO groups(chat_id,title,added_by,lvl,tag_h,jokes,games,learn) VALUES(:c,:t,:b,:l,:h,:j,:g,:n) ON CONFLICT(chat_id) DO NOTHING', { c: chat, t: String(title).slice(0, 80), b: by, l: d.lvl, h: d.tag_h, j: d.jokes, g: d.games, n: d.learn }); g = await get('SELECT * FROM groups WHERE chat_id=:c', { c: chat }); }
   return g;
 }
 /** 'creator' | 'admin' | '' (مالک ربات همیشه creator؛ نتیجه ۲ دقیقه کش می‌شود) */
 export async function role(chat, uid) {
-  if (isOwner(uid)) return 'creator';
+  if (await OW.isMgr(uid)) return 'creator';
   const c = await kvGet(`rl:${chat}:${uid}`); if (c !== null && c !== undefined) return c;
   const r = await tg('getChatMember', { chat_id: chat, user_id: uid });
   const v = r.ok ? (r.r.status === 'creator' ? 'creator' : r.r.status === 'administrator' ? 'admin' : '') : '';
@@ -79,21 +80,21 @@ export async function aiTick() {
 
 // ── تگ کردن گاهی ──
 export async function tagTick() {
-  const t = now(), hr = new Date((t + 12600) * 1000).getUTCHours(); if (hr >= 1 && hr < 7) return; // شب‌ها ساکت
+  const t = now(), hr = new Date((t + 12600) * 1000).getUTCHours(); if (hr >= 0 && await OW.quiet()) return; // ساعت سکوت
   for (const g of await all('SELECT chat_id,tag_h FROM groups WHERE enabled=1 AND tag_h>0 AND last_tag+tag_h*3600<:t AND last_at>:d LIMIT 3', { t, d: t - 86400 })) {
     await run('UPDATE groups SET last_tag=:t WHERE chat_id=:c', { t, c: g.chat_id });
     const s = await get('SELECT user_id,name FROM seen WHERE chat_id=:c AND last<:a AND last>:b ORDER BY RANDOM() LIMIT 1', { c: g.chat_id, a: t - 6 * 3600, b: t - 14 * 86400 });
-    if (s) await send(g.chat_id, `<a href="tg://user?id=${s.user_id}">${esc(s.name || 'دوست من')}</a> ${pick(TAGS)}`);
+    if (s) await send(g.chat_id, `<a href="tg://user?id=${s.user_id}">${esc(s.name || 'دوست من')}</a> ${pick(await OW.pool('tag', TAGS))}`);
   }
 }
-export async function tick() { await tagTick(); await aiTick(); return 'idle'; }
+export async function tick() { await tagTick(); await aiTick(); await OW.bcTick(); return 'idle'; }
 
 // ── متن‌ها ──
 const HELP = ['<b>🤖 راهنمای ربات سخنگو</b>', '', 'ربات را به گروهت اضافه کن (بهتر است ادمینش کنی تا همهٔ پیام‌ها را ببیند). نیاز به فعال‌سازی نیست. در گروه بنویس:',
   '😂 <b>جوک</b> — یک جوک', '📖 <b>داستان</b> — یک داستان کوتاه', '🪪 <b>بیو</b> — بیوی بامزه برای خودت (یا ریپلای روی یک نفر)', '🎭 <b>جرات حقیقت</b> — بازی جرات یا حقیقت',
   '🔢 <b>حدس عدد</b> — حدس یک عدد ۱ تا ۱۰۰؛ بقیه عدد می‌فرستند', '🎲 <b>تاس</b> — دوئل تاس با ربات', '⚙️ <b>پنل</b> — تنظیمات گروه (ادمین‌ها)',
   '', 'ربات گاهی خودش هم حرف می‌زند و بعضی اعضا را تگ می‌کند.'].join('\n');
-const homeKb = async uid => { const me = await botUsername(); return kb([B('➕ افزودن به گروه', '', 'success', `https://t.me/${me}?startgroup=true`)], [B('👥 گروه‌های من', 'm:gs'), B('📖 راهنما', 'm:help')], ...(isOwner(uid) ? [[B('👑 پنل مالک', 'o:home', 'success')]] : [])); };
+const homeKb = async uid => { const me = await botUsername(); return kb([B('➕ افزودن به گروه', '', 'success', `https://t.me/${me}?startgroup=true`)], [B('👥 گروه‌های من', 'm:gs'), B('📖 راهنما', 'm:help')], ...(await OW.isMgr(uid) ? [[B('👑 پنل مالک', 'o:home', 'success')]] : [])); };
 
 // ── پنل گروه ──
 const LV = [[10, 'کم'], [25, 'متوسط'], [50, 'زیاد']], TG = [[0, 'خاموش'], [6, '۶ ساعت'], [12, '۱۲ ساعت'], [24, '۲۴ ساعت']];
@@ -136,12 +137,13 @@ async function ownerPanel(note = null) {
     `🤖 هوش مصنوعی: ${on ? '🟢 روشن (در حال ساختن پاسخ)' : '🔴 خاموش'}${!on && why ? `\n${esc(why)}` : ''}`, '',
     '<b>راهنمای دکمه‌ها</b>', '🤖 <b>هوش مصنوعی</b> — روشن/خاموش کردن ساخت پاسخ جدید. با پر شدن ۱۰۰۰ پاسخ خودکار خاموش می‌شود تا هزینه بالا نرود.',
     '🧹 <b>پاک کردن بانک</b> — همهٔ پاسخ‌های ثبت‌شده حذف می‌شود و هوش مصنوعی دوباره می‌تواند بسازد.', '📋 <b>نمونه پاسخ‌ها</b> — چند پاسخ اخیر بانک.']),
-  kb([B(on ? '🔴 خاموش کردن هوش مصنوعی' : '🟢 روشن کردن هوش مصنوعی', 'o:ai', on ? 'danger' : 'success')], [B('📋 نمونه پاسخ‌ها', 'o:smp'), B('🧹 پاک کردن بانک', 'o:clr', 'danger')], [B('🔙 خانه', 'm:home')])];
+  kb([B(on ? '🔴 خاموش کردن هوش مصنوعی' : '🟢 روشن کردن هوش مصنوعی', 'o:ai', on ? 'danger' : 'success')], [B('📋 نمونه پاسخ‌ها', 'o:smp'), B('🧹 پاک کردن بانک', 'o:clr', 'danger')], [B('🔙 برگشت', 'o:home')])];
 }
-async function ownerCb(q, act) {
-  if (!isOwner(q.from.id)) return void await answer(q, 'فقط مالک ربات.', true);
+async function ownerCb(q, act, b, c) {
+  if (!['ai', 'smp', 'clr', 'clry', 'aip'].includes(act)) return OW.ownerCb(q, act, b, c);
+  if (!(await OW.isMgr(q.from.id))) return void await answer(q, 'فقط مالک ربات.', true);
   await answer(q); const show = async v => { const [t, k] = await v; await edit(q, t, k); };
-  if (act === 'home') return show(ownerPanel());
+  if (act === 'aip') return show(ownerPanel());
   if (act === 'ai') { const on = await aiOn(); await putS('ai_on', on ? '0' : '1'); await putS('ai_why', on ? 'توسط مالک خاموش شد.' : ''); return show(ownerPanel('✅ ذخیره شد.')); }
   if (act === 'smp') { const r = await all('SELECT trig,reply FROM bank ORDER BY id DESC LIMIT 8'); return edit(q, panel('📋 نمونه پاسخ‌ها', r.length ? r.map(x => `• ${esc(x.trig)} ← ${esc(x.reply)}`) : ['هنوز پاسخی ثبت نشده.']), kb([B('🔙', 'o:home')])); }
   if (act === 'clr') return edit(q, panel('🧹 پاک کردن بانک', ['همهٔ پاسخ‌های ثبت‌شده و صف پاک شود؟']), kb([B('✅ بله، پاک کن', 'o:clry', 'danger'), B('❌ نه', 'o:home')]));
@@ -151,7 +153,10 @@ async function ownerCb(q, act) {
 // ── پیوی ──
 async function privateMsg(m) {
   const uid = m.from.id;
-  return void await send(m.chat.id, '<b>🤖 ربات سخنگو</b>\n━━━━━━━━━━━━━━━━\nمن در گروه‌ها گپ می‌زنم، جوک و داستان می‌گم، اعضا رو تگ می‌کنم و بازی می‌کنم.\n\nمن رو به گروهت اضافه کن و ترجیحاً ادمینش کن. همین! نیاز به فعال‌سازی نیست.', await homeKb(uid));
+  if (await OW.blocked(uid)) return;
+  await OW.notePrivate(m);
+  if (await OW.ownerText(m)) return;
+  return void await send(m.chat.id, await OW.startText(), await homeKb(uid));
 }
 async function myGroups(q) {
   const uid = q.from.id, out = [];
@@ -170,6 +175,7 @@ export async function onMessage(m) {
   if (m.chat.type === 'private') return privateMsg(m);
   if (m.chat.type !== 'group' && m.chat.type !== 'supergroup') return;
   const text = String(m.text || '').trim(); if (!text) return;
+  if (await OW.blocked(m.from.id, m.chat.id)) { if (await OW.blocked(0, m.chat.id)) await tg('leaveChat', { chat_id: m.chat.id }); return; }
   const chat = m.chat.id, uid = m.from.id, t = now(), me = await botUsername();
   if ((await getS('mig_on1', '')) !== '1') { await run('UPDATE groups SET enabled=1'); await putS('mig_on1', '1'); } // نسخهٔ اول گروه‌ها را خاموش می‌ساخت
   let g = await grp(chat, m.chat.title, uid);
@@ -183,8 +189,8 @@ export async function onMessage(m) {
   else if (t - sn.last > 300) await run('UPDATE seen SET last=:t,name=:n WHERE k=:k', { t, n: nameOf(m.from).slice(0, 40), k: `${chat}:${uid}` });
   // دستورها
   if (k === 'راهنما' || k === 'help') return void await say(m, HELP);
-  if (g.jokes && k === 'جوک') return void await say(m, '😂 ' + pick(JOKES));
-  if (g.jokes && k === 'داستان') return void await say(m, '📖 ' + pick(STORIES));
+  if (g.jokes && k === 'جوک') return void await (await OW.bump('cmd'), say(m, '😂 ' + pick(await OW.pool('joke', JOKES))));
+  if (g.jokes && k === 'داستان') return void await (await OW.bump('cmd'), say(m, '📖 ' + pick(await OW.pool('story', STORIES))));
   if (g.jokes && k.startsWith('بیو')) { const u = m.reply_to_message?.from && !m.reply_to_message.from.is_bot ? m.reply_to_message.from : m.from; return void await say(m, '🪪 ' + bioFor(esc(nameOf(u)))); }
   if (g.games) {
     if (k === 'جرات حقیقت' || k === 'جرات و حقیقت' || k === 'جرات') return void await say(m, '🎭 <b>جرات یا حقیقت؟</b>\nهر کس دکمه را بزند، سؤال یا چالشش همان لحظه می‌آید.', { reply_markup: kb([B('🤔 حقیقت', 't:truth', 'success'), B('😈 جرات', 't:dare', 'danger')]) });
@@ -197,20 +203,20 @@ export async function onMessage(m) {
   }
   // حرف‌زدن
   const addressed = text.includes('@' + me) || m.reply_to_message?.from?.username === me || /^(ربات|سخنگو)(\s|$)/.test(text);
-  if (!addressed && (t - g.last_say < 8 || rnd(1, 100) > g.lvl)) { if (g.learn) await enqueue(text); return; }
+  if (!addressed && (t - g.last_say < await OW.coolSecs() || rnd(1, 100) > g.lvl || await OW.quiet())) { if (g.learn) await enqueue(text); return; }
   const r = await findReply(text.replace('@' + me, '').replace(/^(ربات|سخنگو)\s+/, ''));
-  if (r || addressed) { await run('UPDATE groups SET last_say=:t WHERE chat_id=:c', { t, c: chat }); await say(m, r || pick(GENERIC)); }
+  if (r || addressed) { await run('UPDATE groups SET last_say=:t WHERE chat_id=:c', { t, c: chat }); await OW.bump('say'); await say(m, r || pick(GENERIC)); }
   if (!r && g.learn) await enqueue(text);
 }
 
 export async function onCallback(q) {
   const [p, a, b, c] = String(q.data || '').split(':'), uid = q.from.id;
   if (p === 'g') { const chat = Number(a); return Number.isFinite(chat) ? groupCb(q, chat, b, c) : undefined; }
-  if (p === 'o') return ownerCb(q, a);
+  if (p === 'o') return ownerCb(q, a, b, c);
   if (p === 't') {
     if (!q.message) return void await answer(q);
     const g = await grp(q.message.chat.id); if (!g.enabled || !g.games) return void await answer(q, 'بازی‌ها خاموش است.', true);
-    await answer(q); return void await send(q.message.chat.id, `${a === 'truth' ? '🤔 حقیقت' : '😈 جرات'} برای <b>${esc(nameOf(q.from))}</b>:\n${pick(a === 'truth' ? TRUTHS : DARES)}`);
+    await answer(q); return void await send(q.message.chat.id, `${a === 'truth' ? '🤔 حقیقت' : '😈 جرات'} برای <b>${esc(nameOf(q.from))}</b>:\n${pick(await OW.pool(a === 'truth' ? 'truth' : 'dare', a === 'truth' ? TRUTHS : DARES))}`);
   }
   if (p === 'm') {
     await answer(q); const show = async v => { const [t, k] = await v; await edit(q, t, k); };
@@ -225,6 +231,7 @@ export async function onMyChat(u) {
   const st = u.new_chat_member?.status;
   if (st === 'member' || st === 'administrator') {
     await grp(c.id, c.title, u.from?.id || 0);
-    await send(c.id, '<b>🤖 سلام! من ربات سخنگو هستم.</b>\nجوک، داستان، بیو، بازی و گپ دارم. همین الان فعالم. برای دیدن همهٔ پیام‌های گروه مرا ادمین کن. «راهنما» را بنویس تا دستورها را ببینی.', kb([B('⚙️ پنل', `g:${c.id}:view`)]));
+    if (await OW.blocked(0, c.id)) return void await tg('leaveChat', { chat_id: c.id });
+    await send(c.id, await OW.joinText(), kb([B('⚙️ پنل', `g:${c.id}:view`)]));
   } else if (st === 'left' || st === 'kicked') await run('UPDATE groups SET enabled=0 WHERE chat_id=:c', { c: c.id });
 }

@@ -14,3 +14,7 @@ export const bank = table('bank', { id: integer().primaryKey({ autoIncrement: tr
 export const pend = table('pend', { id: integer().primaryKey({ autoIncrement: true }), key: text().notNull().unique(), text: text().notNull(), ts: integer().notNull() });
 // اعضای دیده‌شده برای «تگ کردن گاهی»؛ k = "گروه:کاربر"
 export const seen = table('seen', { id: integer().primaryKey({ autoIncrement: true }), k: text().notNull().unique(), chat_id: integer().notNull(), user_id: integer().notNull(), name: text().notNull().default(''), last: integer().notNull().default(0) });
+// کاربرانی که در پیوی ربات را استارت کرده‌اند (برای پیام همگانی و آمار)
+export const pusers = table('pusers', { user_id: integer().primaryKey(), name: text().notNull().default(''), ts: integer().notNull().default(0) });
+// جوک/داستان/حقیقت/جرات/تگ‌هایی که مالک خودش اضافه کرده؛ kind = joke|story|truth|dare|tag
+export const custom = table('custom', { id: integer().primaryKey({ autoIncrement: true }), kind: text().notNull(), text: text().notNull(), ts: integer().notNull().default(0) });
