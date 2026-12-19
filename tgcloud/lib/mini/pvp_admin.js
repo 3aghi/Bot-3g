@@ -75,7 +75,7 @@ export async function adminAiPost(uid,d){
   const skill=numeric(d,'skill',0,100,true),acc=numeric(d,'acc',0,100,true);if(skill===null||acc===null)throw new Error('درصد هوش و دقت را عدد بده.');
   const games=(Array.isArray(d.games)?d.games:[]).filter(g=>GAMES[g]);if(!games.length)throw new Error('حداقل یک بازی را انتخاب کن.');
   const arr=parseBots(await raw('pvp_ai_bots'));const id=Number(d.id||0);
-  if(id){const b=arr.find(x=>x.id===id);if(!b)throw new Error('این حریف وجود ندارد.');Object.assign(b,{name:clean(name),skill,acc,games,on:bool(d.on)});}
+  if(id){const b=arr.find(x=>x.id===id);if(!b)throw new Error('این حریف وجود ندارد.');Object.assign(b,{name:clean(name),skill,acc,games,on:d.on===undefined?true:bool(d.on)});}
   else{if(arr.length>=60)throw new Error('حداکثر ۶۰ حریف.');arr.push({id:Math.max(0,...arr.map(x=>x.id))+1,name:clean(name),skill,acc,games,on:true});}
   await W.setSetting('pvp_ai_bots',JSON.stringify(arr));if(!arr.some(b=>b.on&&b.games.length))await W.setSetting('pvp_ai_on','0');
  }else if(action==='delete'){const id=Number(d.id),arr=parseBots(await raw('pvp_ai_bots')).filter(x=>x.id!==id);await W.setSetting('pvp_ai_bots',JSON.stringify(arr));if(!arr.some(b=>b.on&&b.games.length))await W.setSetting('pvp_ai_on','0');}
