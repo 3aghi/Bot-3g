@@ -19,7 +19,7 @@ const firstRound=st.round, hash=st.hash;
 st=await call(USER,'POST','/api/mini/fun/bet',{amount:'100',auto:'2'});
 assert.equal(st.ok,true);assert.equal(st.state.coins,900);assert.equal(st.state.my.amount,100);
 st=await call(USER,'GET','/api/mini/fun/state');
-assert.equal(st.round,firstRound);assert.notEqual(st.hash,hash,'reset starts a fresh committed round');assert.equal(st.my.amount,100);
+assert.equal(st.round,firstRound);assert.equal(st.hash,hash);assert.equal(st.my.amount,100);
 await reject(()=>call(USER,'POST','/api/mini/fun/bet',{amount:1}),/قبلاً شرط/);
 st=await call(USER,'POST','/api/mini/fun/next',{amount:50,auto:1.5});
 assert.equal(st.state.next.amount,50);
@@ -31,7 +31,7 @@ assert.equal(adm.players,1);assert.equal(adm.circulation,900);
 await call(OWNER,'POST','/api/mini/admin/fun',{action:'reset'});
 st=await call(USER,'GET','/api/mini/fun/state');
 assert.equal(st.coins,0);assert.equal(st.bets.length,0);
-assert.equal(st.hash,hash);
+assert.notEqual(st.hash,hash,'reset starts a fresh committed round');
 assert.equal((await call(USER,'GET','/api/mini/wallet')).balances.stars,0);
 for(let i=0;i<41;i++){try{await call(333333,'POST','/api/mini/fun/next',{amount:1});if(i===40)assert.fail('expected 41st game write to be rate limited');}catch(e){if(i===40)assert.match(e.message,/درخواست‌ها زیاد است/);else assert.match(e.message,/سکهٔ سرگرمی کافی نیست/);}}
 assert.equal(await get('SELECT n FROM mk_rate WHERE user_id=:u',{u:333333}),null);
