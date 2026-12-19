@@ -7,6 +7,8 @@ on:
     paths:
       - 'bots/pool/**'
       - 'tgcloud/lib/mini/pvp_*.js'
+      - 'tgcloud/lib/wallet/**'
+      - 'static/index.html'
       - 'tests/test_pvp_*.mjs'
       - 'legacy-v32/factory_pvp.py'
       - 'legacy-v32/pvp_*.py'
