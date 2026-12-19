@@ -60,7 +60,7 @@ class BombBrain extends BaseBrain{
 }
 class TankBrain extends BaseBrain{
  tile(p){return [Math.floor(p.x),Math.floor(p.y)];}
- free(g,x,y){return x>=0&&x<TW&&y>=0&&y<TH&&g.tiles[y][x]===0&&!TBASE.some(([bx,by],k)=>g.base[k]>0&&bx===x&&by===y);}
+ free(g,x,y){return x>=0&&x<TW&&y>=0&&y<TH&&g.tiles[y][x]===0&&!TBASE.some(([bx,by],k)=>g.base[k]>0&&bx===x&&by===y)&&!g.p.some(p=>p.alive&&Math.floor(p.x)===x&&Math.floor(p.y)===y)&&!g.bots.some(b=>Math.floor(b.x)===x&&Math.floor(b.y)===y);}
  line(g,a,b){if(a[0]!==b[0]&&a[1]!==b[1])return false;const dx=Math.sign(b[0]-a[0]),dy=Math.sign(b[1]-a[1]);for(let x=a[0]+dx,y=a[1]+dy;x!==b[0]||y!==b[1];x+=dx,y+=dy)if(g.tiles[y]?.[x]===1)return false;return true;}
  dir(a,b){return a[0]===b[0]?(b[1]>a[1]?'down':'up'):(b[0]>a[0]?'right':'left');}
  push(p,d){p.face=d;if(p.goal===null&&!p.steps.length)p.steps.push(d);}
