@@ -44,7 +44,7 @@ class BombBrain extends BaseBrain{
   const aligned=opp.alive&&(opp.x===p.x||opp.y===p.y)&&Math.abs(opp.x-p.x)+Math.abs(opp.y-p.y)<=p.rng;
   const near=opp.alive&&Math.abs(opp.x-p.x)+Math.abs(opp.y-p.y)<=2;
   const mine=g.bombs.filter(b=>b.o===i).length;
-  if(mine<p.maxb&&!g._bombAt(p.x,p.y)&&(aligned||near)&&this.rng.next()<lerp(.25,.9,this.skill)){
+  if(!p.steps.length&&mine<p.maxb&&!g._bombAt(p.x,p.y)&&(aligned||near)&&this.rng.next()<lerp(.25,.9,this.skill)){
    const escape=safe.find(o=>Math.abs(o.x-p.x)+Math.abs(o.y-p.y)===1);
    if(escape){g._place(i,p.x,p.y);if(!p.steps.length)p.steps.push(escape.d);return;}
   }
@@ -105,7 +105,7 @@ class ChessBrain extends BaseBrain{
    let score=sign*evalPos(pos);
    if(captured!=='.')score+=VAL[captured.toLowerCase()]*.7;
    if(m[2])score+=VAL[m[2]]*.8;
-   if(pos.inCheck())score+=30;
+   if(pos.inCheck())score+=pos.legal().length===0?100000:30;
    pos.undo(u);
    score+=this.rng.uniform(-8,8)*(1-this.skill);
    return {m,score};
