@@ -339,8 +339,14 @@ PR کاری: https://github.com/amir3aghi/-/pull/2
 - GitHub Actions برای commit `2f306b8f4bce71c260ab46cead437b716e9c4bfc` با نتیجهٔ SUCCESS تمام شد: JavaScript syntax/import check و Full offline regression suite؛ لاگ شامل PASS تست‌های PVP parity، manager و AI است.
 - اصلاحات بعدی تا HEAD فعلی `6c12328` در حال اجرای CI مجدد هستند؛ بنابراین موفقیت commit قبلی به معنی تأیید خودکار HEAD جدید نیست.
 
+### بازی انفجار و دروازهٔ عضویت
+- عملیات شرط، برداشت، تسویهٔ خودکار، بازپرداخت و ذخیرهٔ runtime با `withTx` و undo جبرانی هم‌راستا شده‌اند؛ شکست ذخیره باعث باقی‌ماندن پرداخت/کسر بدون state نمی‌شود.
+- reset یک راند تازه با hash تازه می‌سازد؛ خاموش‌کردن بازی، شرط‌های فعال را فوراً به سکه برمی‌گرداند.
+- دروازهٔ عضویت کانال روی خطای Telegram API دیگر fail-open نیست؛ خطای بررسی عضویت، دسترسی را رد و برای پنل مالک ثبت می‌کند.
+- تست‌های جدید: crash قطعی، auto cashout، برداشت دستی، rollback هنگام خطای ذخیره، باخت، خاموش‌کردن و refund، و fail-closed عضویت.
+
 ### وضعیت تأیید
-- OFFLINE VERIFIED: commit `2f306b8f4bce71c260ab46cead437b716e9c4bfc`.
-- آخرین HEAD: `8cebedc381377cb86b9633003c33ff32ea42b9ec`؛ منتظر CI.
+- OFFLINE VERIFIED: commit `e1102db0e92baafec59c78f9194f61168c57db58` — JavaScript syntax/import check و Full offline regression suite موفق؛ شامل Fun engine/gate و PVP parity/manager/AI.
+- آخرین HEAD: `e1102db0e92baafec59c78f9194f61168c57db58`؛ CI موفق.
 - TELEGRAM LIVE VERIFIED: هنوز انجام نشده است.
 - AI جاوااسکریپت عمداً بازنویسی شده و دنبالهٔ تصمیم‌ها قرار نیست با Python یکسان باشد؛ منطق استراتژیک و محدودیت مصرف CPU پیاده‌سازی شده، اما کیفیت بازی واقعی هر سطح مهارت هنوز به تست زنده و بازخورد بازیکن نیاز دارد.
