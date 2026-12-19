@@ -111,8 +111,8 @@ async function finish(row,state,eng,now){
  if(bot){
   if(w===0||w===1){
    outcome='win';
-   if(ents[w].bot)await W.pvpAiPnl(human.cur,human.stake);
-   else{for(const cur of Object.keys(pot)){const r=await W.pvpSettle(human.uid,bot.uid,cur,pot[cur],human.used||[],game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;await W.pvpAiPnl(cur,-Math.max(0,bot.stake-(tax[cur]||0)));}}
+   if(ents[w].bot)await W.pvpAiPnlOnce(mid,human.cur,human.stake);
+   else{for(const cur of Object.keys(pot)){const r=await W.pvpSettle(human.uid,bot.uid,cur,pot[cur],human.used||[],game,mid,state.taxPct,state.taxKey);tax[cur]=r.tax;await W.pvpAiPnlOnce(mid,cur,-Math.max(0,bot.stake-(tax[cur]||0)));}}
   }else if(w===2){outcome='burn';await W.pvpAiPnl(human.cur,human.stake);}
   else await W.pvpRefund(mid,human.uid,human.cur,human.used||[]);
  }else if(w===0||w===1){
