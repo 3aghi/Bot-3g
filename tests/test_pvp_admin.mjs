@@ -24,4 +24,5 @@ await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'set
 ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'save',name:'حریف فعال',skill:60,acc:70,games:['duel']});
 ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'settings',on:true,wait_min:1,wait_max:1});assert.equal(ai.on,true);assert.equal(ai.wait_min,'1');
 await assert.rejects(()=>call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'settings',on:true,wait_min:20,wait_max:5}),/زمان انتظار/);
+ai=await call(OWNER,'POST','/api/mini/admin/pvp/ai',{action:'delete_all'});assert.equal(ai.bots.length,0);assert.equal(ai.on,false,'AI must turn off when its roster is removed');
 console.log('PVP admin settings, AI roster, gate and owner access OK');
