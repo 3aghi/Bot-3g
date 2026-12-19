@@ -9,6 +9,7 @@ import { acctTick, SCOPES, MODE_T, LOC_T, ruleMode, ruleKb } from './acct.js';
 import { aiCallback, aiMessage, aiBizNote, aiBizReply, aiPendingCb } from './ai_self.js';
 import { acctCallback, acctMessage, hasTier } from './acct_ui.js';
 import { pyMessage } from './py_panel.js';
+import { pubMessage, pubCallback } from './pubhub.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
@@ -448,6 +449,7 @@ export async function onMessage(m) {
   const uid = m.from.id, text = String(m.text || '').trim(), state = await kvGet(`st:${uid}`);
   await run('INSERT INTO users(uid,name,ts) VALUES(:u,:n,:t) ON CONFLICT(uid) DO UPDATE SET name=:n', { u: uid, n: String(m.from.first_name || '').slice(0, 60), t: now() });
   if (/^\/start g\d+$/.test(text)) await gramRef(uid, Number(text.slice(8)), m.from.first_name || '');
+  if (await pubMessage(m, state)) return;
   if (await gramMessage(m, state)) return;
   if (await ownerMessage(m, state)) return;
   if (await accsMessage(m)) return;
@@ -512,6 +514,7 @@ export async function onCallback(q) {
   if (q.inline_message_id && !q.message) q.message = { chat: { id: q.from.id }, message_id: 0, inline: q.inline_message_id };
   if (q.data === 'ac:logout' && isOwner(q.from.id)) { await fxStop(); await run('UPDATE acfx SET name_on=0,bio_on=0 WHERE id=1'); }
   if (q.data === 's:rxp' && isOwner(q.from.id)) { await putS('rx_pool', (await getS('rx_pool', '1')) === '0' ? '1' : '0'); await answer(q); const [t, k] = await accountPanel(); await edit(q, t, k); return; }
+  if (await pubCallback(q)) return;
   if (await accountCallback(q)) return;
   initPy({ tierOf, fx, fxToggle, fonts: FONTS });
   if (await pyCallback(q)) return;
