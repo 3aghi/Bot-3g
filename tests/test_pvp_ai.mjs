@@ -5,6 +5,9 @@ import {openDb} from './mock-sdk.mjs';
 import * as W from '../tgcloud/lib/wallet/core.js';
 import {epoch,run} from '../tgcloud/lib/wallet/sql.js';
 import * as P from '../tgcloud/lib/mini/pvp_engine.js';
+import {makeBrain} from '../tgcloud/lib/mini/pvp_ai.js';
+import {BombGame} from '../tgcloud/lib/mini/pvp_bomb.js';
+import {TankGame} from '../tgcloud/lib/mini/pvp_tank.js';
 const path='/tmp/saghi-pvp-ai.db';for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);openDb(path);
 const OWNER=7535343420,A=51515151,B=61616161;
 for(const game of ['duel','tank','chess']){await W.setSetting(game+'_enabled','1');await W.setSetting(game+'_price_stars','10');await W.setSetting(game+'_price_ton','0');await W.setSetting(game+'_tax','10');await W.setSetting(game+'_secs',game==='chess'?'600':'150');}
@@ -16,6 +19,15 @@ async function queueFor(uid,game){
  const raw=await W.setting('pvp_q_'+uid,'{}'),meta=JSON.parse(raw);meta.botAt=epoch()-1;await W.setSetting('pvp_q_'+uid,JSON.stringify(meta));
  const state=await P.state(uid,game);assert.equal(state.me.status,'playing');assert.equal(state.me.names[1],'حریف هوشمند');
  const stored=JSON.parse(await W.setting('pvp_match_'+q.mid,'{}'));assert.equal(stored.ents[1].bot,true);assert.ok(stored.brains['1']);return {mid:q.mid,state:stored};
+}
+// Bomb and tank brains are ticked by their deterministic simulation clocks.
+{
+ const g=new BombGame(100,150,'ai-bomb');const brain=makeBrain('duel',75,85,'bomb-seed');g.brains={1:brain};g.stepTo(102,1000);
+ assert.ok(g.p[1].seen>=101.9);const saved=brain.toJSON();const restored=makeBrain('duel',75,85,'bomb-seed',saved);assert.equal(restored.rng.state,saved.rng);
+}
+{
+ const g=new TankGame(100,150,'ai-tank');const brain=makeBrain('tank',75,85,'tank-seed');g.brains={1:brain};g.stepTo(102,1000);
+ assert.ok(g.p[1].seen>=101.9);const saved=brain.toJSON();const restored=makeBrain('tank',75,85,'tank-seed',saved);assert.equal(restored.rng.state,saved.rng);
 }
 // Chess AI gets its own turn after a human move, and its timer/RNG survive isolate reloads.
 const first=await queueFor(A,'chess');
