@@ -480,7 +480,10 @@ export class Bot extends DurableObject {
   async provision(botId, { token, kind, dir, ownerId, username, keepStopped, expiresAt, tier, account }, origin) {
     if (!KINDS[dir]) throw new Error('unknown bot kind');
     const cfg = { botId: String(botId), kind, dir, tier: String(tier || ''), ownerId: Number(ownerId), username, expiresAt: Number(expiresAt) || 0, enabled: !keepStopped, token: await seal(master(this.env), token) };
-    const old = await this.config();
+    let old = await this.config();
+    // همان شناسهٔ ربات با نوع دیگر (مثلاً مدیریت گروه حذف شد، توکن عوض شد، حالا سخنگو): داده و جدول‌های نوع قبلی با نوع تازه قاطی می‌شد
+    if (old && old.dir !== dir) { await this.destroy(); old = null; this.migrated.clear(); }
+    if (!old) { for (const t of this.userTables()) { try { this.ctx.storage.sql.exec(`DROP TABLE IF EXISTS "${t}"`); } catch { /* */ } } this.migrated.clear(); }
     this.run(KINDS[dir], {}, () => {}); // ساخت جدول‌ها
     await this.ctx.storage.put('cfg', cfg);
     if (account) await this.setAccount(account);

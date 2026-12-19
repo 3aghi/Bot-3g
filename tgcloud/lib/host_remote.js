@@ -111,7 +111,9 @@ export const remoteHost = {
   },
   start: id => call('start', { id }),
   stop: id => call('stop', { id }),
-  destroy: id => call('destroy', { id }),
+  // پس از حذف، جای ربات فراموش می‌شود؛ وگرنه رباتی تازه با همان شناسه (حذف + توکن جدید) به سرور سومِ قدیمی می‌رفت و استارت نمی‌شد.
+  destroy: async id => { const r = await call('destroy', { id }); await S.del('nd:' + String(id)); placed.delete(String(id)); return r; },
+  forget: async id => { await S.del('nd:' + String(id)); placed.delete(String(id)); },
   stats: id => call('stats', { id }),
   setExpiry: (id, at) => call('setExpiry', { id, at }),
   tables: id => call('tables', { id }),

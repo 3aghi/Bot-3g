@@ -220,6 +220,7 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
     if (old && old.ownerTelegramId !== String(userId)) fail('این ربات قبلاً توسط شخص دیگری ثبت شده است.');
     if (old && old.kind !== kind.id) fail('این ربات قبلاً با نوع دیگری ساخته شده. اول آن را از «ربات‌های من» حذف کن.');
     let refund = async () => {}, sub = old ? subscription(old) : {}, id = old?.id;
+    if (!old && h.forget) { try { await h.forget(ref); } catch { /* */ } } // ربات تازه: هیچ جای قدیمی (سرور سوم) از شناسهٔ همین ربات نماند
     if (!old) {
       const q = await buildQuote(userId, kind.id, order);
       if (q.mode !== 'paid') await checkQuota(userId);
