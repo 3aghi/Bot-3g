@@ -30,6 +30,20 @@ async function queueFor(uid,game){
  const g=new TankGame(100,150,'ai-tank');const brain=makeBrain('tank',75,85,'tank-seed');g.brains={1:brain};g.stepTo(102,1000);
  assert.ok(g.p[1].seen>=101.9);const saved=brain.toJSON();const restored=makeBrain('tank',75,85,'tank-seed',saved);assert.equal(restored.rng.state,saved.rng);
 }
+
+// Tactical smoke tests: a bomb AI leaves an imminent blast cell; a tank AI sidesteps an incoming shell.
+{
+ const g=new BombGame(100,150,'ai-bomb-escape'),p=g.p[1],x=Math.floor(p.x),y=Math.floor(p.y);
+ p.steps=[];p.last=99;g.bombs.push({x,y,o:0,r:2,pi:false,at:101});
+ const brain=makeBrain('duel',100,100,'bomb-escape');brain.rng.next=()=>0;brain.tick(g,1,100);
+ assert.ok(p.steps.length>0,'bomb AI must choose an escape step from an imminent blast');
+}
+{
+ const g=new TankGame(100,150,'ai-tank-dodge'),p=g.p[1];p.x=5.5;p.y=5.5;p.steps=[];p.goal=null;p.last=99;
+ g.tiles[5][5]=0;g.tiles[4][5]=0;g.tiles[6][5]=0;g.bullets.push({x:2.5,y:5.5,d:'right',o:0});
+ const brain=makeBrain('tank',100,100,'tank-dodge');brain.rng.next=()=>0;brain.tick(g,1,100);
+ assert.ok(['up','down'].includes(p.steps[0]),'tank AI must dodge perpendicular to an incoming bullet');
+}
 // Chess AI gets its own turn after a human move, and its timer/RNG survive isolate reloads.
 const first=await queueFor(A,'chess');
 await P.act(A,{move:'e2e4'});
