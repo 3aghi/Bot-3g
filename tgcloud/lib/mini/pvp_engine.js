@@ -186,8 +186,7 @@ export async function state(uid,game){
  }
  if(r&&r.status==='active'){
   const state=await matchState(r.id);if(!state){await refundRow(r,'missing_state');out.me={status:'idle'};out.bal=await W.balances(uid);return out;}
-  const eng=engineFrom(r.game,state.engine),i=state.ents.findIndex(e=>e.uid===uid);eng.stepTo(now);if(eng.over){const done=await finish(r,state,eng,now);return {...out,...doneState(done,uid,await W.balances(uid))};}
-  state.engine=eng.toJSON();await saveMatch(r.id,state);const pot={};for(const e of state.ents)pot[e.cur]=(pot[e.cur]||0)+e.stake;
+  const eng=engineFrom(r.game,state.engine),i=state.ents.findIndex(e=>e.uid===uid);advanceEngine(eng,state,now,10000);state.engine=eng.toJSON();await saveMatch(r.id,state);if(eng.over){const done=await finish(r,state,eng,now);return {...out,...doneState(done,uid,await W.balances(uid))};}const pot={};for(const e of state.ents)pot[e.cur]=(pot[e.cur]||0)+e.stake;
   out.me={status:'playing',game:r.game,names:state.ents.map(e=>e.name),you:i,mid:r.id,cur:state.ents.map(e=>e.cur),pot:Object.fromEntries(Object.entries(pot).map(([k,v])=>[k,fmt(k,v)])),snap:eng.snapshot(i,now)};
   out.bal=await W.balances(uid);return out;
  }
