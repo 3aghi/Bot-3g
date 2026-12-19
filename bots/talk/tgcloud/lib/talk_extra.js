@@ -150,6 +150,18 @@ export async function groupText(m, rl) {
   await gp(chat, 'fj', JSON.stringify({ id: r.id, title: r.title, url: r.url })); await say(`✅ جوین اجباری روی «${esc(r.title)}» ثبت شد.`); return true;
 }
 
+// ── تگ گروهی با پنل ۱۰/۵۰/۱۰۰/۵۰۰ ──
+export const tagPanelKb = () => kb([B('۱۰ نفر', 't:mt:10', 'success'), B('۵۰ نفر', 't:mt:50', 'success'), B('۱۰۰ نفر', 't:mt:100', 'primary'), B('۵۰۰ نفر', 't:mt:500', 'danger')]);
+/** n عضو فعال اخیر را (در چند پیام) تگ می‌کند؛ پیام اول یک جمله دارد */
+export async function massTag(chat, n, sentences) {
+  const rows = await all('SELECT user_id,name FROM seen WHERE chat_id=:c ORDER BY last DESC LIMIT :n', { c: chat, n });
+  if (!rows.length) { await send(chat, 'هنوز کسی را نمی‌شناسم؛ کمی گپ بزنید! 😅'); return 0; }
+  for (let i = 0; i < rows.length; i += 40) {
+    const part = rows.slice(i, i + 40).map(r => mention(r.user_id, String(r.name || 'دوست').slice(0, 12))).join(' ');
+    await send(chat, (i === 0 ? `🏷 ${pick(sentences)}\n\n` : '') + part);
+  }
+  return rows.length;
+}
 // ── بازی‌های بیشتر ──
 const RPS = { r: '✊ سنگ', p: '✋ کاغذ', s: '✌️ قیچی' };
 export function rpsPlay(me) { const bot = pick(['r', 'p', 's']), w = me === bot ? 0 : (me === 'r' && bot === 's') || (me === 'p' && bot === 'r') || (me === 's' && bot === 'p') ? 1 : -1; return `${RPS[me]} (تو) ⚔️ ${RPS[bot]} (من)\n${w > 0 ? '🏆 تو بردی!' : w < 0 ? '🤖 من بردم! 😎' : '🤝 مساوی!'}`; }
@@ -171,7 +183,8 @@ export async function games(m, k, say) {
     if (rows.length < 2) { await say('هنوز دو نفر رو نمی‌شناسم؛ کمی گپ بزنید! 😅'); return true; }
     await say(`💘 ${mention(rows[0].user_id, rows[0].name)} + ${mention(rows[1].user_id, rows[1].name)}\nمیزان عشق: <b>${fa(rnd(5, 100))}٪</b> ${pick(['😍', '🥰', '😏', '🔥', '😂'])}`); return true;
   }
-  if (k === 'تگ' || k === 'یکی رو تگ کن' || k === 'یکی رو تگ کن') {
+  if (k === 'تگ') { await say('🏷 <b>تگ گروهی</b>\nچند نفر از اعضای فعال گروه تگ شوند؟ (فقط ادمین‌ها می‌توانند بزنند)\n🟢 ۱۰ و ۵۰ · 🔵 ۱۰۰ · 🔴 ۵۰۰', { reply_markup: tagPanelKb() }); return true; }
+  if (k === 'یکی رو تگ کن' || k === 'تگ رندوم') {
     const s = await get('SELECT user_id,name FROM seen WHERE chat_id=:c ORDER BY RANDOM() LIMIT 1', { c: chat });
     if (!s) { await say('هنوز کسی رو نمی‌شناسم 😅'); return true; }
     return { tag: s };

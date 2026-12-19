@@ -83,10 +83,11 @@ export async function aiTick() {
 
 // ── تگ کردن گاهی ──
 export async function tagTick() {
-  const t = now(), hr = new Date((t + 12600) * 1000).getUTCHours(); if (hr >= 0 && await OW.quiet()) return; // ساعت سکوت
-  for (const g of await all('SELECT chat_id,tag_h FROM groups WHERE enabled=1 AND tag_h>0 AND last_tag+tag_h*3600<:t AND last_at>:d LIMIT 3', { t, d: t - 86400 })) {
+  const t = now(); if (await OW.quiet()) return; // ساعت سکوت
+  for (const g of await all('SELECT chat_id,tag_h,last_tag FROM groups WHERE enabled=1 AND last_at>:d ORDER BY last_tag LIMIT 40', { d: t - 86400 })) {
+    const m = await tagMin(g); if (m <= 0 || g.last_tag + m * 60 > t) continue;
     await run('UPDATE groups SET last_tag=:t WHERE chat_id=:c', { t, c: g.chat_id });
-    const s = await get('SELECT user_id,name FROM seen WHERE chat_id=:c AND last<:a AND last>:b ORDER BY RANDOM() LIMIT 1', { c: g.chat_id, a: t - 6 * 3600, b: t - 14 * 86400 });
+    const s = await get('SELECT user_id,name FROM seen WHERE chat_id=:c AND last<:a AND last>:b ORDER BY RANDOM() LIMIT 1', { c: g.chat_id, a: t - Math.min(6 * 3600, m * 30), b: t - 14 * 86400 });
     if (s) await send(g.chat_id, `<a href="tg://user?id=${s.user_id}">${esc(s.name || 'دوست من')}</a> ${pick(await OW.pool('tag', [...TAGS, ...TAGS2]))}`);
   }
 }
@@ -100,19 +101,20 @@ const HELP = ['<b>🤖 راهنمای ربات سخنگو</b>', '', 'ربات ر
 const homeKb = async uid => { const me = await botUsername(); return kb([B('➕ افزودن به گروه', '', 'success', `https://t.me/${me}?startgroup=true`)], [B('👥 گروه‌های من', 'm:gs'), B('📖 راهنما', 'm:help')], ...(await OW.isMgr(uid) ? [[B('👑 پنل مالک', 'o:home', 'success')]] : [])); };
 
 // ── پنل گروه ──
-const LV = [[10, 'کم'], [25, 'متوسط'], [50, 'زیاد']], TG = [[0, 'خاموش'], [6, '۶ ساعت'], [12, '۱۲ ساعت'], [24, '۲۴ ساعت']];
+const LV = [[10, 'کم'], [25, 'متوسط'], [50, 'زیاد']], TG = [[0, 'خاموش'], [15, '۱۵ دقیقه'], [30, '۳۰ دقیقه'], [60, '۱ ساعت'], [180, '۳ ساعت'], [720, '۱۲ ساعت']];
+const tagMin = async g => { const v = await getS(`g${g.chat_id}:tagm`, ''); return v !== '' ? Number(v) : g.tag_h * 60; };
 export async function groupPanel(chat, rl, note = null) {
-  const g = await grp(chat), on = v => (v ? '🟢 روشن' : '🔴 خاموش');
+  const g = await grp(chat), tm = await tagMin(g), on = v => (v ? '🟢 روشن' : '🔴 خاموش');
   const can = canEdit(rl, g);
-  const lines = [...(note ? [note, ''] : []), `گروه: <b>${esc(g.title || chat)}</b>`, `وضعیت ربات: ${on(g.enabled)}`, `🗣 میزان حرف‌زدن: <b>${LV.find(x => x[0] === g.lvl)?.[1] || g.lvl + '٪'}</b> · 🏷 تگ اعضا: <b>${TG.find(x => x[0] === g.tag_h)?.[1] || g.tag_h + ' ساعت'}</b>`,
+  const lines = [...(note ? [note, ''] : []), `گروه: <b>${esc(g.title || chat)}</b>`, `وضعیت ربات: ${on(g.enabled)}`, `🗣 میزان حرف‌زدن: <b>${LV.find(x => x[0] === g.lvl)?.[1] || g.lvl + '٪'}</b> · 🏷 تگ اعضا: <b>${TG.find(x => x[0] === tm)?.[1] || tm + ' دقیقه'}</b>`,
     `😂 جوک و داستان: ${on(g.jokes)} · 🎮 بازی‌ها: ${on(g.games)} · 🧠 یادگیری: ${on(g.learn)}`, `🛡 تغییر توسط ادمین‌ها: ${on(g.adm_ok)}`, '',
     '<b>راهنمای دکمه‌ها</b>', '🔘 <b>روشن/خاموش</b> — ربات در این گروه حرف بزند یا ساکت باشد.', '🗣 <b>کم / متوسط / زیاد</b> — چند درصد پیام‌های عادی را جواب بدهد.',
-    '🏷 <b>تگ اعضا</b> — هر چند ساعت یک عضو ساکت را تگ و احوال‌پرسی کند.', '😂 <b>جوک و داستان</b> — دستورهای «جوک»، «داستان» و «بیو».', '🎮 <b>بازی‌ها</b> — جرات حقیقت، حدس عدد و تاس.',
+    '🏷 <b>تگ اعضا</b> — ربات خودش، بدون هیچ دستوری، هر چند دقیقه/ساعت یک عضو را با یک جمله تگ می‌کند. «تگ» را بنویس تا پنل تگ گروهی (۱۰/۵۰/۱۰۰/۵۰۰ نفر، ویژهٔ ادمین‌ها) بیاید.', '😂 <b>جوک و داستان</b> — دستورهای «جوک»، «داستان» و «بیو».', '🎮 <b>بازی‌ها</b> — جرات حقیقت، حدس عدد و تاس.',
     '🎛 <b>شخصی‌سازی بیشتر</b> — خوشامد، جوین اجباری، بازی ۱۸+، مدیر ربات، پاسخ به فحش.', '🧠 <b>یادگیری</b> — حرف‌های گروه برای ساختن پاسخ‌های ربات استفاده شود.', ...(rl === 'creator' ? ['🛡 <b>ادمین‌ها</b> — (فقط مالک گروه) اجازهٔ تغییر تنظیمات به ادمین‌ها.'] : []),
     ...(can ? [] : ['', '⚠️ فقط دیدن؛ تغییر فقط با مالک گروه یا ادمین مجاز است.'])];
   const c = String(chat);
   return [panel('⚙️ پنل ربات سخنگو', lines), kb([B(g.enabled ? '🔴 خاموش کردن' : '🟢 روشن کردن', `g:${c}:on`, g.enabled ? 'danger' : 'success')],
-    LV.map(([v, l]) => B(`${g.lvl === v ? '✅ ' : ''}${l}`, `g:${c}:lv:${v}`)), TG.map(([v, l]) => B(`${g.tag_h === v ? '✅ ' : ''}${l}`, `g:${c}:tg:${v}`)),
+    LV.map(([v, l]) => B(`${g.lvl === v ? '✅ ' : ''}${l}`, `g:${c}:lv:${v}`)), TG.map(([v, l]) => B(`${tm === v ? '✅ ' : ''}${l}`, `g:${c}:tg:${v}`)),
     [B(`😂 جوک و داستان: ${g.jokes ? 'روشن' : 'خاموش'}`, `g:${c}:jk`), B(`🎮 بازی‌ها: ${g.games ? 'روشن' : 'خاموش'}`, `g:${c}:gm`)],
     [B(`🧠 یادگیری: ${g.learn ? 'روشن' : 'خاموش'}`, `g:${c}:ln`), ...(rl === 'creator' ? [B(`🛡 ادمین‌ها: ${g.adm_ok ? 'مجاز' : 'ممنوع'}`, `g:${c}:ao`)] : [])], [B('🎛 شخصی‌سازی بیشتر (خوشامد، جوین اجباری، ۱۸+)', `g:${c}:x`)])];
 }
@@ -127,7 +129,7 @@ async function groupCb(q, chat, act, arg) {
   const set = (col, v) => run(`UPDATE groups SET ${col}=:v WHERE chat_id=:c`, { v, c: chat });
   if (act === 'on') await set('enabled', g.enabled ? 0 : 1);
   else if (act === 'lv' && LV.some(x => x[0] === Number(arg))) await set('lvl', Number(arg));
-  else if (act === 'tg' && TG.some(x => x[0] === Number(arg))) await set('tag_h', Number(arg));
+  else if (act === 'tg' && TG.some(x => x[0] === Number(arg))) { await putS(`g${chat}:tagm`, String(Number(arg))); await set('tag_h', Math.ceil(Number(arg) / 60)); }
   else if (act === 'jk') await set('jokes', g.jokes ? 0 : 1);
   else if (act === 'gm') await set('games', g.games ? 0 : 1);
   else if (act === 'ln') await set('learn', g.learn ? 0 : 1);
@@ -232,6 +234,12 @@ export async function onCallback(q) {
   if (p === 't') {
     if (!q.message) return void await answer(q);
     const g = await grp(q.message.chat.id); if (!g.enabled || !g.games) return void await answer(q, 'بازی‌ها خاموش است.', true);
+    if (a === 'mt') {
+      const n = Number(b), ch = q.message.chat.id; if (![10, 50, 100, 500].includes(n)) return void await answer(q);
+      if (!(await role(ch, uid))) return void await answer(q, 'فقط ادمین‌های گروه می‌توانند تگ گروهی بزنند.', true);
+      if (await kvGet(`mt:${ch}`)) return void await answer(q, 'چند دقیقه صبر کن؛ تگ گروهی پشت‌سرهم ممنوع است.', true);
+      await kvSet(`mt:${ch}`, 1, 180); await answer(q, '🏷 در حال تگ…'); const c = await X.massTag(ch, n, await OW.pool('tag', [...TAGS, ...TAGS2])); return void await OW.bump('cmd', c);
+    }
     if (a === 'rps') { await answer(q); return void await send(q.message.chat.id, `<b>${esc(nameOf(q.from))}</b>\n${X.rpsPlay(b)}`); }
     if (a === 'truth18' || a === 'dare18') {
       if (!(await X.a18On(q.message.chat.id))) return void await answer(q, '🔞 بخش ۱۸+ در این گروه خاموش است؛ مالک گروه از «پنل ← شخصی‌سازی بیشتر» روشنش می‌کند.', true);

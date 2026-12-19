@@ -118,7 +118,14 @@ assert.ok(st.p.reply_markup.inline_keyboard.flat().some(b => /startgroup/.test(b
   const rd = await K.kvGet('rd:' + G); calls.length = 0; await T.onMessage(gm(12, rd.a)); assert.ok(sent(/درست گفت/)); await cb(12, 't:rps:r'); assert.ok(sent(/سنگ/)); console.log('  ✓ بازی‌های جدید');
   // تگ با جمله
   conn.prepare("INSERT OR IGNORE INTO seen(k,chat_id,user_id,name,last) VALUES('y',?,88,'سارا',1)").run(G);
-  let tagged = false; for (let i = 0; i < 30 && !tagged; i++) { calls.length = 0; await T.onMessage(gm(12, 'تگ')); tagged = sent(/tg:\/\/user\?id=\d+.*[آ-ی]{3}/s); } assert.ok(tagged); console.log('  ✓ تگ با جمله');
+  let tagged = false; for (let i = 0; i < 30 && !tagged; i++) { calls.length = 0; await T.onMessage(gm(12, 'یکی رو تگ کن')); tagged = sent(/tg:\/\/user\?id=\d+.*[آ-ی]{3}/s); } assert.ok(tagged); console.log('  ✓ تگ با جمله');
+  // پنل تگ گروهی
+  calls.length = 0; await T.onMessage(gm(12, 'تگ')); const tp = calls.find(c => c.m === 'sendMessage' && /تگ گروهی/.test(c.p.text)); assert.deepEqual(tp.p.reply_markup.inline_keyboard[0].map(b => b.style), ['success', 'success', 'primary', 'danger']);
+  for (let i = 0; i < 60; i++) conn.prepare("INSERT OR IGNORE INTO seen(k,chat_id,user_id,name,last) VALUES(?,?,?,?,?)").run('m' + i, G, 1000 + i, 'ع' + i, 100 + i);
+  await cb(12, 't:mt:50'); assert.ok(calls.some(c => c.m === 'answerCallbackQuery' && /فقط ادمین/.test(c.p.text || '')));
+  await cb(1, 't:mt:50'); const tm = calls.filter(c => c.m === 'sendMessage'); assert.ok(tm.length >= 1 && (tm.map(c => c.p.text).join('').match(/tg:\/\/user\?id=/g) || []).length === 50); await cb(1, 't:mt:10'); assert.ok(calls.some(c => c.m === 'answerCallbackQuery' && /صبر/.test(c.p.text || ''))); console.log('  ✓ پنل تگ گروهی');
+  // تگ خودکار هر چند دقیقه
+  await K.run('UPDATE groups SET last_at=:t,last_tag=0,enabled=1', { t: Math.floor(Date.now() / 1000) }); await K.putS('g' + G + ':tagm', '15'); await K.putS('q_from', '-'); calls.length = 0; await T.tagTick(); assert.ok(sent(/tg:\/\/user\?id=\d+/)); await K.putS('q_from', '1'); console.log('  ✓ تگ خودکار دقیقه‌ای');
   // خوشامد عضو تازه + دکمهٔ کانال مالک
   await K.putS('jb_name', '📢 کانال من'); await K.putS('jb_url', 'https://t.me/mych');
   calls.length = 0; await T.onMessage({ message_id: 1, from: { id: 5 }, chat: { id: G, type: 'supergroup', title: 'G' }, new_chat_members: [{ id: 50, first_name: 'نو' }] });
