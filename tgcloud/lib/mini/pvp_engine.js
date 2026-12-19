@@ -105,7 +105,9 @@ async function sweep(){
  await aiMatch(now);
  for(const r of await all("SELECT * FROM pvp_matches WHERE status='active' ORDER BY id LIMIT 200")){
   const state=await matchState(r.id);if(!state){await refundRow(r,'missing_state');continue;}
-  const eng=engineFrom(r.game,state.engine);advanceEngine(eng,state,now,10000);state.engine=eng.toJSON();await saveMatch(r.id,state);
+  let eng;
+  try{eng=engineFrom(r.game,state.engine);advanceEngine(eng,state,now,10000);state.engine=eng.toJSON();await saveMatch(r.id,state);}
+  catch{await refundRow(r,'invalid_state');continue;}
   if(eng.over)await finish(r,state,eng,now);
  }
 }
@@ -186,7 +188,7 @@ export async function cancel(uid){
  return locked(async()=>{await ensure();await sweep();const r=await rowFor(uid);if(!r)return {ok:false};if(r.status!=='queued')throw new Error('بازی شروع شده است؛ از داخل بازی تسلیم شو یا ادامه بده.');await refundRow(r,'user');await delDone(uid);return {ok:true};});
 }
 export async function act(uid,payload){
- return locked(async()=>{await ensure();const r=await rowFor(uid);if(!r||r.status!=='active')throw new Error('بازی فعالی پیدا نشد.');const state=await matchState(r.id);if(!state)throw new Error('وضعیت بازی بازیابی نشد؛ برای جلوگیری از گم‌شدن ورودی‌ها بازی لغو و ورودی‌ها برگردانده می‌شود.');const eng=engineFrom(r.game,state.engine),i=state.ents.findIndex(e=>e.uid===uid);attachBrains(eng,state);if(i<0)throw new Error('بازیکن این مسابقه نیست.');const now=epoch();if(!eng.over){if(payload?.resign){eng.over=true;eng.winner=1-i;eng.reason='resign';}else eng.act(i,payload||{},now);}advanceEngine(eng,state,now,10000);state.engine=eng.toJSON();await saveMatch(r.id,state);if(eng.over){const done=await finish(r,state,eng,now);return {ok:true,done:true,state:doneState(done,uid,await W.balances(uid))};}return {ok:true};});
+ return locked(async()=>{await ensure();await sweep();const r=await rowFor(uid);if(!r||r.status!=='active'){const done=parse(await W.setting('pvp_done_'+uid,''),null);if(done)return {ok:true,done:true,state:doneState(done,uid,await W.balances(uid))};throw new Error('بازی فعالی پیدا نشد.');}const state=await matchState(r.id);if(!state)throw new Error('وضعیت بازی بازیابی نشد؛ برای جلوگیری از گم‌شدن ورودی‌ها بازی لغو و ورودی‌ها برگردانده می‌شود.');const eng=engineFrom(r.game,state.engine),i=state.ents.findIndex(e=>e.uid===uid);attachBrains(eng,state);if(i<0)throw new Error('بازیکن این مسابقه نیست.');const now=epoch();if(!eng.over){if(payload?.resign){eng.over=true;eng.winner=1-i;eng.reason='resign';}else eng.act(i,payload||{},now);}advanceEngine(eng,state,now,10000);state.engine=eng.toJSON();await saveMatch(r.id,state);if(eng.over){const done=await finish(r,state,eng,now);return {ok:true,done:true,state:doneState(done,uid,await W.balances(uid))};}return {ok:true};});
 }
 export async function state(uid,game){
  return locked(async()=>{await ensure();await sweep();if(!GAMES[game])throw new Error('بازی نامعتبر است.');const base=await lobby(game),now=epoch(),out={...base,now:now*1000};let r=await rowFor(uid);
