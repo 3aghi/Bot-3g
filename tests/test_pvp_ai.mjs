@@ -9,11 +9,11 @@ import {makeBrain} from '../tgcloud/lib/mini/pvp_ai.js';
 import {BombGame} from '../tgcloud/lib/mini/pvp_bomb.js';
 import {TankGame} from '../tgcloud/lib/mini/pvp_tank.js';
 const path='/tmp/saghi-pvp-ai.db';for(const x of ['','-wal','-shm'])if(existsSync(path+x))rmSync(path+x);openDb(path);
-const OWNER=7535343420,A=51515151,B=61616161,C=71717171,D=81818181;
+const OWNER=7535343420,A=51515151,B=61616161,C=71717171,D=81818181,E=91919191;
 for(const game of ['duel','tank','chess']){await W.setSetting(game+'_enabled','1');await W.setSetting(game+'_price_stars','10');await W.setSetting(game+'_price_ton','0');await W.setSetting(game+'_tax','10');await W.setSetting(game+'_secs',game==='chess'?'600':'150');}
 await W.setSetting('pvp_ai_bots',JSON.stringify([{id:1,name:'حریف هوشمند',skill:75,acc:85,games:['duel','tank','chess'],on:true}]));
 await W.setSetting('pvp_ai_on','1');await W.setSetting('pvp_ai_wait_min','1');await W.setSetting('pvp_ai_wait_max','1');
-await W.adminAdjust(A,'stars',100);await W.adminAdjust(B,'stars',100);await W.adminAdjust(C,'stars',100);await W.adminAdjust(OWNER,'stars',1000);
+await W.adminAdjust(A,'stars',100);await W.adminAdjust(B,'stars',100);await W.adminAdjust(C,'stars',100);await W.adminAdjust(E,'stars',100);await W.adminAdjust(OWNER,'stars',1000);
 async function queueFor(uid,game){
  const q=await P.join(uid,'Player'+uid,game,'stars');assert.equal(q.status,'queued');
  const raw=await W.setting('pvp_q_'+uid,'{}'),meta=JSON.parse(raw);meta.botAt=epoch()-1;await W.setSetting('pvp_q_'+uid,JSON.stringify(meta));
@@ -70,4 +70,10 @@ await W.setSetting('duel_price_ton','0.1');await W.adminAdjust(D,'ton',W.NANO);
 const q=await P.join(D,'No TON owner','duel','ton');const meta=JSON.parse(await W.setting('pvp_q_'+D,'{}'));meta.botAt=epoch()-1;await W.setSetting('pvp_q_'+D,JSON.stringify(meta));
 const queued=await P.state(D,'duel');assert.equal(queued.me.status,'queued');assert.equal((await W.balances(OWNER)).ton,0);
 await P.cancel(D);assert.equal((await W.balances(D)).ton,W.NANO);
+
+// If durable match state is missing, recovery refunds both human and real owner-funded AI lots.
+const fourth=await queueFor(E,'duel');assert.equal((await W.balances(OWNER)).stars,982);
+await run('DELETE FROM mk_settings WHERE key=:k',{k:'pvp_match_'+fourth.mid});
+await P.state(E,'duel');
+assert.equal((await W.balances(E)).stars,100);assert.equal((await W.balances(OWNER)).stars,992);
 console.log('PVP AI: queue matchmaking, owner-funded stakes, persistent brains, retry-safe settlement and PnL OK');
