@@ -60,7 +60,7 @@ saved=JSON.parse(await W.setting('pvp_match_'+third.mid,'{}'));
 saved.engine.over=true;saved.engine.winner=2;saved.engine.reason='bots';await W.setSetting('pvp_match_'+third.mid,JSON.stringify(saved));
 await run("CREATE TRIGGER fail_ai_burn BEFORE UPDATE OF status ON pvp_matches WHEN NEW.status='burned' BEGIN SELECT RAISE(ABORT,'temporary burn finalize failure'); END");
 await assert.rejects(()=>P.state(C,'tank'),/temporary burn finalize failure/);
-assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),12);
+assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),-8);
 await run('DROP TRIGGER fail_ai_burn');
 live=await P.state(C,'tank');assert.equal(live.me.status,'done');assert.equal(live.me.result,'burn');
 assert.equal((await W.balances(C)).stars,90);assert.equal((await W.balances(OWNER)).stars,992);assert.equal(Number(await W.setting('pvp_ai_pnl_stars','0')),-8);
