@@ -17,7 +17,7 @@ assert.equal(T.canonHash('AQIDBA=='), '01020304'); assert.equal(T.canonHash('AQI
 assert.equal(T.canonHash('ABCDEF' + '0'.repeat(58)), ('abcdef' + '0'.repeat(58)));
 ok('canonHash: base64/base64url/hex مثل پایتون');
 
-await W.setSetting('ton_address', ADDR); await W.setSetting('min_dep_ton', '0.5'); await W.setSetting('ref_pct', '10');
+await W.setSetting('usd_mode', '0'); await W.setSetting('ton_address', ADDR); await W.setSetting('min_dep_ton', '0.5'); await W.setSetting('ref_pct', '10');
 await W.ensureUser(1); await W.ensureUser(2, 1);
 const memo2 = (await W.user(2)).memo, memo1 = (await W.user(1)).memo;
 const tx = (h, v, c, src = 'EQsrc') => ({ transaction_id: { hash: h }, utime: 1, in_msg: { value: String(v), source: src, message: c } });

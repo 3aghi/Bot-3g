@@ -23,6 +23,7 @@ export async function walletState(uid) {
     .map(r => ({ id: r.id, cur: r.cur, amount: r.amount, fee: r.fee, net: r.net, address: r.address, status: r.status, created_at: r.created_at }));
   const addr = (await W.setting('ton_address')).trim();
   return {
+    usd: b.usd / 1e6, usd_mode: await W.usdMode(),
     balances: { ton: b.ton / NANO, stars: b.stars + (await fracStars(uid)), stars_whole: b.stars },
     memo: u.memo || '', ton_wallet: u.ton_wallet || '', lock: await W.starsLock(uid),
     history, withdrawals: wds,

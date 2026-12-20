@@ -27,7 +27,7 @@ const users = await M.db.all('SELECT user_id FROM mk_users');
 for (const { user_id } of users) {
   const b = await W.balances(user_id);
   const py = JSON.parse(execFileSync('python3', ['-I', '-c', `import sys,json,sqlite3;c=sqlite3.connect('file:${pyDb}?mode=ro',uri=True);print(json.dumps({k:c.execute("SELECT COALESCE(SUM(remaining),0) FROM mk_lots WHERE user_id=? AND cur=?",(${user_id},k)).fetchone()[0] for k in ('ton','stars')}))`]).toString());
-  assert.deepEqual(b, py, 'user ' + user_id);
+  assert.deepEqual({ ton: b.ton, stars: b.stars }, py, 'user ' + user_id);
 }
 console.log(`  ✓ موجودی هر ${users.length} کاربر دقیقاً برابر دیتابیس v32`);
 // بعد از واردکردن، کیف پول باید روی داده‌های وارد‌شده درست کار کند

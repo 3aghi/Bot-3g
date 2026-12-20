@@ -125,7 +125,7 @@ assert.ok(st.p.reply_markup.inline_keyboard.flat().some(b => /startgroup/.test(b
   await cb(12, 't:mt:50'); assert.ok(calls.some(c => c.m === 'answerCallbackQuery' && /فقط ادمین/.test(c.p.text || '')));
   await cb(1, 't:mt:50'); const tm = calls.filter(c => c.m === 'sendMessage'); assert.ok(tm.length >= 1 && (tm.map(c => c.p.text).join('').match(/tg:\/\/user\?id=/g) || []).length === 50); await cb(1, 't:mt:10'); assert.ok(calls.some(c => c.m === 'answerCallbackQuery' && /صبر/.test(c.p.text || ''))); console.log('  ✓ پنل تگ گروهی');
   // تگ خودکار هر چند دقیقه
-  await K.run('UPDATE groups SET last_at=:t,last_tag=0,enabled=1', { t: Math.floor(Date.now() / 1000) }); await K.putS('g' + G + ':tagm', '15'); await K.putS('q_from', '-'); calls.length = 0; await T.tagTick(); assert.ok(sent(/tg:\/\/user\?id=\d+/)); await K.putS('q_from', '1'); console.log('  ✓ تگ خودکار دقیقه‌ای');
+  await K.run('UPDATE groups SET last_at=:t,last_tag=0,enabled=1', { t: Math.floor(Date.now() / 1000) }); await K.putS('g' + G + ':tagm', '15'); await K.putS('q_from', '-'); calls.length = 0; { const D = Date.now; const noon = D() - ((new Date(D() + 12600000).getUTCHours() - 12) * 3600000); Date.now = () => noon; try { await T.tagTick(); } finally { Date.now = D; } } assert.ok(sent(/tg:\/\/user\?id=\d+/)); await K.putS('q_from', '1'); console.log('  ✓ تگ خودکار دقیقه‌ای');
   // خوشامد عضو تازه + دکمهٔ کانال مالک
   await K.putS('jb_name', '📢 کانال من'); await K.putS('jb_url', 'https://t.me/mych');
   calls.length = 0; await T.onMessage({ message_id: 1, from: { id: 5 }, chat: { id: G, type: 'supergroup', title: 'G' }, new_chat_members: [{ id: 50, first_name: 'نو' }] });

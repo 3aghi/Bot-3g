@@ -128,7 +128,7 @@ async function matchLinked(tx) {
   return hit.length ? { shared: hit } : null;
 }
 export async function afterDeposit(uid, cur, amt, res) {
-  if (res?.bonus) { const [rid, b] = res.bonus; await tell(rid, `🎁 <b>پاداش زیرمجموعه</b>\nیکی از دوستانت کیف پولش را شارژ کرد.\n➕ <b>${W.human(cur, b)}</b> به حساب تو اضافه شد.`); }
+  if (res?.bonus) { const [rid, b] = res.bonus; const bc = res.usd ? 'usd' : cur; await tell(rid, `🎁 <b>پاداش زیرمجموعه</b>\nیکی از دوستانت کیف پولش را شارژ کرد.\n➕ <b>${W.human(bc, b)}</b> به حساب تو اضافه شد.`); }
   await tell(OWNER, `💰 شارژ: کاربر <code>${uid}</code> — ${W.human(cur, amt)}`);
 }
 
@@ -158,11 +158,14 @@ export async function processTxs(txs) {
         await tell(OWNER, `💎 واریز بدون تطبیق/کمتر از حداقل: <b>${W.tonStr(value)}</b> تون\nکامنت: <code>${esc(comment.slice(0, 60)) || '-'}</code>\nهش: <code>${hsh.slice(0, 20)}…</code>\nدر صورت نیاز از «مدیریت کاربر» دستی شارژ کنید.`);
       continue;
     }
-    const res = await W.deposit(u.user_id, 'ton', value, 'ton:' + hsh, via === 'intent' ? 'intent' : memo);
+    const dmemo = via === 'intent' ? 'intent' : memo;
+    let res;
+    if (await W.usdMode()) { try { res = await W.depositUsd(u.user_id, 'ton', value, 'ton:' + hsh, dmemo); } catch (e) { if (String(e?.message) === 'rate_unavailable') { await notice('error', 'نرخ تون', 'نرخ لحظه‌ای TON در دسترس نیست؛ واریز در نوبت بعدی ثبت می‌شود.'); continue; } throw e; } }
+    else res = await W.deposit(u.user_id, 'ton', value, 'ton:' + hsh, dmemo);
     if (res !== null && via === 'intent') await run("DELETE FROM mk_settings WHERE key=:k", { k: INTENT_KEY(u.user_id) });
     if (res === null) continue;
     n++;
-    await tell(u.user_id, `💎 <b>شارژ موفق</b>\nواریز: <b>${W.tonStr(value)}</b> تون\nموجودی: ${await W.header(u.user_id)}`);
+    await tell(u.user_id, `💎 <b>شارژ موفق</b>\nواریز: <b>${W.tonStr(value)}</b> تون${res.usd ? ` ≈ <b>${W.fmt('usd', res.usd)}</b> (نرخ ${res.rate}$)` : ''}\nموجودی: ${await W.header(u.user_id)}`);
     await afterDeposit(u.user_id, 'ton', value, res);
   }
   if (quiet) await tell(OWNER, `ℹ️ ${quiet} واریز ناشناس دیگر (قدیمی یا بدون ممو) ثبت شد (بدون اعلان جدا).`);

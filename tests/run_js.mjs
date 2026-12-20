@@ -50,7 +50,7 @@ for (let i = 0; i < ops.length; i++) {
       }
       case 'query': {
         const lk = await W.starsLock(o.uid); lk.next_unlock = daysLeft(lk.next_unlock);
-        r = { bal: await W.balances(o.uid), lock: lk, hdr: await W.header(o.uid), ref: await W.referralStats(o.uid),
+        r = { bal: (({ ton, stars }) => ({ ton, stars }))(await W.balances(o.uid)), lock: lk, hdr: (b => `⭐${b.stars} 💎${W.tonStr(b.ton)}`)(await W.balances(o.uid)), ref: await W.referralStats(o.uid),
           hist: (await W.history(o.uid, 5)).map(({ created_at, id, ...h }) => h) };
         break;
       }
