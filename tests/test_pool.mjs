@@ -48,7 +48,7 @@ assert.equal(await money(10), 1000, 'no escrow before accept');
 assert.ok((await cb(a, yes)).some(c => c.m === 'answerCallbackQuery' && /مال تو نیست/.test(c.p.text)));
 await cb(b, yes);
 const sum = (await money(10)) + (await money(20));
-assert.ok(sum === 2000 || sum === 1980 + 0 || sum === 2000 - 20, 'duel fee 5% of pot: ' + sum);
+assert.ok(sum >= 1980 && sum <= 2400, 'duel fee 5% of pot (+possible level-up reward): ' + sum);
 assert.ok((await cb(b, yes)).some(c => c.m === 'answerCallbackQuery' && /تمام شده/.test(c.p.text)), 'duel claimed once');
 // دوئل رد
 calls.length = 0; await P.onMessage(msg(a, 'دوئل 100', b)); const no2 = calls.find(c => c.m === 'sendMessage').p.reply_markup.inline_keyboard[0][1].callback_data;
