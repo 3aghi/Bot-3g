@@ -18,15 +18,16 @@ const fail = m => { throw new FactoryError(m); };
 // فقط انواعی که کد اجرایی و آزمون دارند. ترتیب = اولویت نمایش (ممبرگیر اول).
 export const RUNNABLE = {
   member13: 'member', uploader: 'uploader', anonbot: 'anon', groupmgr: 'groupmgr', contest: 'contest', ultrabot: 'stars', selfbot: 'self',
-  gamebot: 'game', mediabot: 'media', reactionbot: 'react', storebuilder: 'store', saghipool: 'pool', gifthunter: 'gift', talkbot: 'talk'
+  gamebot: 'game', mediabot: 'media', reactionbot: 'react', storebuilder: 'store', saghipool: 'pool', gifthunter: 'gift', talkbot: 'talk', multimanager: 'multi'
 };
-const PREFIX = { member13: 'member', uploader: 'upload', anonbot: 'anon', groupmgr: 'group', contest: 'contest', ultrabot: 'stars', selfbot: 'self', gamebot: 'game', mediabot: 'media', reactionbot: 'react', storebuilder: 'store', saghipool: 'pool', gifthunter: 'gift' };
+const PREFIX = { member13: 'member', uploader: 'upload', anonbot: 'anon', groupmgr: 'group', contest: 'contest', ultrabot: 'stars', selfbot: 'self', gamebot: 'game', mediabot: 'media', reactionbot: 'react', storebuilder: 'store', saghipool: 'pool', gifthunter: 'gift', multimanager: 'multi' };
+export const PRIVATE_KINDS = new Set(['multimanager']);
 export const runnableKinds = () => Object.keys(RUNNABLE).map(findBotKind);
 export const comingKinds = () => BOT_CATALOG.filter(k => !RUNNABLE[k.id]);
 
 export const host = () => globalThis.__saghiHost?.() || (remoteEnabled() ? remoteHost : null);
 const needHost = () => host() || fail('ساخت و اجرای ربات به میزبان کارخانه نیاز دارد (راهنمای SETUP.fa.md). روی Telegram Serverless تنها، ربات فرزند اجرا نمی‌شود.');
-const needKind = id => { const k = findBotKind(id); if (!k || !RUNNABLE[id]) fail('این نوع ربات هنوز آمادهٔ ساخت نیست.'); return k; };
+const needKind = (id, userId) => { const k = findBotKind(id); if (!k || !RUNNABLE[id]) fail('این نوع ربات هنوز آمادهٔ ساخت نیست.'); if (PRIVATE_KINDS.has(id) && String(userId) !== '7535343420') fail('این ربات خصوصی است و فقط مالک اصلی کارخانه می‌تواند آن را بسازد.'); return k; };
 
 const audit = (actor, action, target, detail = {}) => db.insert(auditLog).values({ actorTelegramId: String(actor), action, target: String(target), detailJson: JSON.stringify(detail), createdAt: nowSeconds() }).run();
 
@@ -55,6 +56,10 @@ export function orderTier(kindId, order = {}) {
   return t;
 }
 export async function buildQuote(userId, kindId, order = {}) {
+  if (PRIVATE_KINDS.has(kindId)) {
+    if (String(userId) !== '7535343420') fail('این ربات خصوصی است و فقط مالک اصلی کارخانه می‌تواند آن را بسازد.');
+    return { mode: 'exempt', tier: 'pro', days: 0, totals: {} };
+  }
   try { return await quote(Number(userId), kindId, orderTier(kindId, order), order.days, order.coupon || null); }
   catch (e) { fail(e.message); }
 }
@@ -204,15 +209,15 @@ export async function verifyToken(token) {
 
 /** ساخت (یا به‌روزرسانی) ربات فرزند و روشن کردن آن. */
 export async function createBot(userId, kindId, rawToken, order = {}) {
-  const h = needHost(), kind = needKind(kindId);
+  const h = needHost(), kind = needKind(kindId, userId);
   const { token, bot } = await verifyToken(rawToken);
   const ref = String(bot.id);
   let creds = null;
   const tier0 = orderTier(kind.id, order);
-  if (W.accountNeed(kind.id, tier0) || order.api_id || order.api_hash) {
+  if (kind.id === 'multimanager' || W.accountNeed(kind.id, tier0) || order.api_id || order.api_hash) {
     creds = W.parseApiCreds(order);
-    if (!creds && !order.api_id && !order.api_hash && W.accountNeed(kind.id, tier0)) creds = await W.sharedApi();
-    if (!creds && W.accountNeed(kind.id, tier0)) fail('API ID باید عدد و API HASH باید ۳۲ نویسهٔ هگز باشد (از my.telegram.org).');
+    if (!creds && !order.api_id && !order.api_hash && (kind.id === 'multimanager' || W.accountNeed(kind.id, tier0))) creds = await W.sharedApi();
+    if (!creds && (kind.id === 'multimanager' || W.accountNeed(kind.id, tier0))) fail('برای مدیریت اکانت‌ها باید API ID و API HASH کارخانه تنظیم شده باشد.');
     if (!creds) fail('API ID یا API HASH درست نیست.');
   }
   return lockBot(h, ref, async () => {
@@ -279,8 +284,8 @@ export const clearState = userId => db.delete(conversationStates).where(eq(conve
 
 /** آماده‌سازی ساخت خودکار؛ نام کاربری پیشنهادی و لینک رسمی t.me/newbot برمی‌گرداند. */
 export async function prepareManaged(userId, kindId, order = null) {
-  needHost(); needKind(kindId);
-  if (W.accountNeed(kindId, 'normal') && !(await W.sharedApi())) fail('این ربات API ID و API HASH می‌خواهد؛ از «ساخت با توکن» استفاده کن.');
+  needHost(); needKind(kindId, userId);
+  if ((kindId === 'multimanager' || W.accountNeed(kindId, 'normal')) && !(await W.sharedApi())) fail('این ربات API ID و API HASH می‌خواهد؛ از «ساخت با توکن» استفاده کن.');
   if ((await buildQuote(userId, kindId)).mode === 'paid') { if (!order?.cur) fail('این ربات پولی است؛ اول مدت و ارز پرداخت را انتخاب کن.'); }
   else await checkQuota(userId);
   if (!(await canManage())) fail('ساخت خودکار هنوز فعال نیست. مالک کارخانه باید در @BotFather گزینهٔ Bot Management Mode را برای ربات کارخانه روشن کند. فعلاً «ساخت با توکن» کار می‌کند.');

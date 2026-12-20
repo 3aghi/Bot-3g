@@ -51,6 +51,14 @@ import talkMessage from '../../bots/talk/tgcloud/handlers/message.js';
 import talkCallback from '../../bots/talk/tgcloud/handlers/callback_query.js';
 import talkMyChat from '../../bots/talk/tgcloud/handlers/my_chat_member.js';
 import { tick as talkTick } from '../../bots/talk/tgcloud/lib/talk_main.js';
+
+import * as multiSchema from '../../bots/multi/tgcloud/schema.js';
+import multiMessage from '../../bots/multi/tgcloud/handlers/message.js';
+import multiCallback from '../../bots/multi/tgcloud/handlers/callback_query.js';
+import multiBizConn from '../../bots/multi/tgcloud/handlers/business_connection.js';
+import multiInline from '../../bots/multi/tgcloud/handlers/inline_query.js';
+import multiBizMsg from '../../bots/multi/tgcloud/handlers/business_message.js';
+import { tick as multiTick, cleanup as multiCleanup, purge as multiPurge, deliver as multiDeliver } from '../../bots/multi/tgcloud/lib/self_main.js';
 import { deliver as anonDeliver } from '../../bots/anon/tgcloud/lib/core.js';
 import * as gameSchema from '../../bots/game/tgcloud/schema.js';
 import gameMessage from '../../bots/game/tgcloud/handlers/message.js';
@@ -92,6 +100,7 @@ export const KINDS = {
   // tick = کار دوره‌ای (هر دقیقه تا وقتی true برگرداند)؛ cleanup = پیش از خاموش/حذف
   self: { schema: selfSchema, commands: [start], handlers: { message: selfMessage, callback_query: selfCallback, business_connection: selfBizConn, business_message: selfBizMsg, inline_query: selfInline }, tick: selfTick, cleanup: selfCleanup, purge: selfPurge, deliver: selfDeliver },
   game: { schema: gameSchema, commands: [start], handlers: { message: gameMessage, callback_query: gameCallbackQuery }, tick: gameTick },
+  multi: { schema: multiSchema, commands: [start], handlers: { message: multiMessage, callback_query: multiCallback, business_connection: multiBizConn, business_message: multiBizMsg, inline_query: multiInline }, tick: multiTick, cleanup: multiCleanup, purge: multiPurge, deliver: multiDeliver },
   media: { schema: mediaSchema, commands: [start], handlers: { message: mediaMessage, callback_query: mediaCallbackQuery } },
   react: { schema: reactSchema, commands: [start], handlers: { message: reactMessage, callback_query: reactCallbackQuery, channel_post: reactChannelPost, my_chat_member: reactMyChatMember } },
   store: { schema: storeSchema, commands: [start], handlers: { message: storeMessage, callback_query: storeCallbackQuery, pre_checkout_query: storePreCheckoutQuery }, tick: storeTick },

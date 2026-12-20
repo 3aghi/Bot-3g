@@ -140,7 +140,7 @@ export const remoteHost = {
 async function relocate(id, from, to) {
   const toNode = Boolean(to.node);
   const cfg0 = await call('cfg', { id }, from); if (!cfg0) throw new Error('ربات روی میزبان مبدأ پیدا نشد.');
-  if (cfg0.dir === 'self') throw new Error('ربات سلف (نشست اکانت) فعلاً جابه‌جا نمی‌شود.');
+  if (['self', 'multi'].includes(cfg0.dir)) throw new Error('ربات سلف (نشست اکانت) فعلاً جابه‌جا نمی‌شود.');
   let token = null;
   try { token = await call('token', { id }, from); } catch { /* */ }
   if (!token) token = await api.getManagedBotToken({ user_id: Number(id) });
@@ -187,7 +187,7 @@ export async function rebalanceTick() {
   await S.set('nd_tick', Date.now());
   if (!(await nodeFresh())) { // سرور سوم قدیمی است ⇒ ربات‌های روی آن (غیر سلف) به Cloudflare برمی‌گردند تا کد آپدیت‌شده کار کند
     const out = [];
-    for (const b of await all("SELECT deploymentRef AS id, kind FROM child_bots b JOIN mk_settings s ON s.key='nd:'||b.deploymentRef WHERE s.value='1' AND b.kind!='selfbot' LIMIT 2")) {
+    for (const b of await all("SELECT deploymentRef AS id, kind FROM child_bots b JOIN mk_settings s ON s.key='nd:'||b.deploymentRef WHERE s.value='1' AND b.kind NOT IN ('selfbot','multimanager') LIMIT 2")) {
       try { out.push(await moveBack(b.id)); } catch (e) { out.push({ id: b.id, error: String(e?.message || e).slice(0, 100) }); }
     }
     return out;
@@ -207,7 +207,7 @@ async function stableMove() {
   const on = Number((await get("SELECT COUNT(*) AS c FROM child_bots b JOIN mk_settings s ON s.key='nd:'||b.deploymentRef WHERE s.value='1'"))?.c || 0);
   const room = (await nodeMax()) - on; if (room <= 0) return [];
   const out = [];
-  for (const b of await all("SELECT deploymentRef AS id FROM child_bots b WHERE deploymentRef IS NOT NULL AND deploymentRef!='' AND kind!='selfbot' AND NOT EXISTS (SELECT 1 FROM mk_settings s WHERE s.key='nd:'||b.deploymentRef AND s.value='1') ORDER BY b.rowid LIMIT 12")) {
+  for (const b of await all("SELECT deploymentRef AS id FROM child_bots b WHERE deploymentRef IS NOT NULL AND deploymentRef!='' AND kind NOT IN ('selfbot','multimanager') AND NOT EXISTS (SELECT 1 FROM mk_settings s WHERE s.key='nd:'||b.deploymentRef AND s.value='1') ORDER BY b.rowid LIMIT 12")) {
     if (out.length >= Math.min(2, room)) break;
     if (!/^\d{5,15}$/.test(String(b.id))) continue;
     try {
