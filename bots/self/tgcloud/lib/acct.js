@@ -44,11 +44,14 @@ export async function pvGateCfg() { return { on: (await getS('pv_on', '0')) === 
 const peerOfMsg = (m, wg, hashes) => m.chat === 0 ? { k: 'u', id: String(m.uid), h: hashes.get(m.uid)?.h || '0' } : { k: m.k, id: m.cid, h: wg?.h || m.h || '0' };
 async function userInfo(uid, hashes) { return hashes.get(uid) || (await kvGet(`aclh:${uid}`)) || null; }
 
+const plainText = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
 async function say(t, text, reply) { return useAccount('say', { k: t.k, id: t.id, h: t.h, text, ...(reply ? { reply } : {}) }); }
 
 // ───── دستورهای مالک (پیام خروجی خود اکانت) ─────
 async function ownerCmd(m, t, hashes, deps) {
   const text = String(m.text || '').trim(); if (!text) return;
+  // پاسخ دستورها همان‌جا (گروه/پیام‌های ذخیره‌شده/هر چت) می‌آید، نه پیوی ربات
+  const note = async txt => { const r = await say(t, plainText(txt)); if (!r.ok) await send(ownerId(), txt); return r; };
   const del = () => useAccount('del', { k: t.k, id: t.id, h: t.h, ids: [m.id] });
   const target = async () => { if (!m.reply) return null; const r = await useAccount('who', { k: t.k, id: t.id, h: t.h, msg: m.reply }); return r.ok && r.r.from && !r.r.bot ? r.r : null; };
   if (POWER_ON.includes(text) || POWER_OFF.includes(text)) { await putS('acl_paused', POWER_OFF.includes(text) ? '1' : '0'); await del(); return void await note(POWER_OFF.includes(text) ? '⚪️ سلف خاموش شد (فقط دستورها کار می‌کنند).' : '🟢 سلف روشن شد.'); }
@@ -57,8 +60,9 @@ async function ownerCmd(m, t, hashes, deps) {
     if (!un || !bid) { me = await tg('getMe', {}); un = me.ok ? me.r.username : ''; bid = me.ok ? me.r.id : ''; if (un) { await kvSet('botun', un, 86400); await kvSet('botid', bid, 86400); } }
     // «پنل» داخل چتِ خود ربات: همان پنل کنترل ربات کافی است؛ پنل اکانت هم‌زمان نیاید
     if (t.k === 'u' && bid && String(t.id) === String(bid)) return;
-    await kvSet('pchat', { k: t.k, id: t.id, h: t.h }, 3600);
+    const pcP = kvSet('pchat', { k: t.k, id: t.id, h: t.h }, 3600); // موازی با باز کردن پنل
     const r = un ? await useAccount('inline', { k: t.k, id: t.id, h: t.h, bot: un, delIds: [m.id], query: globalThis.__saghiSub?.() ? `panel~${globalThis.__saghiSub()}` : 'panel' }) : { ok: false, error: 'NO_BOT' };
+    await pcP;
     if (!r.ok) {
       me = await tg('getMe', {});
       // تشخیص دقیق: آیا inline روشن است؟ آیا webhook نوع inline_query را می‌گیرد؟
@@ -300,7 +304,7 @@ export async function acctTick(deps) {
   // پایش سریع (۴ ثانیه) برای پاسخ تقریباً آنی
   if ((r.r.msgs || []).length) HOT.act = nowMs;
   // هزینهٔ نوشتن Cloudflare: فقط ۳ دقیقه بعد از فعالیت سریع (۴ثانیه)، وگرنه هر ۳۰ ثانیه
-  return nowMs - HOT.act < 120000 ? 'turbo' : 'idle';
+  return nowMs - HOT.act < 600000 ? 'turbo' : 'fast'; // بعد از ۱۰ دقیقه بی‌کاری هر ۱۵ ثانیه (قبلاً ۶۰ ثانیه: «پنل» دیر جواب می‌داد)
 }
 
 // ───── مدیریت گروه‌های تحت نظر (از پنل) ─────

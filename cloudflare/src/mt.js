@@ -116,6 +116,7 @@ const requireTier = min => {
   const c = current(), tier = String(c.acctTier || c.tier || 'normal').toLowerCase();
   if (TIER_ORDER.indexOf(tier) < TIER_ORDER.indexOf(min)) throw new Error('TIER_REQUIRED_' + min.toUpperCase());
 };
+const INLINE_BOTS = new Map(); // کش نام‌کاربری ربات ← کاربر (resolve فقط بار اول)
 const OPS = {
   async ping(tg) { const r = await tg.call({ _: 'help.getNearestDc' }); return { dc: r.thisDc, country: r.country }; },
   async sendCode(tg, a) { const r = await sendCode(tg, { phone: a.phone }); return { hash: r.phoneCodeHash, type: r.type }; },
@@ -315,22 +316,28 @@ const OPS = {
   async inline(tg, a) {
     let step = 'peer';
     // حذف پیام «پنل» هم‌زمان با ساخت پنل، در همان اتصال (سرعت)
-    if (a.delIds?.length) { try { await OPS.del(tg, { k: a.k, id: a.id, h: a.h, ids: a.delIds }); } catch { /* حذف اختیاری */ } }
+    const delP = a.delIds?.length ? OPS.del(tg, { k: a.k, id: a.id, h: a.h, ids: a.delIds }).catch(() => {}) : null; // حذف «پنل» هم‌زمان با ساخت پنل
     try {
-      const peer = await anyPeer(tg, a);
+      const peerP = anyPeer(tg, a);
       step = 'resolve';
-      const rb = await tg.call({ _: 'contacts.resolveUsername', username: String(a.bot).replace(/^@/, '') });
       const want = String(a.bot).replace(/^@/, '').toLowerCase();
-      const us = (rb.users || []).filter(x => x._ === 'user' && x.accessHash !== undefined);
-      const bu = us.find(x => String(x.username || '').toLowerCase() === want) || us.find(x => x.bot);
-      if (!bu) throw new Error('BOT_NOT_FOUND');
-      if (!bu.bot) throw new Error('NOT_A_BOT');
+      let bu = INLINE_BOTS.get(want);
+      if (!bu) {
+        const rb = await tg.call({ _: 'contacts.resolveUsername', username: want });
+        const us = (rb.users || []).filter(x => x._ === 'user' && x.accessHash !== undefined);
+        bu = us.find(x => String(x.username || '').toLowerCase() === want) || us.find(x => x.bot);
+        if (!bu) throw new Error('BOT_NOT_FOUND');
+        if (!bu.bot) throw new Error('NOT_A_BOT');
+        INLINE_BOTS.set(want, bu);
+      }
+      const peer = await peerP;
       step = 'results';
       const res = await tg.call({ _: 'messages.getInlineBotResults', bot: { _: 'inputUser', userId: bu.id, accessHash: bu.accessHash }, peer, query: String(a.query || 'panel'), offset: '' });
       const first = (res.results || [])[0];
       if (!first) throw new Error('INLINE_EMPTY');
       step = 'send';
       await tg.call({ _: 'messages.sendInlineBotResult', peer, randomId: rid(), queryId: res.queryId, id: first.id });
+      if (delP) await delP;
       return {};
     } catch (e) {
       const fr = String(e?.stack || '').split('\n').slice(1, 3).map(x => x.trim().replace(/^at /, '').slice(0, 70)).join(' < ');
