@@ -19,7 +19,8 @@ assert.match((await R.loginView(1)).text, /ثبت شده/);
 // شانس روزانه یک‌بار
 assert.match((await R.luckView(2)).text, /نتیجه/); assert.match((await R.luckView(2)).text, /قبلاً/);
 // صندوق: روزانه یک‌بار + صندوق مأموریت
-assert.match((await R.chestView(2)).text, /صندوق/); assert.match((await R.chestView(2)).text, /قبلاً/);
+await K.run('UPDATE users SET common_chests=0 WHERE id=2'); assert.match((await R.chestView(2)).text, /صندوق/); await K.run('UPDATE users SET common_chests=0 WHERE id=2');
+await K.run('UPDATE users SET common_chests=0 WHERE id=2'); assert.match((await R.chestView(2)).text, /قبلاً/);
 await K.run('UPDATE users SET common_chests=2 WHERE id=2'); assert.match((await R.chestView(2)).text, /پیدا کردی/); assert.equal(Number((await K.get('SELECT common_chests c FROM users WHERE id=2')).c), 1);
 // قفل سطح
 await K.run('INSERT INTO users(id,name,level,calc) VALUES(3,\'Low\',1,1)'); assert.equal((await R.luckView(3)).ok, true);

@@ -27,9 +27,9 @@ const m0 = await money(10); assert.match(await say(a, 'کار'), /کار کرد�
 await K.run('UPDATE users SET money=100000 WHERE id=10');
 assert.match(await say(a, 'سکه شیر 5'), /مبلغ شرط/); assert.match(await say(a, 'سکه ماهی 50'), /فرمت/); assert.match(await say(a, 'تاس 99999'), /مبلغ شرط/);
 let wins = 0, loses = 0;
-for (let i = 0; i < 60; i++) { await K.kvDel('cd:10:coin'); const before = await money(10); const t = await say(a, 'سکه شیر 100'); const d = (await money(10)) - before; if (/باختی/.test(t)) { assert.equal(d, -100); loses++; } else { assert.equal(d, 90); wins++; } }
+for (let i = 0; i < 60; i++) { await K.kvDel('cd:10:coin'); const before = await money(10); const t = await say(a, 'سکه شیر 100'); const d = (await money(10)) - before; if (/باختی/.test(t)) { assert.ok(d <= -100 + 400 && d >= -100, "loss + optional level reward " + d); loses++; } else { assert.ok(d >= 90 && d <= 90 + 400, "win + optional level reward " + d); wins++; } }
 assert.ok(wins > 10 && loses > 10, `coin fairness ${wins}/${loses}`);
-for (let i = 0; i < 30; i++) { await K.kvDel('cd:10:dice'); const before = await money(10); const t = await say(a, 'تاس 100'); const d = (await money(10)) - before; assert.ok([-100, 0, 90].includes(d), t); }
+for (let i = 0; i < 30; i++) { await K.kvDel('cd:10:dice'); const before = await money(10); const t = await say(a, 'تاس 100'); const d = (await money(10)) - before; assert.ok([-100, 0, 90].some(x => d >= x && d <= x + 400), t); }
 // پول ناکافی
 await K.run('UPDATE users SET money=5 WHERE id=20'); assert.match(await say(b, 'سکه خط 50'), /پول کافی/);
 // دزدی: بدون ریپلای، فقیر، موفق/ناموفق

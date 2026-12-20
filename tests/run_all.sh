@@ -20,6 +20,7 @@ $N tests/test_pool_missions.mjs
 $N tests/test_pool_achievements.mjs
 $N tests/test_pool_economy.mjs
 $N tests/test_pool_retention.mjs
+$N tests/test_pool_levels.mjs
 $N tests/test_pool_pets.mjs
 $N tests/test_pool_factory.mjs
 $N tests/test_pool_relationships.mjs

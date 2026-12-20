@@ -18,7 +18,7 @@ assert.equal(sa.id,sb.id);assert.equal(sa.partner_id,2);assert.equal(sb.partner_
 r=await R.relationshipAction(1,'date');assert.equal(r.ok,true);
 a=await K.get('SELECT relationship_state,money FROM users WHERE id=1');b=await K.get('SELECT relationship_state,money FROM users WHERE id=2');
 sa=JSON.parse(a.relationship_state);sb=JSON.parse(b.relationship_state);
-assert.equal(sa.love,15);assert.equal(sb.love,15);assert.equal(sa.trust,10);assert.equal(Number(a.money),800);
+assert.equal(sa.love,15);assert.equal(sb.love,15);assert.equal(sa.trust,10);assert.ok(Number(a.money)>=800&&Number(a.money)<=900,"پول بعد از قرار (+ جایزهٔ احتمالی سطح)");
 r=await R.relationshipAction(1,'daily');assert.equal(r.ok,true);
 assert.equal((await R.relationshipAction(1,'daily')).ok,false,'daily action is once per Tehran day');
 assert.equal((await R.relationshipAction(1,'talk')).ok,false,'talk cooldown prevents XP farming');

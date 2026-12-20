@@ -24,6 +24,8 @@ import { leaderboardView, leaderboardCallback } from './leaderboard.js';
 import { marketCommand, marketCallback } from './market.js';
 import { beginReferral, referralView, referralCallback, recordReferralWork } from './referrals.js';
 import { propertyView, propertyCallback } from './property.js';
+import { econ, bankInterest } from './economy_live.js';
+import { levelsWords, levelsMatch, levelsCommand, levelsCallback, levelsTick, setLevelUpNotifier, sendLevelUpNotice } from './level_rewards.js';
 import { retentionCommand, retentionCallback, retentionWords, retentionTick } from './retention.js';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, tg, send, edit, answer, kvGet, kvSet, posInt, tehranDay, randomChars } from './kit.js';
 
@@ -51,7 +53,7 @@ async function load(from) {
   if (sec > 0 && (await all('UPDATE users SET unc=MAX(unc,MIN(:cap,unc+:g)),hunger=MAX(0,hunger-:dh),calc=:c WHERE id=:i AND calc=:old RETURNING id', { cap: cap(u), g: work * rate, dh: work / 108, c: now(), i: u.id, old: u.calc })).length) { /* اعمال شد */ }
   // سود بانک (روزانه، حداکثر ۳۰ روز عقب‌مانده)
   const day = tehranDay(), days = u.bank_day ? Math.min(30, day - u.bank_day) : 0, bankRate=await getBankRate();
-  if (day !== u.bank_day) await run('UPDATE users SET bank=bank+CAST(bank*:f AS INTEGER),bank_day=:d WHERE id=:i AND bank_day=:old', { f: days > 0 ? (1 + bankRate) ** days - 1 : 0, d: day, i: u.id, old: u.bank_day });
+  if (day !== u.bank_day) await run('UPDATE users SET bank=bank+:g,bank_day=:d WHERE id=:i AND bank_day=:old', { g: days > 0 ? await bankInterest(u.bank, days) : 0, d: day, i: u.id, old: u.bank_day });
   const r = await get('SELECT * FROM users WHERE id=:i', { i: u.id });
   r.hunger = Math.round(r.hunger * 100) / 100;
   return r;
@@ -94,8 +96,8 @@ async function top() {
   return panel('🏆 برترین‌ها (کیف + بانک)', rows.map((r, i) => `${i + 1}) ${esc(r.name)} — ${r.total}`));
 }
 async function work(u) {
-  const w = await cooldown(u.id, 'work', 1800); if (w) return `⏳ ${dur(w)} دیگر می‌توانی کار کنی.`;
-  const g = secure(15, 40) + 2 * u.power; await give(u.id, 'money', g,'work_reward'); await recordActivity(u.id,'work',1,3); await recordReferralWork(u.id);
+  const E = await econ(), w = await cooldown(u.id, 'work', E.work_cooldown); if (w) return `⏳ ${dur(w)} دیگر می‌توانی کار کنی.`;
+  const g = Math.max(1, Math.round((secure(15, 40) + 2 * u.power) * E.work_reward_mult)); await give(u.id, 'money', g,'work_reward'); await recordActivity(u.id,'work',1,3); await recordReferralWork(u.id);
   return `💼 کار کردی و ${g} پول گرفتی.`;
 }
 const roll2 = () => secure(1, 6) + secure(1, 6);
@@ -224,7 +226,8 @@ async function ensurePoolSchema(){
 
 const HELP = ['منو — پنل اصلی بازی','سطح / پیشرفت — نمایش سطح، XP و قابلیت‌های بازشونده','ماموریت — ۳۰ مأموریت روزانه و جایزه','جایزه — ورود روزانه، شانس، صندوق، بلیت، لیگ، کلکسیون، مینی‌گیم، خلاف، رویداد و شورا','دستاوردها — نشان‌های بلندمدت','حیوانات — خانه چهار حیوان','هاپ / میو / پو / قور — صدای حیوان و دریافت کوین مخصوص','کباب / شیر / گندم / ملخ — دریافت غذای خام حیوان', 'مزرعه — کاشت و برداشت با دکمه', 'ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
 
-export async function tick() { try { await newsTick(); await ccTick(); await vipTick(); await retentionTick(send); } catch { /* */ } return 'idle'; }
+setLevelUpNotifier(sendLevelUpNotice);
+export async function tick() { try { await newsTick(); await ccTick(); await vipTick(); await retentionTick(send); await levelsTick(send); } catch { /* */ } return 'idle'; }
 
 export async function onMessage(m) {
   if (!m.from || m.from.is_bot || !m.text) return;
@@ -247,7 +250,7 @@ export async function onMessage(m) {
   if(m.chat.type==='private'&&w==='start'&&a1?.startsWith('ref_')){const u=await load(m.from),ref=Number(a1.slice(4)),r=await beginReferral(u.id,ref);return void await send(chat,r.text||r.message,r.keyboard);}
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !retentionWords.includes(word) && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'تایمر', 'زمان', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'خانه', 'اسلحه‌فروشی', 'اسلحه فروشی', 'داروخانه', 'کیف', 'سلامت', 'استفاده', 'بنگ', 'شلیک', 'حمله', 'گروه', 'ماموریت گروهی', 'رتبه گروه', 'خزانه گروه', 'اتحاد', 'تحقیق اتحاد', 'رتبه اتحاد', 'ترک اتحاد', 'رتبه‌بندی', 'بازار', 'رفرال', 'املاک', 'ملک', 'اجاره', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1) && !(w === 'استفاده' && a1) && !/^گروه\\s+ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !/^ساخت اتحاد\\s+.{3,24}$/.test(word) && !/^پیوستن\\s+[A-Z2-9]{8}$/i.test(word) && !/^بازار\\s+(فروش|خرید|لغو)\\s+\\d+\\s+\\d+$/.test(word) && !/^بازار\\s+(خرید|لغو)\\s+[A-Z2-9]{8}$/i.test(word)) return;
+  if (!rename && !money && !retentionWords.includes(word) && !levelsMatch(word, w) && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'تایمر', 'زمان', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'خانه', 'اسلحه‌فروشی', 'اسلحه فروشی', 'داروخانه', 'کیف', 'سلامت', 'استفاده', 'بنگ', 'شلیک', 'حمله', 'گروه', 'ماموریت گروهی', 'رتبه گروه', 'خزانه گروه', 'اتحاد', 'تحقیق اتحاد', 'رتبه اتحاد', 'ترک اتحاد', 'رتبه‌بندی', 'بازار', 'رفرال', 'املاک', 'ملک', 'اجاره', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1) && !(w === 'استفاده' && a1) && !/^گروه\\s+ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !/^ساخت اتحاد\\s+.{3,24}$/.test(word) && !/^پیوستن\\s+[A-Z2-9]{8}$/i.test(word) && !/^بازار\\s+(فروش|خرید|لغو)\\s+\\d+\\s+\\d+$/.test(word) && !/^بازار\\s+(خرید|لغو)\\s+[A-Z2-9]{8}$/i.test(word)) return;
   const u = await load(m.from);
   if(m.chat.type==='group'||m.chat.type==='supergroup'){try{await ensureGroup(chat,m.chat.title,u.id);await recordGroupEvent(chat,u.id,'messages',1,m.chat.title);}catch{}}
   if (await isEconomyFrozen() && !(await isAdmin(u.id)) && (money || GAMES.has(w) || ['کار','روزانه','daily','هاپ','میو','پو','قور','کباب','شیر','گندم','ملخ','استفاده','بنگ','شلیک','حمله'].includes(w) || ['بازار فروش','بازار خرید','بازار لغو'].some(x=>word.startsWith(x+' ')))) return void await say('⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است؛ مشاهده راهنما و پنل‌ها همچنان فعال است.');
@@ -257,6 +260,7 @@ export async function onMessage(m) {
   if (word === 'تایمر' || word === 'زمان') return void await say(panel(`⏱ تایمرهای ${esc(u.name)}`, await timerLines(u)));
   if (word === 'روزانه' || word === 'daily') return void await say(await daily(u));
   if (word.startsWith('برترین') || word === 'top') return void await say(await top());
+  if (levelsMatch(word, w)) { const r = await levelsCommand({ uid: u.id, name: u.name, chatType: m.chat.type, word }); if (r) return void await say(r[0], r[1]); }
   if (retentionWords.includes(word)) { const r = await retentionCommand(u.id, word); if (r) return void await say(r[0], r[1]); }
   if (word === 'سطح' || word === 'پیشرفت') { const [t,k] = await progressView(u.id,u.name); return void await say(t,k); }
   if (word === 'ماموریت' || word === 'مأموریت') { const [t,k] = await missionView(u.id,u.name); return void await say(t,k); }
@@ -332,6 +336,7 @@ export async function onCallback(q) {
     (kind==='f' && act!=='farm') ||
     (kind==='q' && ['dep','wd','bet','st'].includes(act));
   if(frozenMutation && await isEconomyFrozen() && !(await isAdmin(q.from.id)))return void await answer(q,'⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است.',true);
+  if (kind === 'lv') { const r=await levelsCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'rt') { const r=await retentionCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'pr') { const r=await propertyCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'rf') { const r=await referralCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
