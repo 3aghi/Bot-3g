@@ -155,6 +155,8 @@ const ROUTES = [
   ['GET', '/api/mini/admin/node', RR.nodeInfo],
   ['POST', '/api/mini/admin/node', RR.nodeAct],
   ['POST', '/api/mini/admin/restore', RR.restoreChunk],
+  ['POST', '/api/mini/admin/keys', RR.keysExport],
+  ['POST', '/api/mini/admin/reset', RR.wipeAll],
   ['POST', '/api/mini/lang', RR.langSave],
   ['POST', '/api/mini/admin/theme', RR.themeSave],
   ['GET', '/api/mini/admin/pricing', PR.pricingGet],

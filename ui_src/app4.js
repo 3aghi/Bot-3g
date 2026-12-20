@@ -19,7 +19,8 @@ const doneM=async()=>{S.market=null;S.react=null;await afterMoney();LOAD.market(
 const ACT={
 tab:v=>{if(v==="wallet")v="home";if(typeof gateBlock==="function"&&gateBlock(v))return;stopAllFun();S.game=null;S.tab=v;S.detail=null;S.win=null;S.prod=null;if(v!=="build"){S.kind=null;S.wz=null}render();window.scrollTo(0,0)},
 bg:()=>closeSheet(),
-resetStats:(v,b)=>ask("همهٔ تراکنش‌ها، موجودی‌ها، سفارش‌ها و چارت‌ها صفر می‌شود و قابل برگشت نیست (بکاپ گرفته می‌شود). ادامه می‌دهی؟",()=>run(b,async()=>{await api("/api/mini/admin/reset",{confirm:true});S.admin=S.market=S.amarket=S.report=S.aorders=S.wallet=S.income=S.wide=S.react=null;await Promise.all([reloadMe(),reloadBots()]);toast("همه‌چیز صفر شد؛ آمار واقعی از حالا شروع می‌شود");render()})),
+keysExport:(v,b)=>run(b,async()=>{await api('/api/mini/admin/keys',{});toast('فایل کلیدها به پیوی تلگرامت فرستاده شد')}),
+resetStats:(v,b)=>ask("همهٔ تراکنش‌ها، موجودی‌ها، سفارش‌ها، کاربران و ربات‌های بقیه پاک می‌شود. فقط ربات‌های خودت و توکن/کلیدها می‌مانند. قابل برگشت نیست (بکاپ به پیوی‌ات می‌رود). ادامه می‌دهی؟",()=>run(b,async()=>{await api("/api/mini/admin/reset",{confirm:true});S.admin=S.market=S.amarket=S.report=S.aorders=S.wallet=S.income=S.wide=S.react=null;await Promise.all([reloadMe(),reloadBots()]);toast("همه‌چیز صفر شد؛ آمار واقعی از حالا شروع می‌شود");render()})),
 reqRefresh:()=>{S.reqs=null;render()},
 ndSave:(v,b)=>run(b,async()=>{await api('/api/mini/admin/node',{a:'set',url:($('#nd_url')||{}).value||'',key:($('#nd_key')||{}).value||''});S.node=null;toast('سرور سوم ذخیره شد');render()}),
 ndOff:(v,b)=>run(b,async()=>{await api('/api/mini/admin/node',{a:'off'});S.node=null;toast('خاموش شد');render()}),

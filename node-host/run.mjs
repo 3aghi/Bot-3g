@@ -4,7 +4,7 @@
 import { build } from 'esbuild';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, existsSync, writeFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, existsSync, writeFileSync, readdirSync, statSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -66,3 +66,14 @@ const hostKey = process.env.HOST_KEY || createHash('sha256').update(MASTER + ':h
 const tick = () => fetch(`http://127.0.0.1:${PORT}/host/cron`, { method: 'POST', headers: { authorization: 'Bearer ' + hostKey, 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
 setTimeout(tick, 8000); setInterval(tick, 14 * 60 * 1000);
 console.log(`[host] گوش می‌دهد روی :${PORT}؛ دیتا: ${DATA}`);
+
+// ۵) آمار منابع این سرور برای مینی‌اپ (حافظه، CPU، دیسک، زمان روشن بودن)
+import os from 'node:os'; import { statfsSync } from 'node:fs';
+const rssOf = pid => { try { return Number(/VmRSS:\s+(\d+)/.exec(readFileSync('/proc/' + pid + '/status', 'utf8'))?.[1] || 0) * 1024; } catch { return 0; } };
+const dirSize = d => { let n = 0; try { for (const f of readdirSync(d, { withFileTypes: true })) { const q = path.join(d, f.name); n += f.isDirectory() ? dirSize(q) : (statSync(q).size || 0); } } catch {} return n; };
+const pushRes = () => {
+  let disk = null; try { const f = statfsSync(DATA); disk = { total: f.blocks * f.bsize, free: f.bavail * f.bsize }; } catch {}
+  const set = { rss: rssOf(child.pid) + rssOf(process.pid), memTotal: os.totalmem(), memFree: os.freemem(), load: os.loadavg()[0], cpus: os.cpus().length, up: Math.round(process.uptime()), data: dirSize(DATA), disk };
+  fetch(`http://127.0.0.1:${PORT}/host/res`, { method: 'POST', headers: { authorization: 'Bearer ' + hostKey, 'content-type': 'application/json' }, body: JSON.stringify({ set }) }).catch(() => {});
+};
+setTimeout(pushRes, 15000); setInterval(pushRes, 60000);

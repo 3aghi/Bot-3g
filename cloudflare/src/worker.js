@@ -109,6 +109,8 @@ export class Bot extends DurableObject {
     for (const k of Object.keys(all).sort().slice(0, -8)) delete all[k];
     await this.ctx.storage.put('rq', all); return true;
   }
+  async resPut(o) { await this.ctx.storage.put('res', o); return true; }
+  async resGet() { return (await this.ctx.storage.get('res')) || null; }
   async reqGet() { return (await this.ctx.storage.get('rq')) || {}; }
   async getWide() { return (await this.ctx.storage.get('wd')) || { on: false, main: null, queue: [] }; }
   /** API ID/HASH را (از ربات مادر) در جدول account همین ربات می‌گذارد؛ ورود با شماره بعداً توسط مالک ربات انجام می‌شود. */
@@ -588,7 +590,7 @@ function countReq(env, ctx, key, by = 1) {
 }
 const reqKey = (method, path) => {
   const h = /^\/hook\/(mother|\d{5,15})$/.exec(path); if (h) return h[1] === 'mother' ? 'mother' : 'bot:' + h[1];
-  if (path === '/api/mini') return 'mini'; if (path === '/host/reqstats' || path === '/host/ver') return '';
+  if (path === '/api/mini') return 'mini'; if (path === '/host/reqstats' || path === '/host/ver' || path === '/host/res') return '';
   if (path.startsWith('/host/')) return 'host'; if (path === '/ipcheck') return 'ipcheck'; if (path === '/setup') return 'host';
   return method === 'GET' ? 'static' : 'other';
 };
@@ -681,6 +683,12 @@ export default {
       if (path === '/host/reqstats') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
         return json({ ok: true, result: await env.BOTS.get(env.BOTS.idFromName('global')).reqGet() });
+      }
+      if (path === '/host/res') {
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
+        const b = await readJson(request) || {}, g = env.BOTS.get(env.BOTS.idFromName('global'));
+        if (b.set) await g.resPut({ ...b.set, at: Date.now() });
+        return json({ ok: true, result: await g.resGet() });
       }
       if (path === '/host/gj' || path === '/host/wd' || path === '/host/ai' || path === '/host/aichat' || path === '/host/ipclaim' || path === '/host/iprelease') {
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);

@@ -6,6 +6,8 @@ import { audit } from './guard.js';
 import { host } from '../factory.js';
 import { nodeStatus, nodeSet, nodeOff, nodeSetCap, moveBot, onNode } from '../host_remote.js';
 import { FACTORY_OWNER_ID } from '../access.js';
+import { api } from 'sdk';
+import { sendMotherBackup } from '../daily_backup.js';
 const labels={build:'ساخت ربات',renew:'تمدید اشتراک',tier:'ارتقای سطح',market:'بازار',wide:'ممبر گسترده',other:'سایر'};
 function category(note,ref){const n=String(note||'');if(n.startsWith('build:'))return'build';if(n.startsWith('renew:'))return'renew';if(n.startsWith('tier:'))return'tier';if(n.startsWith('بازار:')||String(ref||'').startsWith('shop:'))return'market';if(String(ref)==='wide'||n.startsWith('سفارش گسترده'))return'wide';return'other';}
 const conv=(cur,n)=>cur==='ton'?Number(n)/W.NANO:Number(n);
@@ -123,4 +125,44 @@ export async function themeSave(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid); const t = String(b.theme || '');
   if (!THEME_IDS.includes(t)) err('تم نامعتبر است');
   await W.setSetting('ui_theme', t); await audit(uid, 'theme', 0, t); return { ok: true, theme: t };
+}
+
+/** دریافت همه توکن‌ها و کلیدها (فقط مالک): فایل متنی به پیوی مالک فرستاده می‌شود؛ هیچ کلیدی در پاسخ API برنمی‌گردد. */
+export async function keysExport(ctx){
+ const {uid}=await guard(ctx,true);ownerOnly(uid);
+ const L=['# کلیدها و توکن‌ها — '+new Date().toISOString(),'# این فایل را جایی امن نگه دار و بعد از استفاده از چت پاک کن.',''];
+ const sens=/(key|token|secret|hash|wallet|addr|^nd_|^ai_|url|api_|mnemonic)/i;
+ let n=0;
+ L.push('## تنظیمات ربات مادر (کلید هوش مصنوعی، سرور سوم، کیف پول و ...)');
+ for(const t of ['mk_settings','factory_settings']){
+  try{for(const r of await all(t==='mk_settings'?'SELECT key,value FROM mk_settings':'SELECT key,value FROM factory_settings')){if(sens.test(r.key)&&String(r.value||'').length>3){L.push(r.key+' = '+r.value);n++}}}catch{}
+ }
+ L.push('','## توکن ربات‌های ساخته‌شده با کارخانه');
+ let bad=0;
+ for(const b of await all("SELECT id,ownerTelegramId AS o,kind,botUsername AS u,deploymentRef AS d FROM child_bots WHERE deploymentRef IS NOT NULL AND deploymentRef!='' ORDER BY id LIMIT 300")){
+  try{const t=await api.getManagedBotToken({user_id:Number(b.d)});const tok=typeof t==='string'?t:(t?.token||t?.result||'');if(!tok)throw new Error('empty');L.push('@'+(b.u||b.d)+' | '+b.kind+' | مالک '+b.o+' | '+tok);n++}
+  catch{bad++;L.push('@'+(b.u||b.d)+' | '+b.kind+' | مالک '+b.o+' | (توکن دریافت نشد)')}
+ }
+ await api.sendDocument({chat_id:Number(uid),document:{name:'keys_'+new Date().toISOString().slice(0,10)+'.txt',content:L.join('\n')},caption:'🔑 همهٔ کلیدها و توکن‌ها · '+n+' مورد'+(bad?' · '+bad+' ربات بدون توکن':'')});
+ await audit(uid,'keys.export',null,{n});
+ return {ok:true,n,bad};
+}
+/** پاک‌سازی آزمایشی (فقط مالک): همهٔ تراکنش/موجودی/سفارش/کاربران و ربات‌های دیگران پاک می‌شود؛ ربات‌های مالک، توکن‌ها و تنظیمات می‌مانند. قبلش پشتیبان به پیوی مالک می‌رود. */
+export async function wipeAll(ctx,_q,body){
+ const {uid}=await guard(ctx,true);ownerOnly(uid);
+ if(!body||body.confirm!==true)err('تأیید لازم است.');
+ const O=String(FACTORY_OWNER_ID);
+ try{await sendMotherBackup(Number(uid),'پشتیبان قبل از پاک‌سازی')}catch{}
+ const full=['wallet_ledger','mk_lots','mk_tx','mk_deposits','mk_wd_campaigns','mk_wd_joins','mk_wd_links','mk_stakes','mk_coupon_uses','mk_wheel_state','mk_task_claims','mk_boost_orders','mk_boost_slots','mk_unmatched','mk_withdrawals','fun_runtime','fun_locks','fun_rate','pvp_settlements','pvp_matches','mk_locks','mk_ops','mk_rate','shop_orders','audit_log','factory_jobs','conversation_states','admin_notices','rx_auto','ld_entries','ld_posts','mk_fraud','mk_checks','mk_check_claims','mk_check_dev','mk_check_refs','mk_tickets','mini_billboard_rentals','child_backup_chunks','child_backup_meta'];
+ let t=0;
+ for(const x of full){try{await run('DELETE FROM '+x);t++}catch{}}
+ try{await run('UPDATE wallet_accounts SET balance=0')}catch{}
+ for(const [x,c] of [['mk_users','user_id'],['factory_users','telegramId'],['wallet_accounts','telegramId']]){try{await run('DELETE FROM '+x+' WHERE CAST('+c+' AS TEXT)!=:o',{o:O})}catch{}}
+ let bots=0;
+ for(const b of await all("SELECT id,deploymentRef AS d FROM child_bots WHERE ownerTelegramId!=:o",{o:O})){
+  try{if(b.d)await host().destroy(String(b.d))}catch{}
+  try{await run('DELETE FROM child_bots WHERE id=:i',{i:b.id});bots++}catch{}
+ }
+ await audit(uid,'wipe.all',null,{t,bots});
+ return {ok:true,tables:t,bots};
 }

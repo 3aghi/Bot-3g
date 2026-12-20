@@ -220,10 +220,10 @@ async function stableMove() {
 }
 export async function nodeStatus() {
   const n = await nodeCfg(); const st = await cfToday();
-  let up = null; if (n) { try { await call('reqstats', {}, n); up = true; } catch { up = false; } }
+  let up = null, res = null, nodeToday = 0; if (n) { try { const rq = (await call('reqstats', {}, n)) || {}; up = true; nodeToday = Object.values(rq[new Date().toISOString().slice(0, 10)] || {}).reduce((a, b) => a + (Number(b) || 0), 0); res = await call('res', {}, n).catch(() => null); } catch { up = false; } }
   const tot = Number((await get("SELECT COUNT(*) AS c FROM child_bots WHERE deploymentRef IS NOT NULL AND deploymentRef!=''"))?.c || 0);
   const cnt = Number((await get("SELECT COUNT(*) AS c FROM child_bots b JOIN mk_settings s ON s.key='nd:'||b.deploymentRef WHERE s.value='1'"))?.c || 0);
-  return { configured: Boolean(n), url: n?.url || '', up, fresh: n ? await nodeFresh() : false, bots: cnt, total: tot, cf: Math.max(0, tot - cnt), cfToday: st.n, cap: await nodeCap(), max: await nodeMax(), stableH: Math.floor(((await stableSince()) ? Date.now() - (await stableSince()) : 0) / 3600000) };
+  return { configured: Boolean(n), url: n?.url || '', up, fresh: n ? await nodeFresh() : false, bots: cnt, total: tot, cf: Math.max(0, tot - cnt), cfToday: st.n, nodeToday, res, cap: await nodeCap(), max: await nodeMax(), stableH: Math.floor(((await stableSince()) ? Date.now() - (await stableSince()) : 0) / 3600000) };
 }
 export async function nodeSet(url, key) { if (!/^https:\/\/[^\s]+$/.test(url) || String(key || '').length < 16) throw new Error('فرمت: /node set https://آدرس کلید'); await S.set('nd_url', url); await S.set('nd_key', key); nodeReset(); }
 export async function nodeOff() { await S.del('nd_url'); await S.del('nd_key'); nodeReset(); }
