@@ -4,9 +4,10 @@ import { rmSync, existsSync } from 'node:fs';
 const { openDb, db, calls, setApi } = await import('./mock-sdk.mjs');
 const ddl = [
   `CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+  `CREATE TABLE invites(invitee INTEGER PRIMARY KEY, inviter INTEGER NOT NULL, code TEXT NOT NULL, ts INTEGER NOT NULL)`,
   `CREATE TABLE kv(k TEXT PRIMARY KEY, v TEXT NOT NULL, until INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE admins(user_id INTEGER PRIMARY KEY, perms TEXT NOT NULL DEFAULT '', added_at INTEGER NOT NULL)`,
-  `CREATE TABLE links(code TEXT PRIMARY KEY, creator_id INTEGER NOT NULL, created_at INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '', paused INTEGER NOT NULL DEFAULT 0, pass TEXT NOT NULL DEFAULT '', expires_at INTEGER NOT NULL DEFAULT 0, max_opens INTEGER NOT NULL DEFAULT 0, protect INTEGER NOT NULL DEFAULT -1, autodel INTEGER NOT NULL DEFAULT -1)`,
+  `CREATE TABLE links(code TEXT PRIMARY KEY, creator_id INTEGER NOT NULL, created_at INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '', paused INTEGER NOT NULL DEFAULT 0, pass TEXT NOT NULL DEFAULT '', expires_at INTEGER NOT NULL DEFAULT 0, max_opens INTEGER NOT NULL DEFAULT 0, protect INTEGER NOT NULL DEFAULT -1, autodel INTEGER NOT NULL DEFAULT -1, invites INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE opens_day(day TEXT PRIMARY KEY, n INTEGER NOT NULL DEFAULT 0, users INTEGER NOT NULL DEFAULT 0)`,
   `CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, pos INTEGER NOT NULL, kind TEXT NOT NULL, file_id TEXT, body TEXT NOT NULL DEFAULT '', ents TEXT NOT NULL DEFAULT '[]')`,
   `CREATE TABLE draft_items(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, mid INTEGER NOT NULL, kind TEXT NOT NULL, file_id TEXT, body TEXT NOT NULL DEFAULT '', ents TEXT NOT NULL DEFAULT '[]', ts INTEGER NOT NULL DEFAULT 0)`,
@@ -161,5 +162,26 @@ ok('خطای ارسال تلگرام باعث کرش نمی‌شود');
   assert.equal(c4.find(x => x.m === 'sendVideo').p.caption, 'کپشن\n\nمنبع: @chan');
   assert.ok(c4.some(x => x.m === 'sendMessage' && /بفرست برای رفیقت/.test(x.p.text)));
   console.log('ok source+timer');
+}
+{
+  // شرط دعوت
+  await db.run("INSERT INTO links(code,creator_id,created_at,invites) VALUES('INV00001',:o,1,2)", { ':o': OWN });
+  await db.run("INSERT INTO items(code,pos,kind,file_id,body) VALUES('INV00001',0,'video','V7','x')");
+  take(); await U.onMessage(msg(181, { text: '/start INV00001' })); let c5 = take();
+  assert.ok(c5.some(x => x.m === 'sendMessage' && /0\/2/.test(x.p.text)) && !c5.some(x => x.m === 'sendVideo'), 'بدون دعوت فایل داده نمی‌شود');
+  await U.onMessage(msg(182, { text: '/start r181_INV00001' })); c5 = take();
+  assert.ok(c5.some(x => x.m === 'sendMessage' && String(x.p.chat_id) === '181' && /1\/2/.test(x.p.text)), 'خبر دعوت به دعوت‌کننده');
+  await U.onMessage(msg(182, { text: '/start r181_INV00001' })); take(); // دوباره: حساب نمی‌شود
+  await U.onMessage(msg(181, { text: '/start r181_INV00001' })); take(); // خودش: حساب نمی‌شود
+  await U.onMessage(msg(183, { text: '/start r181_INV00001' })); c5 = take();
+  assert.ok(c5.some(x => String(x.p.chat_id) === '181' && /کامل شد/.test(x.p.text || '')));
+  await U.onMessage(msg(181, { text: '/start INV00001' })); c5 = take();
+  assert.ok(c5.some(x => x.m === 'sendVideo'), 'بعد از ۲ دعوت فایل می‌آید');
+  // کسی که قبلاً استارت زده شمرده نمی‌شود
+  await db.run("INSERT INTO links(code,creator_id,created_at,invites) VALUES('INV00002',:o,1,1)", { ':o': OWN });
+  await db.run("INSERT INTO items(code,pos,kind,file_id,body) VALUES('INV00002',0,'video','V8','x')");
+  await U.onMessage(msg(182, { text: '/start r184_INV00002' })); take();
+  assert.equal((await db.get("SELECT COUNT(*) n FROM invites WHERE inviter=184")).n, 0);
+  console.log('ok invite gate');
 }
 console.log(`\n${pass} آزمون آپلودر سبز`);

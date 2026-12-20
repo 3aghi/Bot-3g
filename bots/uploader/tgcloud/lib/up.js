@@ -129,6 +129,14 @@ export async function deliver(uid, chat_id, code) {
   const u0 = await get('SELECT banned FROM users WHERE user_id=:u', { u: uid });
   if (u0?.banned) return send(chat_id, '🚫 دسترسی شما مسدود شده است.');
   const prob = linkProblem(lk); if (prob) return send(chat_id, prob);
+  if (lk.invites > 0 && lk.creator_id !== uid && !(await isStaff(uid))) {
+    const have = (await get('SELECT COUNT(*) AS n FROM invites WHERE inviter=:u AND code=:c', { u: uid, c: code })).n;
+    if (have < lk.invites) {
+      const mine = `https://t.me/${await botUsername()}?start=r${uid}_${code}`;
+      return send(chat_id, panel('👥 برای دریافت باید دوستانت را دعوت کنی', [`این فایل بعد از دعوت <b>${lk.invites}</b> نفر باز می‌شود.`, `✅ دعوت‌های تو تا الان: <b>${have}/${lk.invites}</b>`, '', '🔗 لینک اختصاصی تو (برای دوستانت بفرست):', `<code>${esc(mine)}</code>`], 'هر کس که برای اولین بار با لینک تو وارد ربات شود حساب می‌شود (کسی که قبلاً ربات را استارت زده حساب نمی‌شود).'),
+        kb([btn('📤 ارسال برای دوستان', null, 'success', 'https://t.me/share/url?url=' + encodeURIComponent(mine) + '&text=' + encodeURIComponent('🎬 این فایل را از این ربات بگیر'))], [btn('🔄 بررسی دعوت‌ها', `ivc:${code}`, 'primary')]));
+    }
+  }
   if (lk.pass && !(await kvGet(`pwok:${uid}:${code}`))) { await kvSet(`pw:${uid}`, { code, n: 0 }, 600); return send(chat_id, '🔑 این لینک رمز دارد. رمز را بفرستید (لغو: /cancel):'); }
   const protect = lk.protect >= 0 ? !!lk.protect : await F('protect'), ids = [];
   const src = (await S('src_ch')).trim(), tmsg = (await S('timer_txt')).trim() || DEF.timer_txt;
@@ -161,9 +169,10 @@ export async function linkDetail(code) {
   const n = (await get('SELECT COUNT(*) AS n FROM items WHERE code=:c', { c: code })).n, link = `https://t.me/${await botUsername()}?start=${code}`;
   const left = l.expires_at - now(), exp = l.expires_at ? (left > 0 ? (left >= 7200 ? `${Math.round(left / 3600)} ساعت دیگر` : `${Math.max(1, Math.round(left / 60))} دقیقه دیگر`) : 'منقضی شد') : 'ندارد';
   const text = panel(`🔗 ${esc(l.title || code)}`, [`<code>${esc(link)}</code>`, `📦 ${n} آیتم · 👁 ${l.opens}${l.max_opens ? ' / ' + l.max_opens : ''}`, `وضعیت: <b>${l.paused ? '⏸ غیرفعال' : '▶️ فعال'}</b>`, `⌛ انقضا: <b>${exp}</b>`,
-    `🔑 رمز: <b>${l.pass ? 'دارد' : 'ندارد'}</b>`, `🔒 محافظت: <b>${l.protect < 0 ? 'طبق تنظیمات' : l.protect ? 'روشن' : 'خاموش'}</b>`, `⏱ حذف خودکار: <b>${l.autodel < 0 ? 'طبق تنظیمات' : l.autodel ? fmtSec(l.autodel) : 'خاموش'}</b>`]);
+    `🔑 رمز: <b>${l.pass ? 'دارد' : 'ندارد'}</b>`, `🔒 محافظت: <b>${l.protect < 0 ? 'طبق تنظیمات' : l.protect ? 'روشن' : 'خاموش'}</b>`, `👥 شرط دعوت: <b>${l.invites ? l.invites + ' نفر' : 'ندارد'}</b>`, `⏱ حذف خودکار: <b>${l.autodel < 0 ? 'طبق تنظیمات' : l.autodel ? fmtSec(l.autodel) : 'خاموش'}</b>`]);
   return [text, kb([btn(l.paused ? '▶️ فعال کن' : '⏸ غیرفعال کن', `lp:${code}`, l.paused ? 'success' : ''), btn('✏️ عنوان', `lt:${code}`)],
     [btn('🔑 رمز', `lw:${code}`), btn('🔒 محافظت', `lr:${code}`), btn('⏱ حذف خودکار', `la:${code}`)],
+    [btn('👥 شرط دعوت', `li:${code}`)],
     HOURS.map(([h, t]) => btn(t, `le:${code}:${h}`)).slice(0, 3), HOURS.map(([h, t]) => btn(t, `le:${code}:${h}`)).slice(3),
     MAXES.slice(0, 3).map(m => btn(m ? `👁 سقف ${m}` : '👁 بی‌سقف', `lm:${code}:${m}`)), MAXES.slice(3).map(m => btn(`👁 سقف ${m}`, `lm:${code}:${m}`)),
     [btn('➕ افزودن آیتم', `lx:${code}`, 'success'), btn('📤 اشتراک', null, 'success', 'https://t.me/share/url?url=' + encodeURIComponent(link))],
@@ -224,7 +233,8 @@ export async function linksPanel(page, uid) {
   const nav = [page > 0 ? btn('◀️', `ln:${page - 1}`) : null, (page + 1) * 8 < total ? btn('▶️', `ln:${page + 1}`) : null].filter(Boolean);
   return [panel(`🔗 لینک‌ها (${total})`, lines.length ? lines : ['لینکی نیست.']), kb(...rows_.map(r => [btn(`🔧 ${r.title || r.code}`.slice(0, 40), `lk:${r.code}`)]), nav, [btn('🔙 پنل', 'pn', 'danger')])];
 }
-const draftView = n => [panel('📥 پیش‌نویس', [`<b>${n}</b> پیام اضافه شد.`], 'پیام‌های بیشتری بفرستید یا لینک را بسازید.'), kb([btn('🔗 ساخت لینک', 'mk', 'success'), btn('🗑 لغو', 'cl', 'danger')])];
+const draftView = (n, inv = 0) => [panel('📥 پیش‌نویس', [`<b>${n}</b> پیام اضافه شد.`, `👥 شرط دعوت: <b>${inv ? inv + ' نفر' : 'ندارد'}</b>`], 'پیام‌های بیشتری بفرستید یا لینک را بسازید. «شرط دعوت» یعنی کاربر باید این تعداد دوست جدید (که قبلاً ربات را استارت نزده‌اند) بیاورد تا فایل را بگیرد.'), kb([btn(`👥 شرط دعوت: ${inv ? inv + ' نفر' : 'ندارد'}`, 'iv')], [btn('🔗 ساخت لینک', 'mk', 'success'), btn('🗑 لغو', 'cl', 'danger')])];
+const draftViewFull = async (uid, n) => draftView(n, Number(await kvGet(`inv:${uid}`)) || 0);
 
 const txt_eq = (a, b2) => String(a).trim() === String(b2).trim();
 /** ارسال همگانی به کاربران ربات (دسته‌ای؛ ادامه با tick). برمی‌گرداند آیا کار باقی است. */
@@ -243,8 +253,20 @@ export async function onMessage(m) {
   await sweep();
   const text = m.text || '', cmd = text.startsWith('/') ? text.split(/\s+/)[0].split('@')[0] : '';
   if (cmd === '/start') {
+    const known = await get('SELECT 1 AS x FROM users WHERE user_id=:u', { u: uid });
     await userTouch(uid);
-    const arg = text.split(/\s+/)[1];
+    let arg = text.split(/\s+/)[1];
+    const rm = /^r(\d{3,15})_([A-Za-z0-9]{8})$/.exec(arg || '');
+    if (rm) {
+      arg = rm[2]; const inviter = Number(rm[1]);
+      if (!known && inviter !== uid && (await get('SELECT 1 AS x FROM links WHERE code=:c AND invites>0', { c: arg }))) {
+        const ins = await all('INSERT OR IGNORE INTO invites(invitee,inviter,code,ts) VALUES(:i,:r,:c,:t) RETURNING invitee', { i: uid, r: inviter, c: arg, t: now() });
+        if (ins.length) {
+          const need = (await get('SELECT invites FROM links WHERE code=:c', { c: arg })).invites, have = (await get('SELECT COUNT(*) AS n FROM invites WHERE inviter=:u AND code=:c', { u: inviter, c: arg })).n;
+          await send(inviter, have >= need ? '🎉 دعوت‌هایت کامل شد! حالا لینک فایل را دوباره باز کن یا «🔄 بررسی دعوت‌ها» را بزن.' : `✅ یک نفر با لینک تو وارد شد (${have}/${need}).`);
+        }
+      }
+    }
     if (arg) return openLink(uid, chat, arg.slice(0, 24));
     if (await isStaff(uid)) { const [t, k] = await homePanel(uid); return send(chat, t, k); }
     return send(chat, esc(await S('welcome')));
@@ -275,7 +297,7 @@ export async function onMessage(m) {
   if (n0 >= MAX_ITEMS) return send(chat, `⚠️ حداکثر ${MAX_ITEMS} پیام در یک لینک.`);
   await run('INSERT INTO draft_items(user_id,mid,kind,file_id,body,ents,ts) VALUES(:u,:m,:k,:f,:b,:e,:ts)', { ts: now(), u: uid, m: m.message_id, k: it.kind, f: it.file_id, b: it.body, e: JSON.stringify(it.ents) });
   const n = (await get('SELECT COUNT(*) AS n FROM draft_items WHERE user_id=:u', { u: uid })).n;
-  const [t, k] = draftView(n), dm = await kvGet(`dmsg:${uid}`);
+  const [t, k] = await draftViewFull(uid, n), dm = await kvGet(`dmsg:${uid}`);
   if (dm) { const r = await tg('editMessageText', { chat_id: chat, message_id: dm.id, text: t, parse_mode: 'HTML', reply_markup: k }); if (r.ok || /not modified/i.test(r.err || '')) return; }
   const r = await send(chat, t, k);
   if (r.ok) await kvSet(`dmsg:${uid}`, { id: r.r.message_id }, 1800);
@@ -357,6 +379,8 @@ export async function onCallback(c) {
     await answer(c, '✅');
     return openLink(uid, chat, code, c);
   }
+  if (d.startsWith('ivc:')) { await answer(c); return openLink(uid, chat, d.slice(4, 12)); }
+  if (d === 'iv') { const seq = [0, 1, 2, 3, 5, 10, 20], cur = Number(await kvGet(`inv:${uid}`)) || 0; await kvSet(`inv:${uid}`, seq[(seq.indexOf(cur) + 1) % seq.length], 86400); await answer(c); const n = (await get('SELECT COUNT(*) AS n FROM draft_items WHERE user_id=:u', { u: uid })).n; return show(...(await draftViewFull(uid, n))); }
   if (d === 'noop') return answer(c, 'همین‌جا فایل یا متن را بفرستید 👇', true);
   if (!(await isStaff(uid))) return answer(c, 'دسترسی ندارید.', true);
   const p = await permsOf(uid);
@@ -374,9 +398,9 @@ export async function onCallback(c) {
     const code = randomChars('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', 8);
     try {
       for (let i = 0; i < rows.length; i++) await run('INSERT INTO items(code,pos,kind,file_id,body,ents) VALUES(:c,:p,:k,:f,:b,:e)', { c: code, p: i, k: rows[i].kind, f: rows[i].file_id, b: rows[i].body, e: rows[i].ents });
-      await run('INSERT INTO links(code,creator_id,created_at) VALUES(:c,:u,:t)', { c: code, u: uid, t: now() });
+      await run('INSERT INTO links(code,creator_id,created_at,invites) VALUES(:c,:u,:t,:v)', { c: code, u: uid, t: now(), v: Number(await kvGet(`inv:${uid}`)) || 0 });
     } catch (e) { await run('DELETE FROM items WHERE code=:c', { c: code }); throw e; }
-    await run('DELETE FROM draft_items WHERE user_id=:u', { u: uid }); await kvDel(`dmsg:${uid}`);
+    await run('DELETE FROM draft_items WHERE user_id=:u', { u: uid }); await kvDel(`dmsg:${uid}`); await kvDel(`inv:${uid}`);
     const link = `https://t.me/${await botUsername()}?start=${code}`;
     await answer(c, '✅ ساخته شد');
     return show(panel('🔗 لینک آماده شد', [`<code>${esc(link)}</code>`, `📦 ${rows.length} آیتم`], 'هر کس این لینک را باز کند همین محتوا را می‌گیرد.'),
@@ -394,13 +418,14 @@ export async function onCallback(c) {
       '', '🏆 <b>پربازدیدترین لینک‌ها</b>:', ...(await all('SELECT code,title,opens FROM links ORDER BY opens DESC LIMIT 5')).map(r => `• ${esc(r.title || r.code)} → ${r.opens}`)]), kb([btn('🔙 پنل', 'pn', 'danger')]));
   }
   if (d.startsWith('ln:')) { if (!p.has('links')) return answer(c, 'دسترسی ندارید.', true); await answer(c); return show(...(await linksPanel(Number(d.slice(3)) || 0, uid))); }
-  if (/^(lk|lp|lt|lw|lr|la|le|lm|lx|ldc|ldy):/.test(d)) {
+  if (/^(lk|lp|lt|lw|lr|la|le|lm|lx|ldc|ldy|li):/.test(d)) {
     if (!p.has('links')) return answer(c, 'دسترسی ندارید.', true);
     const [k, code, v] = d.split(':'), l = await get('SELECT * FROM links WHERE code=:c', { c: code });
     if (!l) { await answer(c, 'لینک پیدا نشد', true); return show(...(await linksPanel(0, uid))); }
     if (k === 'lp') await run('UPDATE links SET paused=1-paused WHERE code=:c', { c: code });
     else if (k === 'le' && HOURS.some(h => String(h[0]) === v)) await run('UPDATE links SET expires_at=:e WHERE code=:c', { c: code, e: Number(v) ? now() + Number(v) * 3600 : 0 });
     else if (k === 'lm' && MAXES.includes(Number(v))) await run('UPDATE links SET max_opens=:m WHERE code=:c', { c: code, m: Number(v) });
+    else if (k === 'li') { const seq = [0, 1, 2, 3, 5, 10, 20], i = seq.indexOf(l.invites); await run('UPDATE links SET invites=:a WHERE code=:c', { c: code, a: seq[(i + 1) % seq.length] }); }
     else if (k === 'lr') await run('UPDATE links SET protect=:p WHERE code=:c', { c: code, p: l.protect < 0 ? 1 : l.protect === 1 ? 0 : -1 });
     else if (k === 'la') { const seq = [-1, 0, 30, 60, 300, 600, 1800], i = seq.indexOf(l.autodel); await run('UPDATE links SET autodel=:a WHERE code=:c', { c: code, a: seq[(i + 1) % seq.length] }); }
     else if (k === 'lt' || k === 'lw') {
