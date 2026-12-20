@@ -101,8 +101,8 @@ const HELP = ['<b>🤖 راهنمای ربات سخنگو</b>', '', 'ربات ر
 const homeKb = async uid => { const me = await botUsername(); return kb([B('➕ افزودن به گروه', '', 'success', `https://t.me/${me}?startgroup=true`)], [B('👥 گروه‌های من', 'm:gs'), B('📖 راهنما', 'm:help')], ...(await OW.isMgr(uid) ? [[B('👑 پنل مالک', 'o:home', 'success')]] : [])); };
 
 // ── پنل گروه ──
-const LV = [[10, 'کم'], [25, 'متوسط'], [50, 'زیاد']], TG = [[0, 'خاموش'], [15, '۱۵ دقیقه'], [30, '۳۰ دقیقه'], [60, '۱ ساعت'], [180, '۳ ساعت'], [720, '۱۲ ساعت']];
-const tagMin = async g => { const v = await getS(`g${g.chat_id}:tagm`, ''); return v !== '' ? Number(v) : g.tag_h * 60; };
+const LV = [[10, 'کم'], [25, 'متوسط'], [50, 'زیاد']], TG = [[0, 'خاموش'], [10, '۱۰ دقیقه'], [15, '۱۵ دقیقه'], [30, '۳۰ دقیقه'], [60, '۱ ساعت'], [180, '۳ ساعت'], [720, '۱۲ ساعت']];
+const tagMin = async g => { const v = await getS(`g${g.chat_id}:tagm`, ''); return v !== '' ? Number(v) : await OW.defTagMin(); };
 export async function groupPanel(chat, rl, note = null) {
   const g = await grp(chat), tm = await tagMin(g), on = v => (v ? '🟢 روشن' : '🔴 خاموش');
   const can = canEdit(rl, g);
@@ -116,6 +116,7 @@ export async function groupPanel(chat, rl, note = null) {
   return [panel('⚙️ پنل ربات سخنگو', lines), kb([B(g.enabled ? '🔴 خاموش کردن' : '🟢 روشن کردن', `g:${c}:on`, g.enabled ? 'danger' : 'success')],
     LV.map(([v, l]) => B(`${g.lvl === v ? '✅ ' : ''}${l}`, `g:${c}:lv:${v}`)), TG.map(([v, l]) => B(`${tm === v ? '✅ ' : ''}${l}`, `g:${c}:tg:${v}`)),
     [B(`😂 جوک و داستان: ${g.jokes ? 'روشن' : 'خاموش'}`, `g:${c}:jk`), B(`🎮 بازی‌ها: ${g.games ? 'روشن' : 'خاموش'}`, `g:${c}:gm`)],
+    [B('✏️ فاصلهٔ تگ خودکار: دستی (دقیقه)', `g:${c}:tgi`)],
     [B(`🧠 یادگیری: ${g.learn ? 'روشن' : 'خاموش'}`, `g:${c}:ln`), ...(rl === 'creator' ? [B(`🛡 ادمین‌ها: ${g.adm_ok ? 'مجاز' : 'ممنوع'}`, `g:${c}:ao`)] : [])], [B('🎛 شخصی‌سازی بیشتر (خوشامد، جوین اجباری، ۱۸+)', `g:${c}:x`)])];
 }
 async function groupCb(q, chat, act, arg) {
@@ -130,6 +131,7 @@ async function groupCb(q, chat, act, arg) {
   if (act === 'on') await set('enabled', g.enabled ? 0 : 1);
   else if (act === 'lv' && LV.some(x => x[0] === Number(arg))) await set('lvl', Number(arg));
   else if (act === 'tg' && TG.some(x => x[0] === Number(arg))) { await putS(`g${chat}:tagm`, String(Number(arg))); await set('tag_h', Math.ceil(Number(arg) / 60)); }
+  else if (act === 'tgi') { await kvSet(`tgi:${chat}:${q.from.id}`, 1, 600); return void await answer(q, 'در همین گروه فقط یک عدد بفرست: هر چند دقیقه یک بار یک نفر تگ شود (۵ تا ۱۴۴۰؛ صفر = خاموش).', true); }
   else if (act === 'jk') await set('jokes', g.jokes ? 0 : 1);
   else if (act === 'gm') await set('games', g.games ? 0 : 1);
   else if (act === 'ln') await set('learn', g.learn ? 0 : 1);
@@ -190,6 +192,7 @@ export async function onMessage(m) {
   if ((await getS('mig_on1', '')) !== '1') { await run('UPDATE groups SET enabled=1'); await putS('mig_on1', '1'); } // نسخهٔ اول گروه‌ها را خاموش می‌ساخت
   let g = await grp(chat, m.chat.title, uid);
   const k = cmdOf(text);
+  if (/^\d{1,4}$/.test(k) && await kvGet(`tgi:${chat}:${uid}`)) { await kvDel(`tgi:${chat}:${uid}`); const n = Number(k); if (canEdit(await role(chat, uid), g) && (n === 0 || (n >= 5 && n <= 1440))) { await putS(`g${chat}:tagm`, String(n)); return void await say(m, n ? `✅ از این پس هر ${n} دقیقه یک نفر تگ می‌شود.` : '✅ تگ خودکار خاموش شد.'); } return void await say(m, '❌ عدد باید بین ۵ تا ۱۴۴۰ (یا ۰) باشد.'); }
   if (await kvGet(`gst:${chat}:${uid}`)) { if (await X.groupText(m, await role(chat, uid))) return; }
   if (k === 'افزودن مدیر' || k === 'حذف مدیر') { if (await X.groupCmd(m, await role(chat, uid))) return; }
   if (k === 'panel' || k === 'پنل') { const rl = await role(chat, uid); if (!rl) return; const [tx, kk] = await groupPanel(chat, rl); await send(chat, tx, kk); return; }
@@ -199,7 +202,8 @@ export async function onMessage(m) {
   if (!(await X.joined(chat, uid)) && !(await role(chat, uid))) return void await X.joinNotice(m);
   const sn = await get('SELECT last FROM seen WHERE k=:k', { k: `${chat}:${uid}` });
   if (!sn) await run('INSERT INTO seen(k,chat_id,user_id,name,last) VALUES(:k,:c,:u,:n,:t) ON CONFLICT(k) DO NOTHING', { k: `${chat}:${uid}`, c: chat, u: uid, n: nameOf(m.from).slice(0, 40), t });
-  else if (t - sn.last > 300) await run('UPDATE seen SET last=:t,name=:n WHERE k=:k', { t, n: nameOf(m.from).slice(0, 40), k: `${chat}:${uid}` });
+  const rp = m.reply_to_message?.from; if (rp && !rp.is_bot && rp.id !== uid) await run('INSERT INTO seen(k,chat_id,user_id,name,last) VALUES(:k,:c,:u,:n,:t) ON CONFLICT(k) DO NOTHING', { k: `${chat}:${rp.id}`, c: chat, u: rp.id, n: nameOf(rp).slice(0, 40), t });
+  if (sn && t - sn.last > 300) await run('UPDATE seen SET last=:t,name=:n WHERE k=:k', { t, n: nameOf(m.from).slice(0, 40), k: `${chat}:${uid}` });
   // دستورها
   if (k === 'راهنما' || k === 'help') return void await say(m, HELP);
   if (g.jokes && k === 'جوک') return void await (await OW.bump('cmd'), say(m, '😂 ' + pick(await OW.pool('joke', [...JOKES, ...JOKES2]))));
@@ -233,12 +237,12 @@ export async function onCallback(q) {
   if (p === 'o') return ownerCb(q, a, b, c);
   if (p === 't') {
     if (!q.message) return void await answer(q);
-    const g = await grp(q.message.chat.id); if (!g.enabled || !g.games) return void await answer(q, 'بازی‌ها خاموش است.', true);
+    const g = await grp(q.message.chat.id); if (!g.enabled || (!g.games && a !== 'mt')) return void await answer(q, g.enabled ? 'بازی‌ها خاموش است.' : 'ربات در این گروه خاموش است.', true);
     if (a === 'mt') {
       const n = Number(b), ch = q.message.chat.id; if (![10, 50, 100, 500].includes(n)) return void await answer(q);
       if (!(await role(ch, uid))) return void await answer(q, 'فقط ادمین‌های گروه می‌توانند تگ گروهی بزنند.', true);
       if (await kvGet(`mt:${ch}`)) return void await answer(q, 'چند دقیقه صبر کن؛ تگ گروهی پشت‌سرهم ممنوع است.', true);
-      await kvSet(`mt:${ch}`, 1, 180); await answer(q, '🏷 در حال تگ…'); const c = await X.massTag(ch, n, await OW.pool('tag', [...TAGS, ...TAGS2])); return void await OW.bump('cmd', c);
+      await kvSet(`mt:${ch}`, 1, 60); await answer(q, '🏷 در حال تگ…'); const c = await X.massTag(ch, n, await OW.pool('tag', [...TAGS, ...TAGS2])); if (!c) await kvDel(`mt:${ch}`); return void await OW.bump('cmd', c);
     }
     if (a === 'rps') { await answer(q); return void await send(q.message.chat.id, `<b>${esc(nameOf(q.from))}</b>\n${X.rpsPlay(b)}`); }
     if (a === 'truth18' || a === 'dare18') {

@@ -154,12 +154,16 @@ export async function groupText(m, rl) {
 export const tagPanelKb = () => kb([B('۱۰ نفر', 't:mt:10', 'success'), B('۵۰ نفر', 't:mt:50', 'success'), B('۱۰۰ نفر', 't:mt:100', 'primary'), B('۵۰۰ نفر', 't:mt:500', 'danger')]);
 /** n عضو فعال اخیر را (در چند پیام) تگ می‌کند؛ پیام اول یک جمله دارد */
 export async function massTag(chat, n, sentences) {
+  const t = Math.floor(Date.now() / 1000);
+  const adm = await tg('getChatAdministrators', { chat_id: chat }); // ادمین‌ها همیشه شناخته‌شده‌اند
+  if (adm.ok) for (const a of Array.isArray(adm.r) ? adm.r : []) if (!a.user.is_bot) await run('INSERT INTO seen(k,chat_id,user_id,name,last) VALUES(:k,:c,:u,:n,:t) ON CONFLICT(k) DO NOTHING', { k: `${chat}:${a.user.id}`, c: chat, u: a.user.id, n: String(a.user.first_name || a.user.username || 'دوست').slice(0, 40), t: t - 86400 });
   const rows = await all('SELECT user_id,name FROM seen WHERE chat_id=:c ORDER BY last DESC LIMIT :n', { c: chat, n });
   if (!rows.length) { await send(chat, 'هنوز کسی را نمی‌شناسم؛ کمی گپ بزنید! 😅'); return 0; }
   for (let i = 0; i < rows.length; i += 40) {
     const part = rows.slice(i, i + 40).map(r => mention(r.user_id, String(r.name || 'دوست').slice(0, 12))).join(' ');
     await send(chat, (i === 0 ? `🏷 ${pick(sentences)}\n\n` : '') + part);
   }
+  if (rows.length < n) await send(chat, `ℹ️ تلگرام لیست اعضا را به ربات نمی‌دهد؛ فقط <b>${rows.length}</b> نفر را می‌شناسم (کسانی که تا حالا در گروه حرف زده‌اند یا ادمین‌اند). هرچه بیشتر گپ بزنند، تگ کامل‌تر می‌شود.`);
   return rows.length;
 }
 // ── بازی‌های بیشتر ──

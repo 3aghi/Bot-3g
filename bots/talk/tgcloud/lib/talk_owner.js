@@ -51,7 +51,8 @@ export async function bump(k) {
   for (const key of [`c:${k}:${day()}`, `c:${k}:all`]) await run("INSERT INTO settings(key,value) VALUES(:k,'1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1", { k: key });
 }
 export async function pool(kind, base) { const r = await all('SELECT text FROM custom WHERE kind=:k ORDER BY id DESC LIMIT 300', { k: kind }); return r.length ? [...base, ...r.map(x => x.text)] : base; }
-export async function defaults() { return { lvl: Number(await getS('def_lvl', '25')) || 25, tag_h: Number(await getS('def_tag', '12')), jokes: Number(await getS('def_jk', '1')), games: Number(await getS('def_gm', '1')), learn: Number(await getS('def_ln', '1')) }; }
+export async function defTagMin() { const v = Number(await getS('def_tagm', '30')); return Number.isFinite(v) && v >= 0 ? v : 30; }
+export async function defaults() { return { lvl: Number(await getS('def_lvl', '25')) || 25, tag_h: await defTagMin(), jokes: Number(await getS('def_jk', '1')), games: Number(await getS('def_gm', '1')), learn: Number(await getS('def_ln', '1')) }; }
 export const startText = async () => (await getS('start_text', '')) || DEFAULT_START;
 export const joinText = async () => (await getS('join_text', '')) || DEFAULT_JOIN;
 export async function notePrivate(m) { await run('INSERT INTO pusers(user_id,name,ts) VALUES(:u,:n,:t) ON CONFLICT(user_id) DO UPDATE SET name=:n', { u: m.from.id, n: String(m.from.first_name || '').slice(0, 40), t: now() }); }
@@ -122,13 +123,13 @@ async function contentKind(k, note = null) {
   kb(rows.map((r, i) => B(`🗑 ${fa(i + 1)}`, `o:cd:${r.id}:${k}`, 'danger')), [B('➕ افزودن', `o:ca:${k}`, 'success')], [B('🔙 برگشت', 'o:ct')])];
 }
 
-const LV = [10, 25, 50], TG = [0, 6, 12, 24];
+const LV = [10, 25, 50], TG = [0, 10, 15, 30, 60, 180, 720];
 async function defView(note = null) {
   const d = await defaults(), on = v => (v ? '🟢 روشن' : '🔴 خاموش');
-  return [panel('⚙️ پیش‌فرض گروه‌های جدید', [...(note ? [note, ''] : []), `🗣 میزان حرف‌زدن: <b>${fa(d.lvl)}٪</b> · 🏷 تگ: <b>${d.tag_h ? fa(d.tag_h) + ' ساعت' : 'خاموش'}</b>`, `😂 جوک: ${on(d.jokes)} · 🎮 بازی: ${on(d.games)} · 🧠 یادگیری: ${on(d.learn)}`, '',
+  return [panel('⚙️ پیش‌فرض گروه‌های جدید', [...(note ? [note, ''] : []), `🗣 میزان حرف‌زدن: <b>${fa(d.lvl)}٪</b> · 🏷 تگ: <b>${d.tag_h ? fa(d.tag_h) + ' دقیقه' : 'خاموش'}</b>`, `😂 جوک: ${on(d.jokes)} · 🎮 بازی: ${on(d.games)} · 🧠 یادگیری: ${on(d.learn)}`, '',
     '<b>راهنمای دکمه‌ها</b>', 'این تنظیم‌ها فقط برای گروه‌هایی است که از این به بعد ربات را اضافه می‌کنند.', '🗣 <b>۱۰٪ / ۲۵٪ / ۵۰٪</b> — چند درصد پیام‌های عادی را جواب بدهد.', '🏷 <b>تگ</b> — هر چند ساعت یک عضو ساکت را تگ کند.',
     '😂🎮🧠 — جوک، بازی و یادگیری از حرف‌های گروه.', '📥 <b>اعمال روی همهٔ گروه‌ها</b> — همین مقدارها را روی گروه‌های فعلی هم می‌نویسد (تنظیم دستی ادمین‌ها پاک می‌شود).']),
-  kb(LV.map(v => B(`${d.lvl === v ? '✅ ' : ''}${fa(v)}٪`, `o:dfs:lvl:${v}`)), TG.map(v => B(`${d.tag_h === v ? '✅ ' : ''}${v ? fa(v) + ' ساعت' : 'تگ خاموش'}`, `o:dfs:tag:${v}`)),
+  kb(LV.map(v => B(`${d.lvl === v ? '✅ ' : ''}${fa(v)}٪`, `o:dfs:lvl:${v}`)), TG.map(v => B(`${d.tag_h === v ? '✅ ' : ''}${v ? fa(v) + ' دقیقه' : 'تگ خاموش'}`, `o:dfs:tag:${v}`)),
     [B(`😂 جوک: ${d.jokes ? 'روشن' : 'خاموش'}`, 'o:dfs:jk'), B(`🎮 بازی: ${d.games ? 'روشن' : 'خاموش'}`, 'o:dfs:gm'), B(`🧠 یادگیری: ${d.learn ? 'روشن' : 'خاموش'}`, 'o:dfs:ln')], [B('📥 اعمال روی همهٔ گروه‌ها', 'o:dfa', 'danger')], [B('🔙 برگشت', 'o:home')])];
 }
 const QP = [['-', 'بدون سکوت'], ['1-7', '۱ تا ۷ صبح (پیش‌فرض)'], ['0-7', '۰ تا ۷ صبح'], ['23-7', '۲۳ تا ۷ صبح'], ['0-9', '۰ تا ۹ صبح']], CS = [4, 8, 15, 30, 60];
@@ -238,7 +239,7 @@ export async function ownerCb(q, a, b, c) {
     case 'cd': await run('DELETE FROM custom WHERE id=:i', { i: n }); return KINDS[c] ? show(contentKind(c, '🗑 حذف شد.')) : undefined;
     case 'df': return show(defView());
     case 'dfs': {
-      if (b === 'lvl' && LV.includes(Number(c))) await putS('def_lvl', c); else if (b === 'tag' && TG.includes(Number(c))) await putS('def_tag', c);
+      if (b === 'lvl' && LV.includes(Number(c))) await putS('def_lvl', c); else if (b === 'tag' && TG.includes(Number(c))) await putS('def_tagm', c);
       else if (b === 'jk' || b === 'gm' || b === 'ln') { const k = { jk: 'def_jk', gm: 'def_gm', ln: 'def_ln' }[b]; await putS(k, (await getS(k, '1')) === '1' ? '0' : '1'); }
       return show(defView('✅ ذخیره شد.'));
     }
