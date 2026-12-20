@@ -2,6 +2,7 @@
  * شهر من — هاب جهان بازی. ساختمان‌ها و امکانات قفل‌شده بر اساس سطح نمایش داده می‌شوند.
  * این مرحله کارخانه را کامل وصل می‌کند؛ کافه/کلاب/املاک/مارکت در ماژول‌های بعدی.
  */
+import { timersById } from './timers.js';
 import { get,esc,panel,btn,kb } from './kit.js';
 import { factoryView } from './factory.js';
 import { recordActivity } from './progression.js';
@@ -17,5 +18,6 @@ export async function cityView(uid,name='بازیکن'){
   rows.push(pair);
  }
  rows.push([btn('🏠 منو',`q:${uid}:menu`,'')]);
- return [panel(`🏙️ شهر ${esc(name)}`,[...lines,...FEATURES.map(([label,key,req])=>level>=req?`✅ ${label}`:`🔒 ${key}: سطح ${req}`)]),kb(...rows)];
+ const tl=await timersById(uid);
+ return [panel(`🏙️ شهر ${esc(name)}`,[...lines,'','<b>⏱ تایمرها</b>',...tl,'',...FEATURES.map(([label,key,req])=>level>=req?`✅ ${label}`:`🔒 ${key}: سطح ${req}`)]),kb(...rows)];
 }

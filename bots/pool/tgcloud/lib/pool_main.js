@@ -11,6 +11,7 @@ import { factoryView, factoryCallback } from './factory.js';
 import { cityView } from './city.js';
 import { relationshipView, propose, acceptProposal, rejectProposal, relationshipCallback } from './relationships.js';
 import { ownerView, ownerCallback, ownerCommand, isAdmin, isEconomyFrozen, getBankRate } from './owner.js';
+import { timerLines } from './timers.js';
 import { vipCommand, vipCallback, vipTick } from './vip.js';
 import { ccTally, ccCommand, ccInput, ccCallback, ccTick } from './cchal.js';
 import { joinGate, joinSectionOfWord, newsTick } from './owner_more.js';
@@ -71,13 +72,13 @@ async function saqiView(u) {
   const active = [];
   for (const k of Object.keys(UP)) { const st = await kvGet(`up:${u.id}:${k}`); if (st) active.push(`⏳ ${UP[k][3]}: ${dur(st.at - now())}`); }
   const cb = a => `q:${u.id}:${a}`;
-  return [panel(`🧑‍🌾 پنل ${esc(u.saqi || 'ساقی')}`, [`🍗 شکم: ${u.hunger}/${u.belly}٪ (${dur(Math.round(u.hunger * 108))})`, `⚡️ قدرت ${u.power} · 🏃 سرعت ${u.speed} · 🎯 کیفیت ${u.quality}`, `💰 آمادهٔ برداشت: ${Math.floor(u.unc)} / ${cap(u)}`, `💵 کیف پول: ${u.money}`, ...active]),
+  return [panel(`🧑‍🌾 پنل ${esc(u.saqi || 'ساقی')}`, [`🍗 شکم: ${u.hunger}/${u.belly}٪ (${dur(Math.round(u.hunger * 108))})`, `⚡️ قدرت ${u.power} · 🏃 سرعت ${u.speed} · 🎯 کیفیت ${u.quality}`, `💰 آمادهٔ برداشت: ${Math.floor(u.unc)} / ${cap(u)}`, `💵 کیف پول: ${u.money}`, ...active, '', '<b>⏱ تایمرها</b>', ...(await timerLines(u))]),
     kb([btn('برداشت درآمد', cb('collect'), 'success'), btn('🍗 غذا', cb('food'))], [btn('🎁 روزانه', cb('daily')), btn('💼 کار', cb('work')), btn('🏆 برترین‌ها', cb('top'))], [btn('🏠 منو', cb('menu'), '')], ...Object.keys(UP).map(k => [btn(`ارتقای ${UP[k][3]} — ${price(u, k).cost} (${dur(price(u, k).sec)})`, cb(`up_${k}`))]))];
 }
 async function food(u) {
-  if (now() - u.food < FOOD_EVERY) return `⏳ غذای بعدی ${dur(FOOD_EVERY - (now() - u.food))} دیگر.`;
+  if (now() - u.food < FOOD_EVERY) return `⏳ غذای بعدی ${dur(FOOD_EVERY - (now() - u.food))} دیگر.\n\n${(await timerLines(u)).join('\n')}`;
   await run('UPDATE users SET hunger=belly,food=:t WHERE id=:i', { t: now(), i: u.id });
-  return '🍗 شکم ساقی پر شد.';
+  return '🍗 شکم ساقی پر شد.\n⏱ غذای بعدی: ۱ ساعت دیگر.';
 }
 async function daily(u) {
   const day = tehranDay();
@@ -246,13 +247,14 @@ export async function onMessage(m) {
   if(m.chat.type==='private'&&w==='start'&&a1?.startsWith('ref_')){const u=await load(m.from),ref=Number(a1.slice(4)),r=await beginReferral(u.id,ref);return void await send(chat,r.text||r.message,r.keyboard);}
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !retentionWords.includes(word) && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'خانه', 'اسلحه‌فروشی', 'اسلحه فروشی', 'داروخانه', 'کیف', 'سلامت', 'استفاده', 'بنگ', 'شلیک', 'حمله', 'گروه', 'ماموریت گروهی', 'رتبه گروه', 'خزانه گروه', 'اتحاد', 'تحقیق اتحاد', 'رتبه اتحاد', 'ترک اتحاد', 'رتبه‌بندی', 'بازار', 'رفرال', 'املاک', 'ملک', 'اجاره', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1) && !(w === 'استفاده' && a1) && !/^گروه\\s+ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !/^ساخت اتحاد\\s+.{3,24}$/.test(word) && !/^پیوستن\\s+[A-Z2-9]{8}$/i.test(word) && !/^بازار\\s+(فروش|خرید|لغو)\\s+\\d+\\s+\\d+$/.test(word) && !/^بازار\\s+(خرید|لغو)\\s+[A-Z2-9]{8}$/i.test(word)) return;
+  if (!rename && !money && !retentionWords.includes(word) && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'تایمر', 'زمان', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'خانه', 'اسلحه‌فروشی', 'اسلحه فروشی', 'داروخانه', 'کیف', 'سلامت', 'استفاده', 'بنگ', 'شلیک', 'حمله', 'گروه', 'ماموریت گروهی', 'رتبه گروه', 'خزانه گروه', 'اتحاد', 'تحقیق اتحاد', 'رتبه اتحاد', 'ترک اتحاد', 'رتبه‌بندی', 'بازار', 'رفرال', 'املاک', 'ملک', 'اجاره', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1) && !(w === 'استفاده' && a1) && !/^گروه\\s+ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !/^ساخت اتحاد\\s+.{3,24}$/.test(word) && !/^پیوستن\\s+[A-Z2-9]{8}$/i.test(word) && !/^بازار\\s+(فروش|خرید|لغو)\\s+\\d+\\s+\\d+$/.test(word) && !/^بازار\\s+(خرید|لغو)\\s+[A-Z2-9]{8}$/i.test(word)) return;
   const u = await load(m.from);
   if(m.chat.type==='group'||m.chat.type==='supergroup'){try{await ensureGroup(chat,m.chat.title,u.id);await recordGroupEvent(chat,u.id,'messages',1,m.chat.title);}catch{}}
   if (await isEconomyFrozen() && !(await isAdmin(u.id)) && (money || GAMES.has(w) || ['کار','روزانه','daily','هاپ','میو','پو','قور','کباب','شیر','گندم','ملخ','استفاده','بنگ','شلیک','حمله'].includes(w) || ['بازار فروش','بازار خرید','بازار لغو'].some(x=>word.startsWith(x+' ')))) return void await say('⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است؛ مشاهده راهنما و پنل‌ها همچنان فعال است.');
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
   if (word === 'غذا' || word === 'food') return void await say(await food(u));
-  if (word === 'پول' || word === 'موجودی') return void await say(panel(`💰 ${esc(u.name)}`, [`کیف پول: ${u.money}`, `بانک: ${u.bank}`, `آمادهٔ برداشت ساقی: ${Math.floor(u.unc)}`]));
+  if (word === 'پول' || word === 'موجودی') return void await say(panel(`💰 ${esc(u.name)}`, [`کیف پول: ${u.money}`, `بانک: ${u.bank}`, `آمادهٔ برداشت ساقی: ${Math.floor(u.unc)} / ${cap(u)}`, '', '<b>⏱ تایمرها</b>', ...(await timerLines(u))]));
+  if (word === 'تایمر' || word === 'زمان') return void await say(panel(`⏱ تایمرهای ${esc(u.name)}`, await timerLines(u)));
   if (word === 'روزانه' || word === 'daily') return void await say(await daily(u));
   if (word.startsWith('برترین') || word === 'top') return void await say(await top());
   if (retentionWords.includes(word)) { const r = await retentionCommand(u.id, word); if (r) return void await say(r[0], r[1]); }
