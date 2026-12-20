@@ -146,6 +146,16 @@ assert.ok(c.some(x => x.m === 'sendMessage' && x.p.chat_id === A && /دیده ش
 await M.onInline({ id: 'iq2', from: { id: A, username: 'u101' }, query: 'متن دوم' }); c = take();
 assert.match(last(c, 'answerInlineQuery').p.results[0].title, /@u102/, 'منوی مخاطبین قبلی');
 ok('نجوا: ساخت نتیجه، رد غیرگیرنده، نمایش به گیرنده (با username)، اعلان دیده‌شدن، منوی مخاطبین');
+
+// نجوا به یوزرنیم NFT/دوم: گیرنده با یوزرنیم اصلی دیگری کلیک می‌کند ولی getChat یوزرنیم فعال را نشان می‌دهد
+await M.onInline({ id: 'iq3', from: { id: A, username: 'u101' }, query: '- راز NFT @nft_name' }); c = take();
+const tok3 = last(c, 'answerInlineQuery').p.results[0].reply_markup.inline_keyboard[0][0].callback_data;
+const baseApi = async (m, p) => { if (m === 'getMe') return { id: 555, username: 'anon_bot' }; if (m === 'copyMessage' || m.startsWith('send')) return { message_id: ++mid }; if (m === 'getChatMember') return { status: 'member' }; return true; };
+setApi(async (m, p) => (m === 'getChat' && p.chat_id === Bb) ? { id: Bb, type: 'private', username: 'main_name', active_usernames: ['main_name', 'NFT_Name'] } : baseApi(m, p));
+await M.onCallback({ id: 'w3', from: { id: Bb, username: 'main_name' }, data: tok3, inline_message_id: 'IM3' }); c = take();
+assert.ok(c.some(x => x.m === 'answerCallbackQuery' && x.p.text === 'راز NFT'), 'گیرندهٔ یوزرنیم NFT باید بتواند باز کند');
+setApi(baseApi);
+ok('نجوا: یوزرنیم NFT/دوم تشخیص داده می‌شود');
 const WP = (await import('../bots/anon/tgcloud/lib/whisper.js')).parse;
 assert.deepEqual(WP('- سلام دنیا 123456'), ['سلام دنیا', ['id', 123456]]); assert.deepEqual(WP('فقط متن'), ['فقط متن', null]);
 ok('پارس فرمت نجوا');

@@ -68,7 +68,16 @@ export async function view(q) {
   if (w && w.state === 0) { await promote(tok, false); w = await get('SELECT * FROM whispers WHERE tok=:k', { k: tok }); }
   if (!w) return answer(q, '⌛ این نجوا منقضی شده است.', true);
   const u = q.from;
-  const ok = u.id === w.s || (w.tid && u.id === w.tid) || (w.tun && String(u.username || '').toLowerCase() === w.tun);
+  let ok = u.id === w.s || (w.tid && u.id === w.tid) || (w.tun && String(u.username || '').toLowerCase() === w.tun);
+  // یوزرنیم گیرنده ممکن است «یوزرنیم دوم/NFT (Fragment)» باشد؛ در آپدیت فقط یوزرنیم اصلی می‌آید ← با getChat همهٔ یوزرنیم‌های فعال را می‌سنجیم
+  if (!ok && w.tun) {
+    const names = new Set();
+    const me = await tg('getChat', { chat_id: u.id });
+    if (me.ok && me.r) { for (const n of me.r.active_usernames || []) names.add(String(n).toLowerCase()); if (me.r.username) names.add(String(me.r.username).toLowerCase()); }
+    ok = names.has(w.tun);
+    if (!ok) { const tc = await tg('getChat', { chat_id: '@' + w.tun }); ok = Boolean(tc.ok && tc.r && tc.r.type === 'private' && Number(tc.r.id) === u.id); }
+  }
+  if (ok && !w.tid && u.id !== w.s) await run('UPDATE whispers SET tid=:i WHERE tok=:k', { i: u.id, k: tok }); // بعد از اولین تأیید به آیدی عددی گره می‌خورد
   if (!ok) return answer(q, '🚫 این نجوا برای شما نیست.', true);
   if (u.id !== w.s && !w.seen) {
     const first = await all('UPDATE whispers SET seen=1 WHERE tok=:k AND seen=0 RETURNING ch', { k: tok });

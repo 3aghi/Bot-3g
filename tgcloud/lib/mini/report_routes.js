@@ -127,25 +127,32 @@ export async function themeSave(ctx, _q, b) {
   await W.setSetting('ui_theme', t); await audit(uid, 'theme', 0, t); return { ok: true, theme: t };
 }
 
-/** دریافت همه توکن‌ها و کلیدها (فقط مالک): فایل متنی به پیوی مالک فرستاده می‌شود؛ هیچ کلیدی در پاسخ API برنمی‌گردد. */
+/** دریافت همه توکن‌ها و کلیدها (فقط مالک): دو فایل متنی به پیوی مالک (کلیدها، توکن ربات‌ها)؛ هیچ کلیدی در پاسخ API برنمی‌گردد. */
 export async function keysExport(ctx){
  const {uid}=await guard(ctx,true);ownerOnly(uid);
- const L=['# کلیدها و توکن‌ها — '+new Date().toISOString(),'# این فایل را جایی امن نگه دار و بعد از استفاده از چت پاک کن.',''];
+ const day=new Date().toISOString().slice(0,10),chat=Number(uid);
  const sens=/(key|token|secret|hash|wallet|addr|^nd_|^ai_|url|api_|mnemonic)/i;
+ const L=['# کلیدهای ربات مادر — '+day,'# بعد از استفاده این فایل را از چت پاک کن.',''];
  let n=0;
- L.push('## تنظیمات ربات مادر (کلید هوش مصنوعی، سرور سوم، کیف پول و ...)');
  for(const t of ['mk_settings','factory_settings']){
-  try{for(const r of await all(t==='mk_settings'?'SELECT key,value FROM mk_settings':'SELECT key,value FROM factory_settings')){if(sens.test(r.key)&&String(r.value||'').length>3){L.push(r.key+' = '+r.value);n++}}}catch{}
+  try{for(const r of await all('SELECT key,value FROM '+t)){if(sens.test(String(r.key))&&String(r.value||'').length>3){L.push(r.key+' = '+r.value);n++}}}catch(e){L.push('# خواندن '+t+' ناموفق')}
  }
- L.push('','## توکن ربات‌های ساخته‌شده با کارخانه');
- let bad=0;
- for(const b of await all("SELECT id,ownerTelegramId AS o,kind,botUsername AS u,deploymentRef AS d FROM child_bots WHERE deploymentRef IS NOT NULL AND deploymentRef!='' ORDER BY id LIMIT 300")){
-  try{const t=await api.getManagedBotToken({user_id:Number(b.d)});const tok=typeof t==='string'?t:(t?.token||t?.result||'');if(!tok)throw new Error('empty');L.push('@'+(b.u||b.d)+' | '+b.kind+' | مالک '+b.o+' | '+tok);n++}
-  catch{bad++;L.push('@'+(b.u||b.d)+' | '+b.kind+' | مالک '+b.o+' | (توکن دریافت نشد)')}
+ try{await api.sendDocument({chat_id:chat,document:{name:'keys_'+day+'.txt',content:L.join('\n')},caption:'🔑 کلیدها و تنظیمات · '+n+' مورد'})}
+ catch(e){err('ارسال فایل کلیدها ناموفق: '+String(e?.message||e).slice(0,150)+' (اول /start را در ربات مادر بزن)')}
+ const bots=await all("SELECT id,ownerTelegramId AS o,kind,botUsername AS u,deploymentRef AS d FROM child_bots WHERE deploymentRef IS NOT NULL AND deploymentRef!='' ORDER BY id LIMIT 300");
+ const T=['# توکن ربات‌های ساخته‌شده با کارخانه — '+day,''];
+ let ok=0,bad=0;const t0=Date.now();
+ for(let i=0;i<bots.length&&Date.now()-t0<22000;i+=8){
+  await Promise.all(bots.slice(i,i+8).map(async b=>{
+   try{const t=await api.getManagedBotToken({user_id:Number(b.d)});const tok=typeof t==='string'?t:(t?.token||t?.result||'');if(!tok)throw new Error('empty');T.push('@'+(b.u||b.d)+' | '+b.kind+' | مالک '+b.o+' | '+tok);ok++}
+   catch{bad++;T.push('@'+(b.u||b.d)+' | '+b.kind+' | مالک '+b.o+' | (توکن دریافت نشد)')}
+  }));
  }
- await api.sendDocument({chat_id:Number(uid),document:{name:'keys_'+new Date().toISOString().slice(0,10)+'.txt',content:L.join('\n')},caption:'🔑 همهٔ کلیدها و توکن‌ها · '+n+' مورد'+(bad?' · '+bad+' ربات بدون توکن':'')});
- await audit(uid,'keys.export',null,{n});
- return {ok:true,n,bad};
+ const left=bots.length-ok-bad;
+ try{if(bots.length)await api.sendDocument({chat_id:chat,document:{name:'bot_tokens_'+day+'.txt',content:T.join('\n')},caption:'🤖 توکن ربات‌ها · '+ok+' موفق'+(bad?' · '+bad+' ناموفق':'')+(left>0?' · '+left+' مانده (دوباره بزن)':'')})}
+ catch(e){err('ارسال فایل توکن ربات‌ها ناموفق: '+String(e?.message||e).slice(0,150))}
+ await audit(uid,'keys.export',null,{n,ok,bad});
+ return {ok:true,n,bots:ok,bad,left};
 }
 /** پاک‌سازی آزمایشی (فقط مالک): همهٔ تراکنش/موجودی/سفارش/کاربران و ربات‌های دیگران پاک می‌شود؛ ربات‌های مالک، توکن‌ها و تنظیمات می‌مانند. قبلش پشتیبان به پیوی مالک می‌رود. */
 export async function wipeAll(ctx,_q,body){
