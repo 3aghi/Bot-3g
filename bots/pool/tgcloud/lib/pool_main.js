@@ -11,6 +11,7 @@ import { factoryView, factoryCallback } from './factory.js';
 import { cityView } from './city.js';
 import { relationshipView, propose, acceptProposal, rejectProposal, relationshipCallback } from './relationships.js';
 import { ownerView, ownerCallback, ownerCommand, isAdmin, isEconomyFrozen, getBankRate } from './owner.js';
+import { vipCommand, vipCallback, vipTick } from './vip.js';
 import { ccTally, ccCommand, ccInput, ccCallback, ccTick } from './cchal.js';
 import { joinGate, joinSectionOfWord, newsTick } from './owner_more.js';
 import { input as ownerInput, isBanned, featureOff, featureOfCallback, featureOfWord } from './owner_ext.js';
@@ -222,7 +223,7 @@ async function ensurePoolSchema(){
 
 const HELP = ['منو — پنل اصلی بازی','سطح / پیشرفت — نمایش سطح، XP و قابلیت‌های بازشونده','ماموریت — ۳۰ مأموریت روزانه و جایزه','جایزه — ورود روزانه، شانس، صندوق، بلیت، لیگ، کلکسیون، مینی‌گیم، خلاف، رویداد و شورا','دستاوردها — نشان‌های بلندمدت','حیوانات — خانه چهار حیوان','هاپ / میو / پو / قور — صدای حیوان و دریافت کوین مخصوص','کباب / شیر / گندم / ملخ — دریافت غذای خام حیوان', 'مزرعه — کاشت و برداشت با دکمه', 'ساقی — پنل ساقی', 'غذا — سیر کردن ساقی (هر ساعت)', 'پول — موجودی', 'روزانه — پاداش', 'واریز 100 / برداشت 100 — بانک (سود روزانه نیم درصد)', 'انتقال 50 — ریپلای روی دوستت', 'اسم ساقی … — نام‌گذاری', 'برترین — رتبه‌بندی', 'پروفایل — وضعیت تو', 'کار — درآمد هر ۳۰ دقیقه', 'سکه شیر 50 — شرط‌بندی (برد ۱٫۹ برابر)', 'تاس 50 — تاس علیه ساقی', 'دوئل 100 — ریپلای روی حریف', 'دزدی — ریپلای روی کسی (ریسک دارد)'];
 
-export async function tick() { try { await newsTick(); await ccTick(); await retentionTick(send); } catch { /* */ } return 'idle'; }
+export async function tick() { try { await newsTick(); await ccTick(); await vipTick(); await retentionTick(send); } catch { /* */ } return 'idle'; }
 
 export async function onMessage(m) {
   if (!m.from || m.from.is_bot || !m.text) return;
@@ -233,6 +234,7 @@ export async function onMessage(m) {
   const [w, a1] = word.split(' ');
   if (m.chat.type === 'group' || m.chat.type === 'supergroup') {
     try { await ccTally(m); if (await ccInput(m)) return; } catch { /* */ }
+    if (/^(لابی|جاسوس|مافیا|مافیا شهروند)$/.test(word)) { const r = await vipCommand(m); return void await say(r.text, r.keyboard); }
     if (/^(چالش چت|چالش_چت|chat_challenge)$/.test(word)) { const r = await ccCommand(m); return void await say(r.text, r.keyboard); }
   }
   if (await isAdmin(m.from.id)) { if (await ownerInput(m)) return; }
@@ -337,6 +339,7 @@ export async function onCallback(q) {
   if (kind === 'gc') { const r=await groupCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'arm') { const r=await arenaCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'h') { const r=await homeCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
+  if (kind === 'vg') { const r=await vipCallback(q); await answer(q,r.message||'',!!r.alert); if(r.text)await edit(q,r.text,r.keyboard); return; }
   if (kind === 'cc') { const r=await ccCallback(q); await answer(q,r.message||'',!!r.alert); if(r.text)await edit(q,r.text,r.keyboard); return; }
   if (kind === 'o') { const r=await ownerCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }
   if (kind === 'rel') { const r=await relationshipCallback(q); if(r.handled){await answer(q,r.message||'',!!r.alert);if(r.text)await edit(q,r.text,r.keyboard);return;} }

@@ -23,12 +23,12 @@ export const FEATURES = {
   clans: '🛡 اتحاد', groups: '👥 گروه', arena: '⚔️ مبارزه', games: '🎲 بازی‌ها', bank: '🏦 بانک', property: '🏠 املاک', referral: '🔗 رفرال', life: '🏡 خانه'
 };
 export async function featureOff(f) { return f ? (await getSet('lock:' + f)) === '1' : false; }
-const KIND_FEATURE = { pr: 'property', fc: 'factory', p: 'pets', pf: 'pets', arm: 'arena', mk: 'market', cl: 'clans', gc: 'groups', rel: 'relations', f: 'farm', rf: 'referral', h: 'life' };
+const KIND_FEATURE = { pr: 'property', fc: 'factory', p: 'pets', pf: 'pets', arm: 'arena', mk: 'market', cl: 'clans', gc: 'groups', rel: 'relations', vg: 'games', cc: 'groups', f: 'farm', rf: 'referral', h: 'life' };
 export const featureOfCallback = (kind, act) => (kind === 'q' ? (['dep', 'wd'].includes(act) ? 'bank' : 'games') : KIND_FEATURE[kind] || null);
 const WORD_FEATURE = [
   [/^(مزرعه)/, 'farm'], [/^(حیوانات|پت)$/, 'pets'], [/^کارخانه$/, 'factory'], [/^شهر/, 'city'], [/^(رابطه|خواستگاری)$/, 'relations'], [/^بازار/, 'market'],
   [/^(اتحاد|تحقیق اتحاد|رتبه اتحاد|ترک اتحاد|ساخت اتحاد |پیوستن )/, 'clans'], [/^(گروه|ماموریت گروهی|رتبه گروه|خزانه گروه)/, 'groups'],
-  [/^(بنگ|شلیک|حمله|اسلحه‌?\s?فروشی|داروخانه|کیف)/, 'arena'], [/^(سکه|تاس|دوئل|دزدی)/, 'games'], [/^(واریز|برداشت)/, 'bank'],
+  [/^(بنگ|شلیک|حمله|اسلحه‌?\s?فروشی|داروخانه|کیف)/, 'arena'], [/^(سکه|تاس|دوئل|دزدی|لابی|جاسوس|مافیا)/, 'games'], [/^(چالش چت|چالش_چت)$/, 'groups'], [/^(واریز|برداشت)/, 'bank'],
   [/^(املاک|ملک|اجاره)$/, 'property'], [/^رفرال$/, 'referral'], [/^(خانه|سلامت)$/, 'life']
 ];
 export const featureOfWord = word => (WORD_FEATURE.find(([re]) => re.test(word)) || [])[1] || null;

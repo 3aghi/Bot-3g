@@ -26,6 +26,7 @@ $N tests/test_pool_owner.mjs
 $N tests/test_pool_owner_ext.mjs
 $N tests/test_pool_more.mjs
 $N tests/test_pool_cchal.mjs
+$N tests/test_pool_vip.mjs
 $N tests/test_pool_life.mjs
 $N tests/test_pool_arena.mjs
 $N tests/test_pool_fight.mjs
