@@ -10,6 +10,8 @@ import { tickClocks } from './clock.js';
 import { bcastTick } from './bcast.js';
 import { dailyBackupTick } from '../daily_backup.js';
 import { pollIfDue, hasRecentIntent } from '../mini/ton_poll.js';
+import { chainPoll } from '../mini/wallet_routes.js';
+import { hasOpenIntent } from '../wallet/chain.js';
 import { faNum } from './vars.js';
 
 const { S, setS, flagOn, CATS } = ST;
@@ -231,6 +233,7 @@ export async function dueTick() {
   try { if (!globalThis.__noDailyBackup) { await backupDue(3); await rebalanceTick(); } } catch { /* نادیده */ }
   // کاربر مینی‌اپ را بسته/به کیف پول رفته: با هر فعالیت ربات، اگر شارژ در انتظار هست واریز تون بررسی شود (سرور تایمر ندارد)
   try { if (!globalThis.__noDailyBackup && await hasRecentIntent()) await pollIfDue(15); } catch { /* نادیده */ }
+  try { if (!globalThis.__noDailyBackup && await hasOpenIntent()) await chainPoll(15); } catch { /* نادیده */ }
   for (const r of await all('UPDATE sb_rem SET done=1 WHERE id IN (SELECT id FROM sb_rem WHERE done=0 AND due<=:n ORDER BY due LIMIT 15) RETURNING uid,name,text,due', { n: t }))
     await send(r.uid, `⏰ <b>یادآوری</b>\n${esc(r.text)}`);
   const hot = await all('SELECT k,uid,name,snip,cat,last_in FROM sb_inbox WHERE un=1 AND alerted=0 AND last_in>0 AND last_in<:c AND cat<>\'spam\' ORDER BY last_in LIMIT 30', { c: t - 3600 });

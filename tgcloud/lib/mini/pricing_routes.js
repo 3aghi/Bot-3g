@@ -3,8 +3,9 @@ import * as W from '../wallet/core.js';
 import { guard, ownerOnly, err, audit } from './guard.js';
 import { withTx } from '../wallet/sql.js';
 const ORDER=['selfbot','member13','gifthunter','groupmgr','saghipool','mediabot','anonbot','contest','storebuilder','gamebot','ultrabot','reactionbot','uploader','talkbot'];
-const raw=async(key,cur)=>{const v=String(await W.setting(key+':'+cur,'0')).trim();return ['','0','0.0'].includes(v)?'':v;};
-const rowsOf=async(kind,tier)=>(await W.planOptions(kind,tier)).map(o=>({days:o.days,ton:o.ton?(o.ton/W.NANO).toFixed(9).replace(/0+$/,'').replace(/\.$/, ''):'',stars:o.stars?String(Math.trunc(o.stars)):''}));
+const dol=c=>String(Number(c)/100);
+const raw=async(key,cur)=>{const v=String(await W.setting(key+':'+cur,'0')).trim();if(['','0','0.0'].includes(v))return '';if(W.usdFlag)return cur==='ton'?'':dol(v);return v;};
+const rowsOf=async(kind,tier)=>(await W.planOptions(kind,tier)).map(o=>({days:o.days,ton:o.ton&&!W.usdFlag?(o.ton/W.NANO).toFixed(9).replace(/0+$/,'').replace(/\.$/, ''):'',stars:o.stars?(W.usdFlag?dol(o.stars):String(Math.trunc(o.stars))):''}));
 export async function pricingGet(ctx){
  const {uid}=await guard(ctx);ownerOnly(uid);const kinds=[];
  for(const k of ORDER){if(!W.KINDS.includes(k))continue;const tiers=[];
@@ -20,7 +21,7 @@ function validateRows(kind,tier,rows){
  if(W.FREE_TIER_KINDS.includes(kind)&&tier==='normal')throw new Error('سطح رایگان قیمت ندارد');
  if(!Array.isArray(rows)||rows.length>24)throw new Error('حداکثر ۲۴ مدت برای هر پلن');
  const seen=new Set(),out=[];
- for(const it of rows){const raw=String(it?.days??'').trim();if(!/^\d+$/.test(raw))throw new Error('مدت باید عدد صحیح (روز) باشد');const d=Number(raw);if(d<1||d>W.MAX_PLAN_DAYS)throw new Error('مدت اشتراک نامعتبر است');if(seen.has(d))throw new Error('مدت تکراری است');seen.add(d);const row={d};for(const cur of W.CURS)row[cur]=W.normPrice(cur,it?.[cur]??'');if(row.ton==='0'&&row.stars==='0')throw new Error('برای هر مدت حداقل یک قیمت بگذار');out.push(row);}
+ for(const it of rows){const raw=String(it?.days??'').trim();if(!/^\d+$/.test(raw))throw new Error('مدت باید عدد صحیح (روز) باشد');const d=Number(raw);if(d<1||d>W.MAX_PLAN_DAYS)throw new Error('مدت اشتراک نامعتبر است');if(seen.has(d))throw new Error('مدت تکراری است');seen.add(d);const row={d};for(const cur of W.CURS)row[cur]=W.normPrice(cur,it?.[cur]??'');if(row.ton==='0'&&row.stars==='0')throw new Error(W.usdFlag ? 'برای هر مدت قیمت دلاری بگذار (حداقل یک قیمت)' : 'برای هر مدت حداقل یک قیمت بگذار');out.push(row);}
  return JSON.stringify(out.sort((a,b)=>a.d-b.d));
 }
 export async function pricingPost(ctx,_q,b){

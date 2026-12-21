@@ -2,10 +2,10 @@
 import * as W from './core.js';
 import { validAddress } from '../mini/guard.js';
 
-export const NUM_KEYS = [['ref_pct', '👥 پاداش دعوت‌کننده از هر شارژ (٪)'], ['wd_fee_ton', '🏦 کمیسیون برداشت 💎 (٪)'], ['wd_fee_stars', '🏦 کمیسیون برداشت ⭐ (٪)'],
+export const NUM_KEYS = [['min_dep_usd', '📉 حداقل شارژ ($)'], ['stars_usd', '⭐ ارزش هر استارز تلگرام ($)'], ['min_wd_usd', '📉 حداقل برداشت گیفت ($)'], ['xf_fee_usd', '🔁 کارمزد انتقال ($ ٪)'], ['gift_buy_fee', '🎁 کارمزد خرید/فروش گیفت (٪)'], ['gift_wd_fee_usd', '🎁 هزینهٔ برداشت هر گیفت ($)'], ['ref_pct', '👥 پاداش دعوت‌کننده از هر شارژ (٪)'], ['wd_fee_ton', '🏦 کمیسیون برداشت 💎 (٪)'], ['wd_fee_stars', '🏦 کمیسیون برداشت ⭐ (٪)'],
   ['xf_fee_ton', '🔁 کمیسیون انتقال 💎 (٪)'], ['xf_fee_stars', '🔁 کمیسیون انتقال ⭐ (٪)'], ['min_wd_ton', '📉 حداقل برداشت 💎'], ['min_wd_stars', '📉 حداقل برداشت ⭐'],
   ['min_xf_ton', '📉 حداقل انتقال 💎'], ['min_xf_stars', '📉 حداقل انتقال ⭐'], ['min_dep_ton', '📉 حداقل شارژ 💎'], ['min_dep_stars', '📉 حداقل شارژ ⭐'], ['stars_hold_days', '🔒 قفل برداشت استارز (روز)']];
-export const TEXT_KEYS = [['ton_address', '👛 آدرس ولت مالک (دریافت شارژ)'], ['memo_prefix', '🔖 پیشوند ممو'], ['toncenter_key', '🔑 کلید toncenter (اختیاری)']];
+export const TEXT_KEYS = [['trx_address', '👛 آدرس ترون مالک (TRX، دریافت شارژ)'], ['bsc_address', '👛 آدرس BEP20 مالک (USDT، دریافت شارژ)'], ['ton_address', '👛 آدرس ولت مالک (دریافت شارژ)'], ['memo_prefix', '🔖 پیشوند ممو'], ['toncenter_key', '🔑 کلید toncenter (اختیاری)']];
 export const LABEL = Object.fromEntries([...NUM_KEYS, ...TEXT_KEYS]);
 export const isPriceKey = k => /^(build|pro|plan):[\w:]+:(ton|stars)$/.test(k) || /^plan:\d+:(ton|stars)$/.test(k);
 
@@ -20,6 +20,12 @@ export async function applySetting(key, raw) {
   if (key === 'ton_address') {
     if (v === '-') { await W.setSetting(key, ''); return null; }
     if (!validAddress(v)) return 'آدرس ولت معتبر نیست (آدرس تون ۴۸ نویسه‌ای یا raw).';
+    await W.setSetting(key, v); return null;
+  }
+  if (key === 'trx_address' || key === 'bsc_address') {
+    if (v === '-') { await W.setSetting(key, ''); return null; }
+    const re = key === 'trx_address' ? /^T[1-9A-HJ-NP-Za-km-z]{33}$/ : /^0x[0-9a-fA-F]{40}$/;
+    if (!re.test(v)) return key === 'trx_address' ? 'آدرس ترون معتبر نیست (با T شروع می‌شود، ۳۴ نویسه).' : 'آدرس BEP20 معتبر نیست (0x… ۴۲ نویسه).';
     await W.setSetting(key, v); return null;
   }
   if (key === 'memo_prefix') {

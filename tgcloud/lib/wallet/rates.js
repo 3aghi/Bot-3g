@@ -5,6 +5,7 @@
  * واحد داخلی دلار: میکرو‌دلار (۱$ = ۱٬۰۰۰٬۰۰۰).
  */
 import { setting, setSetting, NANO } from './core.js';
+import { getJson } from './http.js';
 export const MICRO = 1_000_000;
 const TTL = 60, STALE = 6 * 3600;
 const nowS = () => Math.floor(Date.now() / 1000);
@@ -18,15 +19,16 @@ const SRC = {
     async f => Number((await f('https://www.okx.com/api/v5/market/ticker?instId=TRX-USDT')).data[0].last),
     async f => Number((await f('https://api.coingecko.com/api/v3/simple/price?ids=tron&vs_currencies=usd')).tron.usd)],
 };
-const getJson = async url => { const c = new AbortController(), t = setTimeout(() => c.abort(), 6000); try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error('http ' + r.status); return await r.json(); } finally { clearTimeout(t); } };
+const CACHE = {};
+export const cachedPrice = cur => cur === 'usdt' || cur === 'usd' ? 1 : (CACHE[cur] ?? null);
 /** قیمت یک واحد کامل (۱ TON / ۱ TRX / ۱ USDT / ۱ استارز) به دلار. null = نامعلوم. */
 export async function usdPrice(cur, fetcher = getJson) {
   if (cur === 'usd' || cur === 'usdt') return 1;
   if (cur === 'stars') { const v = Number(await setting('stars_usd', '0.013')); return v > 0 && v < 1 ? v : null; }
   const srcs = SRC[cur]; if (!srcs) return null;
   let c = null; try { c = JSON.parse(await setting(`rate:${cur}`, '')); } catch { /* */ }
-  if (c && nowS() - c.t < TTL) return c.p;
-  for (const s of srcs) { try { const p = await s(fetcher); if (p > 0 && Number.isFinite(p)) { await setSetting(`rate:${cur}`, JSON.stringify({ p, t: nowS() })); return p; } } catch { /* منبع بعدی */ } }
+  if (c && nowS() - c.t < TTL) { CACHE[cur] = c.p; return c.p; }
+  for (const s of srcs) { try { const p = await s(fetcher); if (p > 0 && Number.isFinite(p)) { CACHE[cur] = p; await setSetting(`rate:${cur}`, JSON.stringify({ p, t: nowS() })); return p; } } catch { /* منبع بعدی */ } }
   return c && nowS() - c.t < STALE ? c.p : null;
 }
 /** مقدار داخلی ارز (نانوتون / استارز / میکروتتر‌ترون…) ← میکرو‌دلار؛ null اگر نرخ نامعلوم. */

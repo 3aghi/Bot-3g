@@ -5,6 +5,10 @@ import { all, get } from '../wallet/sql.js';
 // نمایش: استارز کسری جایزهٔ چرخش (۰٫۰۰۰۵…) کنار استارز کامل دیده می‌شود؛ خرج‌کردن فقط با مقدار صحیح است.
 const fracStars = async uid => Number((await get('SELECT star_micro FROM mk_wheel_state WHERE user_id=:u', { u: uid }))?.star_micro || 0) / 10000;
 import { pollIfDue, pollStatus, setIntent } from './ton_poll.js';
+import { pollChainIfDue, makeIntent, chainAddress, hasOpenIntent, minDepUsd } from '../wallet/chain.js';
+import { notice } from '../notices.js';
+const chainTell = { ok: async (uid, cur, u, r) => { await tell(uid, `✅ <b>شارژ موفق</b>\n+${W.fmt('usd', r.usd)} (${(u / 1e6).toFixed(6)} ${cur.toUpperCase()} @ ${r.rate}$)`); if (r.bonus) await tell(r.bonus[0], `🎁 پاداش زیرمجموعه: +${W.fmt('usd', r.bonus[1])}`); await tell(OWNER, `💰 شارژ ${cur}: کاربر <code>${uid}</code> — ${W.fmt('usd', r.usd)}`); }, unmatched: async (cur, u, ref, quiet) => { try { if ((await W.unmatched(ref, 0, cur + ' ' + u / 1e6)) && !quiet) await tell(OWNER, `⚠️ واریز ${cur.toUpperCase()} بدون قصد شارژ مطابق: <b>${u / 1e6}</b>\nref: <code>${String(ref).slice(0, 70)}</code>\nبا /charge دستی اعتبار بده.`); } catch { /* */ } return 0; }, error: async (cur, m) => notice('error', 'بررسی واریز ' + cur, m.slice(0, 200)) };
+export const chainPoll = (g = 20) => pollChainIfDue(g, chainTell);
 import { settleDue } from './stake_routes.js';
 import { pushSharedThrottled } from './apicreds_routes.js';
 import { applySetting } from '../wallet/owner_settings.js';
@@ -27,7 +31,7 @@ export async function walletState(uid) {
     balances: { ton: b.ton / NANO, stars: b.stars + (await fracStars(uid)), stars_whole: b.stars },
     memo: u.memo || '', ton_wallet: u.ton_wallet || '', lock: await W.starsLock(uid),
     history, withdrawals: wds,
-    deposit: { ton_address: validAddress(addr) ? addr : '', min_ton: await W.setting('min_dep_ton'), min_stars: await W.setting('min_dep_stars') },
+    deposit: { chain: { trx: await chainAddress('trx'), usdt: await chainAddress('usdt'), min_usd: await minDepUsd(), stars_usd: Number(await W.setting('stars_usd', '0.013')) }, ton_address: validAddress(addr) ? addr : '', min_ton: await W.setting('min_dep_ton'), min_stars: await W.setting('min_dep_stars') },
     limits: {
       xf_fee_ton: await W.pct('xf_fee_ton'), xf_fee_stars: await W.pct('xf_fee_stars'), wd_fee_ton: await W.pct('wd_fee_ton'), wd_fee_stars: await W.pct('wd_fee_stars'),
       min_xf_ton: await W.setting('min_xf_ton'), min_xf_stars: await W.setting('min_xf_stars'), min_wd_ton: await W.setting('min_wd_ton'), min_wd_stars: await W.setting('min_wd_stars')
@@ -37,7 +41,7 @@ export async function walletState(uid) {
 
 export async function me(ctx) {
   const { u, uid } = await guard(ctx);
-  await pollIfDue(20);
+  await pollIfDue(20); if (await hasOpenIntent()) await chainPoll(20).catch(() => {});
   try { await settleDue(uid, 2); } catch { /* استیک نباید باز شدن مینی‌اپ را خراب کند */ }
   if (OWNER === uid) await pushSharedThrottled();
   const st = await walletState(uid);
@@ -53,12 +57,16 @@ export async function me(ctx) {
   };
 }
 export async function walletGet(ctx) { const { uid } = await guard(ctx); await pollIfDue(20); return walletState(uid); }
-export async function depositCheck(ctx) { const { uid } = await guard(ctx, true); const n = await pollIfDue(5); return { checked: n !== null, found: n || 0, wallet: await walletState(uid) }; }
+export async function depositCheck(ctx) { const { uid } = await guard(ctx, true); const n0 = await pollIfDue(5), n1 = await chainPoll(5); const n = n0 === null && n1 === null ? null : (n0 || 0) + (n1 || 0); return { checked: n !== null, found: n || 0, wallet: await walletState(uid) }; }
 
 export async function depositIntent(ctx, _q, d) {
   const { uid } = await guard(ctx, true); const u = await W.user(uid) || {}; const a = Number(d.amount);
   if (!(a > 0) || a > 1e6) err('مبلغ نامعتبر است.');
   const nano = await setIntent(uid, Math.round(a * NANO), String(d.wallet || u.ton_wallet || '')); return { ok: true, nano, amount: nano / NANO };
+}
+export async function chainIntent(ctx, _q, d) {
+  const { uid } = await guard(ctx, true);
+  try { return { ok: true, ...(await makeIntent(uid, String(d.cur), Number(d.amount))) }; } catch (e) { err(e.message); }
 }
 export async function walletAddress(ctx, _q, d) {
   const { uid } = await guard(ctx, true);

@@ -9,7 +9,7 @@ const W = await import('../tgcloud/lib/wallet/core.js');
 const R = await import('../tgcloud/lib/wallet/rates.js');
 let ton = 5, fail = false;
 const f = async url => { if (fail) throw new Error('down'); if (url.includes('binance') && url.includes('TONUSDT')) return { price: String(ton) }; if (url.includes('binance') && url.includes('TRXUSDT')) return { price: '0.25' }; throw new Error('x'); };
-await W.ensureUser(1); await W.ensureUser(2, 1); await W.setSetting('ref_pct', '10');
+await W.setSetting('usd_mode', '1'); await W.ensureUser(1); await W.ensureUser(2, 1); await W.setSetting('ref_pct', '10');
 // نرخ‌ها
 assert.equal(await R.usdPrice('usdt', f), 1); assert.equal(await R.usdPrice('ton', f), 5); assert.equal(await R.usdPrice('trx', f), 0.25);
 assert.equal(await R.usdPrice('stars', f), 0.013);
