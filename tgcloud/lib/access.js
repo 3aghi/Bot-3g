@@ -21,3 +21,18 @@ export async function isAllowed(id) {
   const publicMode = setting?.value ?? '1'; // v32 default is public.
   return publicMode === '1' || isExempt(id);
 }
+
+// ───── (ادغام‌شده از security.js) ─────
+export function safeText(value, max=80) {
+  return String(value ?? '').replace(/[<>\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max);
+}
+export function isTelegramId(value) { return /^\d{1,20}$/.test(String(value ?? '')); }
+export function nowSeconds() { return Math.floor(Date.now()/1000); }
+export function jsonResponse(data) { return data; }
+
+// ───── (ادغام‌شده از app.js) ─────
+// آدرس مینی‌اپ روی Telegram Serverless (خروجی `tgcloud push` → Static)
+export const MINI_APP_URL = 'https://app8749032453.tgcloud.ai/';
+// روی میزبان Cloudflare آدرس مینی‌اپ همان آدرس خود Worker است.
+export const appUrl = () => { const h = globalThis.__saghiHost?.(); return h?.publicUrl ? h.publicUrl + '/' : MINI_APP_URL; };
+export const MINI_APP_TITLE = 'Open App';

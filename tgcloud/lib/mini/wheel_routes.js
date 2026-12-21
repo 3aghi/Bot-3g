@@ -4,7 +4,7 @@ import { api } from 'sdk';
 import * as W from '../wallet/core.js';
 import * as F from '../factory.js';
 import { all, get, run, ret, epoch, nowIso, randomChars } from '../wallet/sql.js';
-import { MINI_APP_URL } from '../app.js';
+import { MINI_APP_URL } from '../access.js';
 import { guard, ownerOnly, err, audit, tell, esc, OWNER } from './guard.js';
 
 const DAY = 86400;

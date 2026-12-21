@@ -1,6 +1,6 @@
 import { isOwner } from './access.js';
 import { b, webAppBtn, lit } from './emoji.js';
-import { appUrl } from './app.js';
+import { appUrl } from './access.js';
 import * as W from './wallet/core.js';
 
 /* زبان ربات: fa (پیش‌فرض) | en | ru — ذخیره در mk_settings با کلید lang:<uid> (همان زبان مینی‌اپ) */

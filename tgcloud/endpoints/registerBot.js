@@ -1,7 +1,7 @@
 import { db, fetch, api, EndpointError } from 'sdk';
 import { eq } from 'sdk/db';
 import { childBots, auditLog } from '../schema.js';
-import { nowSeconds, safeText } from '../lib/security.js';
+import { nowSeconds, safeText } from '../lib/access.js';
 import { findBotKind } from '../lib/catalog.js';
 
 const TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{20,}$/;

@@ -11,7 +11,7 @@ import { bcastTick } from './bcast.js';
 import { dailyBackupTick } from '../daily_backup.js';
 import { pollIfDue, hasRecentIntent } from '../mini/ton_poll.js';
 import { chainPoll } from '../mini/wallet_routes.js';
-import { hasOpenIntent } from '../wallet/chain.js';
+import { hasOpenIntent } from '../wallet/rates.js';
 import { giftTick } from '../gifts.js';
 import * as W from '../wallet/core.js';
 import { notice } from '../notices.js';

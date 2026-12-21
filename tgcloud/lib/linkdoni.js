@@ -4,7 +4,7 @@
 import { api } from 'sdk';
 import * as W from './wallet/core.js';
 import { all, get, run, nowIso } from './wallet/sql.js';
-import { appUrl } from './app.js';
+import { appUrl } from './access.js';
 import { notice } from './notices.js';
 
 const OWNER_ID = 7535343420;

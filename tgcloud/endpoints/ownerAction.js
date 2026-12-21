@@ -2,7 +2,7 @@ import { db, EndpointError } from 'sdk';
 import { eq } from 'sdk/db';
 import { accessGrants, bannedUsers, factorySettings, auditLog } from '../schema.js';
 import { FACTORY_OWNER_ID } from '../lib/access.js';
-import { nowSeconds, safeText } from '../lib/security.js';
+import { nowSeconds, safeText } from '../lib/access.js';
 
 const validId = value => /^\d{5,20}$/.test(String(value ?? ''));
 export default async function(input, ctx) {

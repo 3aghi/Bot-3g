@@ -6,7 +6,7 @@ import { api } from 'sdk';
 import * as W from './wallet/core.js';
 import { all, get, run, ret, epoch, randomChars } from './wallet/sql.js';
 import { newCaptcha, checkCaptcha, phoneOf, setPhone, restrictOf, devBlocked, reportFraud, RESTRICT_MSG } from './gate.js';
-import { MINI_APP_URL } from './app.js';
+import { MINI_APP_URL } from './access.js';
 import { esc, motherUsername } from './mini/guard.js';
 import { FACTORY_OWNER_ID } from './access.js';
 import { host } from './factory.js';

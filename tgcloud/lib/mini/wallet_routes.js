@@ -5,7 +5,7 @@ import { all, get } from '../wallet/sql.js';
 // نمایش: استارز کسری جایزهٔ چرخش (۰٫۰۰۰۵…) کنار استارز کامل دیده می‌شود؛ خرج‌کردن فقط با مقدار صحیح است.
 const fracStars = async uid => Number((await get('SELECT star_micro FROM mk_wheel_state WHERE user_id=:u', { u: uid }))?.star_micro || 0) / 10000;
 import { pollIfDue, pollStatus, setIntent } from './ton_poll.js';
-import { pollChainIfDue, makeIntent, chainAddress, hasOpenIntent, minDepUsd } from '../wallet/chain.js';
+import { pollChainIfDue, makeIntent, chainAddress, hasOpenIntent, minDepUsd } from '../wallet/rates.js';
 import { notice } from '../notices.js';
 import { usdPrice } from '../wallet/rates.js';
 const chainTell = { ok: async (uid, cur, u, r) => { await tell(uid, `✅ <b>شارژ موفق</b>\n+${W.fmt('usd', r.usd)} (${(u / 1e6).toFixed(6)} ${cur.toUpperCase()} @ ${r.rate}$)`); if (r.bonus) await tell(r.bonus[0], `🎁 پاداش زیرمجموعه: +${W.fmt('usd', r.bonus[1])}`); await tell(OWNER, `💰 شارژ ${cur}: کاربر <code>${uid}</code> — ${W.fmt('usd', r.usd)}`); }, unmatched: async (cur, u, ref, quiet) => { try { if ((await W.unmatched(ref, 0, cur + ' ' + u / 1e6)) && !quiet) await tell(OWNER, `⚠️ واریز ${cur.toUpperCase()} بدون قصد شارژ مطابق: <b>${u / 1e6}</b>\nref: <code>${String(ref).slice(0, 70)}</code>\nبا /charge دستی اعتبار بده.`); } catch { /* */ } return 0; }, error: async (cur, m) => notice('error', 'بررسی واریز ' + cur, m.slice(0, 200)) };

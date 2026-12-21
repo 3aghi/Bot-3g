@@ -1,7 +1,7 @@
 import { api, db } from 'sdk';
 import { eq } from 'sdk/db';
 import { factoryUsers, childBots, factoryJobs } from '../schema.js';
-import { nowSeconds, safeText } from '../lib/security.js';
+import { nowSeconds, safeText } from '../lib/access.js';
 import { onFactoryMessage, kindsView, mineView } from '../lib/factory_chat.js';
 import { onOwnerMessage } from '../lib/owner_chat.js';
 import { clearState } from '../lib/factory.js';
@@ -22,7 +22,7 @@ import { ckMessage } from '../lib/checks.js';
 import { ldMessage } from '../lib/linkdoni.js';
 import { getLang } from '../lib/ui.js';
 import { dueTick } from '../lib/sb/smart.js';
-import { appUrl, MINI_APP_TITLE } from '../lib/app.js';
+import { appUrl, MINI_APP_TITLE } from '../lib/access.js';
 import { backupAll, backupStatus, restoreBot, lastBackupAt } from '../lib/child_backup.js';
 import { nodeStatus, nodeSet, nodeOff, nodeSetCap, nodeSetMax, moveBot, moveBack, onNode } from '../lib/host_remote.js';
 

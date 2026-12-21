@@ -5,7 +5,7 @@ const M = await import('./mock-sdk.mjs'); const path = '/tmp/saghi-chain.db';
 for (const s of ['', '-wal', '-shm']) if (existsSync(path + s)) rmSync(path + s);
 M.openDb(path); M.setApi(async () => ({ ok: true }));
 const W = await import('../tgcloud/lib/wallet/core.js');
-const C = await import('../tgcloud/lib/wallet/chain.js');
+const C = await import('../tgcloud/lib/wallet/rates.js');
 const TR = 'T' + 'A'.repeat(33), BS = '0x' + 'ab'.repeat(20);
 await W.setSetting('usd_mode', '1'); await W.ensureUser(1); await W.ensureUser(2);
 await assert.rejects(() => C.makeIntent(1, 'trx', 10), /فعال نیست/);

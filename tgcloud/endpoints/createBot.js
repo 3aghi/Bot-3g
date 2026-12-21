@@ -1,7 +1,7 @@
 import { db } from 'sdk/db';
 import { factoryJobs, auditLog } from '../schema.js';
 import { findBotKind } from '../lib/catalog.js';
-import { nowSeconds, safeText } from '../lib/security.js';
+import { nowSeconds, safeText } from '../lib/access.js';
 // IMPORTANT: this creates a reviewed provisioning job, not a live child bot.
 // A Serverless deployment is bound to one BotFather bot/database. Child deployment automation
 // requires a separate authorized provisioning workflow and is intentionally not faked here.

@@ -6,7 +6,7 @@ import { eq } from 'sdk/db';
 import { childBots, factorySettings, conversationStates, auditLog } from '../schema.js';
 import { findBotKind, BOT_CATALOG } from './catalog.js';
 import { isExempt } from './access.js';
-import { nowSeconds, safeText } from './security.js';
+import { nowSeconds, safeText } from './access.js';
 import * as W from './wallet/core.js';
 import { quote } from './mini/build_routes.js';
 import { remoteHost, remoteEnabled } from './host_remote.js';

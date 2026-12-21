@@ -13,10 +13,16 @@ import * as USR from './users_routes.js';
 import * as PR from './pricing_routes.js';
 import * as RR from './report_routes.js';
 import * as BB from './billboard_routes.js';
-import * as GF from './gift_routes.js';
+import * as GF from '../gifts.js';
 import * as SH from './shop_routes.js';
 import * as WH from './wheel_routes.js';
-import * as NT from './notice_routes.js';
+import * as NOTICES from '../notices.js';
+import { ownerOnly } from './guard.js';
+import { settleDue } from './stake_routes.js';
+const NT = {
+  async noticeGet(ctx) { const { uid } = await guard(ctx); ownerOnly(uid); try { await settleDue(uid, 5); } catch { /* اختیاری */ } return { items: await NOTICES.listNotices() }; },
+  async noticePost(ctx, _q, b) { const { uid } = await guard(ctx, true); ownerOnly(uid); if (String(b?.action) !== 'clear') err('عمل نامعتبر.'); await NOTICES.clearNotices(); return { items: [] }; }
+};
 import * as TK from './task_routes.js';
 import * as BO from './boost_routes.js';
 import * as AP from './apicreds_routes.js';
