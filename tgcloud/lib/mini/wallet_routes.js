@@ -74,7 +74,7 @@ export async function transfer(ctx, _q, d) {
   if (!W.CURS.includes(cur)) err('ارز نامعتبر است.');
   const amt = W.toUnits(cur, d.amount ?? '');
   if (!amt) err('مبلغ نامعتبر است.' + (cur === 'stars' ? ' (استارز باید عدد صحیح باشد)' : ''));
-  const toRaw = String(d.to ?? '').trim();
+  const toRaw = String(d.to ?? '').replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 0x06F0)).replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 0x0660)).trim();
   let to;
   if (/^\d{1,15}$/.test(toRaw)) to = parseInt(toRaw, 10);
   else { const tu = await W.userByMemo(toRaw); to = tu ? Number(tu.user_id) : 0; }

@@ -24,7 +24,7 @@ export const FEATURES = {
 };
 export async function featureOff(f) { return f ? (await getSet('lock:' + f)) === '1' : false; }
 const KIND_FEATURE = { pr: 'property', fc: 'factory', p: 'pets', pf: 'pets', arm: 'arena', mk: 'market', cl: 'clans', gc: 'groups', rel: 'relations', vg: 'games', cc: 'groups', f: 'farm', rf: 'referral', h: 'life' };
-export const featureOfCallback = (kind, act) => (kind === 'q' ? (['dep', 'wd'].includes(act) ? 'bank' : 'games') : KIND_FEATURE[kind] || null);
+export const featureOfCallback = (kind, act) => (kind === 'q' ? (['dep', 'wd'].includes(act) ? 'bank' : ['bet', 'st', 'games'].includes(act) ? 'games' : act === 'farm' ? 'farm' : null) : KIND_FEATURE[kind] || null);
 const WORD_FEATURE = [
   [/^(مزرعه)/, 'farm'], [/^(حیوانات|پت)$/, 'pets'], [/^کارخانه$/, 'factory'], [/^شهر/, 'city'], [/^(رابطه|خواستگاری)$/, 'relations'], [/^بازار/, 'market'],
   [/^(اتحاد|تحقیق اتحاد|رتبه اتحاد|ترک اتحاد|ساخت اتحاد |پیوستن )/, 'clans'], [/^(گروه|ماموریت گروهی|رتبه گروه|خزانه گروه)/, 'groups'],

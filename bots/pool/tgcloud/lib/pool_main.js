@@ -49,7 +49,10 @@ async function load(from) {
   }
   const u = await get('SELECT * FROM users WHERE id=:i', { i: from.id });
   // درآمد غیرفعال (۱۰۰٪ شکم ≈ ۳ ساعت). به‌صورت «افزایشی» و با قفل روی calc اعمال می‌شود تا برداشت/غذای هم‌زمان خراب نشود.
-  const sec = Math.max(0, now() - u.calc), work = Math.min(sec, u.hunger * 108);
+  const sec = Math.max(0, now() - u.calc);
+  // ساقیِ مرده درآمد غیرفعال ندارد (مثل نسخهٔ پایتون v18)
+  let deadSaqi = false; try { deadSaqi = Number(JSON.parse(u.life_state || '{}').dead_until) > now(); } catch { /* */ }
+  const work = deadSaqi ? 0 : Math.min(sec, u.hunger * 108);
   const rate = 0.005 * u.power * (1 + 0.08 * (u.speed - 1)) * (1 + 0.06 * (u.quality - 1));
   if (sec > 0 && (await all('UPDATE users SET unc=MAX(unc,MIN(:cap,unc+:g)),hunger=MAX(0,hunger-:dh),calc=:c WHERE id=:i AND calc=:old RETURNING id', { cap: cap(u), g: work * rate, dh: work / 108, c: now(), i: u.id, old: u.calc })).length) { /* اعمال شد */ }
   // سود بانک (روزانه، حداکثر ۳۰ روز عقب‌مانده)
@@ -77,6 +80,19 @@ async function saqiView(u) {
   const cb = a => `q:${u.id}:${a}`;
   return [panel(`🧑‍🌾 پنل ${esc(u.saqi || 'ساقی')}`, [`🍗 شکم: ${u.hunger}/${u.belly}٪ (${dur(Math.round(u.hunger * 108))})`, `⚡️ قدرت ${u.power} · 🏃 سرعت ${u.speed} · 🎯 کیفیت ${u.quality}`, `💰 آمادهٔ برداشت: ${Math.floor(u.unc)} / ${cap(u)}`, `💵 کیف پول: ${u.money}`, ...active, '', '<b>⏱ تایمرها</b>', ...(await timerLines(u))]),
     kb([btn('برداشت درآمد', cb('collect'), 'success'), btn('🍗 غذا', cb('food'))], [btn('🎁 روزانه', cb('daily')), btn('💼 کار', cb('work')), btn('🏆 برترین‌ها', cb('top'))], [btn('🏠 منو', cb('menu'), '')], ...Object.keys(UP).map(k => [btn(`ارتقای ${UP[k][3]} — ${price(u, k).cost} (${dur(price(u, k).sec)})`, cb(`up_${k}`))]))];
+}
+const SKIP_SEC = 600; // هر ۱۰ دقیقهٔ باقی‌مانده = ۱ الماس (diamond_skip_cost پایتون)
+const foodWait = u => Math.max(0, FOOD_EVERY - (now() - Number(u.food || 0)));
+const foodSkipCost = u => Math.max(1, Math.ceil(foodWait(u) / SKIP_SEC));
+const foodKb = u => (foodWait(u) > 0 ? kb([btn(`💎 دریافت فوری (${foodSkipCost(u)} الماس)`, `q:${u.id}:foodskip`, 'success')]) : null);
+// پرداخت الماس و سیر کردن در یک UPDATE شرطی (CAS روی زمان غذا) تا دوبار کلیک دوبار نگیرد
+async function foodSkip(u) {
+  const c = foodSkipCost(u);
+  if (foodWait(u) <= 0) return food(u);
+  const ok = await all('UPDATE users SET diamonds=diamonds-:c,hunger=belly,food=:t WHERE id=:i AND food=:f AND diamonds>=:c RETURNING id', { c, t: now(), i: u.id, f: u.food });
+  if (!ok.length) return Number(u.diamonds) < c ? `💎 ${c} الماس لازم داری.` : '⏳ وضعیت غذا تغییر کرد؛ دوباره امتحان کن.';
+  await auditLedger(u.id, 'diamonds', -c, 'food_skip');
+  return `🍗 با ${c} الماس غذا فوری آماده شد و شکم ساقی پر شد.\n⏱ غذای بعدی: ۱ ساعت دیگر.`;
 }
 async function food(u) {
   if (now() - u.food < FOOD_EVERY) return `⏳ غذای بعدی ${dur(FOOD_EVERY - (now() - u.food))} دیگر.\n\n${(await timerLines(u)).join('\n')}`;
@@ -119,7 +135,7 @@ async function gameCmd(u, w, args, m, say) {
     const bet = betOf(args[0]); if (!bet) return say(`فرمت: <code>تاس 50</code>\n${betErr}`);
     const wait = await cooldown(u.id, 'dice', 4); if (wait) return say('⏳ چند ثانیه صبر کن.');
     if (!await take(u.id, 'money', bet)) return say('پول کافی نداری.');
-    const a = roll2(), b = roll2(), head = `🎲 تاس تو ${a} · تاس ساقی ${b}\\n`;
+    const a = roll2(), b = roll2(), head = `🎲 تاس تو ${a} · تاس ساقی ${b}\n`;
     try { await recordActivity(u.id,'game_finish',1,2); await recordActivity(u.id,'dice_play',1,1); } catch {}
     if (a === b) { await give(u.id, 'money', bet); return say(head + 'مساوی شد؛ پولت برگشت.'); }
     if (a < b) return say(head + `${bet} پول باختی.`);
@@ -237,26 +253,28 @@ export async function onMessage(m) {
   const say = (t, k) => send(chat, t, k, { reply_parameters: { message_id: m.message_id } });
   const word = text.replace(/^\//, '').split('@')[0];
   const [w, a1] = word.split(' ');
+  const isGrp = m.chat.type === 'group' || m.chat.type === 'supergroup', admin = await isAdmin(m.from.id);
+  // بن‌شده‌ها حتی در لابی/چالش گروه هم نادیده گرفته می‌شوند (قبلاً این بلوک قبل از بررسی بن بود)
+  if (!admin && await isBanned(m.from.id)) return;
   if (m.chat.type === 'group' || m.chat.type === 'supergroup') {
     try { await ccTally(m); if (await ccInput(m)) return; } catch { /* */ }
-    if (/^(لابی|جاسوس|مافیا|مافیا شهروند)$/.test(word)) { const r = await vipCommand(m); return void await say(r.text, r.keyboard); }
-    if (/^(چالش چت|چالش_چت|chat_challenge)$/.test(word)) { const r = await ccCommand(m); return void await say(r.text, r.keyboard); }
+    if (/^(لابی|جاسوس|مافیا|مافیا شهروند)$/.test(word)) { if (!admin && await featureOff('games')) return void await say('🔒 این بخش فعلاً توسط مدیریت غیرفعال است.'); const r = await vipCommand(m); return void await say(r.text, r.keyboard); }
+    if (/^(چالش چت|چالش_چت|chat_challenge)$/.test(word)) { if (!admin && await featureOff('groups')) return void await say('🔒 این بخش فعلاً توسط مدیریت غیرفعال است.'); const r = await ccCommand(m); return void await say(r.text, r.keyboard); }
   }
-  if (await isAdmin(m.from.id)) { if (await ownerInput(m)) return; }
+  if (admin) { if (await ownerInput(m)) return; }
   else {
-    if (await isBanned(m.from.id)) return;
     const ft = featureOfWord(word); if (ft && await featureOff(ft)) return void await say('🔒 این بخش فعلاً توسط مدیریت غیرفعال است.');
     const js = joinSectionOfWord(word); if (js || ft) { const g = await joinGate(m.from.id, js); if (g) return void await say(g.text, g.keyboard); }
   }
   if(m.chat.type==='private'&&w==='start'&&a1?.startsWith('ref_')){const u=await load(m.from),ref=Number(a1.slice(4)),r=await beginReferral(u.id,ref);return void await send(chat,r.text||r.message,r.keyboard);}
   if (m.chat.type === 'private' && (w === 'start' || w === 'help' || w === 'راهنما')) { await load(m.from); return void await send(chat, panel('💰 ساقی‌پول', HELP, 'می‌توانی من را به گروه اضافه کنی (ربات را ادمین کن تا دستورهای فارسی را ببیند).'), kb([btn('پنل ساقی', `q:${m.from.id}:panel`, 'success'), btn('🏆 برترین‌ها', `q:${m.from.id}:top`)])); }
   const rename = /^اسم ساقی (.{1,20})$/.exec(word), money = /^(واریز|برداشت|انتقال) (\S+)$/.exec(word);
-  if (!rename && !money && !retentionWords.includes(word) && !levelsMatch(word, w) && !lobbyMatch(word) && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'تایمر', 'زمان', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'خانه', 'اسلحه‌فروشی', 'اسلحه فروشی', 'داروخانه', 'کیف', 'سلامت', 'استفاده', 'بنگ', 'شلیک', 'حمله', 'گروه', 'ماموریت گروهی', 'رتبه گروه', 'خزانه گروه', 'اتحاد', 'تحقیق اتحاد', 'رتبه اتحاد', 'ترک اتحاد', 'رتبه‌بندی', 'بازار', 'رفرال', 'املاک', 'ملک', 'اجاره', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1) && !(w === 'استفاده' && a1) && !/^گروه\\s+ادمین\\s*[+-]\\s*\\d{4,20}$/.test(word) && !/^ساخت اتحاد\\s+.{3,24}$/.test(word) && !/^پیوستن\\s+[A-Z2-9]{8}$/i.test(word) && !/^بازار\\s+(فروش|خرید|لغو)\\s+\\d+\\s+\\d+$/.test(word) && !/^بازار\\s+(خرید|لغو)\\s+[A-Z2-9]{8}$/i.test(word)) return;
+  if (!rename && !money && !retentionWords.includes(word) && !levelsMatch(word, w) && !lobbyMatch(word) && !['ساقی', 'saqi', 'غذا', 'food', 'پول', 'موجودی', 'تایمر', 'زمان', 'روزانه', 'daily', 'برترین', 'برترین‌ها', 'top', 'راهنما', 'راهنمای کامل', 'سطح', 'پیشرفت', 'ماموریت', 'مأموریت', 'دستاورد', 'دستاوردها', 'حیوانات', 'پت', 'شهر', 'شهر من', 'کارخانه', 'رابطه', 'خواستگاری', 'قبول', 'رد', 'طلاق', 'خانه', 'اسلحه‌فروشی', 'اسلحه فروشی', 'داروخانه', 'کیف', 'سلامت', 'استفاده', 'بنگ', 'شلیک', 'حمله', 'گروه', 'ماموریت گروهی', 'رتبه گروه', 'خزانه گروه', 'اتحاد', 'تحقیق اتحاد', 'رتبه اتحاد', 'ترک اتحاد', 'رتبه‌بندی', 'بازار', 'رفرال', 'املاک', 'ملک', 'اجاره', 'پنل', 'panel', 'کباب', 'شیر', 'گندم', 'ملخ', 'هاپ', 'میو', 'پو', 'قور', 'help', 'هدیه‌مالک', 'کار', 'پروفایل', 'منو', 'مزرعه', 'farm', 'menu', 'بازی‌ها', 'بانک'].includes(word) && !GAMES.has(w) && !/^ادمین\s*[+-]\s*\d{4,20}$/.test(word) && !(w === 'هدیه‌مالک' && a1) && !(w === 'استفاده' && a1) && !/^گروه\s+ادمین\s*[+-]\s*\d{4,20}$/.test(word) && !/^ساخت اتحاد\\s+.{3,24}$/.test(word) && !/^پیوستن\\s+[A-Z2-9]{8}$/i.test(word) && !/^بازار\\s+(فروش|خرید|لغو)\\s+\\d+\\s+\\d+$/.test(word) && !/^بازار\\s+(خرید|لغو)\\s+[A-Z2-9]{8}$/i.test(word)) return;
   const u = await load(m.from);
   if(m.chat.type==='group'||m.chat.type==='supergroup'){try{await ensureGroup(chat,m.chat.title,u.id);await recordGroupEvent(chat,u.id,'messages',1,m.chat.title);}catch{}}
   if (await isEconomyFrozen() && !(await isAdmin(u.id)) && (money || lobbyMatch(word) || GAMES.has(w) || ['کار','روزانه','daily','هاپ','میو','پو','قور','کباب','شیر','گندم','ملخ','استفاده','بنگ','شلیک','حمله'].includes(w) || ['بازار فروش','بازار خرید','بازار لغو'].some(x=>word.startsWith(x+' ')))) return void await say('⛔ اقتصاد بازی موقتاً توسط مالک متوقف شده است؛ مشاهده راهنما و پنل‌ها همچنان فعال است.');
   if (word === 'ساقی' || word === 'saqi') { const [t, k] = await saqiView(u); return void await say(t, k); }
-  if (word === 'غذا' || word === 'food') return void await say(await food(u));
+  if (word === 'غذا' || word === 'food') return void await say(await food(u), foodKb(u));
   if (word === 'پول' || word === 'موجودی') return void await say(panel(`💰 ${esc(u.name)}`, [`کیف پول: ${u.money}`, `بانک: ${u.bank}`, `آمادهٔ برداشت ساقی: ${Math.floor(u.unc)} / ${cap(u)}`, '', '<b>⏱ تایمرها</b>', ...(await timerLines(u))]));
   if (word === 'تایمر' || word === 'زمان') return void await say(panel(`⏱ تایمرهای ${esc(u.name)}`, await timerLines(u)));
   if (word === 'روزانه' || word === 'daily') return void await say(await daily(u));
@@ -304,6 +322,7 @@ export async function onMessage(m) {
   if (GAMES.has(w) || word === 'پروفایل') return void await gameCmd(u, w, word.split(' ').slice(1), m, say);
   if (rename) { await run('UPDATE users SET saqi=:s WHERE id=:i', { s: rename[1], i: u.id }); return void await say(`اسم ساقی شد: ${esc(rename[1])}`); }
   if (w === 'هدیه‌مالک') { const t = m.reply_to_message?.from, n = posInt(a1); if (u.id !== ownerId() || !t || t.is_bot || !n) return; await load(t); await give(t.id, 'money', n); return void await say(`🎁 ${n} پول به ${esc(t.first_name)} داده شد.`); }
+  if (!money) return void await say('فرمت دستور درست نیست؛ «راهنما» را بنویس.');
   const n = posInt(money[2]);
   if (!n) return void await say('عدد درست بنویس.');
   if (money[1] === 'واریز') { const r=await moveBank(u.id,n,'deposit'); return void await say(r.ok?`🏦 ${n} به بانک رفت.`:'پول کافی نداری.'); }
@@ -374,7 +393,7 @@ export async function onCallback(q) {
     if (act === 'st' && STAKES.includes(Number(x))) await kvSet(`stk:${u.id}`, Number(x), 0);
     if (act === 'bet') {
       const stake = Number((await kvGet(`stk:${u.id}`)) || 50);
-      note = await new Promise(async res => { let out = ''; await gameCmd(u, x === 'coin' ? 'سکه' : 'تاس', x === 'coin' ? [y, String(stake)] : [String(stake)], q, t2 => { out = t2; return Promise.resolve(); }); res(out); });
+      { let out = ''; try { await gameCmd(u, x === 'coin' ? 'سکه' : 'تاس', x === 'coin' ? [y, String(stake)] : [String(stake)], q, t2 => { out = t2; return Promise.resolve(); }); } catch { out = 'خطا در بازی؛ دوباره امتحان کن.'; } note = out; }
       u = await load(q.from);
     }
     if (act === 'dep' || act === 'wd') {
@@ -395,6 +414,7 @@ export async function onCallback(q) {
     if (n < 1) note = 'هنوز چیزی جمع نشده.';
     else if ((await all('UPDATE users SET money=money+:n,unc=unc-:n WHERE id=:i AND unc>=:n RETURNING id', { n, i: u.id })).length) { note = `+${n} پول`; await recordActivity(u.id,'saqi_collect',1,2); }
   } else if (act === 'food') note = await food(u);
+  else if (act === 'foodskip') note = await foodSkip(u);
   else if (act === 'daily') note = await daily(u);
   else if (act === 'work') note = await work(u);
   else if (act?.startsWith('up_') && UP[act.slice(3)]) {

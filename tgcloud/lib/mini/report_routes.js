@@ -165,11 +165,12 @@ export async function wipeAll(ctx,_q,body){
  for(const x of full){try{await run('DELETE FROM '+x);t++}catch{}}
  try{await run('UPDATE wallet_accounts SET balance=0')}catch{}
  for(const [x,c] of [['mk_users','user_id'],['factory_users','telegramId'],['wallet_accounts','telegramId']]){try{await run('DELETE FROM '+x+' WHERE CAST('+c+' AS TEXT)!=:o',{o:O})}catch{}}
- let bots=0;
+ let bots=0,kept=0;
  for(const b of await all("SELECT id,deploymentRef AS d FROM child_bots WHERE ownerTelegramId!=:o",{o:O})){
-  try{if(b.d)await host().destroy(String(b.d))}catch{}
+  // اگر نابودی استقرار شکست خورد، ردیف را نگه دار (وگرنه ربات روی میزبان یتیم و توکنش گم می‌شود)؛ مالک می‌تواند دوباره بزند.
+  if(b.d){try{await host().destroy(String(b.d))}catch{kept++;continue}}
   try{await run('DELETE FROM child_bots WHERE id=:i',{i:b.id});bots++}catch{}
  }
- await audit(uid,'wipe.all',null,{t,bots});
- return {ok:true,tables:t,bots};
+ await audit(uid,'wipe.all',null,{t,bots,kept});
+ return {ok:true,tables:t,bots,kept};
 }

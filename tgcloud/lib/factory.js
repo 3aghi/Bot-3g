@@ -220,7 +220,8 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
     if (!creds && (kind.id === 'multimanager' || W.accountNeed(kind.id, tier0))) fail('برای مدیریت اکانت‌ها باید API ID و API HASH کارخانه تنظیم شده باشد.');
     if (!creds) fail('API ID یا API HASH درست نیست.');
   }
-  return lockBot(h, ref, async () => {
+  // قفل هر کاربر: بدون آن، چند ساخت هم‌زمان با توکن‌های متفاوت همه از چک سقف تعداد رد می‌شدند.
+  return withBotLock(`user:${userId}`, () => lockBot(h, ref, async () => {
     const [old] = await db.select().from(childBots).where(eq(childBots.deploymentRef, ref)).limit(1).all();
     if (old && old.ownerTelegramId !== String(userId)) fail('این ربات قبلاً توسط شخص دیگری ثبت شده است.');
     if (old && old.kind !== kind.id) fail('این ربات قبلاً با نوع دیگری ساخته شده. اول آن را از «ربات‌های من» حذف کن.');
@@ -250,7 +251,7 @@ export async function createBot(userId, kindId, rawToken, order = {}) {
     }
     await audit(userId, old ? 'child_bot.updated' : 'child_bot.created', id, { kind: kind.id, botId: ref });
     return { id, username: bot.username || '', kind, started: true };
-  });
+  }));
 }
 
 export async function botAction(userId, id, action) {

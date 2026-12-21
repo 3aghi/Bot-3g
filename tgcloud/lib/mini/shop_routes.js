@@ -101,7 +101,7 @@ export async function marketBuy(ctx, _q, b) {
       let rf = true; try { await W.refund(uid, cur, used); } catch { rf = false; }
       await notice(rf ? 'warn' : 'error', 'تحویل سفارش', `«${p.title}» برای ${uid}: ${String(e?.message || e).slice(0, 150)}${rf ? ' (هزینه برگشت)' : ' — ⚠ بازگشت پول انجام نشد، دستی برگردان!'}`);
       await run("UPDATE shop_orders SET status='refunded',result=:r,done_at=:at WHERE id=:id", { r: String(e?.message || e).slice(0, 200), at: nowIso(), id: order.id });
-      err(String(e?.message || 'تحویل ناموفق بود') + ' — هزینه به کیف پولت برگشت.');
+      { const m = String(e?.message || ''); err((/[\u0600-\u06FF]/.test(m) ? m : 'تحویل ناموفق بود') + ' — هزینه به کیف پولت برگشت.'); }
     }
     await tell(uid, `✅ <b>خرید انجام شد</b>\n${esc(p.title)}`);
     await tell(OWNER, `🛒 فروش خودکار: ${esc(p.title)} · ${W.human(cur, price)} · <code>${uid}</code>`);
