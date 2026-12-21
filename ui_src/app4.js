@@ -31,7 +31,7 @@ aoflt:v=>{S.aoflt=v;S.aorders=null;render()},
 openLink:v=>{if(tg&&tg.openTelegramLink)tg.openTelegramLink(v);else window.open(v,"_blank")},
 copyRef:()=>copy(S.me.ref_link),shareRef:()=>share(S.me.ref_link,"با این لینک به کارخانه ربات‌ساز بیا"),copyv:v=>copy(v),sharev:v=>share(v,""),copyRc:()=>copy(S._rc||""),
 /* کیف پول */
-dep:v=>{if(!S.wallet){ensure("wallet","/api/mini/wallet").then(()=>depSheet(v))}else depSheet(v)},depTab:v=>depTab(v),
+chainGo:(v,b)=>run(b,async()=>{const amt=Number((document.getElementById('f_amt')||{}).value);const r=await api('/api/mini/deposit/chain',{cur:v,amount:amt});const o=document.getElementById('chainOut');if(o)o.innerHTML=chainBox(r)}),copyTxt:v=>copy(v),dep:v=>{if(!S.wallet){ensure("wallet","/api/mini/wallet").then(()=>depSheet(v))}else depSheet(v)},depTab:v=>depTab(v),
 xfer:()=>{if(!S.wallet){ensure("wallet","/api/mini/wallet").then(()=>xferSheet())}else xferSheet()},xcur:v=>xferSheet(v),
 wd:()=>{if(!S.wallet){ensure("wallet","/api/mini/wallet").then(()=>wdSheet())}else wdSheet()},wcur:v=>wdSheet(v),
 reloadW:()=>{S.wallet=null;reloadMe().then(render)},connect:()=>{closeSheet();connectWallet()},disc:()=>ask("اتصال کیف پول قطع شود؟",disconnectWallet),

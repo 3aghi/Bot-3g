@@ -12,6 +12,7 @@ export const isPriceKey = k => /^(build|pro|plan):[\w:]+:(ton|stars)$/.test(k) |
 /** مقدار جدید یک تنظیم؛ پیام خطا یا null. */
 export async function applySetting(key, raw) {
   const v = String(raw ?? '').trim();
+  if (key === 'usd_mode') { await W.setSetting('usd_mode', v === '0' ? '0' : '1'); return null; }
   if (isPriceKey(key)) {
     const cur = key.endsWith(':stars') ? 'stars' : 'ton';
     try { await W.setSetting(key, W.normPrice(cur, v)); } catch (e) { return e.message; }

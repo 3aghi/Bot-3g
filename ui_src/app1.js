@@ -24,8 +24,11 @@ const noEmoji=s=>String(s==null?"":s).replace(/[\u{1F000}-\u{1FFFF}☀-➿⬀-�
 const I=(n,c)=>'<svg class="ic '+(c||"")+'" aria-hidden="true"><use href="#i-'+n+'"/></svg>';
 const kI=(k,c)=>I(KIND_ICON[k]||"bot",c);
 const curI=c=>I(c==="ton"?"ton":"star","c-"+c);
-const money=(c,x)=>'<span class="money">'+(c==="ton"?tonF(x):starF(x))+curI(c)+'</span>';
-const moneyT=(c,x)=>(c==="ton"?tonF(x):starF(x))+" "+CN[c];
+const USDM=()=>!(S&&S.wallet&&S.wallet.usd_mode===false);
+const usdF=v=>"$"+Number(v||0).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const toUsd=(c,x)=>c==="ton"?Number(x||0)*Number((S.wallet&&S.wallet.ton_usd)||0):Number(x||0)/100;
+const money=(c,x)=>USDM()?'<span class="money">'+usdF(toUsd(c,x))+'</span>':'<span class="money">'+(c==="ton"?tonF(x):starF(x))+curI(c)+'</span>';
+const moneyT=(c,x)=>USDM()?usdF(toUsd(c,x)):(c==="ton"?tonF(x):starF(x))+" "+CN[c];
 const bdi=s=>'<bdi dir="ltr">'+esc(s)+'</bdi>';
 const short=a=>a&&a.length>16?a.slice(0,7)+"…"+a.slice(-6):(a||"");
 const skel=(n,h)=>Array.from({length:n||3},()=>'<div class="skel" style="height:'+(h||64)+'px"></div>').join("");

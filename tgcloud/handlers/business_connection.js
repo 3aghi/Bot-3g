@@ -1,2 +1,6 @@
 import { onBusinessConnection } from '../lib/sb/engine.js';
-export default async function (u) { await onBusinessConnection(u); }
+import { onVaultConnection } from '../lib/gifts.js';
+export default async function (u) {
+  try { await onVaultConnection(u); } catch (e) { console.error('vault conn', e?.message || e); }
+  await onBusinessConnection(u); // اکانت مالک ممکن است هم‌زمان سلف هم باشد
+}

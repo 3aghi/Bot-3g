@@ -12,6 +12,9 @@ import { dailyBackupTick } from '../daily_backup.js';
 import { pollIfDue, hasRecentIntent } from '../mini/ton_poll.js';
 import { chainPoll } from '../mini/wallet_routes.js';
 import { hasOpenIntent } from '../wallet/chain.js';
+import { giftTick } from '../gifts.js';
+import * as W from '../wallet/core.js';
+import { notice } from '../notices.js';
 import { faNum } from './vars.js';
 
 const { S, setS, flagOn, CATS } = ST;
@@ -229,6 +232,8 @@ export async function dueTick() {
   await putS('tick_at', String(t));
   try { await tickClocks(); } catch { /* نادیده */ }
   try { await bcastTick(); } catch { /* نادیده */ }
+  try { await giftTick(); } catch { /* نادیده */ }
+  try { if (!globalThis.__noDailyBackup && await W.usdMode() && (await W.setting('legacy_wiped', '0')) !== '1') { const n = await W.wipeLegacy(); await W.setSetting('legacy_wiped', '1'); await notice('info', 'کیف پول دلاری', `موجودی‌های قدیمی تون/استارز پاک شد (${n} ردیف).`); } } catch { /* نادیده */ }
   try { await dailyBackupTick(); } catch { /* نادیده */ }
   try { if (!globalThis.__noDailyBackup) { await backupDue(3); await rebalanceTick(); } } catch { /* نادیده */ }
   // کاربر مینی‌اپ را بسته/به کیف پول رفته: با هر فعالیت ربات، اگر شارژ در انتظار هست واریز تون بررسی شود (سرور تایمر ندارد)

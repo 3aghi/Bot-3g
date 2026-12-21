@@ -122,6 +122,7 @@ ok('ساخت خودکار (Managed Bot) + جدا بودن مالک و داده �
 
 // مینی‌اپ
 assert.equal((await post('/api/mini', { m: 'GET', p: '/api/mini/me' }, { 'x-init-data': 'user=%7B%22id%22%3A1%7D&hash=00' })).status, 401);
+await mini(OWNER, 'POST', '/api/mini/admin/wallet', { usd_mode: '0' }); // e2e قدیمی با قیمت/موجودی تون و استارز
 let r = await mini(CREATOR, 'GET', '/api/mini/me'); assert.ok(r.ok, r.error); assert.equal(r.result.id, CREATOR);
 r = await mini(CREATOR, 'GET', '/api/mini/overview'); assert.deepEqual([r.result.bots, r.result.running, r.result.users], [1, 1, 2]);
 const list = (await mini(CREATOR, 'GET', '/api/mini/bots')).result.bots; assert.equal(list.length, 1);

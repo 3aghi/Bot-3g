@@ -460,6 +460,17 @@ export async function marketPay(uid, owner, cur, amt, note = '') {
     return true;
   }, `market ${uid}->${owner} ${cur} ${amt}`);
 }
+/** پرداخت اتمیک یک خریدار به چند نفر در یک تراکنش: parts=[[uid, amt], …]؛ false اگر موجودی کم باشد. */
+export async function payMany(uid, cur, parts, note = '', ref = '') {
+  uid = toInt(uid); parts = parts.map(([u, a]) => [toInt(u), toInt(a)]).filter(([, a]) => a > 0);
+  const total = parts.reduce((x, [, a]) => x + a, 0); if (!CUR_OK.includes(cur) || !(total > 0)) throw new Error('پرداخت نامعتبر است.');
+  for (const [u] of parts) await ensureUser(u);
+  return withTx('market_purchase', async t => {
+    const used = await debit(t, uid, cur, total, 'purchase', note, ref); if (used === null) return false;
+    for (const [u, a] of parts) await credit(t, u, cur, a, 'purchase', uid, note, ref);
+    return true;
+  }, `paymany ${uid} ${cur} ${total} ${ref}`);
+}
 /** واریز درآمد/برگشتِ «ممبر گسترده». */
 /** lock=true: برای بازگشت وجه سفارش‌ها؛ استارز دوباره با همان قفل واریز (۲۱ روز) برمی‌گردد تا قفل دور زده نشود. */
 export async function wideCredit(uid, cur, amt, source, note, kind, lock = false) { await ensureUser(uid); const hd = lock && cur === 'stars' ? await holdDays() : 0; return withTx(kind, async t => { await credit(t, toInt(uid), cur, toInt(amt), source, 0, note, 'wide', kind, hd ? epoch() + hd * 86400 : 0); return true; }); }

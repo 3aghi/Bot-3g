@@ -13,6 +13,7 @@ import * as USR from './users_routes.js';
 import * as PR from './pricing_routes.js';
 import * as RR from './report_routes.js';
 import * as BB from './billboard_routes.js';
+import * as GF from './gift_routes.js';
 import * as SH from './shop_routes.js';
 import * as WH from './wheel_routes.js';
 import * as NT from './notice_routes.js';
@@ -97,6 +98,9 @@ const ROUTES = [
   ['POST', '/api/mini/admin/market/seed', SH.adminSeed],
   ['POST', '/api/mini/admin/market/order/:oid', SH.adminOrderDecide],
   ['GET', '/api/mini/admin/orders', SH.adminOrders],
+  ['GET', '/api/mini/gifts', GF.giftsGet],
+  ['POST', '/api/mini/gifts', GF.giftsPost],
+  ['POST', '/api/mini/admin/gifts', GF.giftsAdmin],
   ['GET', '/api/mini/billboards', BB.billboardPublic],
   ['POST', '/api/mini/billboards/rent', BB.billboardRent],
   ['GET', '/api/mini/admin/billboards', BB.billboardAdminGet],

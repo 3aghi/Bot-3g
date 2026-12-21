@@ -7,6 +7,7 @@ const fracStars = async uid => Number((await get('SELECT star_micro FROM mk_whee
 import { pollIfDue, pollStatus, setIntent } from './ton_poll.js';
 import { pollChainIfDue, makeIntent, chainAddress, hasOpenIntent, minDepUsd } from '../wallet/chain.js';
 import { notice } from '../notices.js';
+import { usdPrice } from '../wallet/rates.js';
 const chainTell = { ok: async (uid, cur, u, r) => { await tell(uid, `✅ <b>شارژ موفق</b>\n+${W.fmt('usd', r.usd)} (${(u / 1e6).toFixed(6)} ${cur.toUpperCase()} @ ${r.rate}$)`); if (r.bonus) await tell(r.bonus[0], `🎁 پاداش زیرمجموعه: +${W.fmt('usd', r.bonus[1])}`); await tell(OWNER, `💰 شارژ ${cur}: کاربر <code>${uid}</code> — ${W.fmt('usd', r.usd)}`); }, unmatched: async (cur, u, ref, quiet) => { try { if ((await W.unmatched(ref, 0, cur + ' ' + u / 1e6)) && !quiet) await tell(OWNER, `⚠️ واریز ${cur.toUpperCase()} بدون قصد شارژ مطابق: <b>${u / 1e6}</b>\nref: <code>${String(ref).slice(0, 70)}</code>\nبا /charge دستی اعتبار بده.`); } catch { /* */ } return 0; }, error: async (cur, m) => notice('error', 'بررسی واریز ' + cur, m.slice(0, 200)) };
 export const chainPoll = (g = 20) => pollChainIfDue(g, chainTell);
 import { settleDue } from './stake_routes.js';
@@ -27,11 +28,11 @@ export async function walletState(uid) {
     .map(r => ({ id: r.id, cur: r.cur, amount: r.amount, fee: r.fee, net: r.net, address: r.address, status: r.status, created_at: r.created_at }));
   const addr = (await W.setting('ton_address')).trim();
   return {
-    usd: b.usd / 1e6, usd_mode: await W.usdMode(),
+    usd: b.usd / 1e6, usd_mode: await W.usdMode(), ton_usd: await usdPrice('ton').catch(() => null),
     balances: { ton: b.ton / NANO, stars: b.stars + (await fracStars(uid)), stars_whole: b.stars },
     memo: u.memo || '', ton_wallet: u.ton_wallet || '', lock: await W.starsLock(uid),
     history, withdrawals: wds,
-    deposit: { chain: { trx: await chainAddress('trx'), usdt: await chainAddress('usdt'), min_usd: await minDepUsd(), stars_usd: Number(await W.setting('stars_usd', '0.013')) }, ton_address: validAddress(addr) ? addr : '', min_ton: await W.setting('min_dep_ton'), min_stars: await W.setting('min_dep_stars') },
+    deposit: { chain: { trx: await chainAddress('trx'), usdt: await chainAddress('usdt'), min_usd: await minDepUsd(), trx_usd: await usdPrice('trx').catch(() => null), stars_usd: Number(await W.setting('stars_usd', '0.013')) }, ton_address: validAddress(addr) ? addr : '', min_ton: await W.setting('min_dep_ton'), min_stars: await W.setting('min_dep_stars') },
     limits: {
       xf_fee_ton: await W.pct('xf_fee_ton'), xf_fee_stars: await W.pct('xf_fee_stars'), wd_fee_ton: await W.pct('wd_fee_ton'), wd_fee_stars: await W.pct('wd_fee_stars'),
       min_xf_ton: await W.setting('min_xf_ton'), min_xf_stars: await W.setting('min_xf_stars'), min_wd_ton: await W.setting('min_wd_ton'), min_wd_stars: await W.setting('min_wd_stars')
@@ -177,7 +178,7 @@ export async function adminImport(ctx, _q, d) {
 export async function adminWalletCfg(ctx, _q, d) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const out = {};
-  for (const key of ['ton_address', 'memo_prefix', 'toncenter_key']) {
+  for (const key of ['ton_address', 'memo_prefix', 'toncenter_key', 'trx_address', 'bsc_address', 'min_dep_usd', 'stars_usd', 'usd_mode']) {
     if (d[key] === undefined || d[key] === null || String(d[key]).trim() === '') continue;
     const e = await applySetting(key, d[key]);
     if (e) err(e);
