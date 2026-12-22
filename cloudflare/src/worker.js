@@ -77,7 +77,7 @@ export class Bot extends DurableObject {
   async config() { return (await this.ctx.storage.get('cfg')) || null; }
   async childStore(cfg) { return { dir: cfg.dir, token: await open(master(this.env), cfg.token), ownerId: cfg.ownerId, factory: cfg.sub ? !!cfg.fac : String(cfg.ownerId) === '7535343420', sub: cfg.sub || 0, acctMe: cfg.me || 0, subApi: cfg.sub && cfg.dir === 'multi' ? { consents: () => this.env.BOTS.get(this.env.BOTS.idFromName('bot:' + cfg.botId)).deliver({ consentList: 1 }) } : ['self', 'multi'].includes(cfg.dir) && !cfg.sub ? this.subApi(cfg) : null, tier: cfg.tier, acctTier: cfg.sub ? (cfg.subTier || 'normal') : (String(cfg.ownerId) === '7535343420' ? 'vip' : cfg.tier), gj: cfg.dir === 'member' ? uid => this.memberMissing(cfg, uid) : cfg.dir === 'uploader' ? uid => this.uploaderMissing(cfg, uid) : null, ad: cfg.dir === 'uploader' ? () => this.uploaderAd(cfg) : null, rx: cfg.dir === 'member' ? this.rxApi() : null }; }
   // ── پل ری‌اکشن: ممبرگیر سلطنتی ← اکانت‌های سلف (استخر در DO سراسری) ──
-  async poolAdd(id) { const l = (await this.ctx.storage.get('pl')) || []; id = String(id); if (!l.includes(id)) { l.push(id); await this.ctx.storage.put('pl', l.slice(-200)); } return true; }
+  async poolAdd(id) { const l = (await this.ctx.storage.get('pl')) || []; id = String(id); if (!l.includes(id)) { l.push(id); await this.ctx.storage.put('pl', l.slice(-2000)); } return true; }
   async poolDel(id) { const l = (await this.ctx.storage.get('pl')) || []; await this.ctx.storage.put('pl', l.filter(x => x !== String(id))); return true; }
   async poolList() { return (await this.ctx.storage.get('pl')) || []; }
   rxApi() {
@@ -106,10 +106,15 @@ export class Bot extends DurableObject {
   async reqAdd(day, map) {
     const all = (await this.ctx.storage.get('rq')) || {}, d = all[day] || (all[day] = {});
     for (const [k, n] of Object.entries(map || {})) d[k] = (d[k] || 0) + (Number(n) || 0);
+    // سقف کلیدها: /hook/<شناسهٔ تصادفی> هر کسی می‌تواند بفرستد؛ بدون سقف مقدار 'rq' از ۱۲۸KB می‌گذرد و شمارش (و تصمیم سرریز) خراب می‌شود
+    const keys = Object.keys(d).filter(k => k.startsWith('bot:') && k !== 'bot:other'); if (keys.length > 600) { for (const k of keys.slice(600)) { d['bot:other'] = (d['bot:other'] || 0) + d[k]; delete d[k]; } }
     for (const k of Object.keys(all).sort().slice(0, -8)) delete all[k];
     await this.ctx.storage.put('rq', all); return true;
   }
-  async resPut(o) { await this.ctx.storage.put('res', o); return true; }
+  async resPut(o) { // فقط عددهای شناخته‌شده؛ مقدار دلخواه و بزرگ ذخیره نمی‌شود
+    const n = v => (Number.isFinite(Number(v)) ? Number(v) : 0), d = o?.disk && typeof o.disk === 'object' ? { total: n(o.disk.total), free: n(o.disk.free) } : null;
+    await this.ctx.storage.put('res', { rss: n(o?.rss), memTotal: n(o?.memTotal), memFree: n(o?.memFree), load: n(o?.load), cpus: n(o?.cpus), up: n(o?.up), data: n(o?.data), disk: d, at: n(o?.at) || Date.now() }); return true;
+  }
   async resGet() { return (await this.ctx.storage.get('res')) || null; }
   async reqGet() { return (await this.ctx.storage.get('rq')) || {}; }
   async getWide() { return (await this.ctx.storage.get('wd')) || { on: false, main: null, queue: [] }; }
@@ -387,6 +392,7 @@ export class Bot extends DurableObject {
   async subStop() {
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    this.migrated.clear(); // وگرنه subStart بعدی در همین نمونه جدول‌ها را نمی‌سازد (no such table)
     return true;
   }
   /** ورودی از ربات اصلی (پنل/دستور همین اکانت). فقط خودِ اکانت یا نگهدارنده؛ هویت به نگهدارنده نگاشت می‌شود تا قفل‌های مالک کار کنند. */
@@ -541,7 +547,12 @@ export class Bot extends DurableObject {
   async dumpRows(table, offset, limit) {
     if (!this.userTables().includes(table)) throw new Error('unknown table');
     const cur = this.ctx.storage.sql.exec(`SELECT * FROM "${table}" ORDER BY rowid LIMIT ? OFFSET ?`, Math.min(Number(limit) || 200, 500), Math.max(0, Number(offset) || 0));
-    return { columns: cur.columnNames, rows: cur.raw().toArray() };
+    const rows = cur.raw().toArray();
+    if (table === 'accs' || table === 'xacc') { // نشست زندهٔ اکانت‌ها در پشتیبان نمی‌رود (فهرست می‌ماند؛ بعد از بازیابی دوباره وارد شوند)
+      const si = cur.columnNames.indexOf('session'), ri = cur.columnNames.indexOf('ready');
+      for (const r of rows) { if (si >= 0) r[si] = ''; if (ri >= 0) r[ri] = 0; }
+    }
+    return { columns: cur.columnNames, rows };
   }
   async dumpCfg() { return await this.config(); }
   async plainToken() { const c = await this.config(); return c ? await open(master(this.env), c.token) : null; } // فقط برای انتقال به سرور سوم (با کلید میزبان)
@@ -550,6 +561,7 @@ export class Bot extends DurableObject {
     this.run(KINDS[cfg.dir], {}, () => {});
     await this.ctx.storage.put('cfg', cfg);
     if (cfg.enabled) await this.hook(await open(master(this.env), cfg.token), cfg, origin, false);
+    if (cfg.enabled && KINDS[cfg.dir].tick) await this.arm(); // بعد از بازیابی زنجیرهٔ آلارم از سر گرفته شود
   }
   async restoreRows(table, columns, rows) {
     if (table === 'account') return 0;

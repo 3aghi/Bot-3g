@@ -272,8 +272,15 @@ async function bcStep() {
 }
 
 /** از tick: 'fast' = کار زنده فعال است. deps: { pickRel, cap() } */
-const HOT = { scan: 0, hb: 0, act: 0 };
+// وضعیت داغ هر اکانت جدا (کلید: مالک + شمارهٔ موتور + حساب)؛ قبلاً یک شیء مشترک برای همهٔ DOهای هم‌ایزوله بود
+const HOTS = new Map();
+function hotOf() {
+  const k = `${ownerId()}:${globalThis.__saghiSub?.() || 0}:${globalThis.__saghiMe?.() || 0}`;
+  let h = HOTS.get(k); if (!h) { if (HOTS.size > 500) HOTS.clear(); h = { scan: 0, hb: 0, act: 0 }; HOTS.set(k, h); }
+  return h;
+}
 export async function acctTick(deps) {
+  const HOT = hotOf();
   if (!(await flag('acl_on', '1')) || !await loggedIn()) return false;
   const hashes = new Map();
   const learn = us => Promise.all((us || []).map(u => { const v = { h: u.hash, bot: u.bot, name: u.name }; hashes.set(u.id, v); return kvGet(`aclh:${u.id}`).then(o => (o && o.h === v.h && o.name === v.name && o.bot === v.bot) ? 0 : kvSet(`aclh:${u.id}`, v, 2592000)); }));

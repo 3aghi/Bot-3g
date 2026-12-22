@@ -165,7 +165,9 @@ async function relocate(id, from, to) {
     throw e;
   }
 }
-export async function moveBot(id) {
+export const moveBot = id => lock('move:' + String(id), () => moveBotNow(id)); // دو انتقال هم‌زمان یک ربات (ریبالانس + دستی) نباید تداخل کنند
+export const moveBack = id => lock('move:' + String(id), () => moveBackNow(id));
+async function moveBotNow(id) {
   id = String(id);
   if (await onNode(id)) throw new Error('این ربات همین الان روی سرور سوم است.');
   const n = await nodeCfg(); if (!n) throw new Error('سرور سوم تنظیم نشده است. /node set آدرس کلید');
@@ -173,7 +175,7 @@ export async function moveBot(id) {
   return relocate(id, CF, n);
 }
 /** برگرداندن ربات از سرور سوم به Cloudflare (داده هم کپی می‌شود؛ داده روی سرور سوم پاک نمی‌شود). */
-export async function moveBack(id) {
+async function moveBackNow(id) {
   id = String(id);
   if (!(await onNode(id))) throw new Error('این ربات روی Cloudflare است.');
   const n = await nodeCfg(); if (!n) throw new Error('سرور سوم تنظیم نشده است؛ /node set آدرس کلید');
@@ -194,9 +196,13 @@ export async function rebalanceTick() {
   }
   if (!(await overCap())) return stableMove();
   const st = await cfToday(), out = [];
-  const ids = Object.entries(st.bots || {}).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  // سلف/چندحسابه جابه‌جا نمی‌شوند؛ اگر پرمصرف‌ترین‌ها آن‌ها باشند نباید جای انتقال‌های ممکن را بگیرند
+  const fixed = new Set((await all("SELECT deploymentRef AS id FROM child_bots WHERE kind IN ('selfbot','multimanager')")).map(r => String(r.id)));
+  const ids = Object.entries(st.bots || {}).sort((a, b) => b[1] - a[1]).map(([id]) => id).filter(id => !fixed.has(id));
+  let tries = 0;
   for (const id of ids) {
-    if (out.length >= 2) break; if (await onNode(id)) continue;
+    if (out.filter(x => !x.error).length >= 2 || tries >= 6) break; if (await onNode(id)) continue;
+    tries++;
     try { out.push(await moveBot(id)); } catch (e) { out.push({ id, error: String(e?.message || e).slice(0, 100) }); }
   }
   return out;
