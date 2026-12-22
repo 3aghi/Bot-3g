@@ -262,7 +262,7 @@ export async function userByMemo(memo) { return await get('SELECT * FROM mk_user
 /** در حالت دلاری، موجودی «قابل‌خرج» ton/stars = لات‌های قدیمی + معادل دلاری (به نرخ همان لحظه). */
 export async function balance(uid, cur) {
   const own = await balanceRaw(uid, cur);
-  if ((cur === 'ton' || cur === 'stars') && (await usdMode())) {
+  if (cur === 'stars' && (await usdMode())) {
     const m = await balanceRaw(uid, 'usd'); if (m > 0) { if (cur === 'stars') return own + Math.floor(m / STAR_MICRO); const p = await usdPrice(cur); if (p) return own + Math.floor(m / 1e6 / p * NANO); }
   }
   return own;
@@ -296,7 +296,7 @@ async function debit(t, uid, cur, amt, kind, note = '', ref = '', freeOnly = fal
   if (!CUR_OK.includes(cur) || !(amt > 0)) throw new Error('bad debit');
   uid = toInt(uid);
   // حالت دلاری: خرید با ton/stars اول از لات‌های قدیمی همان ارز، باقی‌مانده از دلار به نرخ لحظه (گرد به بالا).
-  if ((cur === 'ton' || cur === 'stars') && !freeOnly && (await usdMode())) {
+  if (cur === 'stars' && !freeOnly && (await usdMode())) {
     const own = await balanceRaw(uid, cur), part = Math.min(own, amt), rest = amt - part;
     let micro = 0, p = 0;
     if (rest > 0) { // اول همه‌چیز را بسنج؛ چیزی کم نشده «null» برگردان (تا بخش ناقص کسر‌شده نماند)
@@ -503,6 +503,18 @@ export async function wipeLegacy() {
   const n = Number((await get("SELECT COUNT(*) AS n FROM mk_lots WHERE cur IN ('ton','stars') AND remaining>0")).n);
   await run("UPDATE mk_lots SET remaining=0 WHERE cur IN ('ton','stars') AND remaining>0");
   return n;
+}
+/** تبدیل موجودی TON کاربر به دلار به نرخ لحظهٔ همان ثانیه (اتمیک؛ نرخ نامعلوم ← رد). */
+export async function convertTon(uid, nano, fetcher) {
+  uid = toInt(uid); nano = toInt(nano); if (!(nano > 0)) throw new Error('مقدار نامعتبر است.');
+  const micro = await toMicroUsd('ton', nano, fetcher); if (micro == null) throw new Error('نرخ لحظه‌ای TON در دسترس نیست؛ کمی بعد تلاش کن.');
+  const micro2 = Math.floor(micro / 10000) * 10000; if (micro2 <= 0) throw new Error('مقدار خیلی کوچک است.');
+  const price = await usdPrice('ton', fetcher);
+  const ok = await withTx('convert_ton', async t => {
+    const used = await debit(t, uid, 'ton', nano, 'convert', `→ ${fmt('usd', micro2)} @ $${price}`, ''); if (used === null) return false;
+    await credit(t, uid, 'usd', micro2, 'convert', 0, `از ${tonStr(nano)} TON @ $${price}`, '', 'convert', 0); return true;
+  }, `convert_ton ${uid} ${nano} ${epoch()}`);
+  if (!ok) throw new Error('موجودی TON کافی نیست.'); return { usd: micro2, rate: price };
 }
 export async function adminAdjust(uid, cur, delta, by = 0) {
   uid = toInt(uid); delta = toInt(delta);

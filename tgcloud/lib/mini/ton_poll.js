@@ -160,7 +160,7 @@ export async function processTxs(txs) {
     }
     const dmemo = via === 'intent' ? 'intent' : memo;
     let res;
-    if (await W.usdMode()) { try { res = await W.depositUsd(u.user_id, 'ton', value, 'ton:' + hsh, dmemo); } catch (e) { if (String(e?.message) === 'rate_unavailable') { await notice('error', 'نرخ تون', 'نرخ لحظه‌ای TON در دسترس نیست؛ واریز در نوبت بعدی ثبت می‌شود.'); continue; } throw e; } }
+    if (await W.usdMode() && (await W.setting('ton_to_usd', '0')) === '1') { try { res = await W.depositUsd(u.user_id, 'ton', value, 'ton:' + hsh, dmemo); } catch (e) { if (String(e?.message) === 'rate_unavailable') { await notice('error', 'نرخ تون', 'نرخ لحظه‌ای TON در دسترس نیست؛ واریز در نوبت بعدی ثبت می‌شود.'); continue; } throw e; } }
     else res = await W.deposit(u.user_id, 'ton', value, 'ton:' + hsh, dmemo);
     if (res !== null && via === 'intent') await run("DELETE FROM mk_settings WHERE key=:k", { k: INTENT_KEY(u.user_id) });
     if (res === null) continue;

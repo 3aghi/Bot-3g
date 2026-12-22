@@ -10,10 +10,11 @@ const TR = 'T' + 'A'.repeat(33), BS = '0x' + 'ab'.repeat(20);
 await W.setSetting('usd_mode', '1'); await W.ensureUser(1); await W.ensureUser(2);
 await assert.rejects(() => C.makeIntent(1, 'trx', 10), /فعال نیست/);
 await W.setSetting('trx_address', TR); await W.setSetting('bsc_address', BS);
-let trxTx = []; let logs = [];
+let jt = []; let trxTx = []; let logs = [];
 M.setFetch(async (url, init) => {
   const j = async () => {
     if (url.includes('trongrid')) return { data: trxTx };
+    if (url.includes('toncenter.com')) return { jetton_transfers: jt };
     if (url.includes('binance.com/api')) return { price: url.includes('TRX') ? '0.25' : '5' };
     if (init?.body) { const b = JSON.parse(init.body); if (b.method === 'eth_blockNumber') return { result: '0x2710' }; return { result: logs }; }
     throw new Error('x');
@@ -35,4 +36,12 @@ const u2 = await C.makeIntent(2, 'usdt', 15); const hex = '0x' + (BigInt(u2.unit
 logs = [{ data: hex, transactionHash: '0xaa', logIndex: '0x1' }];
 await C.pollChainIfDue(-1, tell); assert.equal((await W.balances(2)).usd, u2.units);
 await C.pollChainIfDue(-1, tell); assert.equal((await W.balances(2)).usd, u2.units);
+// USDT روی شبکهٔ TON (جتون): با آدرس ton_address، مبلغ یکتا، دوبار پردازش نمی‌شود
+const TA = 'UQBToB_NANfsLLNZ1phy1aWjfvbWEf1vzkRGxcF-FZ5ehoFL';
+await assert.rejects(() => C.makeIntent(3, 'usdt_ton', 10), /فعال نیست/);
+await W.setSetting('ton_address', TA);
+const u3 = await C.makeIntent(3, 'usdt_ton', 12); assert.equal(u3.address, TA);
+jt = [{ amount: String(u3.units), transaction_hash: 'hh1', transaction_now: Math.floor(Date.now() / 1000), transaction_aborted: false }];
+await C.pollChainIfDue(-1, tell); assert.equal((await W.balances(3)).usd, u3.units);
+await C.pollChainIfDue(-1, tell); assert.equal((await W.balances(3)).usd, u3.units);
 console.log('chain ok');

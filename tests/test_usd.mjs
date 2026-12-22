@@ -19,8 +19,8 @@ assert.equal(await R.fromMicroUsd('ton', 5_000_000, f), 1e9);
 // کش: قیمت عوض شد ولی تا ۶۰ ثانیه همان نرخ
 ton = 6; assert.equal(await R.usdPrice('ton', f), 5);
 // شارژ تون
-let r = await W.depositUsd(2, 'ton', 2e9, 'ton:a', 'm', f); assert.equal(r.usd, 10_000_000);
-assert.equal((await W.balances(2)).usd, 10_000_000); assert.equal((await W.balances(2)).raw_ton, 0); assert.equal((await W.balances(2)).ton, 2e9, 'spendable ton = usd equivalent');
+await W.setSetting('ton_to_usd', '1'); let r = await W.depositUsd(2, 'ton', 2e9, 'ton:a', 'm', f); assert.equal(r.usd, 10_000_000);
+assert.equal((await W.balances(2)).usd, 10_000_000); assert.equal((await W.balances(2)).raw_ton, 0);
 assert.equal(await W.depositUsd(2, 'ton', 2e9, 'ton:a', 'm', f), null, 'dedupe');
 assert.equal((await W.balances(2)).usd, 10_000_000);
 // ارجاع ۱۰٪ به دلار
@@ -41,6 +41,9 @@ assert.equal((await W.balances(1)).usd, 2_300_000, 'nothing credited');
 fail = false; r = await W.depositUsd(1, 'usdt', 2_500_000, 'us:1', '', f); assert.equal(r.usd, 2_500_000);
 assert.equal(W.fmt('usd', 12_345_000), '$12.35'); assert.equal(R.parseUsd('۱۲٫۵'), 12_500_000);
 console.log('usd wallet ok');
-// خرید با قیمت تون از موجودی دلاری: ۰٫۵ TON (نرخ ۵$ کش‌شده) = ۲٫۵$؛ بازگشت وجه به دلار برمی‌گردد
-{ const before = (await W.balances(2)).usd; const u = await W.spend(2, 'ton', 5e8, 'buy'); assert.ok(u); assert.equal(before - (await W.balances(2)).usd, 2_500_000);
-  assert.equal(await W.spend(2, 'ton', 5e9, 'big'), null, 'insufficient'); await W.refund(2, 'ton', u); assert.equal((await W.balances(2)).usd, before); assert.equal((await W.balances(2)).raw_ton, 0); console.log('usd compat spend ok'); }
+// تون واقعی نگه داشته می‌شود؛ تبدیل به دلار با نرخ همان لحظه
+{ await W.deposit(2, 'ton', 3e9, 'ton:keep'); assert.equal((await W.balances(2)).ton, 3e9);
+  const b0 = (await W.balances(2)).usd; ton = 5; await W.setSetting('rate:ton', ''); const c = await W.convertTon(2, 1e9, f);
+  assert.equal(c.usd, 5_000_000); assert.equal((await W.balances(2)).usd, b0 + 5_000_000); assert.equal((await W.balances(2)).ton, 2e9);
+  await assert.rejects(() => W.convertTon(2, 9e9, f), /کافی نیست/);
+  assert.equal(await W.spend(2, 'ton', 9e9, 'x'), null, 'ton not payable from usd'); console.log('usd ton convert ok'); }
