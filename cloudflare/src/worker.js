@@ -423,7 +423,7 @@ export class Bot extends DurableObject {
       // سقف نوشتن روزانه: تلاش مجدد پشت‌سرهم خودش نوشتن می‌سازد؛ ۲۰ دقیقه صبر
       if (/rows written|exceeded allowed/i.test(String(e?.message || e))) { try { await this.ctx.storage.setAlarm(Date.now() + 1200000); } catch { /* */ } return; }
     }
-    if (again === 'fast' || again === 'turbo' || again === 'idle') { const at = Date.now() + (again === 'turbo' ? 4000 : again === 'idle' ? 60000 : 15000), cur = await this.ctx.storage.getAlarm(); if (!cur || cur > at) await this.ctx.storage.setAlarm(at); }
+    if (again === 'fast' || again === 'turbo' || again === 'idle' || again === 'relax') { const at = Date.now() + (again === 'turbo' ? 4000 : again === 'idle' ? 60000 : again === 'relax' ? 30000 : 15000), cur = await this.ctx.storage.getAlarm(); if (!cur || cur > at) await this.ctx.storage.setAlarm(at); }
     else if (again || ['self', 'multi'].includes(cfg.dir)) await this.arm(); else await this.armExpiry(cfg); // سلف: زنجیره هرگز نمی‌میرد
   }
   /** نگهبان: زنجیرهٔ آلارم را زنده نگه می‌دارد؛ موتور اکانت‌ها را (اگر قدیمی/خاموش‌اند) از سر می‌گیرد. */

@@ -107,7 +107,8 @@ export async function tick() {
 
 // ── پیام‌ها ──
 export async function onMessage(m) {
-  if (!m || !m.from || m.from.is_bot || m.chat.type !== 'private') return;
+  if (!m || !m.from || m.from.is_bot) return;
+  if (m.chat.type !== 'private') { if (m.reply_to_message && /^(\/?(نجوا|whisper)(@\w+)?)\s/i.test(String(m.text || ''))) return wh.fromReply(m); return; }
   await janitor();
   if (m.successful_payment) { await ensure(m.from); return shop.onPaid(m); }
   const u = m.from, c = { uid: u.id, chat: m.chat.id, q: null }, text = String(m.text || '');

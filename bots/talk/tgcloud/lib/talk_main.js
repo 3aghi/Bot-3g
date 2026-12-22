@@ -87,7 +87,8 @@ export async function tagTick() {
   for (const g of await all('SELECT chat_id,tag_h,last_tag FROM groups WHERE enabled=1 AND last_at>:d ORDER BY last_tag LIMIT 40', { d: t - 86400 })) {
     const m = await tagMin(g); if (m <= 0 || g.last_tag + m * 60 > t) continue;
     await run('UPDATE groups SET last_tag=:t WHERE chat_id=:c', { t, c: g.chat_id });
-    const s = await get('SELECT user_id,name FROM seen WHERE chat_id=:c AND last<:a AND last>:b ORDER BY RANDOM() LIMIT 1', { c: g.chat_id, a: t - Math.min(6 * 3600, m * 30), b: t - 14 * 86400 });
+    let s = await get('SELECT user_id,name FROM seen WHERE chat_id=:c AND last<:a AND last>:b ORDER BY RANDOM() LIMIT 1', { c: g.chat_id, a: t - Math.min(6 * 3600, m * 30), b: t - 14 * 86400 });
+    if (!s) s = await get('SELECT user_id,name FROM seen WHERE chat_id=:c AND last>:b ORDER BY RANDOM() LIMIT 1', { c: g.chat_id, b: t - 14 * 86400 }); // اگر همه تازه حرف زده‌اند هم یکی را تگ کن
     if (s) await send(g.chat_id, `<a href="tg://user?id=${s.user_id}">${esc(s.name || 'دوست من')}</a> ${pick(await OW.pool('tag', [...TAGS, ...TAGS2]))}`);
   }
 }

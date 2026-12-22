@@ -156,6 +156,16 @@ await M.onCallback({ id: 'w3', from: { id: Bb, username: 'main_name' }, data: to
 assert.ok(c.some(x => x.m === 'answerCallbackQuery' && x.p.text === 'راز NFT'), 'گیرندهٔ یوزرنیم NFT باید بتواند باز کند');
 setApi(baseApi);
 ok('نجوا: یوزرنیم NFT/دوم تشخیص داده می‌شود');
+
+// نجوا با ریپلای در گروه
+await M.onMessage({ message_id: 77, from: { id: A, username: 'u101' }, chat: { id: -100500, type: 'supergroup' }, text: 'نجوا راز ریپلای', reply_to_message: { message_id: 70, from: { id: Bb, username: 'U102' } } }); c = take();
+assert.ok(c.some(x => x.m === 'deleteMessage' && x.p.message_id === 77), 'پیام اصلی پاک می‌شود');
+const wm = last(c, 'sendMessage'); assert.equal(wm.p.reply_to_message_id, 70); const tokR = wm.p.reply_markup.inline_keyboard[0][0].callback_data;
+await M.onCallback({ id: 'w9', from: { id: 999, username: 'other' }, data: tokR }); c = take();
+assert.ok(c.some(x => x.m === 'answerCallbackQuery' && /برای شما نیست/.test(x.p.text)));
+await M.onCallback({ id: 'w10', from: { id: Bb, username: 'U102' }, data: tokR }); c = take();
+assert.ok(c.some(x => x.m === 'answerCallbackQuery' && x.p.text === 'راز ریپلای'));
+ok('نجوا با ریپلای در گروه');
 const WP = (await import('../bots/anon/tgcloud/lib/whisper.js')).parse;
 assert.deepEqual(WP('- سلام دنیا 123456'), ['سلام دنیا', ['id', 123456]]); assert.deepEqual(WP('فقط متن'), ['فقط متن', null]);
 ok('پارس فرمت نجوا');

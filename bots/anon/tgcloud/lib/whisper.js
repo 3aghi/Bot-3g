@@ -47,6 +47,27 @@ export async function onInline(iq) {
   for (const c of rows) out.push(c.key.startsWith('@') ? await result(uid, text, 0, c.key.slice(1).toLowerCase(), c.label) : await result(uid, text, Number(c.key), '', c.label));
   return ansIq(iq, out);
 }
+/** نجوا با ریپلای در گروه: «نجوا متن» (یا /whisper متن) روی پیام شخص. گیرنده = صاحب پیامِ ریپلای‌شده؛ پیام اصلی پاک می‌شود. (اینلاین نمی‌تواند ریپلای را ببیند، پس این راه جداست؛ برای دیدن همهٔ پیام‌های گروه ربات باید ادمین باشد یا از /whisper استفاده شود.) */
+export async function fromReply(m) {
+  const uid = m.from.id, rep = m.reply_to_message, to = rep && rep.from;
+  const say = t => tg('sendMessage', { chat_id: m.chat.id, text: t, reply_to_message_id: m.message_id, allow_sending_without_reply: true });
+  if (!to || to.is_bot || to.id === uid) return;
+  if (!(await on('whisper'))) return say('⛔ بخش نجوا فعلاً غیرفعال است.');
+  const r = await user(uid);
+  if (!r || r.banned) return say('▶️ اول ربات رو در پیوی استارت کن.');
+  if ((await missing(uid)).length) return say('📢 اول در کانال اجباری عضو شو.');
+  const pr = await Si('pr_whis');
+  if (pr > 0 && !(await isAdmin(uid)) && r.bal < pr) return say(`❌ ${COIN} کافی نیست.`);
+  const text = String(m.text || '').replace(/^\/?(نجوا|whisper)(@\w+)?\s+/i, '').trim().slice(0, MAXLEN);
+  if (!text) return;
+  const label = to.username ? '@' + to.username : String(to.first_name || 'کاربر').slice(0, 40);
+  const tok = hash(`${uid}|${to.id}|${m.message_id}|${m.chat.id}|${text}`), t = now();
+  await run('INSERT INTO whispers(tok,s,tid,tun,t,label,state,seen,ch,ts) VALUES(:k,:s,:i,:u,:x,:l,1,0,0,:t) ON CONFLICT(tok) DO NOTHING', { k: tok, s: uid, i: to.id, u: String(to.username || '').toLowerCase(), x: text, l: label, t });
+  await run('INSERT INTO wcontacts(k,owner,key,label,ts) VALUES(:k,:o,:key,:l,:t) ON CONFLICT(k) DO UPDATE SET label=:l,ts=:t', { k: `${uid}:${to.id}`, o: uid, key: String(to.id), l: label, t });
+  await tg('deleteMessage', { chat_id: m.chat.id, message_id: m.message_id });
+  return tg('sendMessage', { chat_id: m.chat.id, reply_to_message_id: rep.message_id, allow_sending_without_reply: true, parse_mode: 'HTML',
+    text: `🔒 <b>نجوا</b> برای <b>${esc(label)}</b>\nفقط خودش می‌تونه ببینه 👇`, reply_markup: K([B('👁 نمایش', `w:${tok}`)]) });
+}
 async function promote(tok, charged) {
   const got = await all('UPDATE whispers SET state=1,ts=:t,ch=:c WHERE tok=:k AND state=0 RETURNING *', { t: now(), c: charged ? 1 : 0, k: tok });
   if (!got.length) return null;
