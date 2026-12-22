@@ -1,7 +1,7 @@
 // هستهٔ کیف پول ربات مادر — پورت وفادار factory_wallet.py (نسخهٔ ۳۲) به Telegram Serverless.
 // موجودی TON (نانوتون، عدد صحیح) و استارز با «لات» نگه‌داری می‌شود و ردّ منشأ (FIFO) حفظ می‌شود.
 // تفاوت معماری: به‌جای BEGIN IMMEDIATE از withTx (قفل CAS + گارد UPDATE + برگشت جبرانی) استفاده شده؛ جزئیات در sql.js.
-import { toMicroUsd, usdPrice, cachedPrice } from './rates.js';
+import { toMicroUsd, usdPrice } from './rates.js';
 import { all, get, run, ret, nowIso, epoch, randomChars, withTx } from './sql.js';
 
 export const NANO = 1_000_000_000;
@@ -73,27 +73,23 @@ function fixed(x, digits) { // قالب‌بندی «.3f» پایتون (نصف�
 }
 export const tonStr = u => fixed(u / NANO, 3);
 const usdStr = u => (Math.trunc(u) / 1_000_000).toFixed(Math.abs(u) >= 1_000_000 ? 2 : 4);
-const dollar = (cur, u) => cur === 'usd' ? u : cur === 'stars' ? u * STAR_MICRO : Math.floor(u / NANO * (cachedPrice('ton') || 0) * 1e6);
-export const fmt = (cur, u, icon = true) => { if (cur === 'usd' || (usdFlag && cur !== 'ton') || (usdFlag && cachedPrice('ton'))) return '$' + usdStr(dollar(cur, u)); const s = cur === 'ton' ? tonStr(u) : String(Math.trunc(u)); return icon ? ICON[cur] + s : s; };
-export const human = (cur, u) => cur === 'usd' || (usdFlag && (cur !== 'ton' || cachedPrice('ton'))) ? '$' + usdStr(dollar(cur, u)) : `${cur === 'ton' ? tonStr(u) : Math.trunc(u)} ${ICON[cur]}`;
-export async function header(uid) { const b = await balances(uid); return usdFlag ? `💵 ${fmt('usd', b.usd)}` : `⭐${b.stars} 💎${tonStr(b.ton)}`; }
+export const fmt = (cur, u, icon = true) => { if (cur === 'usd') return '$' + usdStr(u); const s = cur === 'ton' ? tonStr(u) : String(Math.trunc(u)); return icon ? ICON[cur] + s : s; };
+export const human = (cur, u) => cur === 'usd' ? '$' + usdStr(u) : `${cur === 'ton' ? tonStr(u) : Math.trunc(u)} ${ICON[cur]}`;
+export async function header(uid) { const b = await balances(uid); return `⭐${b.stars} 💎${tonStr(b.ton)}` + (b.usd > 0 ? ` 💵${usdStr(b.usd)}` : ''); }
 
 // ───────────────────────── تنظیمات ─────────────────────────
 export async function setting(k, def = '') {
   const r = await get('SELECT value FROM mk_settings WHERE key=:k', { k });
   return r ? r.value : (k in DEFAULTS ? DEFAULTS[k] : def);
 }
-export let usdFlag = !globalThis.__legacyWallet; // حالت دلاری (هم‌گام با تنظیم usd_mode)
-export const STAR_MICRO = 10_000; // در حالت دلاری هر «واحد استارز» داخلی = ۱ سنت
 export async function setSetting(k, v) {
-  if (k === 'usd_mode') usdFlag = String(v) !== '0';
   await run('INSERT INTO mk_settings(key,value) VALUES(:k,:v) ON CONFLICT(key) DO UPDATE SET value=excluded.value', { k, v: String(v) });
 }
 export async function holdDays() {
   const n = Number(await setting('stars_hold_days', '21'));
   return Number.isFinite(n) ? Math.max(0, Math.trunc(n)) : 21;
 }
-export async function price(key, cur) { if (usdFlag && cur === 'ton') return 0; return toUnits(cur, await setting(`${key}:${cur}`, '0')) || 0; }
+export async function price(key, cur) { return toUnits(cur, await setting(`${key}:${cur}`, '0')) || 0; }
 export async function planPrices(kind, days) {
   if (kind) {
     const t = await price(`plan:${kind}:${days}`, 'ton'), s = await price(`plan:${kind}:${days}`, 'stars');
@@ -145,7 +141,7 @@ export async function tierPlansRaw(kind, tier) {
   for (const it of Array.isArray(data) ? data : []) {
     const d = Number.parseInt(it?.d, 10);
     if (!Number.isInteger(d)) continue;
-    const t = usdFlag ? 0 : toUnits('ton', it.ton || 0) || 0, st = toUnits('stars', it.stars || 0) || 0;
+    const t = toUnits('ton', it.ton || 0) || 0, st = toUnits('stars', it.stars || 0) || 0;
     if (d >= 1 && d <= MAX_PLAN_DAYS && (t || st)) out.push({ days: d, ton: t, stars: st });
   }
   return out.sort((a, b) => a.days - b.days);
@@ -153,11 +149,6 @@ export async function tierPlansRaw(kind, tier) {
 export function normPrice(cur, raw) {
   const s = String(raw ?? '').trim().replace(',', '.');
   if (!s) return '0';
-  if (usdFlag) { // قیمت‌ها دلاری‌اند: ورودی دلار (حداکثر ۲ رقم اعشار) ← سنت (واحد داخلی)
-    if (cur === 'ton') return '0';
-    const d = s.replace(/[$\s]/g, '').replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)); if (!/^\d+(\.\d{1,2})?$/.test(d)) throw new Error('قیمت دلاری نامعتبر است (مثال: 5 یا 2.5)');
-    const c = Math.round(Number(d) * 100); if (c > 100_000_00) throw new Error('قیمت بیش از حد بزرگ است'); return String(c);
-  }
   const u = toUnits(cur, s);
   if (u === null) throw new Error('قیمت نامعتبر است' + (cur === 'stars' ? ' (استارز باید عدد صحیح باشد)' : ''));
   if (cur === 'ton') {
@@ -259,19 +250,11 @@ export async function setWallet(uid, addr) { await ensureUser(uid); await run('U
 export async function userByMemo(memo) { return await get('SELECT * FROM mk_users WHERE memo=:m', { m: String(memo || '').trim().toUpperCase() }); }
 
 // ───────────────────────── موجودی و لات‌ها ─────────────────────────
-/** در حالت دلاری، موجودی «قابل‌خرج» ton/stars = لات‌های قدیمی + معادل دلاری (به نرخ همان لحظه). */
 export async function balance(uid, cur) {
-  const own = await balanceRaw(uid, cur);
-  if (cur === 'stars' && (await usdMode())) {
-    const m = await balanceRaw(uid, 'usd'); if (m > 0) { if (cur === 'stars') return own + Math.floor(m / STAR_MICRO); const p = await usdPrice(cur); if (p) return own + Math.floor(m / 1e6 / p * NANO); }
-  }
-  return own;
-}
-export async function balanceRaw(uid, cur) {
   const r = await get('SELECT COALESCE(SUM(remaining),0) AS s FROM mk_lots WHERE user_id=:u AND cur=:c', { u: toInt(uid), c: cur });
   return Number(r.s);
 }
-export async function balances(uid) { return { ton: await balance(uid, 'ton'), stars: await balance(uid, 'stars'), usd: await balanceRaw(uid, 'usd'), raw_ton: await balanceRaw(uid, 'ton'), raw_stars: await balanceRaw(uid, 'stars') }; }
+export async function balances(uid) { return { ton: await balance(uid, 'ton'), stars: await balance(uid, 'stars'), usd: await balance(uid, 'usd') }; }
 
 async function insertLot(t, uid, cur, amount, source, srcUser, note, hold) {
   const [lot] = await ret('INSERT INTO mk_lots(user_id,cur,amount,remaining,source,src_user,note,created_at,hold_until) VALUES(:u,:c,:a,:a,:s,:su,:n,:ca,:h) RETURNING id',
@@ -294,27 +277,6 @@ async function credit(t, uid, cur, amt, source, srcUser = 0, note = '', ref = ''
 /** از لات‌ها کم می‌کند (ابتدا استارزِ قفل‌شده، بعد قدیمی‌ترین). خروجی: ردّ مصرف، یا null اگر موجودی کم است. */
 async function debit(t, uid, cur, amt, kind, note = '', ref = '', freeOnly = false) {
   if (!CUR_OK.includes(cur) || !(amt > 0)) throw new Error('bad debit');
-  uid = toInt(uid);
-  // حالت دلاری: خرید با ton/stars اول از لات‌های قدیمی همان ارز، باقی‌مانده از دلار به نرخ لحظه (گرد به بالا).
-  if (cur === 'stars' && !freeOnly && (await usdMode())) {
-    const own = await balanceRaw(uid, cur), part = Math.min(own, amt), rest = amt - part;
-    let micro = 0, p = 0;
-    if (rest > 0) { // اول همه‌چیز را بسنج؛ چیزی کم نشده «null» برگردان (تا بخش ناقص کسر‌شده نماند)
-      p = cur === 'stars' ? 1 : await usdPrice(cur); if (!p) return null;
-      micro = Math.ceil((cur === 'ton' ? rest / NANO : rest) * p * 1e6);
-      if ((await balanceRaw(uid, 'usd')) < micro) return null;
-    }
-    let used = [];
-    if (part > 0) { const u1 = await debitLots(t, uid, cur, part, kind, note, ref, false); if (!u1) throw new Error('debit mismatch'); used = u1; }
-    if (rest > 0) {
-      const u2 = await debitLots(t, uid, 'usd', micro, kind, note ? `${note} (${human(cur, rest)} @ $${p})` : '', ref, false);
-      if (!u2) throw new Error('debit mismatch'); used = used.concat(u2.map(x => ({ ...x, cur: 'usd' })));
-    }
-    return used;
-  }
-  return debitLots(t, uid, cur, amt, kind, note, ref, freeOnly);
-}
-async function debitLots(t, uid, cur, amt, kind, note = '', ref = '', freeOnly = false) {
   uid = toInt(uid);
   const now = epoch();
   const cond = freeOnly ? ` AND hold_until<=${now}` : '';
@@ -406,8 +368,8 @@ export async function deposit(uid, cur, amt, refId, memo = '') {
   }, `deposit ${uid} ${cur} ${amt} ${refId}`);
 }
 /**
- * شارژ دلاری: واریز با هر ارز (stars/ton/trx/usdt) در همان لحظه به نرخ روز به دلار تبدیل و به‌صورت لات `usd` ثبت می‌شود.
- * dedupe با mk_deposits(ref_id)؛ استارز قفل ۲۱روزه را به لات دلاری هم منتقل می‌کند. نرخ نامعلوم ← خطا (چیزی ثبت نمی‌شود).
+ * شارژ دلار (ارز سوم): واریز ترون/تتر به نرخ همان لحظه به‌صورت لات `usd` ثبت می‌شود. dedupe با mk_deposits(ref_id).
+ * نرخ نامعلوم ← خطا (چیزی ثبت نمی‌شود).
  */
 export async function depositUsd(uid, cur, amt, refId, memo = '', fetcher) {
   uid = toInt(uid); amt = toInt(amt);
@@ -435,7 +397,6 @@ export async function depositUsd(uid, cur, amt, refId, memo = '', fetcher) {
     return { bonus, usd: micro, rate: price };
   }, `deposit_usd ${uid} ${cur} ${amt} ${refId}`);
 }
-export const usdMode = async () => (usdFlag = (await setting('usd_mode', globalThis.__legacyWallet ? '0' : '1')) !== '0');
 export async function unmatched(refId, amt, comment) {
   const r = await ret('INSERT OR IGNORE INTO mk_unmatched(ref_id,amount,comment,created_at) VALUES(:r,:a,:c,:ca) RETURNING ref_id',
     { r: String(refId), a: toInt(amt), c: clip(comment || '', 80), ca: nowIso() });
@@ -445,8 +406,8 @@ export async function depositSeen(refId) { return !!(await get('SELECT 1 AS x FR
 
 // ───────────────────────── خرج، انتقال، تنظیم دستی ─────────────────────────
 /** کسر برای خرید. خروجی: ردّ مصرف (برای بازگرداندن در صورت شکست) یا null اگر موجودی کم است. */
-export async function spend(uid, cur, amt, note = '', ref = '') {
-  return withTx('spend', t => debit(t, toInt(uid), cur, toInt(amt), 'purchase', note, ref), `spend ${uid} ${cur} ${amt}`);
+export async function spend(uid, cur, amt, note = '', ref = '', freeOnly = false) {
+  return withTx('spend', t => debit(t, toInt(uid), cur, toInt(amt), 'purchase', note, ref, freeOnly), `spend ${uid} ${cur} ${amt}`);
 }
 
 /** خرید مستقیم از کیف پول کاربر به کیف پول مالک؛ همه‌یا‌هیچ و بدون کمیسیون انتقال. */
@@ -461,12 +422,12 @@ export async function marketPay(uid, owner, cur, amt, note = '') {
   }, `market ${uid}->${owner} ${cur} ${amt}`);
 }
 /** پرداخت اتمیک یک خریدار به چند نفر در یک تراکنش: parts=[[uid, amt], …]؛ false اگر موجودی کم باشد. */
-export async function payMany(uid, cur, parts, note = '', ref = '') {
+export async function payMany(uid, cur, parts, note = '', ref = '', freeOnly = false) {
   uid = toInt(uid); parts = parts.map(([u, a]) => [toInt(u), toInt(a)]).filter(([, a]) => a > 0);
   const total = parts.reduce((x, [, a]) => x + a, 0); if (!CUR_OK.includes(cur) || !(total > 0)) throw new Error('پرداخت نامعتبر است.');
   for (const [u] of parts) await ensureUser(u);
   return withTx('market_purchase', async t => {
-    const used = await debit(t, uid, cur, total, 'purchase', note, ref); if (used === null) return false;
+    const used = await debit(t, uid, cur, total, 'purchase', note, ref, freeOnly); if (used === null) return false;
     for (const [u, a] of parts) await credit(t, u, cur, a, 'purchase', uid, note, ref);
     return true;
   }, `paymany ${uid} ${cur} ${total} ${ref}`);
@@ -498,24 +459,6 @@ export async function transfer(frm, to, cur, amt) {
 }
 
 /** delta مثبت = شارژ مدیر، منفی = کسر. */
-/** پاک‌کردن همهٔ لات‌های قدیمی ton/stars (تصمیم مالک: ربات زنده بود ولی موجودی‌ها مهم نبود). */
-export async function wipeLegacy() {
-  const n = Number((await get("SELECT COUNT(*) AS n FROM mk_lots WHERE cur IN ('ton','stars') AND remaining>0")).n);
-  await run("UPDATE mk_lots SET remaining=0 WHERE cur IN ('ton','stars') AND remaining>0");
-  return n;
-}
-/** تبدیل موجودی TON کاربر به دلار به نرخ لحظهٔ همان ثانیه (اتمیک؛ نرخ نامعلوم ← رد). */
-export async function convertTon(uid, nano, fetcher) {
-  uid = toInt(uid); nano = toInt(nano); if (!(nano > 0)) throw new Error('مقدار نامعتبر است.');
-  const micro = await toMicroUsd('ton', nano, fetcher); if (micro == null) throw new Error('نرخ لحظه‌ای TON در دسترس نیست؛ کمی بعد تلاش کن.');
-  const micro2 = Math.floor(micro / 10000) * 10000; if (micro2 <= 0) throw new Error('مقدار خیلی کوچک است.');
-  const price = await usdPrice('ton', fetcher);
-  const ok = await withTx('convert_ton', async t => {
-    const used = await debit(t, uid, 'ton', nano, 'convert', `→ ${fmt('usd', micro2)} @ $${price}`, ''); if (used === null) return false;
-    await credit(t, uid, 'usd', micro2, 'convert', 0, `از ${tonStr(nano)} TON @ $${price}`, '', 'convert', 0); return true;
-  }, `convert_ton ${uid} ${nano} ${epoch()}`);
-  if (!ok) throw new Error('موجودی TON کافی نیست.'); return { usd: micro2, rate: price };
-}
 export async function adminAdjust(uid, cur, delta, by = 0) {
   uid = toInt(uid); delta = toInt(delta);
   await ensureUser(uid);

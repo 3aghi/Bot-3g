@@ -3,9 +3,8 @@ import * as W from '../wallet/core.js';
 import { guard, ownerOnly, err, audit } from './guard.js';
 import { withTx } from '../wallet/sql.js';
 const ORDER=['selfbot','member13','gifthunter','groupmgr','saghipool','mediabot','anonbot','contest','storebuilder','gamebot','ultrabot','reactionbot','uploader','talkbot'];
-const dol=c=>String(Number(c)/100);
-const raw=async(key,cur)=>{const v=String(await W.setting(key+':'+cur,'0')).trim();if(['','0','0.0'].includes(v))return '';if(W.usdFlag)return cur==='ton'?'':dol(v);return v;};
-const rowsOf=async(kind,tier)=>(await W.planOptions(kind,tier)).map(o=>({days:o.days,ton:o.ton&&!W.usdFlag?(o.ton/W.NANO).toFixed(9).replace(/0+$/,'').replace(/\.$/, ''):'',stars:o.stars?(W.usdFlag?dol(o.stars):String(Math.trunc(o.stars))):''}));
+const raw=async(key,cur)=>{const v=String(await W.setting(key+':'+cur,'0')).trim();return ['','0','0.0'].includes(v)?'':v;};
+const rowsOf=async(kind,tier)=>(await W.planOptions(kind,tier)).map(o=>({days:o.days,ton:o.ton?(o.ton/W.NANO).toFixed(9).replace(/0+$/,'').replace(/\.$/, ''):'',stars:o.stars?String(Math.trunc(o.stars)):''}));
 export async function pricingGet(ctx){
  const {uid}=await guard(ctx);ownerOnly(uid);const kinds=[];
  for(const k of ORDER){if(!W.KINDS.includes(k))continue;const tiers=[];

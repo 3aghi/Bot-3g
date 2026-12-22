@@ -1,15 +1,13 @@
 /**
- * بازار گیفت (دلاری). دو تب مستقل که مالک جدا خاموش/روشن می‌کند (پیش‌فرض خاموش):
- *  ۱) «خرید گیفت» (shop): گیفت‌های استارزی تلگرام (getAvailableGifts) را کاربر با دلار می‌خرد؛ ربات با استارز خودش sendGift می‌زند.
- *     قیمت = star_count × stars_usd × (۱+markup٪). شکست ارسال ← بازگشت کامل پول.
- *  ۲) «گیفت کلکسیونی» (coll): گیفت‌های یکتا در اکانت Business مالک (vault). کاربر گیفت به اکانت می‌فرستد ← business_message
- *     (gift/unique_gift) ← به نام فرستنده ثبت (اگر فرستنده کاربر ربات نبود/خود مالک بود ← موجودی مالک/فروشگاه).
- *     موجودی کاربر: لیست‌کردن (قیمت به $ یا TON؛ TON در لحظهٔ فروش با نرخ روز به $ تبدیل می‌شود)، خرید، برداشت (کارمزد $)،
- *     گیفت معمولی: تبدیل به $ (convertGiftToStars). کارمزد معامله از فروشنده کم و به مالک می‌رسد.
- * امنیت: هر انتقال وضعیت با UPDATE … WHERE status=… RETURNING (اتمیک)؛ خرید با payMany در یک تراکنش دفتر؛ بازیابی نیمه‌کاره در giftTick.
+ * بازار گیفت (استارز و تون). دو بخش که مالک جدا خاموش/روشن می‌کند (پیش‌فرض خاموش):
+ *  ۱) shop: گیفت‌های استارزی تلگرام؛ کاربر با ⭐ یا 💎 می‌خرد و ربات با استارز خودش sendGift می‌زند.
+ *     قیمت ⭐ = star_count × (۱+markup٪)؛ قیمت 💎 از همان مقدار با نرخ لحظه‌ای. شکست ارسال ← بازگشت کامل.
+ *  ۲) coll: گیفت‌های یکتا در اکانت Business (vault). لیست با قیمت ⭐ یا 💎، خرید، برداشت (کارمزد ⭐ یا 💎)،
+ *     گیفت معمولی ← تبدیل به ⭐ (با قفل). کارمزد معامله از فروشنده کم و به مالک می‌رسد.
+ * امنیت: خرید گیفت با استارز فقط با استارز آزاد (قفل ۲۱روزه دور زده نشود)؛ هر تغییر وضعیت اتمیک؛ بازیابی در giftTick.
  */
 import * as W from './wallet/core.js';
-import { toMicroUsd, usdPrice, MICRO } from './wallet/rates.js';
+import { usdPrice } from './wallet/rates.js';
 import { all, get, run, epoch } from './wallet/sql.js';
 import { tg, send } from './sb/kit.js';
 import { notice } from './notices.js';
@@ -23,16 +21,19 @@ export async function ensure() {
     name TEXT NOT NULL DEFAULT '', meta TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'held', list_cur TEXT NOT NULL DEFAULT '', list_amt INTEGER NOT NULL DEFAULT 0,
     buyer INTEGER NOT NULL DEFAULT 0, paid INTEGER NOT NULL DEFAULT 0, seller_paid INTEGER NOT NULL DEFAULT 0, src_uid INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`);
   await run('CREATE TABLE IF NOT EXISTS mk_gift_log (id INTEGER PRIMARY KEY AUTOINCREMENT, gid INTEGER NOT NULL DEFAULT 0, ev TEXT NOT NULL, uid INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL DEFAULT \'\', at INTEGER NOT NULL)');
+  await run("UPDATE mk_gifts SET status='held',list_cur='',list_amt=0 WHERE status='listed' AND list_cur='usd'"); // قیمت‌های دلاری قدیمی: از فروش خارج تا صاحبش دوباره قیمت بگذارد
   ready = true;
 }
 const num = async (k, d) => { const v = Number(await W.setting(k, String(d))); return Number.isFinite(v) && v >= 0 ? v : d; };
 export const shopOn = async () => (await W.setting('gift_shop_on', '0')) === '1';
 export const collOn = async () => (await W.setting('gift_coll_on', '0')) === '1';
-export const fees = async () => ({ buy_pct: await num('gift_buy_fee', 5), wd_usd: await num('gift_wd_fee_usd', 0.5), markup_pct: await num('gift_shop_markup', 10), min_list_usd: await num('gift_min_list_usd', 0.5) });
+export const fees = async () => ({ buy_pct: await num('gift_buy_fee', 5), wd_stars: Math.floor(await num('gift_wd_fee_stars', 25)), wd_ton: await num('gift_wd_fee_ton', 0.1), markup_pct: await num('gift_shop_markup', 10), min_list_stars: Math.floor(await num('gift_min_list_stars', 10)), min_list_ton: await num('gift_min_list_ton', 0.1) });
 export const vaultConn = () => W.setting('vault_conn', '');
 export async function glog(gid, ev, uid = 0, data = '') { try { await run('INSERT INTO mk_gift_log(gid,ev,uid,data,at) VALUES(:g,:e,:u,:d,:t)', { g: gid, e: ev, u: uid, d: typeof data === 'string' ? data.slice(0, 300) : JSON.stringify(data).slice(0, 300), t: epoch() }); } catch { /* لاگ نباید عملیات را بشکند */ } }
 const j = s => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
-const usdOf = m => Math.round(m) / MICRO;
+const CUR = c => { c = String(c || 'stars'); if (!W.CURS.includes(c)) throw new Error('ارز: stars یا ton'); return c; };
+const FREE = ' (استارزِ تازه‌شارژشده تا پایان قفل برای خرید گیفت قابل استفاده نیست)';
+const need = (cur, amt) => `موجودی کافی نیست (لازم: ${W.human(cur, amt)}).` + (cur === 'stars' ? FREE : '');
 
 // ───────── اتصال اکانت مالک (Telegram Business) ─────────
 export const vaultUid = async () => Number(await W.setting('vault_uid', '0')) || 0;
@@ -125,36 +126,41 @@ export async function catalog() {
   }
   return c.items;
 }
-export async function shopPrice(stars) { const f = await fees(), su = Number(await W.setting('stars_usd', '0.013')); return Math.ceil(stars * su * (1 + f.markup_pct / 100) * 100 - 1e-6) * 10000; } // گرد به سنت
-export async function buyShop(uid, giftId, to) {
-  if (!(await shopOn())) throw new Error('این بخش فعلاً غیرفعال است.');
+export async function shopPrice(stars) { const f = await fees(); return Math.ceil(stars * (1 + f.markup_pct / 100) - 1e-6); }
+/** معادل تونِ قیمت استارزی به نرخ لحظه؛ null = نرخ نامعلوم (پرداخت تون بسته) */
+export async function shopPriceTon(stars) {
+  const t = await usdPrice('ton').catch(() => null), su = Number(await W.setting('stars_usd', '0.013'));
+  return t > 0 && su > 0 ? Math.ceil(await shopPrice(stars) * su / t * 1000 - 1e-6) * 1_000_000 : null; // گرد به ۰٫۰۰۱ تون
+}
+export async function buyShop(uid, giftId, to, cur = 'stars') {
+  if (!(await shopOn())) throw new Error('این بخش فعلاً غیرفعال است.'); cur = CUR(cur);
   const g = (await catalog()).find(x => String(x.id) === String(giftId)); if (!g) throw new Error('گیفت پیدا نشد.');
   if (g.na) throw new Error('این گیفت فعلاً ناموجود است.');
   to = Number(to) || uid; if (!Number.isInteger(to) || to <= 0) throw new Error('آیدی گیرنده نامعتبر است.');
-  const price = await shopPrice(g.stars); const ref = `gshop:${uid}:${epoch()}:${g.id}`;
-  const used = await W.spend(uid, 'usd', price, `gift ${g.stars}⭐`, ref); if (!used) throw new Error(`موجودی کافی نیست (لازم: ${W.fmt('usd', price)}).`);
+  const price = cur === 'ton' ? await shopPriceTon(g.stars) : await shopPrice(g.stars); if (price == null) throw new Error('نرخ لحظه‌ای TON در دسترس نیست؛ با استارز بخر یا کمی بعد تلاش کن.');
+  const ref = `gshop:${uid}:${epoch()}:${g.id}`;
+  const used = await W.spend(uid, cur, price, `gift ${g.stars}⭐`, ref, true); if (!used) throw new Error(need(cur, price));
   const r = await tg('sendGift', { user_id: to, gift_id: g.id, text: 'از ساقی' });
-  if (!r.ok) { await W.refund(uid, 'usd', used); await notice('error', 'خرید گیفت', `sendGift ناموفق: ${r.err}`.slice(0, 300)); throw new Error('ارسال گیفت ناموفق بود؛ پولت برگشت. (' + String(r.err).slice(0, 80) + ')'); }
- 
-  return { price, to };
+  if (!r.ok) { await W.refund(uid, cur, used); await notice('error', 'خرید گیفت', `sendGift ناموفق: ${r.err}`.slice(0, 300)); throw new Error('ارسال گیفت ناموفق بود؛ پولت برگشت. (' + String(r.err).slice(0, 80) + ')'); }
+  return { price, cur, to };
 }
 // ───────── تب ۲: کلکسیونی ─────────
 export async function listUnique() {
   await ensure(); return (await all("SELECT id,owner_uid,name,meta,list_cur,list_amt FROM mk_gifts WHERE kind='unique' AND status='listed' ORDER BY id DESC LIMIT 100")).map(r => ({ ...r, meta: j(r.meta) }));
 }
 export async function mine(uid) { await ensure(); return (await all("SELECT id,kind,name,meta,status,list_cur,list_amt FROM mk_gifts WHERE owner_uid=:u AND status IN ('held','listed') ORDER BY id DESC LIMIT 200", { u: uid })).map(r => ({ ...r, meta: j(r.meta) })); }
-export async function priceMicro(g) { if (g.list_cur === 'usd') return g.list_amt; const m = await toMicroUsd('ton', g.list_amt); if (m == null) throw new Error('نرخ لحظه‌ای TON در دسترس نیست.'); return Math.ceil(m / 10000 - 1e-6) * 10000; }
 export function parseListPrice(cur, raw) {
+  cur = CUR(cur);
   const s = String(raw ?? '').trim().replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace('٫', '.');
-  if (!/^\d+(\.\d{1,9})?$/.test(s)) throw new Error('قیمت نامعتبر است.'); const n = Number(s); if (!(n > 0) || n > 1e7) throw new Error('قیمت نامعتبر است.');
-  if (cur === 'ton') return Math.round(n * 1e9); if (cur === 'usd') return Math.round(n * 100) * 10000; throw new Error('واحد قیمت: usd یا ton');
+  if (!(cur === 'ton' ? /^\d+(\.\d{1,9})?$/ : /^\d+$/).test(s)) throw new Error(cur === 'ton' ? 'قیمت تون نامعتبر است.' : 'قیمت استارز باید عدد صحیح باشد.');
+  const n = Number(s); if (!(n > 0) || n > (cur === 'ton' ? 1e6 : 1e8)) throw new Error('قیمت نامعتبر است.');
+  return W.toUnits(cur, s);
 }
 export async function listGift(uid, id, cur, raw, asOwner = false) {
   if (!(await collOn())) throw new Error('این بخش فعلاً غیرفعال است.'); await ensure();
   if (!(await vaultConn())) throw new Error('اکانت گیفت وصل نیست؛ فعلاً امکان لیست‌کردن نیست.');
-  const amt = parseListPrice(cur, raw), f = await fees();
-  const approx = cur === 'usd' ? amt : await toMicroUsd('ton', amt); if (approx == null) throw new Error('نرخ TON در دسترس نیست.');
-  if (approx < f.min_list_usd * MICRO) throw new Error(`حداقل قیمت ${f.min_list_usd}$ است.`);
+  cur = CUR(cur); const amt = parseListPrice(cur, raw), f = await fees(), min = W.toUnits(cur, cur === 'ton' ? f.min_list_ton : f.min_list_stars);
+  if (amt < min) throw new Error(`حداقل قیمت ${W.human(cur, min)} است.`);
   const r = await all("UPDATE mk_gifts SET status='listed',list_cur=:c,list_amt=:a,at=:t WHERE id=:i AND owner_uid=:u AND kind='unique' AND status='held' RETURNING id", { c: cur, a: amt, t: epoch(), i: id, u: asOwner ? 0 : uid });
   if (!r.length) throw new Error('این گیفت قابل لیست‌شدن نیست.'); return true;
 }
@@ -166,28 +172,29 @@ export async function buyUnique(uid, id) {
   if (!(await vaultConn())) throw new Error('اکانت گیفت وصل نیست؛ فعلاً خرید ممکن نیست.');
   const g0 = await get("SELECT * FROM mk_gifts WHERE id=:i AND status='listed' AND kind='unique'", { i: id }); if (!g0) throw new Error('این گیفت دیگر برای فروش نیست.');
   if (Number(g0.owner_uid) === uid) throw new Error('گیفت خودت را نمی‌توانی بخری.');
-  const price = await priceMicro(g0), claimAt = epoch();
-  const c = await all("UPDATE mk_gifts SET status='sale',buyer=:b,paid=0,seller_paid=0,at=:t WHERE id=:i AND status='listed' AND list_amt=:a RETURNING id,owner_uid", { b: uid, i: id, a: g0.list_amt, t: claimAt });
+  const cur = CUR(g0.list_cur), price = Number(g0.list_amt), claimAt = epoch();
+  const c = await all("UPDATE mk_gifts SET status='sale',buyer=:b,paid=0,seller_paid=0,at=:t WHERE id=:i AND status='listed' AND list_amt=:a AND list_cur=:c RETURNING id,owner_uid", { b: uid, i: id, a: g0.list_amt, c: cur, t: claimAt });
   if (!c.length) throw new Error('این گیفت همین الان فروخته شد یا قیمتش عوض شد.');
   const seller = Number(c[0].owner_uid) || OWNER, fee = Math.floor(price * (await fees()).buy_pct / 100);
   let ok = false;
-  try { ok = await W.payMany(uid, 'usd', [[seller, price - fee], [OWNER, fee]], `gift #${id}`, `gcoll:${id}:${claimAt}`); } catch (e) { ok = false; }
-  if (!ok) { await run("UPDATE mk_gifts SET status='listed',buyer=0 WHERE id=:i AND status='sale' AND paid=0", { i: id }); throw new Error(`موجودی کافی نیست (لازم: ${W.fmt('usd', price)}).`); }
+  try { ok = await W.payMany(uid, cur, [[seller, price - fee], [OWNER, fee]], `gift #${id}`, `gcoll:${id}:${claimAt}`, true); } catch (e) { ok = false; }
+  if (!ok) { await run("UPDATE mk_gifts SET status='listed',buyer=0 WHERE id=:i AND status='sale' AND paid=0", { i: id }); throw new Error(need(cur, price)); }
   await run("UPDATE mk_gifts SET paid=1,seller_paid=1 WHERE id=:i", { i: id }); await glog(id, 'sold', uid, { seller, price, fee });
   await run("UPDATE mk_gifts SET owner_uid=:b,status='held',list_cur='',list_amt=0,buyer=0,paid=0,seller_paid=0 WHERE id=:i AND status='sale'", { b: uid, i: id });
-  if (seller !== OWNER) await send(seller, `💰 گیفت <b>${g0.name}</b> فروخته شد: +${W.fmt('usd', price - fee)} (کارمزد ${W.fmt('usd', fee)})`);
-  return { price, name: g0.name };
+  if (seller !== OWNER) await send(seller, `💰 گیفت <b>${g0.name}</b> فروخته شد: +${W.human(cur, price - fee)} (کارمزد ${W.human(cur, fee)})`);
+  return { price, cur, name: g0.name };
 }
-export async function withdraw(uid, id) {
+export async function withdraw(uid, id, cur = 'stars') {
+  cur = CUR(cur);
   await ensure(); const conn = await vaultConn(); if (!conn) throw new Error('برداشت فعلاً ممکن نیست (اکانت گیفت وصل نیست).');
   const g = await get("SELECT * FROM mk_gifts WHERE id=:i AND owner_uid=:u AND status='held' AND kind='unique'", { i: id, u: uid }); if (!g) throw new Error('این گیفت قابل برداشت نیست.');
-  const f = (await fees()).wd_usd, fee = Math.round(f * 100) * 10000;
+  const f = await fees(), fee = W.toUnits(cur, cur === 'ton' ? f.wd_ton : f.wd_stars) || 0;
   const c = await all("UPDATE mk_gifts SET status='out',at=:t WHERE id=:i AND owner_uid=:u AND status='held' RETURNING id", { i: id, u: uid, t: epoch() }); if (!c.length) throw new Error('این گیفت قابل برداشت نیست.');
   let used = null;
   if (fee > 0) {
-    used = await W.spend(uid, 'usd', fee, `gift withdraw #${id}`, `gwd:${id}`);
-    if (!used) { await run("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='out'", { i: id }); throw new Error(`برای هزینهٔ برداشت ${W.fmt('usd', fee)} موجودی لازم است.`); }
-    await W.setSetting('gwdu:' + id, JSON.stringify(used));
+    used = await W.spend(uid, cur, fee, `gift withdraw #${id}`, `gwd:${id}`, true);
+    if (!used) { await run("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='out'", { i: id }); throw new Error('برای هزینهٔ برداشت، ' + need(cur, fee)); }
+    await W.setSetting('gwdu:' + id, JSON.stringify({ cur, used }));
   }
   await glog(id, 'wd_start', uid, { fee });
   const meta = j(g.meta);
@@ -205,7 +212,7 @@ async function settleOut(g, conn) {
   if (here === true) {
     const r = await all("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='out' RETURNING id", { i: g.id });
     if (r.length) {
-      const u = j(await W.setting('gwdu:' + g.id, '')); if (u && Object.keys(u).length) { await W.refund(g.owner_uid, 'usd', u); await W.setSetting('gwdu:' + g.id, ''); }
+      const u = j(await W.setting('gwdu:' + g.id, '')); if (u.used) { await W.refund(g.owner_uid, u.cur, u.used); await W.setSetting('gwdu:' + g.id, ''); }
       await glog(g.id, 'wd_back', g.owner_uid); await notice('warn', 'برداشت گیفت', `انتقال ${g.name} انجام نشد؛ گیفت و هزینه به کاربر برگشت.`);
     }
     return 'back';
@@ -228,10 +235,10 @@ export async function convertRegular(uid, id, asOwner = false) {
 }
 async function finishConv(id, to) {
   const g = await get('SELECT meta FROM mk_gifts WHERE id=:i', { i: id });
-  const ok = await all("UPDATE mk_gifts SET status='converted' WHERE id=:i AND status='conv' RETURNING id", { i: id }); if (!ok.length) return { micro: 0 };
-  const stars = j(g.meta).convert || 0, micro = Math.floor(stars * Number(await W.setting('stars_usd', '0.013')) * 100) * 10000;
-  if (micro > 0) await W.wideCredit(to, 'usd', micro, 'gift', `convert #${id}`, 'gift_convert');
-  await glog(id, 'converted', to, { micro }); return { micro };
+  const ok = await all("UPDATE mk_gifts SET status='converted' WHERE id=:i AND status='conv' RETURNING id", { i: id }); if (!ok.length) return { stars: 0 };
+  const stars = Math.floor(j(g.meta).convert || 0);
+  if (stars > 0) await W.wideCredit(to, 'stars', stars, 'gift', `convert #${id}`, 'gift_convert', true); // با قفل ۲۱روزه
+  await glog(id, 'converted', to, { stars }); return { stars };
 }
 /** بازیابی خریدهای نیمه‌کاره (قطع در میانهٔ خرید) */
 export async function giftTick() {
@@ -268,15 +275,14 @@ export async function reconcile(conn) {
 }
 
 // ───────── مسیرهای مینی‌اپ (ادغام‌شده از gift_routes.js) ─────────
-const fmtU = x => Number(x) / 1e6;
-const amtOf = g => g.list_cur === 'ton' ? g.list_amt / 1e9 : fmtU(g.list_amt);
+const amtOf = g => g.list_cur === 'ton' ? g.list_amt / 1e9 : g.list_amt;
 async function view(uid) {
-  await ensure(); const f = await fees(), shop = await shopOn(), coll = await collOn();
-  const out = { shop_on: shop, coll_on: coll, fees: f, balance: fmtU((await W.balances(uid)).usd), ton_usd: await usdPrice('ton').catch(() => null), vault: !!(await vaultConn()), owner: uid === OWNER };
+  await ensure(); const f = await fees(), shop = await shopOn(), coll = await collOn(), b = await W.balances(uid);
+  const out = { shop_on: shop, coll_on: coll, fees: f, balance: { ton: b.ton / W.NANO, stars: b.stars }, vault: !!(await vaultConn()), owner: uid === OWNER };
   if (uid === OWNER) { out.vault_uid = await vaultUid(); out.vault_seen = !!(await W.setting('bcid:' + out.vault_uid, '')); }
-  if (shop) { try { out.catalog = await Promise.all((await catalog()).map(async g => ({ ...g, usd: fmtU(await shopPrice(g.stars)) }))); } catch (e) { out.catalog = []; out.catalog_err = e.message; } }
+  if (shop) { try { out.catalog = await Promise.all((await catalog()).map(async g => { const t = await shopPriceTon(g.stars); return { ...g, price: await shopPrice(g.stars), ton: t == null ? null : t / W.NANO }; })); } catch (e) { out.catalog = []; out.catalog_err = e.message; } }
   if (coll) {
-    out.market = []; for (const g of await listUnique()) { let p = null; try { p = fmtU(await priceMicro(g)); } catch { /* نرخ نامعلوم */ } out.market.push({ id: g.id, name: g.name, mine: g.owner_uid === uid, store: g.owner_uid === 0, cur: g.list_cur, amt: amtOf(g), usd: p }); }
+    out.market = (await listUnique()).map(g => ({ id: g.id, name: g.name, mine: g.owner_uid === uid, store: g.owner_uid === 0, cur: g.list_cur, amt: amtOf(g) }));
     out.mine = (await mine(uid)).map(g => ({ id: g.id, kind: g.kind, name: g.name, status: g.status, cur: g.list_cur, amt: amtOf(g) }));
   }
   if (coll) out.sold = await all("SELECT g.name,l.at FROM mk_gift_log l JOIN mk_gifts g ON g.id=l.gid WHERE l.ev='sold' ORDER BY l.id DESC LIMIT 8");
@@ -288,11 +294,11 @@ export async function giftsPost(ctx, _q, d) {
   const { uid } = await guard(ctx, true), a = String(d.action || ''), id = Number(d.id);
   const own = uid === OWNER && d.as === 'store';
   try {
-    if (a === 'buy_shop') await buyShop(uid, d.gift_id, d.to);
+    if (a === 'buy_shop') await buyShop(uid, d.gift_id, d.to, d.cur);
     else if (a === 'buy') await buyUnique(uid, id);
     else if (a === 'list') await listGift(uid, id, String(d.cur), d.price, own);
     else if (a === 'unlist') await unlistGift(uid, id, own);
-    else if (a === 'withdraw') await withdraw(uid, id);
+    else if (a === 'withdraw') await withdraw(uid, id, d.cur);
     else if (a === 'convert') await convertRegular(uid, id, own);
     else err('عمل نامعتبر.');
   } catch (e) { err(e.message); }
@@ -309,7 +315,7 @@ export async function giftsAdmin(ctx, _q, d) {
   } else if (a === 'log') { return { ok: true, log: await all('SELECT gid,ev,uid,data,at FROM mk_gift_log ORDER BY id DESC LIMIT 50') }; }
   else if (a === 'toggle') { const k = d.tab === 'shop' ? 'gift_shop_on' : d.tab === 'coll' ? 'gift_coll_on' : err('تب نامعتبر'); await W.setSetting(k, d.on ? '1' : '0'); await audit(uid, 'gift_toggle', k, { on: !!d.on }); }
   else if (a === 'fees') {
-    for (const [k, key, max] of [['buy_pct', 'gift_buy_fee', 50], ['wd_usd', 'gift_wd_fee_usd', 1000], ['markup_pct', 'gift_shop_markup', 500], ['min_list_usd', 'gift_min_list_usd', 1000]]) {
+    for (const [k, key, max] of [['buy_pct', 'gift_buy_fee', 50], ['wd_stars', 'gift_wd_fee_stars', 100000], ['wd_ton', 'gift_wd_fee_ton', 1000], ['markup_pct', 'gift_shop_markup', 500], ['min_list_stars', 'gift_min_list_stars', 1000000], ['min_list_ton', 'gift_min_list_ton', 10000]]) {
       if (d[k] === undefined || d[k] === '') continue; const v = Number(d[k]); if (!(v >= 0) || v > max) err(`مقدار ${k} نامعتبر است.`); await W.setSetting(key, String(v));
     }
     await audit(uid, 'gift_fees', '', d);

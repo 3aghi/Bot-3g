@@ -20,6 +20,7 @@ const NANO = W.NANO;
 const conv = (cur, v) => (cur === 'ton' ? v / NANO : v);
 const fmtTx = r => ({ id: r.id, cur: r.cur, amount: r.amount, kind: r.kind, note: r.note, created_at: r.created_at });
 
+const usdAddr = async cur => (await W.setting('usd_deposit_on', '0')) === '1' ? chainAddress(cur) : '';
 export async function walletState(uid) {
   const u = (await W.user(uid)) || {};
   const b = await W.balances(uid);
@@ -28,11 +29,11 @@ export async function walletState(uid) {
     .map(r => ({ id: r.id, cur: r.cur, amount: r.amount, fee: r.fee, net: r.net, address: r.address, status: r.status, created_at: r.created_at }));
   const addr = (await W.setting('ton_address')).trim();
   return {
-    usd: b.usd / 1e6, usd_mode: await W.usdMode(), ton_usd: await usdPrice('ton').catch(() => null),
+    usd: b.usd / 1e6,
     balances: { ton: b.ton / NANO, stars: b.stars + (await fracStars(uid)), stars_whole: b.stars },
     memo: u.memo || '', ton_wallet: u.ton_wallet || '', lock: await W.starsLock(uid),
     history, withdrawals: wds,
-    deposit: { chain: { trx: await chainAddress('trx'), usdt: await chainAddress('usdt'), usdt_ton: await chainAddress('usdt_ton'), min_usd: await minDepUsd(), trx_usd: await usdPrice('trx').catch(() => null), stars_usd: Number(await W.setting('stars_usd', '0.013')) }, ton_address: validAddress(addr) ? addr : '', min_ton: await W.setting('min_dep_ton'), min_stars: await W.setting('min_dep_stars') },
+    deposit: { chain: { trx: await usdAddr('trx'), usdt: await usdAddr('usdt'), usdt_ton: await usdAddr('usdt_ton'), min_usd: await minDepUsd(), trx_usd: await usdPrice('trx').catch(() => null), stars_usd: Number(await W.setting('stars_usd', '0.013')) }, ton_address: validAddress(addr) ? addr : '', min_ton: await W.setting('min_dep_ton'), min_stars: await W.setting('min_dep_stars') },
     limits: {
       xf_fee_ton: await W.pct('xf_fee_ton'), xf_fee_stars: await W.pct('xf_fee_stars'), wd_fee_ton: await W.pct('wd_fee_ton'), wd_fee_stars: await W.pct('wd_fee_stars'),
       min_xf_ton: await W.setting('min_xf_ton'), min_xf_stars: await W.setting('min_xf_stars'), min_wd_ton: await W.setting('min_wd_ton'), min_wd_stars: await W.setting('min_wd_stars')
@@ -51,7 +52,7 @@ export async function me(ctx) {
   return {
     theme: await W.setting('ui_theme', 'default'), lang: String(await W.setting('lang:' + uid, '') || ''),
     id: uid, features: { market: true, wheel: (await W.setting('wheel_on', '0')) === '1' }, first_name: u.first_name || '', username: u.username || '', mother_username: mu,
-    is_factory_owner: OWNER === uid, wallet: { ton: st.balances.ton, stars: st.balances.stars, stars_whole: st.balances.stars_whole, history: st.history.slice(0, 8) },
+    is_factory_owner: OWNER === uid, wallet: { usd: st.usd, ton: st.balances.ton, stars: st.balances.stars, stars_whole: st.balances.stars_whole, history: st.history.slice(0, 8) },
     memo: st.memo, ton_wallet: st.ton_wallet,
     ref_link: mu ? `https://t.me/${mu}?start=ref_${uid}` : '', ref_count: ref.count,
     ref_earned: { ton: ref.earned.ton / NANO, stars: ref.earned.stars }, ref_pct: await W.pct('ref_pct')
@@ -178,7 +179,7 @@ export async function adminImport(ctx, _q, d) {
 export async function adminWalletCfg(ctx, _q, d) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const out = {};
-  for (const key of ['ton_address', 'memo_prefix', 'toncenter_key', 'trx_address', 'bsc_address', 'min_dep_usd', 'stars_usd', 'usd_mode']) {
+  for (const key of ['ton_address', 'memo_prefix', 'toncenter_key', 'trx_address', 'bsc_address', 'min_dep_usd', 'stars_usd', 'usd_deposit_on']) {
     if (d[key] === undefined || d[key] === null || String(d[key]).trim() === '') continue;
     const e = await applySetting(key, d[key]);
     if (e) err(e);
@@ -195,10 +196,4 @@ export async function rates(ctx) {
   const out = { ton_usd: await usdPrice('ton').catch(() => null), trx_usd: await usdPrice('trx').catch(() => null), stars_usd: await usdPrice('stars'), at: Math.floor(Date.now() / 1000) };
   if (uid === OWNER) out.sources = { ton: await rateInfo('ton'), trx: await rateInfo('trx') };
   return out;
-}
-/** تبدیل TON کاربر به دلار */
-export async function convertTon(ctx, _q, d) {
-  const { uid } = await guard(ctx, true);
-  const nano = W.toUnits('ton', d.amount ?? ''); if (!nano) err('مقدار نامعتبر است.');
-  try { const r = await W.convertTon(uid, nano); return { ok: true, usd: r.usd / 1e6, rate: r.rate }; } catch (e) { err(e.message); }
 }

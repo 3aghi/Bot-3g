@@ -79,6 +79,7 @@ export const minDepUsd = async () => Math.max(0, Number(await W.setting('min_dep
 
 /** ساخت قصد شارژ: مبلغ دقیقی که کاربر باید بفرستد (۶ رقم اعشار، یکتا). */
 export async function makeIntent(uid, cur, amount) {
+  if ((await W.setting('usd_deposit_on', '0')) !== '1') throw new Error('شارژ دلاری فعلاً غیرفعال است.');
   if (!NETS[cur]) throw new Error('ارز نامعتبر است.');
   const addr = await chainAddress(cur); if (!addr) throw new Error('شارژ با این ارز فعلاً فعال نیست (آدرس مالک ثبت نشده).');
   const a = Number(amount); if (!(a > 0) || a > 1e6) throw new Error('مبلغ نامعتبر است.');

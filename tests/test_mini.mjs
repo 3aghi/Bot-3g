@@ -7,7 +7,7 @@ for (const s of ['', '-wal', '-shm']) if (existsSync(path + s)) rmSync(path + s)
 M.openDb(path);
 M.setApi(async (m, p) => (m === 'getMe' ? { id: 1, username: 'SaghiFactoryBot' } : m === 'createInvoiceLink' ? 'https://t.me/$inv' : { ok: true }));
 const W = await import('../tgcloud/lib/wallet/core.js');
-await W.setSetting('usd_mode', '0');
+
 const mini = (await import('../tgcloud/endpoints/mini.js')).default;
 const { handleSuccessfulPayment } = await import('../tgcloud/lib/mini/payments.js');
 const OWNER = 7535343420;
