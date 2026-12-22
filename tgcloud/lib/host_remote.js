@@ -131,6 +131,7 @@ export const remoteHost = {
   accountState: id => call('accountState', { id }),
   accountLogin: (id, a) => call('accountLogin', { id, a }),
   reqStats: () => call('reqstats', {}, CF),
+  tg: (op, a) => call('tg', { op, a }, CF),
   apiCreds: a => call('apicreds', { a }, CF),
   ipClaim: (task, uid) => call('ipclaim', { task, uid }, CF),
   ipRelease: (task, uid) => call('iprelease', { task, uid }, CF)

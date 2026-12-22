@@ -4,6 +4,8 @@
   "compatibility_date": "2026-09-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  // بسته‌های ربات‌های Telegram Serverless پیش از هر استقرار از روی bots/ ساخته می‌شوند
+  "build": { "command": "node ../scripts/tg_bundle.mjs" },
   "observability": { "enabled": true },
   // کد ربات‌ها `sdk` تلگرام Serverless را import می‌کند؛ این‌جا به پیاده‌سازی خودمان وصل می‌شود.
   "alias": { "sdk": "./src/sdk.js", "sdk/db": "./src/sdk-db.js" },

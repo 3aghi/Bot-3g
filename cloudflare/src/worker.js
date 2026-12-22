@@ -1,5 +1,7 @@
 // میزبان کارخانه: یک Worker برای ربات مادر، همهٔ ربات‌های فرزند و مینی‌اپ.
 // هر ربات یک Durable Object جدا با دیتابیس SQLite خودش دارد.
+import TG_BUNDLES from './tg_bundles.js';
+import { deployBundle, runSetup, tgClient, TG_TOKEN, TgCloudError } from './tgcloud.js';
 import * as AC from './apicreds.js';
 import { DurableObject } from 'cloudflare:workers';
 import { als } from './context.js';
@@ -55,7 +57,8 @@ export class Bot extends DurableObject {
         setTier: (id, tier) => child(id).setTier(tier),
         setAccount: (id, creds) => child(id).setAccount(creds),
         accountState: id => child(id).accountState(),
-        accountLogin: (id, a) => child(id).accountLogin(a)
+        accountLogin: (id, a) => child(id).accountLogin(a),
+        tg: (op, a) => this.env.BOTS.get(this.env.BOTS.idFromName('global')).tgOp(op, a)
       }
     };
   }
@@ -117,6 +120,49 @@ export class Bot extends DurableObject {
   }
   async resGet() { return (await this.ctx.storage.get('res')) || null; }
   async reqGet() { return (await this.ctx.storage.get('rq')) || {}; }
+  // ── ربات‌های نصب‌شده روی Telegram Serverless (فقط در DO مشترک «global»). توکن رمزشده است و هیچ‌وقت برگردانده نمی‌شود. ──
+  async tgOp(op, a = {}) {
+    const view = (id, r) => ({ id, kind: r.kind, title: TG_BUNDLES[r.kind]?.title || r.kind, username: r.username || '', url: r.url || '', factory: r.factory !== false, ready: !!r.ready, error: r.error || '' });
+    const load = async () => (await this.ctx.storage.get('tg')) || {};
+    const save = async (id, patch) => { const all = await load(); if (patch) all[id] = { ...all[id], ...patch }; else delete all[id]; await this.ctx.storage.put('tg', all); return all[id]; };
+    const list = async () => ({ kinds: Object.entries(TG_BUNDLES).map(([id, b]) => ({ id, title: b.title })), bots: Object.entries(await load()).map(([id, r]) => view(id, r)) });
+    if (op === 'list') return list();
+    const base = this.env.TGCLOUD_BASE;
+    const install = async (id, token, kind, known) => {
+      const bundle = TG_BUNDLES[kind];
+      try {
+        const out = await deployBundle(token, bundle, { base, overwrite: known, onClaim: async () => { await save(id, { kind, box: await seal(master(this.env), token), ready: false, error: '' }); } });
+        if ((await load())[id]?.factory === false) await runSetup(tgClient(token, base), bundle, { factory: false });
+        await save(id, { username: out.me?.username || '', url: out.url, ready: true, error: '' });
+      } catch (e) {
+        if ((await load())[id]) await save(id, { error: String(e?.message || e).slice(0, 200) });
+        throw e;
+      }
+    };
+    if (op === 'install') {
+      const token = String(a.token || '').trim(), kind = String(a.kind || '');
+      if (!TG_TOKEN.test(token)) throw new TgCloudError('توکن باید به شکل app123456:XXXX باشد.');
+      if (!Object.hasOwn(TG_BUNDLES, kind)) throw new TgCloudError('این نوع ربات روی سرور تلگرام پشتیبانی نمی‌شود.');
+      const id = token.split(':')[0], old = (await load())[id];
+      if (old && old.kind !== kind) throw new TgCloudError('این ربات قبلاً با نوع دیگری ساخته شده؛ اول حذفش کن.');
+      await install(id, token, kind, !!old);
+      return list();
+    }
+    const id = String(a.id || ''), r = (await load())[id];
+    if (!r) throw new TgCloudError('ربات پیدا نشد.');
+    const token = await open(master(this.env), r.box);
+    if (op === 'update') await install(id, token, r.kind, true);
+    else if (op === 'app') {
+      await runSetup(tgClient(token, base), TG_BUNDLES[r.kind], { factory: !!a.on });
+      await save(id, { factory: !!a.on });
+    } else if (op === 'remove') {
+      const call = tgClient(token, base);
+      await call('POST', '/deploy', { manifest: [], changed_sources: {}, static: { hash: false }, schedules: {} });
+      await call('POST', '/webhook/sync', {});
+      await save(id, null);
+    } else throw new TgCloudError('عملیات نامعتبر.');
+    return list();
+  }
   async getWide() { return (await this.ctx.storage.get('wd')) || { on: false, main: null, queue: [] }; }
   /** API ID/HASH را (از ربات مادر) در جدول account همین ربات می‌گذارد؛ ورود با شماره بعداً توسط مالک ربات انجام می‌شود. */
   async setAccount(creds) {
@@ -710,6 +756,12 @@ export default {
         if (path === '/host/iprelease') return json({ ok: true, result: await g.ipRelease(String(b.task), Number(b.uid)) });
         if (path === '/host/aichat') { try { return json({ ok: true, result: await g.aiChat(b) }); } catch (e) { return json({ ok: false, error: String(e?.message || e).replace(/^.*?(AI_[A-Z0-9_]+(?::[\w .\-]{0,30})?).*$/s, '$1').slice(0, 70) }); } }
         return json({ ok: true, result: path === '/host/ai' ? await g.setAi(b.cfg) : path === '/host/wd' ? await g.setWide(b.cfg) : await g.setGlobalJoin(b.cfg) });
+      }
+      if (path === '/host/tg') { // ربات‌های Telegram Serverless
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
+        const b = await readJson(request) || {};
+        try { return json({ ok: true, result: await env.BOTS.get(env.BOTS.idFromName('global')).tgOp(String(b.op || ''), b.a || {}) }); }
+        catch (e) { return json({ ok: false, error: String(e?.message || e).slice(0, 250) }, 200); }
       }
       const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|token|restoreCfg|restoreRows|deliver|setTier|setAccount|accountState|accountLogin)$/.exec(path);
       if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host')

@@ -3,7 +3,8 @@
 // بدون اکانت واردشده این قابلیت کار نمی‌کند و روشن‌شدنش هم ممکن نیست. کانال باید یوزرنیم عمومی داشته باشد.
 import { useAccount, loggedIn } from './account.js';
 import * as C from './mg_core.js';
-const { all, get, run, now, esc, send, edit, answer, tg, getS, kvGet, kvSet, kvDel, money, B, K, P, F, Sf, tx, addBal, spend, EPS } = C;
+// import نام‌دار (نه destructure) تا حلقهٔ import در بستهٔ Serverless مشکلی نسازد
+import { all, get, run, now, esc, send, edit, answer, tg, getS, kvGet, kvSet, kvDel, money, B, K, P, F, Sf, tx, addBal, spend, EPS } from './mg_core.js';
 
 export const starRow = id => get('SELECT * FROM star_ads WHERE id=:i', { i: id });
 export function reactionTarget(raw) {

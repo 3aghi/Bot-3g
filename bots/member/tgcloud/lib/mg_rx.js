@@ -1,6 +1,7 @@
 // پل ری‌اکشن (فقط پلن حرفه‌ای): سفارش ری‌اکشن با 💎؛ اجرا با اکانت‌های سلف روشن (استخر DO سراسری).
 import * as C from './mg_core.js';
-const { send, answer, esc, money, B, K, P, spend, addBal, getS, kvGet, kvSet, kvDel, F, S, all, run, now } = C;
+// import نام‌دار (نه destructure) تا حلقهٔ import در بستهٔ Serverless مشکلی نسازد
+import { send, answer, esc, money, B, K, P, spend, addBal, getS, kvGet, kvSet, kvDel, F, S, all, run, now } from './mg_core.js';
 const LINK = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/(\d+)(?:\?.*)?$/;
 const EMOJI = ['👍', '❤️', '🔥', '🎉', '👏', '😍', '😁', '🤩'];
 const ICON = { running: '⏳', done: '✅', partial: '⚠️', failed: '❌' };

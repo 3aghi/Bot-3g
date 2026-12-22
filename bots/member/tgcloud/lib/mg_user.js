@@ -3,7 +3,8 @@ import * as T from './mg_traits.js';
 import * as C from './mg_core.js';
 import { rxOn, rxText, rxCb, rxClear } from './mg_rx.js';
 import { fetch } from 'sdk';
-const { all, get, run, now, esc, send, edit, answer, tg, getS, putS, kvGet, kvSet, kvDel, botUsername, ownerId, money, B, K, P, HOME, BACKB, S, Sf, F, user, bal, isAdmin, filled } = C;
+// import نام‌دار (نه destructure) تا حلقهٔ import در بستهٔ Serverless مشکلی نسازد
+import { all, get, run, now, esc, send, edit, answer, tg, getS, putS, kvGet, kvSet, kvDel, botUsername, ownerId, money, B, K, P, HOME, BACKB, S, Sf, F, user, bal, isAdmin, filled } from './mg_core.js';
 
 // ── FSM ──
 export const stGet = async uid => (await kvGet(`st:${uid}`)) || { s: null, d: {} };
@@ -159,7 +160,7 @@ async function walletUse(c) {
 async function acct(c) {
   await stClear(c.uid); const u = await user(c.uid), s = await C.summary(c.uid);
   await answer(c.q); return show(c, P('👤 حساب من', `🆔 <code>${c.uid}</code>`, `💎 موجودی: <b>${money(u.balance)}💎</b>   🏅 سطح <b>${u.level}</b>`, `📢 عضویت‌ها: <b>${s.joined}</b>   👥 دوستان فعال: <b>${s.refs}</b>`, `📦 آگهی باز: <b>${s.orders_open}</b>`),
-    K([B('💰 دارایی‌ها', 'wallet', 'success'), B('🏅 سطح من', 'lvl:me')], [B('📦 آگهی‌های من', 'order:mine'), B('🔄 انتقال', 'xfer:new')], ...((await F('stars_enabled')) ? [[B('⭐ آگهی‌های استارز من', 'star:mine')]] : []), [HOME()]));
+    K([B('💰 دارایی‌ها', 'wallet', 'success'), ...(globalThis.__saghiNoAccount ? [] : [B('🏅 سطح من', 'lvl:me')])], [B('📦 آگهی‌های من', 'order:mine'), B('🔄 انتقال', 'xfer:new')], ...((await F('stars_enabled')) ? [[B('⭐ آگهی‌های استارز من', 'star:mine')]] : []), [HOME()]));
 }
 
 // ── رفرال ──

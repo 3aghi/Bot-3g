@@ -103,6 +103,7 @@ $N tests/test_money_safety.mjs
 $N tests/test_wide.mjs
 $N tests/test_contest.mjs
 $N tests/test_stars.mjs
+node tests/test_tg_bundle.mjs
 bash tests/run_parity.sh 7 11 23
 python3 tests/gen_scenario.py 31 700 > $T/sc.json && python3 -I tests/run_py.py $T/sc.json $T/py.db > /dev/null
 $N tests/test_import.mjs $T/py.db $T/export.json

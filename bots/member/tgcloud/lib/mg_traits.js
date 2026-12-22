@@ -1,7 +1,8 @@
 // پاداش ویژهٔ دعوت‌شده‌های دارای گیفت/NFT/لول تلگرام (معادل ref_rules/settle_traits پایتون). فقط نسخهٔ حرفه‌ای + اکانت واردشده.
 import * as C from './mg_core.js';
 import { useAccount, loggedIn } from './account.js';
-const { all, get, run, now, esc, send, getS, putS, kvGet, kvSet, kvDel, money, B, K, P, F, user } = C;
+// import نام‌دار (نه destructure) تا حلقهٔ import در بستهٔ Serverless مشکلی نسازد
+import { all, get, run, now, esc, send, getS, putS, kvGet, kvSet, kvDel, money, B, K, P, F, user } from './mg_core.js';
 
 export const KINDS = { nft: '🖼 گیفت NFT', gift: '🎁 گیفت معمولی', level: '🏅 لول تلگرام' };
 export const MAX_TRIES = 4, RETRY_SEC = 1800;

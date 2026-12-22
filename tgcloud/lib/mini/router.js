@@ -39,6 +39,8 @@ const ROUTES = [
   ['POST', '/api/mini/gate/answer', GT.gateAnswer],
   ['GET', '/api/mini/overview', MB.overview],
   ['GET', '/api/mini/bots', MB.bots],
+  ['GET', '/api/mini/admin/tg', MB.tgList],
+  ['POST', '/api/mini/admin/tg', MB.tgAction],
   ['GET', '/api/mini/income', IR.income],
   ['GET', '/api/mini/checks', GT.checksGet],
   ['POST', '/api/mini/checks/create', GT.checkCreate],

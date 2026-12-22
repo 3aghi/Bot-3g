@@ -33,8 +33,22 @@ function fakeAccount({ op, args }) {
   if (op === 'giftScan') return ok({ types: 4, cursor: 3, items: [{ slug: 'Cap-7', title: 'Cap', num: 7, stars: 400 }, { slug: 'Cap-9', title: 'Cap', num: 9, stars: 450 }] });
   return ok();
 }
+// سرور ساختگی Telegram Serverless (/app<id>/manage/*)
+const tgc = { calls: [], code: { app999999: { 'handlers/message': 'x' } } };
+function fakeCloud(req, res, body) {
+  const [, app, path] = /^\/(app\d+)\/manage(\/[^?]*)/.exec(req.url), j = req.headers['content-type'] === 'application/json' && body ? JSON.parse(body) : {};
+  tgc.calls.push({ app, path, j });
+  const out = result => res.end(JSON.stringify({ ok: true, result }));
+  if (path === '/get') return out({ canonical_modules: tgc.code[app] || {} });
+  if (path === '/static/prepare') return out({ hash: 'B1', missing: Object.values(j.manifest).map(f => f.hash) });
+  if (path === '/deploy') { tgc.code[app] = j.changed_sources; return out({ revision: 1, static: { url: `https://${app}.tgcloud.ai/` } }); }
+  if (path === '/migrate') return out({ db_changes: req.method === 'GET' ? [{ kind: 'create_table', table: 'users', status: 'good' }] : [] });
+  if (path === '/run') return out({ result: { id: 5, username: 'tg_child_bot' }, log: [] });
+  return out({});
+}
 const fake = http.createServer(async (req, res) => {
   let body = ''; for await (const c of req) body += c;
+  if (/^\/app\d+\/manage\//.test(req.url)) return fakeCloud(req, res, body);
   const m = /^\/bot([^/]+)\/(\w+)/.exec(req.url) || [];
   if (req.url === '/mt') return res.end(JSON.stringify(fakeAccount(JSON.parse(body))));
   const [, token, method] = m, p = body ? JSON.parse(body) : {};
@@ -56,7 +70,7 @@ await new Promise(r => fake.listen(0, '127.0.0.1', r));
 const apiPort = fake.address().port, port = 8700 + Math.floor(Math.random() * 200), base = `http://127.0.0.1:${port}`;
 const dir = join(dirname(fileURLToPath(import.meta.url)), '..'), state = mkdtempSync(join(tmpdir(), 'cf-'));
 const [cmd, pre] = process.env.WRANGLER ? [process.env.WRANGLER, []] : ['npx', ['--yes', 'wrangler@4.159.0']];
-const dev = spawn(cmd, [...pre, 'dev', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', state, '--var', `BOT_TOKEN:${MOTHER}`, '--var', `TELEGRAM_API_BASE:http://127.0.0.1:${apiPort}`, '--var', `MT_FAKE_URL:http://127.0.0.1:${apiPort}/mt`], { cwd: dir, detached: true, env: { ...process.env, CI: '1' } });
+const dev = spawn(cmd, [...pre, 'dev', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', state, '--var', `BOT_TOKEN:${MOTHER}`, '--var', `TELEGRAM_API_BASE:http://127.0.0.1:${apiPort}`, '--var', `TGCLOUD_BASE:http://127.0.0.1:${apiPort}`, '--var', `MT_FAKE_URL:http://127.0.0.1:${apiPort}/mt`], { cwd: dir, detached: true, env: { ...process.env, CI: '1' } });
 let log = ''; dev.stdout.on('data', d => log += d); dev.stderr.on('data', d => log += d);
 const stop = () => { try { process.kill(-dev.pid, 'SIGKILL'); } catch {} fake.close(); rmSync(state, { recursive: true, force: true }); };
 process.on('exit', stop);
@@ -509,6 +523,30 @@ ok('کیف پول، درآمد، بازی‌ها و پنل مالک روی می�
 const html = await (await fetch(base + '/')).text(); assert.match(html, /__SAGHI_HTTP=1/);
 assert.equal((await (await fetch(base + '/tonconnect-manifest.json')).json()).url, base);
 ok('مینی‌اپ استاتیک');
+
+// ── ربات‌های Telegram Serverless ──
+{
+  const { createHash } = await import('node:crypto');
+  const key = createHash('sha256').update(MOTHER + ':host').digest('hex');
+  const tg = async (op, a = {}) => (await post('/host/tg', { op, a }, { authorization: 'Bearer ' + key })).json();
+  assert.equal((await post('/host/tg', { op: 'list' })).status, 403);
+  const list = await tg('list'); assert.equal(list.result.kinds.length, 10);
+  const token = 'app123456:' + 's'.repeat(30);
+  assert.match((await tg('install', { token: 'bad', kind: 'anon' })).error, /app123456/);
+  assert.match((await tg('install', { token: 'app999999:' + 's'.repeat(30), kind: 'anon' })).error, /از قبل کد دارد/);
+  const r = await tg('install', { token, kind: 'anon' });
+  assert.equal(r.ok, true, r.error);
+  assert.deepEqual(r.result.bots.map(b => [b.id, b.username, b.ready]), [['app123456', 'tg_child_bot', true]]);
+  assert.ok(!JSON.stringify(r).includes('s'.repeat(30)));
+  const dep = tgc.calls.find(c => c.path === '/deploy' && c.app === 'app123456').j;
+  assert.ok(dep.manifest.includes('lib/main') && dep.manifest.includes('endpoints/app') && dep.schedules.tick && dep.static.hash === 'B1');
+  assert.ok(tgc.calls.some(c => c.path.startsWith('/static/blob/')) && tgc.calls.some(c => c.path === '/webhook/sync'));
+  assert.ok(tgc.calls.some(c => c.path === '/migrate' && c.j.apply?.[0] === 'create_table:users'));
+  assert.equal((await tg('app', { id: 'app123456', on: false })).result.bots[0].factory, false);
+  assert.equal((await tg('update', { id: 'app123456' })).result.bots[0].factory, false);
+  assert.equal((await tg('remove', { id: 'app123456' })).result.bots.length, 0);
+  ok('Telegram Serverless: نصب با توکن، محافظت از کد موجود، مینی‌اپ، به‌روزرسانی و حذف');
+}
 
 if (process.env.SHOTS) {
   const { createRequire } = await import('node:module');

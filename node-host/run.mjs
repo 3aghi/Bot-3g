@@ -2,7 +2,7 @@
 // بدون بازنویسی؛ دیتابیس هر ربات یک فایل SQLite روی دیسک است. تایمر نگهبان را هم خودش می‌زند (workerd cron ندارد).
 // محیط: MASTER_KEY (همان Cloudflare)، BOT_TOKEN (هر مقدار پرنشدنی؛ فقط مینی‌اپ مادر روی Cloudflare به آن نیاز دارد)، PUBLIC_URL، PORT.
 import { build } from 'esbuild';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, existsSync, writeFileSync, readdirSync, statSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -19,6 +19,7 @@ const MASTER = need('MASTER_KEY'), PUBLIC = process.env.PUBLIC_URL || '';
 mkdirSync(DATA, { recursive: true }); mkdirSync(OUT, { recursive: true });
 
 // ۱) ساخت یک فایل از worker.js (با همان alias های wrangler.jsonc)
+execFileSync(process.execPath, [path.join(root, 'scripts/tg_bundle.mjs')], { stdio: 'inherit' });
 await build({
   entryPoints: [path.join(root, 'cloudflare/src/worker.js')], bundle: true, format: 'esm', platform: 'neutral',
   conditions: ['workerd', 'worker'], mainFields: ['module', 'main'], external: ['cloudflare:*', 'node:*'],

@@ -6,7 +6,7 @@ import { catalog, kindsGet } from './build_routes.js';
 // بدون میزبان (Telegram Serverless) فقط نمای «صادقانهٔ» خواندنی در دسترس است.
 import * as Plain from './bots_plain.js';
 import { isAllowed, isExempt } from '../access.js';
-import { guard, err } from './guard.js';
+import { guard, err, ownerOnly } from './guard.js';
 
 const run = async fn => { try { return await fn(); } catch (e) { if (e instanceof F.FactoryError) err(e.message); throw e; } };
 async function builder(ctx, write = true) { const g = await guard(ctx, write); if (!(await isAllowed(g.uid))) err('دسترسی شما به کارخانه فعال نیست.', 403); return g; }
@@ -90,3 +90,16 @@ export async function buildCreate(ctx, _q, d) {
   });
 }
 export async function buildManaged(ctx, _q, d) { const { uid } = await builder(ctx); return run(() => F.prepareManaged(uid, String(d.kind || ''))); }
+
+// ── ربات‌های Telegram Serverless (فقط مالک کارخانه). توکن فقط به میزبان فرستاده می‌شود و اینجا ذخیره نمی‌شود. ──
+async function tg(ctx, write, op, a) {
+  const { uid } = await guard(ctx, write); ownerOnly(uid);
+  const h = F.host(); if (!h?.tg) err('میزبان کارخانه در دسترس نیست.');
+  try { return await h.tg(op, a); } catch (e) { err(String(e?.message || e)); }
+}
+export const tgList = ctx => tg(ctx, false, 'list', {});
+export const tgAction = (ctx, _q, b) => {
+  const op = String(b?.action || '');
+  if (!['install', 'update', 'app', 'remove'].includes(op)) err('عمل نامعتبر.');
+  return tg(ctx, true, op, { token: String(b.token || ''), kind: String(b.kind || ''), id: String(b.id || ''), on: !!b.on });
+};

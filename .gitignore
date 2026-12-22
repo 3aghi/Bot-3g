@@ -9,3 +9,4 @@ cloudflare/.wrangler/
 cloudflare/.dev.vars
 node-host/.build/
 node-host/data/
+cloudflare/src/tg_bundles.js

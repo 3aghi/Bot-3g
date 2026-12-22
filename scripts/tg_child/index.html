@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>__TITLE__</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:var(--tg-theme-bg-color,#0f1420);color:var(--tg-theme-text-color,#eef)}
+h1{font-size:20px;margin:8px 0 16px}
+.card{background:var(--tg-theme-secondary-bg-color,#1a2133);border-radius:16px;padding:14px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:7px 0}
+.muted{color:var(--tg-theme-hint-color,#8a93a8);font-size:13px;word-break:break-all}
+button{width:100%;border:0;border-radius:12px;padding:13px;font:inherit;margin-top:8px;background:var(--tg-theme-button-color,#3b82f6);color:var(--tg-theme-button-text-color,#fff)}
+</style>
+</head>
+<body>
+<h1>__TITLE__</h1>
+<div id="app"><div class="card muted">در حال بارگذاری…</div></div>
+<script>
+const T=window.Telegram&&Telegram.WebApp,app=document.getElementById('app');
+if(T){T.ready();T.expand()}
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const card=(...k)=>{const c=el('div','card');c.append(...k);return c};
+const btn=(t,fn)=>{const b=el('button','',t);b.onclick=fn;return b};
+function call(input){
+  if(!T||!T.Serverless){app.replaceChildren(card(el('div','muted','تلگرام را به‌روز کن و از داخل ربات باز کن.')));return}
+  T.Serverless.call('app',input,(err,d)=>{if(err){app.replaceChildren(card(el('div','muted',err.message||'خطا')),btn('تلاش دوباره',()=>call({})));return}draw(d)});
+}
+function draw(d){
+  app.replaceChildren();
+  if(!d.on){app.append(card(el('div','','📵 مینی‌اپ خاموش است.')));if(d.owner&&!d.factoryOff)app.append(btn('روشن کردن',()=>call({op:'toggle',on:true})));return}
+  app.append(card(el('div','','سلام '+d.name+' 👋')));
+  if(d.stats.length)app.append(card(...d.stats.map(([k,v])=>{const r=el('div','row');r.append(el('span','',k),el('b','',String(v)));return r})));
+  if(d.link)app.append(card(el('div','','لینک ناشناس تو'),el('div','muted',d.link),btn('اشتراک‌گذاری',()=>T.openTelegramLink('https://t.me/share/url?url='+encodeURIComponent(d.link)))));
+  if(d.username)app.append(btn('باز کردن ربات',()=>T.openTelegramLink('https://t.me/'+d.username)));
+  if(d.owner)app.append(btn('خاموش کردن مینی‌اپ',()=>call({op:'toggle',on:false})));
+}
+call({});
+</script>
+</body>
+</html>
