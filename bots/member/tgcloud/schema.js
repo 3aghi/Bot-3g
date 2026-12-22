@@ -42,3 +42,9 @@ export const star_claims = table('star_claims', {
   id: integer().primaryKey({ autoIncrement: true }), k: text().notNull().unique(), ad_id: integer().notNull(), user_id: integer().notNull(), stars: integer().notNull(), paid_stars: integer().notNull().default(0),
   status: text().notNull().default('pending'), created_at: integer().notNull(), expires_at: integer().notNull(), paid_at: integer().notNull().default(0)
 });
+
+// سفارش‌های خرید ری‌اکشن (معادل reaction_orders پایتون): هر سفارش یک ردیف؛ وضعیت و بازگشت وجه ثبت می‌شود
+export const reaction_orders = table('reaction_orders', {
+  id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), target: text().notNull().default(''), reaction: text().notNull().default(''), premium: integer().notNull().default(0),
+  quantity: integer().notNull(), success: integer().notNull().default(0), charged: real().notNull().default(0), refunded: real().notNull().default(0), status: text().notNull().default('running'), created_at: integer().notNull().default(0)
+});

@@ -138,12 +138,14 @@ export async function deliver(uid, chat_id, code) {
     }
   }
   if (lk.pass && !(await kvGet(`pwok:${uid}:${code}`))) { await kvSet(`pw:${uid}`, { code, n: 0 }, 600); return send(chat_id, '🔑 این لینک رمز دارد. رمز را بفرستید (لغو: /cancel):'); }
+  // ادعای اتمیک یک «دریافت»: با درخواست‌های هم‌زمان هم از سقف نمی‌گذرد
+  const claim = await all('UPDATE links SET opens=opens+1 WHERE code=:c AND (max_opens=0 OR opens<max_opens) RETURNING opens', { c: code });
+  if (!claim.length) return send(chat_id, '🚫 ظرفیت دریافت این لینک تکمیل شده است.');
   const protect = lk.protect >= 0 ? !!lk.protect : await F('protect'), ids = [];
   const src = (await S('src_ch')).trim(), tmsg = (await S('timer_txt')).trim() || DEF.timer_txt;
   let plain = true;
   for (const it of items) { const r = await sendItem(chat_id, it, protect, src); if (r.ok) ids.push(r.r.message_id); if (!NO_CAPTION.includes(it.kind)) plain = false; }
   if (src && plain) { const r = await send(chat_id, `منبع: ${esc(src)}`); if (r.ok) ids.push(r.r.message_id); }
-  await run('UPDATE links SET opens=opens+1 WHERE code=:c', { c: code });
   const fresh = !(await get('SELECT 1 AS x FROM users WHERE user_id=:u AND deliveries>0', { u: uid }));
   await userTouch(uid); await run('UPDATE users SET deliveries=deliveries+1,last_seen=:t WHERE user_id=:u', { u: uid, t: now() });
   await run('INSERT INTO opens_day(day,n,users) VALUES(:d,1,:f) ON CONFLICT(day) DO UPDATE SET n=n+1,users=users+:f', { d: day(), f: fresh ? 1 : 0 });
@@ -160,7 +162,7 @@ export async function deliver(uid, chat_id, code) {
     if (n.ok) ids.push(n.r.message_id);
     for (const id of ids) await run('INSERT INTO del_queue(chat_id,message_id,at) VALUES(:c,:m,:a)', { c: chat_id, m: id, a: now() + sec });
   }
-  if (lk.max_opens && lk.opens + 1 >= lk.max_opens) await send(lk.creator_id, `ℹ️ لینک <code>${esc(code)}</code> به سقف ${lk.max_opens} دریافت رسید و دیگر کار نمی‌کند.`);
+  if (lk.max_opens && Number(claim[0].opens) === lk.max_opens) await send(lk.creator_id, `ℹ️ لینک <code>${esc(code)}</code> به سقف ${lk.max_opens} دریافت رسید و دیگر کار نمی‌کند.`);
   return ids;
 }
 /** صفحهٔ مدیریت یک لینک */
@@ -274,14 +276,14 @@ export async function onMessage(m) {
   const pw = await kvGet(`pw:${uid}`);
   if (pw && m.text && !cmd) {
     const lk = await get('SELECT pass FROM links WHERE code=:c', { c: pw.code });
-    if (lk && txt_eq(m.text, lk.pass)) { await kvDel(`pw:${uid}`); await kvSet(`pwok:${uid}:${pw.code}`, 1, 3600); return deliver(uid, chat, pw.code); }
+    if (lk && txt_eq(m.text, lk.pass)) { await kvDel(`pw:${uid}`); await kvSet(`pwok:${uid}:${pw.code}`, 1, 3600); return openLink(uid, chat, pw.code); }
     if (pw.n >= 4) { await kvDel(`pw:${uid}`); return send(chat, '❌ رمز چند بار اشتباه بود. دوباره لینک را باز کنید.'); }
     await kvSet(`pw:${uid}`, { code: pw.code, n: pw.n + 1 }, 600); return send(chat, '❌ رمز اشتباه است؛ دوباره بفرستید.');
   }
   if (cmd === '/cancel' && pw) { await kvDel(`pw:${uid}`); return send(chat, '❌ لغو شد.'); }
   if (!(await isStaff(uid))) return;
   if ((cmd === '/ban' || cmd === '/unban') && (await permsOf(uid)).has('cfg')) {
-    const id = Number((text.split(/\s+/)[1] || '').trim()); if (!id) return send(chat, `قالب: <code>${cmd} آیدی_عددی</code>`);
+    const id = Number((text.split(/\s+/)[1] || '').trim()); if (!Number.isSafeInteger(id) || id <= 0) return send(chat, `قالب: <code>${cmd} آیدی_عددی</code>`);
     await userTouch(id); await run('UPDATE users SET banned=:b WHERE user_id=:u', { u: id, b: cmd === '/ban' ? 1 : 0 });
     return send(chat, cmd === '/ban' ? `🚫 کاربر ${id} مسدود شد.` : `✅ کاربر ${id} آزاد شد.`);
   }
@@ -343,6 +345,7 @@ async function handleInput(m, uid, state) {
     await putS('ad_btn', label.slice(0, 40)); await putS('ad_url', url.slice(0, 300)); ok = '✅ ذخیره شد.';
   } else if (state === 'ltitle' || state === 'lpass') {
     const code = (await kvGet(`st:${uid}`))?.code;
+    if (!code) { await kvDel(`st:${uid}`); return send(chat, '⌛ این مرحله منقضی شده؛ دوباره از «🔗 لینک‌ها» شروع کنید.'); }
     if (code) await run(`UPDATE links SET ${state === 'ltitle' ? 'title' : 'pass'}=:v WHERE code=:c`, { c: code, v: txt.slice(0, state === 'ltitle' ? 60 : 30) });
     await kvDel(`st:${uid}`); const [t, k] = await linkDetail(code); return send(chat, '✅ ذخیره شد.\n\n' + t, k);
   } else if (state === 'bcast') {
@@ -350,7 +353,7 @@ async function handleInput(m, uid, state) {
     await bcAuto(); return send(chat, '📣 ارسال شروع شد؛ گزارش پایان به شما می‌رسد.');
   } else if (state === 'am') {
     if (uid !== ownerId()) return;
-    if (!/^-?\d+$/.test(txt)) return send(chat, '❌ آیدی عددی ادمین را بفرستید.');
+    if (!/^\d{1,15}$/.test(txt)) return send(chat, '❌ آیدی عددی ادمین را بفرستید.');
     await adminSet(Number(txt), new Set(['up', 'links'])); ok = '✅ ادمین اضافه شد (آپلود و لینک‌ها).';
   }
   await kvDel(`st:${uid}`);

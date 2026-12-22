@@ -122,7 +122,7 @@ async function privateMsg(m) {
   const admin = await isBotAdmin(uid);
   if (admin) {
     const st = await kvGet(`st:${uid}`);
-    if (st && st.s === 'ba' && uid === ownerId() && /^\d{5,}$/.test(enDigits(text.trim()))) { await run('INSERT OR IGNORE INTO bot_admins(user_id) VALUES(:u)', { u: Number(enDigits(text.trim())) }); await kvDel(`st:${uid}`); const [t, k] = await ownerHome(); return tg('sendMessage', { chat_id: uid, text: '✅ ادمین اضافه شد.\n\n' + t, parse_mode: 'HTML', reply_markup: k }); }
+    if (st && st.s === 'ba' && uid === ownerId() && /^\d{5,15}$/.test(enDigits(text.trim()))) { await run('INSERT OR IGNORE INTO bot_admins(user_id) VALUES(:u)', { u: Number(enDigits(text.trim())) }); await kvDel(`st:${uid}`); const [t, k] = await ownerHome(); return tg('sendMessage', { chat_id: uid, text: '✅ ادمین اضافه شد.\n\n' + t, parse_mode: 'HTML', reply_markup: k }); }
     if (st && st.s === 'bc' && !text.startsWith('/')) { await kvDel(`st:${uid}`); await kvSet('bc', { from: uid, mid: m.message_id, cursor: 0, ok: 0, bad: 0 }, 86400); return tg('sendMessage', { chat_id: uid, text: '📣 پیام ثبت شد. برای شروع ارسال به گروه‌های فعال بزن:', reply_markup: K([B('🚀 شروع ارسال', 'o:bcnx', 'success')], [B('❌ انصراف', 'o:h', 'danger')]) }); }
     if (/^\/(start|panel)/.test(text) || /^پنل/.test(normalize(text))) { const [t, k] = await ownerHome(); return tg('sendMessage', { chat_id: uid, text: t, parse_mode: 'HTML', reply_markup: k }); }
   }

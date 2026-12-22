@@ -79,7 +79,9 @@ function prompt(step, d) {
 function fresh(d) { d.sel = 0; d.qi = 0; d.sc = Array(ORI.length).fill(0); delete d.seeded; delete d.done; }
 export async function run_(c, steps, after) { const d = { s: steps, i: 0, a: after }; fresh(d); await setst(c.uid, 'st', d); return ask(c); }
 async function ask(c) {
-  const d = sdOf(await user(c.uid)), step = d.s[d.i];
+  const d = sdOf(await user(c.uid));
+  if (!Array.isArray(d.s)) return show(c, '⌛ این مرحله منقضی شده.', K([HOME_BTN()]));
+  const step = d.s[d.i];
   if (step === 'intr' && !d.seeded) { const p = await prof(c.uid); d.sel = (p && p.intr) || 0; d.seeded = 1; await setst(c.uid, 'st', d); }
   const [t, k] = prompt(step, d);
   return show(c, t, k);
@@ -95,7 +97,9 @@ async function advance(c, d) {
   await setst(c.uid, 'st', d); return ask(c);
 }
 export async function stepText(c, r, m) {
-  const d = sdOf(r), step = d.s[d.i], t = String(m.text || '').trim();
+  const d = sdOf(r);
+  if (!Array.isArray(d.s)) { await setst(c.uid); return show(c, '⌛ این مرحله منقضی شده.', K([HOME_BTN()])); }
+  const step = d.s[d.i], t = String(m.text || '').trim();
   if (step in TXT_STEPS && t) {
     const lim = TXT_STEPS[step];
     if (t.length > lim) return tell(c.chat, `⚠️ حداکثر ${lim} حرف. کوتاه‌تر بنویس.`);

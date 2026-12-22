@@ -1,8 +1,9 @@
 // پل ری‌اکشن (فقط پلن حرفه‌ای): سفارش ری‌اکشن با 💎؛ اجرا با اکانت‌های سلف روشن (استخر DO سراسری).
 import * as C from './mg_core.js';
-const { send, answer, esc, money, B, K, P, spend, addBal, getS, kvGet, kvSet, kvDel, F, S } = C;
+const { send, answer, esc, money, B, K, P, spend, addBal, getS, kvGet, kvSet, kvDel, F, S, all, run, now } = C;
 const LINK = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/(\d+)(?:\?.*)?$/;
-const EMOJI = ['👍', '❤️', '🔥', '🎉'];
+const EMOJI = ['👍', '❤️', '🔥', '🎉', '👏', '😍', '😁', '🤩'];
+const ICON = { running: '⏳', done: '✅', partial: '⚠️', failed: '❌' };
 const st = uid => kvGet(`rx:${uid}`), stSet = (uid, v) => kvSet(`rx:${uid}`, v, 1800), stDel = uid => kvDel(`rx:${uid}`);
 const rx = () => globalThis.__saghiRx?.() || null;
 export const rxClear = uid => stDel(uid);
@@ -20,7 +21,7 @@ export async function rxTypeMenu(c) {
   const lines = ['نوع ری‌اکشن را انتخاب کن:', ''], rows = [];
   if (on) { lines.push(`👍 <b>ری‌اکشن معمولی</b> — هر ۱۰ تا <b>${money(await price10('normal'))}💎</b>`, `👑 <b>ری‌اکشن پرمیوم</b> — هر ۱۰ تا <b>${money(await price10('premium'))}💎</b>`); rows.push([B('👍 ری‌اکشن معمولی', 'rx:info:normal', 'primary'), B('👑 ری‌اکشن پرمیوم', 'rx:info:premium', 'success')]); }
   if (stars) { lines.push('⭐ <b>ری‌اکشن استارز (دونیت)</b> — پاداش هر ⭐ را خودت تعیین می‌کنی'); rows.push([B('⭐ ری‌اکشن استارز', 'star:info', 'danger')]); }
-  rows.push([B('🔙 بازگشت', 'order:new', 'danger')]);
+  rows.push([B('📋 خریدهای ری‌اکشن من', 'rx:mine', 'primary')], [B('🔙 بازگشت', 'order:new', 'danger')]);
   return C.edit(c.q, P('🛍 خرید ری‌اکشن', ...lines, { hint: 'روی هر کدام بزن تا شرایط، قیمت و قوانینش را ببینی.' }), K(...rows));
 }
 async function poolOf(t) { const pool = await rx().pool().catch(() => []); return t === 'premium' ? pool.filter(p => p.premium) : pool; }
@@ -43,28 +44,45 @@ export async function rxText(c, m) {
     await stSet(c.uid, { s: 'qty', chat: l[1], msg: Number(l[2]) }); await send(c.chat, P('🔢 تعداد', `بین <b>۱</b> و <b>${await maxQty()}</b> بفرستید.`), back); return true;
   }
   if (s.s === 'qty') {
-    const n = /^\d{1,6}$/.test(text) ? Number(text) : 0, mx = await maxQty(); if (n < 1 || n > mx) { await send(c.chat, `❌ عدد بین ۱ و ${mx}.`, back); return true; }
-    await stSet(c.uid, { ...s, s: 'emoji', qty: n, cost: await costOf(n, s.t) }); await send(c.chat, P('😀 ری‌اکشن', `هزینه: <b>${money(await costOf(n, s.t))}💎</b>`), K(EMOJI.map(e => B(e, `rx:e:${EMOJI.indexOf(e)}`)), [B('🔙 بازگشت', 'order:new', 'danger')])); return true;
+    const n = /^\d{1,6}$/.test(text) ? Number(text) : 0, mx = Math.min(await maxQty(), (await poolOf(s.t)).length); if (n < 1 || n > mx) { await send(c.chat, `❌ عدد بین ۱ و ${mx} (به‌اندازهٔ حساب‌های آنلاین).`, back); return true; }
+    await stSet(c.uid, { ...s, s: 'emoji', qty: n, cost: await costOf(n, s.t) }); await send(c.chat, P('😀 ری‌اکشن', `هزینه: <b>${money(await costOf(n, s.t))}💎</b>`), K(EMOJI.slice(0, 4).map((e, i) => B(e, `rx:e:${i}`)), EMOJI.slice(4).map((e, i) => B(e, `rx:e:${i + 4}`)), [B('🔙 بازگشت', 'order:new', 'danger')])); return true;
   }
   return false;
 }
 export async function rxCb(c) {
   const d = c.q.data; if (!d.startsWith('rx:')) return false;
   if (d === 'rx:menu') { await rxTypeMenu(c); return true; }
+  if (d === 'rx:mine') { await answer(c.q); await rxMine(c); return true; }
   if (!(await rxOn())) { await answer(c.q, 'این بخش فقط در نسخهٔ حرفه‌ای فعال است.', true); return true; }
   { const m = /^rx:(info|start):(normal|premium)$/.exec(d); if (m) { await (m[1] === 'info' ? rxInfo(c, m[2]) : rxMenu(c, m[2])); return true; } }
+  if (d === 'rx:go') {
+    // ادعای اتمیک حالت سفارش: چند لمس هم‌زمان «تأیید» فقط یک‌بار اجرا می‌شود (قبلاً هر کدام جدا پول کم می‌کرد)
+    const got = await all('DELETE FROM kv WHERE k=:k RETURNING v,until', { k: `rx:${c.uid}` });
+    let s2 = null; try { s2 = got[0] && (!got[0].until || got[0].until >= now()) ? JSON.parse(got[0].v) : null; } catch { s2 = null; }
+    if (!s2 || s2.s !== 'ok') { await answer(c.q, 'جلسه منقضی شده یا سفارش قبلاً ثبت شده؛ از اول شروع کن.', true); return true; }
+    const pool = await poolOf(s2.t), qty = Number(s2.qty) || 0;
+    if (qty < 1 || pool.length < qty) { await stSet(c.uid, s2); await answer(c.q, 'تعداد حساب‌های آنلاین کم شد؛ تعداد کمتری انتخاب کن.', true); return true; }
+    const cost = await costOf(qty, s2.t);
+    if (!(await spend(c.uid, cost))) { await answer(c.q, '💎 موجودی کافی نیست.', true); return true; }
+    const ref = `${s2.chat}/${s2.msg}`;
+    await C.tx(c.uid, -cost, 'reaction', ref); await answer(c.q, '⏳ در حال اجرا…');
+    const oid = (await all('INSERT INTO reaction_orders(user_id,target,reaction,premium,quantity,charged,status,created_at) VALUES(:u,:t,:r,:p,:q,:c,\'running\',:n) RETURNING id', { u: c.uid, t: ref, r: s2.e, p: s2.t === 'premium' ? 1 : 0, q: qty, c: cost, n: now() }))[0]?.id;
+    let ok = 0; try { const r = await Promise.all(pool.slice(0, qty).map(p => rx().run(p.id, { chat: s2.chat, msg: s2.msg, emoji: s2.e }).then(() => 1).catch(() => 0))); ok = r.reduce((x, y) => x + y, 0); } catch { /* */ }
+    const refund = Math.round(cost * (qty - ok) / qty * 1e6) / 1e6; if (refund > 0) await addBal(c.uid, refund, 'reaction_refund', ref);
+    if (oid) await run('UPDATE reaction_orders SET success=:s,refunded=:r,status=:t WHERE id=:i', { s: ok, r: refund > 0 ? refund : 0, t: ok === qty ? 'done' : ok ? 'partial' : 'failed', i: oid });
+    return C.edit(c.q, P(ok ? '✅ انجام شد' : '❌ اجرا نشد', `${s2.e} زده شد: <b>${ok}</b> از <b>${qty}</b>`, refund > 0 ? `💸 برگشت: <b>${money(refund)}💎</b>` : ''), K([B('📋 خریدهای ری‌اکشن من', 'rx:mine', 'primary')], [B('🏠 منو', 'home', 'danger')]));
+  }
   const s = await st(c.uid), a = d.split(':');
   if (a[1] === 'e' && s?.s === 'emoji' && EMOJI[Number(a[2])]) {
     const e = EMOJI[Number(a[2])]; await stSet(c.uid, { ...s, s: 'ok', e }); await answer(c.q);
     return C.edit(c.q, P('🧾 تأیید', `پست: <b>${esc(s.chat)}/${s.msg}</b>`, `${e} × <b>${s.qty}</b>`, `💰 <b>${money(await costOf(s.qty, s.t))}💎</b>`), K([B('🟢 تأیید و اجرا', 'rx:go', 'success'), B('🔴 لغو', 'home', 'danger')]));
   }
-  if (d === 'rx:go' && s?.s === 'ok') {
-    await stDel(c.uid); const cost = await costOf(s.qty, s.t);
-    if (!(await spend(c.uid, cost))) { await answer(c.q, '💎 موجودی کافی نیست.', true); return true; }
-    await C.tx(c.uid, -cost, 'reaction', `${s.chat}/${s.msg}`); await answer(c.q, '⏳ در حال اجرا…');
-    let ok = 0; try { const pool = await poolOf(s.t); const r = await Promise.all(pool.slice(0, s.qty).map(p => rx().run(p.id, { chat: s.chat, msg: s.msg, emoji: s.e }).then(() => 1).catch(() => 0))); ok = r.reduce((x, y) => x + y, 0); } catch { /* */ }
-    const refund = Math.round(cost * (s.qty - ok) / s.qty * 1e6) / 1e6; if (refund > 0) await addBal(c.uid, refund, 'reaction_refund', `${s.chat}/${s.msg}`);
-    return C.edit(c.q, P(ok ? '✅ انجام شد' : '❌ اجرا نشد', `${s.e} زده شد: <b>${ok}</b> از <b>${s.qty}</b>`, refund > 0 ? `💸 برگشت: <b>${money(refund)}💎</b>` : ''), K([B('🏠 منو', 'home', 'danger')]));
-  }
   await answer(c.q); return true;
+}
+
+/** «خریدهای ری‌اکشن من»: ۱۰ سفارش آخر کاربر با وضعیت و بازگشت وجه. */
+async function rxMine(c) {
+  const rows = await all('SELECT * FROM reaction_orders WHERE user_id=:u ORDER BY id DESC LIMIT 10', { u: c.uid });
+  const lines = rows.map(o => `${ICON[o.status] || '•'} ${o.premium ? '👑' : '👍'} ${esc(o.reaction)} ${o.success}/${o.quantity} · ${money(o.charged)}💎` + (o.refunded > 0 ? ` (برگشت ${money(o.refunded)}💎)` : ''));
+  return C.edit(c.q, P('📋 خریدهای ری‌اکشن من', ...(lines.length ? lines : ['هنوز سفارش ری‌اکشنی ثبت نکرده‌ای.'])), K([B('➕ سفارش جدید', 'rx:menu', 'success')], [B('🔙 بازگشت', 'home', 'danger')]));
 }

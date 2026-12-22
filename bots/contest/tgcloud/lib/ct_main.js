@@ -137,8 +137,8 @@ async function stText(c, m, s) {
   if (s.step === 'times') { const parts = t.split(/\s+/), [a, b, cap] = parts; const o = {}; if (a) o.winners_n = Number(C.norm(a)); const d = parseDuration(b || '0'); if (b && b !== '0') o.ends = now() + d; if (cap) o.capacity = Number(C.norm(cap)); await C.setTimes(c.uid, s.cid, o); await stClear(c.uid); await send(c.chat, '✅ ذخیره شد.', kb(BACK(`a:c:${s.cid}`))); return true; }
   if (s.step === 'adj') { const [u, d, ...r] = t.split(/\s+/); await C.adjustPoints(c.uid, s.cid, Number(u), Number(d), r.join(' ')); await stClear(c.uid); await send(c.chat, '✅ انجام شد.', kb(BACK(`a:c:${s.cid}`))); return true; }
   if (s.step === 'repl') { const [u, ...r] = t.split(/\s+/); const x = await C.replaceWinner(c.uid, s.cid, Number(u), r.join(' ')); await stClear(c.uid); const c2 = await C.campaign(s.cid); await send(c.chat, x.new ? `✅ جایگزین شد: ${mention(x.new.uid, x.new.name)}` : '✅ برنده برداشته شد؛ جایگزین واجدی نبود.'); if (x.new) await send(x.new.uid, `🎉 شما به‌عنوان جایگزین برندهٔ «${esc(c2.title)}» انتخاب شدید.`); return true; }
-  if (s.step === 'bcast_admin') { const [u, ...p] = t.split(/\s+/); await C.adminSet(c.uid, Number(u), p.filter(Boolean)); await stClear(c.uid); await send(c.chat, '✅ مدیر ثبت شد.', kb(BACK('a:ad'))); return true; }
-  if (s.step === 'set') { await C.setG(s.key, t, c.uid); await stClear(c.uid); await send(c.chat, '✅ ذخیره شد.', kb(BACK('a:set'))); return true; }
+  if (s.step === 'bcast_admin') { const [u, ...p] = t.split(/\s+/); if (!/^\d{1,15}$/.test(C.norm(u || ''))) { await send(c.chat, '❌ آیدی عددی مدیر را بفرستید (مثل 12345678 بعد مجوزها).', kb(BACK('a:ad'))); return true; } await C.adminSet(c.uid, Number(C.norm(u)), p.filter(Boolean)); await stClear(c.uid); await send(c.chat, '✅ مدیر ثبت شد.', kb(BACK('a:ad'))); return true; }
+  if (s.step === 'set') { if (!(await C.perms(c.uid)).has('owner')) { await stClear(c.uid); return true; } await C.setG(s.key, String(t).slice(0, 1000), c.uid); await stClear(c.uid); await send(c.chat, '✅ ذخیره شد.', kb(BACK('a:set'))); return true; }
   return false;
 }
 const SETK = { welcome: 'پیام خوش‌آمد', default_rules: 'قوانین پیش‌فرض', result_template: 'قالب نتیجه', join_button: 'متن دکمه', auto_draw: 'قرعهٔ خودکار (1/0)', retention_days: 'نگهداری داده (روز)', ref_cap_hour: 'سقف دعوت در ساعت' };
@@ -188,7 +188,7 @@ async function adminCb(c) {
   if (a === 'ada') { await stSet(uid, { step: 'bcast_admin' }); await answer(q); return send(c.chat, `فرمت: «uid مجوزها» مثل:\n12345 create review report draw\nمجوزها: ${Object.keys(PERMS).join(' ')}`); }
   if (a === 'add') { await C.adminDel(uid, cid); await answer(q, 'حذف شد'); return adminCb({ ...c, q: { ...q, data: 'a:ad' } }); }
   if (a === 'set') { if (!(await C.perms(uid)).has('owner')) return answer(q, '⛔', true); return show(panel('⚙️ تنظیمات', Object.entries(SETK).map(([k, v]) => `${v}`)), kb(...Object.entries(SETK).map(([k, v]) => [btn(v, `a:sk:${k}`, '')]), BACK('a:h'))); }
-  if (a === 'sk') { await stSet(uid, { step: 'set', key: p[1] }); await answer(q); return send(c.chat, `مقدار جدید «${SETK[p[1]]}»:\n(فعلی: ${esc(await C.G(p[1]))})`); }
+  if (a === 'sk') { if (!(await C.perms(uid)).has('owner')) return answer(q, '⛔ فقط مالک', true); if (!SETK[p[1]]) return answer(q); await stSet(uid, { step: 'set', key: p[1] }); await answer(q); return send(c.chat, `مقدار جدید «${SETK[p[1]]}»:\n(فعلی: ${esc(String(await C.G(p[1])).slice(0, 500))})`); }
   return answer(q);
 }
 

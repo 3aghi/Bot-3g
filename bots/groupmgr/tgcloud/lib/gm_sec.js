@@ -51,7 +51,7 @@ export async function guards(ctx) {
   const m = ctx.m, u = m.from; if (!u || ctx.anon || u.is_bot) return false;
   const s = ctx.s;
   if (s.admins_exempt && (await isManager(ctx.chat, u.id))) return false;
-  const text = m.text || m.caption || '', locks = await locksOf(ctx.chat), kind = contentOf(m), sec = await loadSec(ctx.chat), F = sec.feats;
+  const text = String(m.text || m.caption || '').slice(0, 4096), locks = await locksOf(ctx.chat), kind = contentOf(m), sec = await loadSec(ctx.chat), F = sec.feats;
   const ents = m.entities || m.caption_entities || [];
   const hasLink = LINK_RE.test(text) || ents.some(e => e.type === 'url' || e.type === 'text_link');
   const fwd = !!m.forward_origin;

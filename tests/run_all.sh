@@ -93,6 +93,7 @@ $N tests/test_gate.mjs
 $N tests/test_checks.mjs
 $N tests/test_groupmgr.mjs
 $N tests/test_member.mjs
+$N tests/sim/sim_children.mjs 20261 600
 $N tests/test_traits.mjs
 $N tests/test_gram.mjs
 $N tests/test_ai_host.mjs
