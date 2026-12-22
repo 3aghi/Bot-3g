@@ -30,6 +30,7 @@ export const audits = [];
 db.insert = t => ({ values: v => ({ run: async () => { audits.push({ table: t.__table, ...v }); return []; } }) });
 export class EndpointError extends Error {}
 export class BotApiError extends Error {}
+export class InputFile { constructor(data, filename, options = {}) { this.data = data; this.filename = filename; this.type = options.type; } }
 export const calls = [];
 let handler = async m => { throw new Error('api.' + m + ' not mocked'); };
 export const setApi = h => { handler = h; };

@@ -13,8 +13,8 @@ conn.exec("INSERT OR REPLACE INTO mk_settings(key,value) VALUES('ton_address','U
 assert.equal(await B.dailyBackupTick(), true);
 const docs = () => calls.filter(c => c.m === 'sendDocument');
 assert.equal(docs().length, 1);
-const d = docs()[0].p; assert.match(d.document.name, /^mother_backup_\d{4}-\d\d-\d\d\.json$/);
-const j = JSON.parse(d.document.content); assert.equal(j.kind, 'mother'); assert.ok(j.tables.mk_settings.rows.some(r => r.includes('UQabc')));
+const d = docs()[0].p; assert.match(d.document.filename, /^mother_backup_\d{4}-\d\d-\d\d\.json$/);
+const j = JSON.parse(new TextDecoder().decode(d.document.data)); assert.equal(j.kind, 'mother'); assert.ok(j.tables.mk_settings.rows.some(r => r.includes('UQabc')));
 assert.equal(await B.dailyBackupTick(), false); assert.equal(docs().length, 1); // همان روز دوباره نمی‌فرستد
 conn.exec("DELETE FROM mk_settings WHERE key='bk_day'"); fail = true;
 assert.equal(await B.dailyBackupTick(), false); // خطا → قفل نیم‌ساعته

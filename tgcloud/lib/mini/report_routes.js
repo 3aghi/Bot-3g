@@ -1,13 +1,14 @@
 // گزارش درآمد مالک Mini App؛ فقط از تراکنش‌ها و ربات‌های ثبت‌شدهٔ واقعی گزارش می‌دهد.
-import { guard, ownerOnly, err } from './guard.js';
+import { guard, ownerOnly, err, MiniError } from './guard.js';
 import * as W from '../wallet/core.js';
 import { all, get, run } from '../wallet/sql.js';
 import { audit } from './guard.js';
 import { host } from '../factory.js';
 import { nodeStatus, nodeSet, nodeOff, nodeSetCap, moveBot, onNode } from '../host_remote.js';
+import { HOST_URL, HOST_KEY } from '../host_remote.js';
 import { FACTORY_OWNER_ID } from '../access.js';
 import { api } from 'sdk';
-import { sendMotherBackup } from '../daily_backup.js';
+import { sendMotherBackup, textFile } from '../daily_backup.js';
 const labels={build:'ساخت ربات',renew:'تمدید اشتراک',tier:'ارتقای سطح',market:'بازار',wide:'ممبر گسترده',other:'سایر'};
 function category(note,ref){const n=String(note||'');if(n.startsWith('build:'))return'build';if(n.startsWith('renew:'))return'renew';if(n.startsWith('tier:'))return'tier';if(n.startsWith('بازار:')||String(ref||'').startsWith('shop:'))return'market';if(String(ref)==='wide'||n.startsWith('سفارش گسترده'))return'wide';return'other';}
 const conv=(cur,n)=>cur==='ton'?Number(n)/W.NANO:Number(n);
@@ -127,30 +128,54 @@ export async function themeSave(ctx, _q, b) {
   await W.setSetting('ui_theme', t); await audit(uid, 'theme', 0, t); return { ok: true, theme: t };
 }
 
-/** دریافت همه توکن‌ها و کلیدها (فقط مالک): دو فایل متنی به پیوی مالک (کلیدها، توکن ربات‌ها)؛ هیچ کلیدی در پاسخ API برنمی‌گردد. */
+/** دریافت همه توکن‌ها و کلیدها (فقط مالک): به پیوی مالک، فایل متنی؛ اگر آپلود فایل نشد همان متن در چند پیام. هیچ کلیدی در پاسخ API برنمی‌گردد. */
+const KEY_BATCH=25; // هر توکن یک درخواست بیرونی است؛ Cloudflare رایگان سقف ۵۰ درخواست در هر اجرا دارد.
+async function sendSecret(chat,name,lines,caption){
+ const text=lines.join('\n');
+ try{await api.sendDocument({chat_id:chat,document:textFile(name,text),caption});return 'file'}
+ catch(fileError){
+  console.error('keys file',fileError?.message||fileError);
+  try{
+   let part='';const parts=[];
+   for(const l of [caption,...lines]){const x=String(l).slice(0,3000);if(part&&part.length+x.length>3500){parts.push(part);part=''}part+=x+'\n'}
+   if(part)parts.push(part);
+   for(const p of parts)await api.sendMessage({chat_id:chat,text:p});
+   return 'text';
+  }catch(e){err('ارسال به پیوی ناموفق: '+String(e?.message||e).slice(0,150)+' (اول /start را در ربات مادر بزن)')}
+ }
+}
 export async function keysExport(ctx){
  const {uid}=await guard(ctx,true);ownerOnly(uid);
  const day=new Date().toISOString().slice(0,10),chat=Number(uid);
  const sens=/(key|token|secret|hash|wallet|addr|^nd_|^ai_|url|api_|mnemonic)/i;
- const L=['# کلیدهای ربات مادر — '+day,'# بعد از استفاده این فایل را از چت پاک کن.',''];
- let n=0;
+ const L=['# کلیدهای ربات مادر — '+day,'# بعد از استفاده این فایل را از چت پاک کن.','','host_url = '+HOST_URL,'host_key = '+HOST_KEY];
+ let n=2;
  for(const t of ['mk_settings','factory_settings']){
   try{for(const r of await all('SELECT key,value FROM '+t)){if(sens.test(String(r.key))&&String(r.value||'').length>3){L.push(r.key+' = '+r.value);n++}}}catch(e){L.push('# خواندن '+t+' ناموفق')}
  }
- try{await api.sendDocument({chat_id:chat,document:{name:'keys_'+day+'.txt',content:L.join('\n')},caption:'🔑 کلیدها و تنظیمات · '+n+' مورد'})}
- catch(e){err('ارسال فایل کلیدها ناموفق: '+String(e?.message||e).slice(0,150)+' (اول /start را در ربات مادر بزن)')}
- const bots=await all("SELECT id,ownerTelegramId AS o,kind,botUsername AS u,deploymentRef AS d FROM child_bots WHERE deploymentRef IS NOT NULL AND deploymentRef!='' ORDER BY id LIMIT 300");
- const T=['# توکن ربات‌های ساخته‌شده با کارخانه — '+day,''];
- let ok=0,bad=0;const t0=Date.now();
- for(let i=0;i<bots.length&&Date.now()-t0<22000;i+=8){
-  await Promise.all(bots.slice(i,i+8).map(async b=>{
-   try{const t=await api.getManagedBotToken({user_id:Number(b.d)});const tok=typeof t==='string'?t:(t?.token||t?.result||'');if(!tok)throw new Error('empty');T.push('@'+(b.u||b.d)+' | '+b.kind+' | مالک '+b.o+' | '+tok);ok++}
-   catch{bad++;T.push('@'+(b.u||b.d)+' | '+b.kind+' | مالک '+b.o+' | (توکن دریافت نشد)')}
-  }));
- }
- const left=bots.length-ok-bad;
- try{if(bots.length)await api.sendDocument({chat_id:chat,document:{name:'bot_tokens_'+day+'.txt',content:T.join('\n')},caption:'🤖 توکن ربات‌ها · '+ok+' موفق'+(bad?' · '+bad+' ناموفق':'')+(left>0?' · '+left+' مانده (دوباره بزن)':'')})}
- catch(e){err('ارسال فایل توکن ربات‌ها ناموفق: '+String(e?.message||e).slice(0,150))}
+ await sendSecret(chat,'keys_'+day+'.txt',L,'🔑 کلیدها و تنظیمات · '+n+' مورد');
+ let ok=0,bad=0,left=0;
+ try{
+  const where="FROM child_bots WHERE deploymentRef IS NOT NULL AND deploymentRef!='' AND id>:c";
+  let cursor=Number((await get("SELECT value FROM mk_settings WHERE key='keys_cursor'"))?.value)||0;
+  const list=c=>all("SELECT id,ownerTelegramId AS o,kind,botUsername AS u,deploymentRef AS d "+where+" ORDER BY id LIMIT "+KEY_BATCH,{c});
+  let bots=await list(cursor);
+  if(!bots.length&&cursor){cursor=0;bots=await list(0)}
+  if(bots.length){
+   const T=['# توکن ربات‌های ساخته‌شده با کارخانه — '+day,''];
+   for(let i=0;i<bots.length;i+=5){
+    await Promise.all(bots.slice(i,i+5).map(async b=>{
+     const head='@'+(b.u||b.d)+' | '+b.kind+' | مالک '+b.o+' | ';
+     try{const t=await api.getManagedBotToken({user_id:Number(b.d)});const tok=typeof t==='string'?t:(t?.token||t?.result||'');if(!tok)throw new Error('empty');T.push(head+tok);ok++}
+     catch(e){bad++;T.push(head+'(توکن دریافت نشد: '+String(e?.message||e).slice(0,80)+')')}
+    }));
+   }
+   const last=Number(bots[bots.length-1].id);
+   left=Number((await get("SELECT COUNT(*) AS n "+where,{c:last}))?.n||0);
+   await sendSecret(chat,'bot_tokens_'+day+'.txt',T,'🤖 توکن ربات‌ها · '+ok+' موفق'+(bad?' · '+bad+' ناموفق':'')+(left?' · '+left+' مانده (دوباره بزن)':''));
+   await W.setSetting('keys_cursor',String(left?last:0));
+  }
+ }catch(e){if(e instanceof MiniError)throw e;err('کلیدها فرستاده شد ولی توکن ربات‌ها نه: '+String(e?.message||e).slice(0,150))}
  await audit(uid,'keys.export',null,{n,ok,bad});
  return {ok:true,n,bots:ok,bad,left};
 }

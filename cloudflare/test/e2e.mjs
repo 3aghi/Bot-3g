@@ -51,7 +51,8 @@ const fake = http.createServer(async (req, res) => {
   if (/^\/app\d+\/manage\//.test(req.url)) return fakeCloud(req, res, body);
   const m = /^\/bot([^/]+)\/(\w+)/.exec(req.url) || [];
   if (req.url === '/mt') return res.end(JSON.stringify(fakeAccount(JSON.parse(body))));
-  const [, token, method] = m, p = body ? JSON.parse(body) : {};
+  const [, token, method] = m, ct = req.headers['content-type'] || '';
+  const p = ct.startsWith('multipart/') ? Object.fromEntries(await new Response(body, { headers: { 'content-type': ct } }).formData()) : body ? JSON.parse(body) : {};
   calls.push({ token, method, p });
   let result = true;
   if (method === 'getMe') result = token === MOTHER ? { id: idOf(MOTHER), is_bot: true, username: 'FactoryBot', can_manage_bots: true } : { id: idOf(token), is_bot: true, username: `child${idOf(token) % 100}_bot`, first_name: 'Child' };

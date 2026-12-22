@@ -1,7 +1,7 @@
 // پشتیبان خودکار روزانهٔ دیتابیس ربات مادر به پیوی مالک (ساعت ۰۰:۰۰ به وقت تهران).
 // Serverless تایمر ندارد: اولین فعالیت ربات بعد از ۰۰:۰۰ هر روز پشتیبان را می‌فرستد (dueTick). دیتابیس فرزندها را کرون Cloudflare می‌فرستد
 // (cloudflare/src/backup.js). فایل JSON ساده است: { exported_at, kind, tables: { نام: { cols, rows } } }.
-import { api, db } from 'sdk';
+import { api, db, InputFile } from 'sdk';
 import { childBots } from '../schema.js';
 import { all, get, run, epoch } from './wallet/sql.js';
 import { FACTORY_OWNER_ID } from './access.js';
@@ -9,6 +9,8 @@ import { host } from './factory.js';
 
 const PART_BYTES = 6_000_000, PAGE = 400, MAX_ROWS = 120_000;
 const TEHRAN = 12600; // +۳:۳۰ ثابت (مثل بقیهٔ پروژه)
+/** فایل متنی برای sendDocument (هم Serverless، هم Cloudflare فقط InputFile را آپلود می‌کنند). */
+export const textFile = (name, text, type = 'text/plain') => new InputFile(new TextEncoder().encode(text), name, { type });
 export const tehranDay = (t = epoch()) => new Date((t + TEHRAN) * 1000).toISOString().slice(0, 10);
 const kvGet = async k => (await get('SELECT value FROM mk_settings WHERE key=:k', { k }))?.value || '';
 const kvSet = (k, v) => run('INSERT INTO mk_settings(key,value) VALUES(:k,:v) ON CONFLICT(key) DO UPDATE SET value=:v', { k, v: String(v) });
@@ -64,11 +66,11 @@ export async function sendMotherBackup(chatId = Number(FACTORY_OWNER_ID), note =
   const d = await dumpMother(), day = tehranDay(), n = d.parts.length || 1;
   for (let i = 0; i < n; i++) {
     const body = JSON.stringify({ exported_at: new Date().toISOString(), kind: 'mother', day, part: i + 1, parts: n, tables: d.parts[i] || {} });
-    await api.sendDocument({ chat_id: chatId, document: { name: `mother_backup_${day}${n > 1 ? `_p${i + 1}` : ''}.json`, content: body }, caption: i === 0 ? `🗄 پشتیبان ربات مادر — ${day}\n${d.tables} جدول · ${d.rows} ردیف${n > 1 ? ` · ${n} فایل` : ''}${d.truncated ? '\n⚠️ حجم از سقف گذشت؛ ادامهٔ ردیف‌ها نیامد.' : ''}${note ? '\n' + note : ''}` : `بخش ${i + 1} از ${n}` });
+    await api.sendDocument({ chat_id: chatId, document: textFile(`mother_backup_${day}${n > 1 ? `_p${i + 1}` : ''}.json`, body, 'application/json'), caption: i === 0 ? `🗄 پشتیبان ربات مادر — ${day}\n${d.tables} جدول · ${d.rows} ردیف${n > 1 ? ` · ${n} فایل` : ''}${d.truncated ? '\n⚠️ حجم از سقف گذشت؛ ادامهٔ ردیف‌ها نیامد.' : ''}${note ? '\n' + note : ''}` : `بخش ${i + 1} از ${n}` });
   }
   try {
     const c = await dumpChildren(), day2 = day;
-    for (const f of c.files) await api.sendDocument({ chat_id: chatId, document: { name: `child_${f.id}_${day2}.json`, content: f.body }, caption: `🤖 پشتیبان ربات فرزند ${f.id} — ${f.n} ردیف` });
+    for (const f of c.files) await api.sendDocument({ chat_id: chatId, document: textFile(`child_${f.id}_${day2}.json`, f.body, 'application/json'), caption: `🤖 پشتیبان ربات فرزند ${f.id} — ${f.n} ردیف` });
     if (c.files.length || c.failed) await api.sendMessage({ chat_id: chatId, text: `🗄 پشتیبان فرزندها: ${c.files.length} فایل${c.failed ? ` · ${c.failed} ربات ناموفق` : ''}` });
     d.children = c.files.length;
   } catch (e) { console.error('child backups', e?.message || e); }
