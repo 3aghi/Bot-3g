@@ -411,7 +411,8 @@ export async function reconcile(drv) {
 const amtOf = g => g.list_cur === 'ton' ? g.list_amt / 1e9 : g.list_amt;
 async function view(uid) {
   try { await ensure(); } catch (e) { console.error('gifts ensure', e?.message || e); }
-  const f = await fees(), shop = await shopOn(), coll = await collOn(), b = await W.balances(uid);
+  const sf = async (fn, d) => { try { return await fn(); } catch (e) { console.error('gifts view', e?.message || e); return d; } };
+  const f = await sf(fees, {}), shop = await sf(shopOn, false), coll = await sf(collOn, false), b = await sf(() => W.balances(uid), { ton: 0, stars: 0 });
   const out = { shop_on: shop, coll_on: coll, fees: f, balance: { ton: b.ton / W.NANO, stars: b.stars }, vault: !!(await driver()), owner: uid === OWNER };
   if (uid === OWNER) { out.mode = await vaultMode(); out.mt_ready = (await W.setting('vault_mt_ready', '0')) === '1'; out.mt_phone = await W.setting('vault_mt_phone', ''); out.has_api = !!(await W.setting('api_shared_id', '')); out.vault_uid = await vaultUid(); out.vault_seen = !!(await W.setting('bcid:' + out.vault_uid, '')); }
   if (shop) { try { out.catalog = await Promise.all((await catalog()).map(async g => { const t = await shopPriceTon(g.stars); return { ...g, price: await shopPrice(g.stars), ton: t == null ? null : t / W.NANO }; })); } catch (e) { out.catalog = []; out.catalog_err = e.message; } }
@@ -426,7 +427,7 @@ async function view(uid) {
   if (uid === OWNER) { try { out.store = (await sqlAll("SELECT id,kind,name,status,list_cur,list_amt FROM mk_gifts WHERE owner_uid=0 AND status IN ('held','listed') ORDER BY id DESC LIMIT 200")).map(g => ({ ...g, amt: amtOf(g) })); } catch (e) { out.store = []; } }
   return out;
 }
-export async function giftsGet(ctx) { const { uid } = await guard(ctx); await W.applyFee24(); if (await collOn() || uid === OWNER) { try { await ensure(); await phoneSync(30); } catch (e) { console.error('gifts sync', e?.message || e); } } return view(uid); }
+export async function giftsGet(ctx) { const { uid } = await guard(ctx); try { await W.applyFee24(); } catch (e) { console.error('applyFee24', e?.message || e); } if (await collOn() || uid === OWNER) { try { await ensure(); await phoneSync(30); } catch (e) { console.error('gifts sync', e?.message || e); } } return view(uid); }
 export async function giftsPost(ctx, _q, d) {
   const { uid, u } = await guard(ctx, true), a = String(d.action || ''), id = Number(d.id);
   const own = uid === OWNER && d.as === 'store';
