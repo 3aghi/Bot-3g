@@ -11,6 +11,7 @@
 ### تابلوی کار (تازه‌ترین بالا)
 | تاریخ | هوش مصنوعی | کار / فایل‌ها | وضعیت |
 |---|---|---|---|
+| ۲۰۲۶-۱۲-۲۳ | Claude | رفع Too Many Requests نصب Serverless + ثبت خطاهایش در اعلان‌ها (`tgcloud.js`, `worker.js`, `bot_routes.js`, `scripts/tg_*`) | در حال انجام |
 | ۲۰۲۶-۱۲-۲۳ | Claude | رفع خطای استقرار ربات‌های Telegram Serverless (`scripts/tg_*`, `cloudflare/src/{tgcloud,worker}.js`, `ui_src/app24.js`) | منتشر شد؛ منتظر آزمایش مالک روی تلگرام واقعی |
 | ۲۰۲۶-۱۲-۲۳ | Claude | ساخت با Telegram Serverless در تب ربات‌سازی (`scripts/tg_*`, `cloudflare/src/{worker,tgcloud}.js`, `ui_src/{app2,app4,app24}.js`, `bot_routes.js`, `cloudflare-deploy.yml`) | منتشر شد؛ روی تلگرام واقعی آزمایش نشده |
 | ۲۰۲۶-۱۲-۲۳ | Claude | ساقی‌پول روی Telegram Serverless (`bots/pool`, `scripts/tg_bundle.mjs`, `cloudflare/src/sdk-db.js`) | منتشر شد؛ روی تلگرام واقعی آزمایش نشده |
