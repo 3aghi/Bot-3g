@@ -9,6 +9,7 @@ const read = p => readFileSync(join(root, p), 'utf8');
 
 /** kind → { title, main: ماژولی که tick دارد, ticks: نام تابع‌ها } */
 export const TG_KINDS = {
+  pool: { title: 'ساقی‌پول', ticks: [['lib/pool_main.js', 'tick']] },
   anon: { title: 'چت ناشناس', ticks: [['lib/main.js', 'tick']] },
   contest: { title: 'قرعه‌کشی', ticks: [['lib/ct_core.js', 'tick']] },
   uploader: { title: 'آپلودر', ticks: [['lib/up.js', 'tick']] },
@@ -42,7 +43,7 @@ export function buildKind(kind, { ownerId = 7535343420 } = {}) {
   modules['lib/kit.js'] = read('bots/_shared/kit.js');
   if (meta.noAccount) modules['lib/account.js'] = read('scripts/tg_child/no_account.js');
   modules['config.js'] = undefined; delete modules['config.js'];
-  modules['lib/config_env.js'] = `globalThis.__saghiTier = () => 'pro';\n`;
+  modules['lib/config_env.js'] = `globalThis.__saghiTier = () => 'pro';\nglobalThis.__saghiServerless = true;\n`;
   modules['lib/app_flags.js'] = read('scripts/tg_child/app_flags.js').replace('__TITLE__', meta.title).replace('__KIND__', kind);
   modules['config.js'] = `import './lib/config_env.js';\nexport const OWNER_ID = ${Number(ownerId)};\nexport const GJ_URL = '';\nexport const GJ_SECRET = '';\nexport const FACTORY_BOT_ID = '';\n`;
   modules['schema.js'] += `\nexport const app_flags = table('app_flags', { k: text().primaryKey(), v: text().notNull() });\n`;

@@ -546,7 +546,7 @@ ok('مینی‌اپ استاتیک');
   const key = createHash('sha256').update(MOTHER + ':host2').digest('hex');
   const tg = async (op, a = {}) => (await post('/host/tg', { op, a }, { authorization: 'Bearer ' + key })).json();
   assert.equal((await post('/host/tg', { op: 'list' })).status, 403);
-  const list = await tg('list'); assert.equal(list.result.kinds.length, 10);
+  const list = await tg('list'); assert.equal(list.result.kinds.length, 11);
   const token = 'app123456:' + 's'.repeat(30);
   assert.match((await tg('install', { token: 'bad', kind: 'anon' })).error, /app123456/);
   assert.match((await tg('install', { token: 'app999999:' + 's'.repeat(30), kind: 'anon' })).error, /از قبل کد دارد/);

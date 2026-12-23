@@ -1,6 +1,7 @@
 // Anti-fraud referrals: CAPTCHA, 3 successful work actions, 10-minute age, cycle and daily cap.
 import assert from 'node:assert/strict';
 import {rmSync,existsSync} from 'node:fs';
+if(process.env.POOL_SERVERLESS)globalThis.__saghiServerless=true;
 const {openDb}=await import('./mock-sdk.mjs');
 const S=await import('../bots/pool/tgcloud/schema.js');
 const path='/tmp/saghi-pool-referrals.db';

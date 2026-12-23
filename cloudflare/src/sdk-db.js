@@ -15,9 +15,12 @@ export const text = () => column('TEXT');
 export const real = () => column('REAL');
 
 const TABLE = Symbol('table');
-export function table(name, cols) {
-  const t = { [TABLE]: { name, cols } };
+export const primaryKey = o => ({ pk: o.columns.map(c => c.column) });
+export const index = name => ({ on: (...c) => ({ index: name, columns: c.map(x => x.column) }) });
+export function table(name, cols, extra) {
+  const t = { [TABLE]: { name, cols, extras: [] } };
   for (const k of Object.keys(cols)) t[k] = { column: k };
+  if (extra) t[TABLE].extras = Object.values(extra(t));
   return t;
 }
 export const eq = (col, value) => ({ sql: `${col.column} = ?`, params: [value] });
@@ -34,9 +37,10 @@ const colDDL = (name, c, forAlter = false) => `${name} ${c.type}`
 export function migrate(sql, schema) {
   for (const t of Object.values(schema)) {
     const meta = t?.[TABLE]; if (!meta) continue;
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${meta.name}(${Object.entries(meta.cols).map(([n, c]) => colDDL(n, c)).join(', ')})`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${meta.name}(${Object.entries(meta.cols).map(([n, c]) => colDDL(n, c)).concat(meta.extras.filter(x => x.pk).map(x => `PRIMARY KEY(${x.pk.join(',')})`)).join(', ')})`);
     const have = new Set(sql.exec(`PRAGMA table_info(${meta.name})`).toArray().map(r => r.name));
     for (const [n, c] of Object.entries(meta.cols)) if (!have.has(n)) sql.exec(`ALTER TABLE ${meta.name} ADD COLUMN ${colDDL(n, c, true)}`);
+    for (const x of meta.extras) if (x.index) sql.exec(`CREATE INDEX IF NOT EXISTS ${x.index} ON ${meta.name}(${x.columns.join(',')})`);
   }
 }
 

@@ -212,6 +212,7 @@ const GAMES = new Set(['سکه', 'تاس', 'دزدی', 'دوئل']);
 // Additive SQLite migrations: keep existing players/data intact across deployments.
 let poolSchemaPromise=null;
 async function ensurePoolSchema(){
+ if(globalThis.__saghiServerless)return; // جدول‌ها را schema.js می‌سازد
  if(!poolSchemaPromise)poolSchemaPromise=(async()=>{
   let cols=await all('PRAGMA table_info(users)');
   if(!cols.length)throw new Error('pool users table is not initialized');

@@ -156,7 +156,7 @@ export async function bankInterest(bank, days) {
 const NEUTRAL = "(counterparty<>0 OR reason LIKE 'bank\\_%' ESCAPE '\\')";
 let _indexed = false;
 export async function ensureLedgerIndex() {
-  if (_indexed) return; _indexed = true;
+  if (_indexed || globalThis.__saghiServerless) return; _indexed = true;
   try { await run('CREATE INDEX IF NOT EXISTS pool_ledger_time ON pool_ledger(created_at)'); } catch { _indexed = false; }
 }
 export async function economyFlow(sinceSec = 86400) {

@@ -1,4 +1,4 @@
-import { table, integer, text, real } from 'sdk/db';
+import { table, integer, text, real, primaryKey, index } from 'sdk/db';
 export const settings = table('settings', { key: text().primaryKey(), value: text().notNull() });
 export const kv = table('kv', { k: text().primaryKey(), v: text().notNull(), until: integer().notNull().default(0) });
 const n = () => integer().notNull().default(0);
@@ -10,4 +10,5 @@ export const poolReferrals = table('pool_referrals', { referred_id: integer().pr
 export const poolMarketOffers = table('pool_market_offers', { id: text().primaryKey(), seller_id: integer().notNull(), quantity: integer().notNull(), price: integer().notNull(), status: text().notNull().default('open'), buyer_id: integer(), created_at: integer().notNull(), expires_at: integer().notNull() });
 export const poolClans = table('pool_clans', { clan_id: text().primaryKey(), name: text().notNull(), leader_id: integer().notNull(), state: text().notNull().default('{}'), xp: integer().notNull().default(0), treasury_points: integer().notNull().default(0), created_at: integer().notNull() });
 export const poolGroups = table('pool_groups', { chat_id: integer().primaryKey(), title: text().notNull(), owner_id: integer().notNull(), state: text().notNull().default('{}'), points: integer().notNull().default(0), weekly_points: integer().notNull().default(0), week_key: text().notNull().default(''), created_at: integer().notNull() });
-export const poolLedger = table('pool_ledger', { id: text().primaryKey(), user_id: integer().notNull(), currency: text().notNull(), delta: integer().notNull(), reason: text().notNull(), counterparty: integer().notNull().default(0), created_at: integer().notNull() });
+export const poolLedger = table('pool_ledger', { id: text().primaryKey(), user_id: integer().notNull(), currency: text().notNull(), delta: integer().notNull(), reason: text().notNull(), counterparty: integer().notNull().default(0), created_at: integer().notNull() }, t => ({ time: index('pool_ledger_time').on(t.created_at) }));
+export const poolCcTally = table('pool_cc_tally', { chat_id: integer().notNull(), user_id: integer().notNull(), n: n(), name: text().notNull().default('') }, t => ({ pk: primaryKey({ columns: [t.chat_id, t.user_id] }) }));

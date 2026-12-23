@@ -43,6 +43,10 @@ $N tests/test_pool_clans.mjs
 $N tests/test_pool_leaderboards.mjs
 $N tests/test_pool_market.mjs
 $N tests/test_pool_referrals.mjs
+# همان آزمون‌ها در حالت Telegram Serverless (بدون trigger)
+POOL_SERVERLESS=1 $N tests/test_pool_market.mjs
+POOL_SERVERLESS=1 $N tests/test_pool_referrals.mjs
+POOL_SERVERLESS=1 $N tests/test_pool_cchal.mjs
 $N tests/test_pool_property.mjs
 $N tests/test_mini_build.mjs
 $N tests/test_mini_bots.mjs

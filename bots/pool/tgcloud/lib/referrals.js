@@ -3,12 +3,24 @@
  * پاداش referrer با SQLite trigger در همان تراکنش تغییر status پرداخت می‌شود؛
  * هر referred_id فقط یک ردیف دارد و هر انتقال فقط یک‌بار می‌تواند qualified شود.
  */
-import { all,run,get,now,esc,panel,btn,kb } from './kit.js';
+import { all,run,get,now,esc,panel,btn,kb,randomChars } from './kit.js';
 import { isEconomyFrozen } from './owner.js';
 let ready=false;
 const dayKey=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()),v=Object.fromEntries(p.map(x=>[x.type,x.value]));return `${v.year}-${v.month}-${v.day}`;};
+// روی Telegram Serverless بدون trigger: اول وضعیت دعوت «قفل» می‌شود، بعد پاداش با دستور شرطی پرداخت می‌شود.
+const serverless=()=>!!globalThis.__saghiServerless;
+async function payReferral(uid,day){
+ const rows=await all("UPDATE pool_referrals SET status='qualified',qualified_day=:day WHERE referred_id=:u AND status='verified' AND work_count>=3 AND created_at<=:cutoff AND COALESCE((SELECT referred_by FROM users WHERE id=:u),0)=0 RETURNING referrer_id",{day,u:uid,cutoff:now()-600});
+ if(!rows.length)return false;
+ const ref=Number(rows[0].referrer_id);
+ const paid=await all('UPDATE users SET money=money+100,referral_count=referral_count+1,referral_daily_count=CASE WHEN referral_daily_date=:day THEN referral_daily_count+1 ELSE 1 END,referral_daily_date=:day WHERE id=:r AND (referral_daily_date<>:day OR referral_daily_count<50) RETURNING id',{day,r:ref});
+ if(!paid.length){await all("UPDATE pool_referrals SET status='verified',qualified_day='' WHERE referred_id=:u AND status='qualified' RETURNING referred_id",{u:uid});return false;}
+ await all('UPDATE users SET referred_by=:r WHERE id=:u RETURNING id',{r:ref,u:uid});
+ await run("INSERT INTO pool_ledger(id,user_id,currency,delta,reason,counterparty,created_at) VALUES(:id,:r,'money',100,'referral_reward',:u,:t)",{id:randomChars('abcdefghijklmnopqrstuvwxyz0123456789',20),r:ref,u:uid,t:now()});
+ return true;
+}
 async function ensureReferral(){
- if(ready)return;
+ if(ready||serverless())return;
  await run(`CREATE TRIGGER IF NOT EXISTS pool_referral_reward BEFORE UPDATE OF status ON pool_referrals
  WHEN OLD.status='verified' AND NEW.status='qualified'
  BEGIN
@@ -26,6 +38,7 @@ async function maybeQualify(uid){
  await ensureReferral();if(await isEconomyFrozen())return false;
  const r=await get("SELECT referred_id,referrer_id,status,created_at,work_count FROM pool_referrals WHERE referred_id=:u",{u:uid});
  if(!r||r.status!=='verified'||Number(r.work_count)<3||now()-Number(r.created_at)<600)return false;
+ if(serverless())return payReferral(uid,dayKey());
  try{
   const rows=await all("UPDATE pool_referrals SET status='qualified',qualified_day=:day WHERE referred_id=:u AND status='verified' AND work_count>=3 AND created_at<=:cutoff RETURNING referred_id",{day:dayKey(),u:uid,cutoff:now()-600});
   return rows.length===1;

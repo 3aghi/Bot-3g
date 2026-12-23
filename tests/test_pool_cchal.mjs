@@ -1,6 +1,7 @@
 // ساقی‌پول: چالش فعالیت چت گروه (امانت جایزه، شمارش پیام، تسویه، بازپرداخت).
 import assert from 'node:assert/strict';
 import { rmSync, existsSync } from 'node:fs';
+if (process.env.POOL_SERVERLESS) globalThis.__saghiServerless = true;
 const { openDb, calls, setApi } = await import('./mock-sdk.mjs');
 const S = await import('../bots/pool/tgcloud/schema.js');
 const path = '/tmp/saghi-pool-cchal.db';

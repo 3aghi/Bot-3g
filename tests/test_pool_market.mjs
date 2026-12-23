@@ -1,6 +1,7 @@
 // Diamond market: escrow reserve, atomic buy settlement, refund and duplicate protection.
 import assert from 'node:assert/strict';
 import {rmSync,existsSync} from 'node:fs';
+if(process.env.POOL_SERVERLESS)globalThis.__saghiServerless=true;
 const {openDb}=await import('./mock-sdk.mjs');
 const S=await import('../bots/pool/tgcloud/schema.js');
 const path='/tmp/saghi-pool-market.db';

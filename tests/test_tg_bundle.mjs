@@ -15,7 +15,9 @@ export const fetch = async () => ({ ok: false, status: 503, json: async () => ({
 export const db = globalThis.__db;
 `;
 const DB = `
-export const table = (name, cols) => ({ __t: name, cols });
+export const table = (name, cols, extra) => ({ __t: name, cols, extras: extra ? Object.values(extra(Object.fromEntries(Object.keys(cols).map(k => [k, k])))) : [] });
+export const primaryKey = o => ({ pk: o.columns });
+export const index = () => ({ on: () => ({}) });
 const col = type => { const c = { type, mods: '' }; c.primaryKey = o => { c.mods += ' PRIMARY KEY' + (o?.autoIncrement ? ' AUTOINCREMENT' : ''); return c; };
   c.unique = () => { c.mods += ' UNIQUE'; return c; }; c.notNull = () => { c.nn = true; return c; }; c.default = v => { c.def = v; return c; }; return c; };
 export const integer = () => col('INTEGER'); export const text = () => col('TEXT'); export const real = () => col('REAL');
@@ -57,7 +59,7 @@ for (const kind of Object.keys(TG_KINDS)) {
   const schema = await load('schema');
   for (const t of Object.values(schema)) {
     if (!t?.__t) continue;
-    sql.exec(`CREATE TABLE IF NOT EXISTS ${t.__t}(${Object.entries(t.cols).map(([n, c]) => `${n} ${c.type}${c.mods}${c.nn ? ' NOT NULL' : ''}${c.def !== undefined ? ` DEFAULT ${typeof c.def === 'string' ? `'${c.def}'` : Number(c.def)}` : ''}`).join(',')})`);
+    sql.exec(`CREATE TABLE IF NOT EXISTS ${t.__t}(${Object.entries(t.cols).map(([n, c]) => `${n} ${c.type}${c.mods}${c.nn ? ' NOT NULL' : ''}${c.def !== undefined ? ` DEFAULT ${typeof c.def === 'string' ? `'${c.def}'` : Number(c.def)}` : ''}`).concat(t.extras.filter(x => x.pk).map(x => `PRIMARY KEY(${x.pk.join(',')})`)).join(',')})`);
   }
   for (const n of names) if (/^(handlers|endpoints|tasks)\//.test(n)) await load(n);
 
