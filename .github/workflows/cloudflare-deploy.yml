@@ -52,7 +52,7 @@ jobs:
           echo "::error::health ناموفق بود"; exit 1
       - name: آزمون اتصال میزبان به سرورهای تلگرام (ورود اکانت)
         run: |
-          KEY=$(printf '%s:host' "${MASTER_KEY:-$BOT_TOKEN}" | sha256sum | cut -c1-64)
+          KEY=$(printf '%s:host2' "${MASTER_KEY:-$BOT_TOKEN}" | sha256sum | cut -c1-64)
           for i in 1 2 3; do
             sleep 10
             R=$(curl -sS -m 60 -X POST "$URL/host/mtcheck" -H "authorization: Bearer $KEY" || true)
@@ -60,3 +60,4 @@ jobs:
             echo "$R" | grep -q '"reached":true' && break
           done
           echo "mtcheck: $R" >> "$GITHUB_STEP_SUMMARY"
+          if echo "$R" | grep -q 'forbidden'; then echo "::error::the host rejected the derived key (is a HOST_KEY secret set on the Worker?)"; exit 1; fi

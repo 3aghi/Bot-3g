@@ -170,7 +170,7 @@ clear(); await click(MOTHER, FRIEND, 'mine'); noHandlerError(); assert.ok(sent(M
 ok('حذف ربات');
 // فرمان‌های میزبان از ربات مادرِ Serverless (/host/*)
 {
-  const hostKey = createHash('sha256').update(MOTHER + ':host').digest('hex');
+  const hostKey = createHash('sha256').update(MOTHER + ':host2').digest('hex');
   const H = (op, b, key = hostKey) => post('/host/' + op, b, { authorization: 'Bearer ' + key }).then(r => r.json().then(j => ({ s: r.status, ...j })));
   { // اکانت گیفت (ورود با شماره): کلید جدا از HOST_KEY، ورود دومرحله‌ای، فهرست، خروج
     const vk = createHash('sha256').update(MOTHER + ':vault').digest('hex');
@@ -393,7 +393,7 @@ ok('حذف ربات');
   assert.equal(mtCalls.length, 0, 'غیرمالک نمی‌تواند وارد شود'); assert.ok(!sent(self.T, /API ID<\/b> را بفرست/, FRIEND));
   await login(self.T);
   { // پشتیبان‌گیری نباید اطلاعات اکانت را بیرون بدهد
-    const auth = { authorization: 'Bearer ' + createHash('sha256').update(MOTHER + ':host').digest('hex') };
+    const auth = { authorization: 'Bearer ' + createHash('sha256').update(MOTHER + ':host2').digest('hex') };
     const H = (op, b) => post('/host/' + op, { id: String(idOf(self.T)), ...b }, auth).then(x => x.json());
     const listed = await H('tables', {}); assert.ok(listed.ok, JSON.stringify(listed));
     const tables = listed.result.map(t => t.name);
@@ -472,7 +472,7 @@ assert.equal((await mini(PAYER, 'GET', '/api/mini/build/kinds')).result.wallet.s
 ok('ساخت پولی داخل چت ربات مادر');
 // جوین اجباری همگانی: روی ممبرگیر اعمال و با خاموش‌شدن برداشته می‌شود
 {
-  const hostKey = createHash('sha256').update(MOTHER + ':host').digest('hex');
+  const hostKey = createHash('sha256').update(MOTHER + ':host2').digest('hex');
   const setGj = on => post('/host/gj', { cfg: { on, ch: [{ chat_id: -100777, title: 'کانال همگانی', url: 'https://t.me/gj_chan' }] } }, { authorization: 'Bearer ' + hostKey });
   assert.equal((await post('/host/gj', { cfg: {} }, { authorization: 'Bearer x' })).status, 403);
   const T = tok(40), BID = String(idOf(T)), U = 555;
@@ -505,7 +505,7 @@ ok('ساخت پولی داخل چت ربات مادر');
 }
 
 { // کنترل شبکهٔ مأموریت‌ها: initData امضاشده لازم است؛ دو اکانت با یک شبکه فقط یک جایزه
-  const hostKey = createHash('sha256').update(MOTHER + ':host').digest('hex');
+  const hostKey = createHash('sha256').update(MOTHER + ':host2').digest('hex');
   const signed = id => { const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id, first_name: 'T' }) });
     const check = [...p.entries()].map(([k, v]) => `${k}=${v}`).sort().join('\n');
     const sec = createHmac('sha256', 'WebAppData').update(MOTHER).digest();
@@ -543,7 +543,7 @@ ok('مینی‌اپ استاتیک');
 // ── ربات‌های Telegram Serverless ──
 {
   const { createHash } = await import('node:crypto');
-  const key = createHash('sha256').update(MOTHER + ':host').digest('hex');
+  const key = createHash('sha256').update(MOTHER + ':host2').digest('hex');
   const tg = async (op, a = {}) => (await post('/host/tg', { op, a }, { authorization: 'Bearer ' + key })).json();
   assert.equal((await post('/host/tg', { op: 'list' })).status, 403);
   const list = await tg('list'); assert.equal(list.result.kinds.length, 10);

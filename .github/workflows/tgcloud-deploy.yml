@@ -56,15 +56,19 @@ jobs:
             echo "::error::Add the BotFather Serverless CLI token as repository secret TGCLOUD_TOKEN."
             exit 1
           fi
-      - name: Inject gift-vault key (never stored in the repository)
+      - name: Inject host and gift-vault keys (never stored in the repository)
         env:
           MASTER_KEY: ${{ secrets.MASTER_KEY }}
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
         run: |
           SEED="${MASTER_KEY:-$BOT_TOKEN}"
-          if [ -z "$SEED" ]; then echo "::warning::MASTER_KEY/BOT_TOKEN not set; gift-account phone login stays disabled"; exit 0; fi
-          KEY=$(printf '%s:vault' "$SEED" | sha256sum | cut -c1-64)
-          sed -i "s/__VAULT_KEY__/$KEY/" tgcloud/lib/gifts.js
+          if [ -z "$SEED" ]; then echo "::error::Set repository secret MASTER_KEY (same value used by the Cloudflare deploy)."; exit 1; fi
+          HOST=$(printf '%s:host2' "$SEED" | sha256sum | cut -c1-64)
+          VAULT=$(printf '%s:vault' "$SEED" | sha256sum | cut -c1-64)
+          echo "::add-mask::$HOST"; echo "::add-mask::$VAULT"
+          sed -i "s/__HOST_KEY__/$HOST/" tgcloud/lib/host_remote.js
+          sed -i "s/__VAULT_KEY__/$VAULT/" tgcloud/lib/gifts.js
+          if grep -qE "__(HOST|VAULT)_KEY__" tgcloud/lib/host_remote.js tgcloud/lib/gifts.js; then echo "::error::key placeholder was not replaced"; exit 1; fi
       - name: Deploy modules and Mini App
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}

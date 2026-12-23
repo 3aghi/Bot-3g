@@ -1,12 +1,12 @@
 // میزبان راه‌دور: ربات مادر (روی Telegram Serverless) برای ساخت/روشن/خاموش/حذف ربات‌های فرزند
 // به میزبان Cloudflare دستور می‌دهد. (Serverless فقط وب‌هوک ربات خودش را می‌پذیرد؛ فرزندها باید جای دیگر اجرا شوند.)
-// مخزن خصوصی است و صاحب پروژه خواسته کلید داخل فایل بماند. کلید = sha256(MASTER_KEY + ':host').
+// مخزن عمومی است: کلید داخل مخزن نیست؛ CI آن را از Secret می‌سازد و فقط در کد مستقرشده می‌گذارد.
 import { fetch, api } from 'sdk';
 import { all, get, run } from './wallet/sql.js';
 import { FACTORY_OWNER_ID } from './access.js';
 
 export const HOST_URL = (typeof globalThis !== 'undefined' && globalThis.__saghiHostUrl) || 'https://saghi-bot-factory.soroshsamad.workers.dev';
-export const HOST_KEY = '2c4fe74c66e844fa68f8f864a8dad2f667dd8208fb141da1f3c998407629de37';
+export const HOST_KEY = '__HOST_KEY__'; // هنگام استقرار با sha256(MASTER_KEY+':host2') جایگزین می‌شود؛ هرگز مقدار واقعی را اینجا ننویس.
 
 // در آزمون‌های آفلاین قدیمی (بدون میزبان) با SAGHI_NO_REMOTE=1 خاموش می‌شود؛ روی Serverless هرگز تنظیم نیست.
 export const remoteEnabled = () => !(typeof process !== 'undefined' && process.env && process.env.SAGHI_NO_REMOTE);

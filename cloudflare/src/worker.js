@@ -14,8 +14,8 @@ import { hmac, sha256, safeEqual, seal, open, verifyInitData } from './secure.js
 import { accountOp } from './mt.js';
 import { aiGenerate, aiList } from './ai.js';
 const master = env => env.MASTER_KEY || env.BOT_TOKEN;
-// کلید فرمان میزبان: روی Cloudflare = sha256(MASTER_KEY+':host'). سرور سوم می‌تواند HOST_KEY جدا داشته باشد (بیرون از مخزن).
-const hostKey = async env => env.HOST_KEY || await sha256(master(env) + ':host');
+// کلید فرمان میزبان: روی Cloudflare = sha256(MASTER_KEY+':host2'). سرور سوم می‌تواند HOST_KEY جدا داشته باشد (بیرون از مخزن).
+const hostKey = async env => env.HOST_KEY || await sha256(master(env) + ':host2');
 const apiBase = env => env.TELEGRAM_API_BASE || 'https://api.telegram.org';
 const hookSecret = (env, id) => hmac(master(env), 'hook:' + id);
 
@@ -693,7 +693,7 @@ export default {
       const b = await readJson(request) || {};
       let uid = 0;
       const tk = /^(\d{1,15})\.(\d{9,11})\.([0-9a-f]{64})$/.exec(String(b.ticket || '')); // بلیت امضاشده توسط ربات مادر (BOT_TOKEN اینجا ربات آزمایشی است و initData مادر را تأیید نمی‌کند)
-      if (tk && Number(tk[2]) > Math.floor(Date.now() / 1000) && safeEqual(await hmac(await sha256(master(env) + ':host'), `ip:${tk[1]}:${tk[2]}`), tk[3])) uid = Number(tk[1]);
+      if (tk && Number(tk[2]) > Math.floor(Date.now() / 1000) && safeEqual(await hmac(await sha256(master(env) + ':host2'), `ip:${tk[1]}:${tk[2]}`), tk[3])) uid = Number(tk[1]);
       if (!uid) uid = (await verifyInitData(String(b.initData || ''), env.BOT_TOKEN, 3600))?.user?.id || 0;
       if (!uid) return new Response(JSON.stringify({ ok: false }), { status: 403, headers: { ...CORS, 'content-type': 'application/json' } });
       const ip = request.headers.get('cf-connecting-ip') || '';
@@ -777,7 +777,7 @@ export default {
         catch (e) { return json({ ok: false, error: String(e?.message || e).slice(0, 250) }, 200); }
       }
       const op = /^\/host\/(provision|start|stop|destroy|stats|setExpiry|tables|rows|cfg|token|restoreCfg|restoreRows|deliver|setTier|setAccount|accountState|accountLogin)$/.exec(path);
-      if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host')
+      if (op) { // فرمان ربات مادرِ Serverless؛ کلید = sha256(MASTER_KEY + ':host2')
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);
         const b = await readJson(request) || {};
         if (!/^\d{5,15}$/.test(String(b.id || ''))) return json({ ok: false, error: 'bad id' }, 400);
