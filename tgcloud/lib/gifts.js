@@ -367,19 +367,22 @@ export async function reconcile(drv) {
 // ───────── مسیرهای مینی‌اپ (ادغام‌شده از gift_routes.js) ─────────
 const amtOf = g => g.list_cur === 'ton' ? g.list_amt / 1e9 : g.list_amt;
 async function view(uid) {
-  await ensure(); const f = await fees(), shop = await shopOn(), coll = await collOn(), b = await W.balances(uid);
+  try { await ensure(); } catch (e) { console.error('gifts ensure', e?.message || e); }
+  const f = await fees(), shop = await shopOn(), coll = await collOn(), b = await W.balances(uid);
   const out = { shop_on: shop, coll_on: coll, fees: f, balance: { ton: b.ton / W.NANO, stars: b.stars }, vault: !!(await driver()), owner: uid === OWNER };
   if (uid === OWNER) { out.mode = await vaultMode(); out.mt_ready = (await W.setting('vault_mt_ready', '0')) === '1'; out.mt_phone = await W.setting('vault_mt_phone', ''); out.has_api = !!(await W.setting('api_shared_id', '')); out.vault_uid = await vaultUid(); out.vault_seen = !!(await W.setting('bcid:' + out.vault_uid, '')); }
   if (shop) { try { out.catalog = await Promise.all((await catalog()).map(async g => { const t = await shopPriceTon(g.stars); return { ...g, price: await shopPrice(g.stars), ton: t == null ? null : t / W.NANO }; })); } catch (e) { out.catalog = []; out.catalog_err = e.message; } }
   if (coll) {
-    out.market = (await listUnique()).map(g => ({ id: g.id, name: g.name, mine: g.owner_uid === uid, store: g.owner_uid === 0, cur: g.list_cur, amt: amtOf(g) }));
-    out.mine = (await mine(uid)).map(g => ({ id: g.id, kind: g.kind, name: g.name, status: g.status, cur: g.list_cur, amt: amtOf(g) }));
+    try {
+      out.market = (await listUnique()).map(g => ({ id: g.id, name: g.name, mine: g.owner_uid === uid, store: g.owner_uid === 0, cur: g.list_cur, amt: amtOf(g) }));
+      out.mine = (await mine(uid)).map(g => ({ id: g.id, kind: g.kind, name: g.name, status: g.status, cur: g.list_cur, amt: amtOf(g) }));
+    } catch (e) { console.error('gifts list', e?.message || e); out.market = out.market || []; out.mine = out.mine || []; out.warn = 'خواندن لیست گیفت‌ها ناموفق بود'; }
   }
-  if (coll) out.sold = await all("SELECT g.name,l.at FROM mk_gift_log l JOIN mk_gifts g ON g.id=l.gid WHERE l.ev='sold' ORDER BY l.id DESC LIMIT 8");
-  if (uid === OWNER) out.store = (await sqlAll("SELECT id,kind,name,status,list_cur,list_amt FROM mk_gifts WHERE owner_uid=0 AND status IN ('held','listed') ORDER BY id DESC LIMIT 200")).map(g => ({ ...g, amt: amtOf(g) }));
+  if (coll) { try { out.sold = await all("SELECT g.name,l.at FROM mk_gift_log l JOIN mk_gifts g ON g.id=l.gid WHERE l.ev='sold' ORDER BY l.id DESC LIMIT 8"); } catch (e) { out.sold = []; } }
+  if (uid === OWNER) { try { out.store = (await sqlAll("SELECT id,kind,name,status,list_cur,list_amt FROM mk_gifts WHERE owner_uid=0 AND status IN ('held','listed') ORDER BY id DESC LIMIT 200")).map(g => ({ ...g, amt: amtOf(g) })); } catch (e) { out.store = []; } }
   return out;
 }
-export async function giftsGet(ctx) { const { uid } = await guard(ctx); if (await collOn() || uid === OWNER) { await ensure(); await phoneSync(30); } return view(uid); }
+export async function giftsGet(ctx) { const { uid } = await guard(ctx); if (await collOn() || uid === OWNER) { try { await ensure(); await phoneSync(30); } catch (e) { console.error('gifts sync', e?.message || e); } } return view(uid); }
 export async function giftsPost(ctx, _q, d) {
   const { uid, u } = await guard(ctx, true), a = String(d.action || ''), id = Number(d.id);
   const own = uid === OWNER && d.as === 'store';

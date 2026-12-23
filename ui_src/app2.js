@@ -1,10 +1,9 @@
 
 /* ───── اجزای مشترک نما ───── */
 function balBoxes(){const w=(S.me&&S.me.wallet)||{ton:0,stars:0};return '<div class="bal b4"><div class="balbox"><small>'+I("ton","c-ton")+'تون</small><b>'+tonF(w.ton)+'</b></div><div class="balbox"><small>'+I("star","c-stars")+'استارز</small><b>'+starF(w.stars)+'</b></div><div class="balbox"><small>'+usdCoin()+' دلار</small><b>'+usdF(w.usd)+'</b></div><div class="balbox gold"><small>'+g3Coin()+' سکهٔ 3G</small><b>'+n3(w.g3)+'</b></div></div>'}
-function coinSvg(id,c1,c2,c3,rim,txt,label,fs){return '<svg class="coin" viewBox="0 0 64 64" aria-hidden="true"><defs><radialGradient id="cg'+id+'" cx=".34" cy=".28" r=".85"><stop offset="0" stop-color="'+c1+'"/><stop offset=".5" stop-color="'+c2+'"/><stop offset="1" stop-color="'+c3+'"/></radialGradient><linearGradient id="cr'+id+'" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+rim[0]+'"/><stop offset="1" stop-color="'+rim[1]+'"/></linearGradient></defs><circle cx="32" cy="32" r="30" fill="url(#cr'+id+')"/><circle cx="32" cy="32" r="26.5" fill="url(#cg'+id+')"/><circle cx="32" cy="32" r="22.5" fill="none" stroke="'+rim[1]+'" stroke-opacity=".55" stroke-width="1.6" stroke-dasharray="2.2 2.6"/><text x="32" y="'+(fs>20?40.5:41)+'" text-anchor="middle" font-family="system-ui,Arial,sans-serif" font-weight="900" font-size="'+fs+'" fill="'+txt+'" stroke="rgba(255,255,255,.45)" stroke-width=".6" paint-order="stroke">'+label+'</text><path d="M14.5 22.5A20 20 0 0 1 36 11.8" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/></svg>'}
 const n3=v=>Number(v||0).toLocaleString("en-US");
-function g3Coin(){return coinSvg("g","#fff6c2","#ffd447","#d98e00",["#fff0a0","#b87300"],"#7a4a00","3G",19)}
-function usdCoin(){return coinSvg("u","#d8ffe6","#4fd88a","#0b8f4d",["#c8ffe0","#06693a"],"#05502b","$",30)}
+function g3Coin(){return I("g3","c-g3")}
+function usdCoin(){return I("usd","c-usd")}
 function hero(title,sub,bal,ic){return '<div class="hero"><div class="brand">SAGHI BOT FACTORY</div><div class="hello">'+(ic?I(ic,"lg"):"")+title+'</div><div class="sub">'+(sub||"")+'</div>'+(bal?balBoxes():"")+'</div>'}
 function stat(l,v,i){return '<div class="stat"><small>'+(i?I(i):"")+l+'</small><strong>'+(v==null?'—':fa(v))+'</strong></div>'}
 function sec(t,ic,act){return '<div class="section"><span>'+(ic?I(ic):"")+t+'</span>'+(act||"")+'</div>'}
