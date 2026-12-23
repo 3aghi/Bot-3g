@@ -600,7 +600,7 @@ function vMyBots(){const bs=S.bots;const fo=S.me.is_factory_owner;
 const flt=S.bflt,q=S.bq.trim().toLowerCase();
 let list=bs.filter(b=>(flt==="all"||(flt==="on"&&b.status==="running")||(flt==="off"&&b.status!=="running"&&b.status!=="error")||(flt==="err"&&b.status==="error")||(flt==="users"&&!b.mine))&&(!q||(b.name+" "+(b.username||"")+" "+b.kind_name).toLowerCase().includes(q)));
 const items=[["all","همه"],["on","روشن"],["off","خاموش"],["err","خطا"]].concat(fo?[["users","کاربران"]]:[]);
-return '<div class="grid">'+stat("کل ربات‌ها",(S.ov||{}).bots,"bot")+stat("در حال اجرا",(S.ov||{}).running,"bolt")+'</div>'+searchBox("bq",S.bq,"جستجو بین ربات‌ها…","bq")+chips(items,flt,"bflt",1)+'<div id="blist" style="margin-top:10px">'+(list.map(botCard).join("")||'<div class="card">'+empty("bot","رباتی پیدا نشد.")+'</div>')+'</div>'}
+return '<div class="grid">'+stat("کل ربات‌ها",(S.ov||{}).bots,"bot")+stat("در حال اجرا",(S.ov||{}).running,"bolt")+'</div>'+searchBox("bq",S.bq,"جستجو بین ربات‌ها…","bq")+chips(items,flt,"bflt",1)+'<div id="blist" style="margin-top:10px">'+(list.map(botCard).join("")||'<div class="card">'+empty("bot","رباتی پیدا نشد.")+'</div>')+tgMine()+'</div>'}
 function optTable(t){if(t.free)return '<div class="muted">'+(t.free_days?"رایگان برای "+fa(t.free_days)+" روز؛ بعد باید نسخهٔ پولی بخری.":"رایگان و دائمی.")+'</div>';if(!t.options.length){const sc=[t.surcharge.ton?money("ton",t.surcharge.ton):"",t.surcharge.stars?money("stars",t.surcharge.stars):""].filter(Boolean).join(" · ");return '<div class="muted">'+(sc?"یک‌بار: ":"")+(sc||"بدون اشتراک جداگانه")+'</div>'}return '<table class="price-t"><tr><th>مدت</th><th>تون</th><th>استارز</th></tr>'+t.options.map(p=>'<tr><td>'+fa(p.days)+' روز</td><td>'+(p.ton?money("ton",p.ton):"—")+'</td><td>'+(p.stars?money("stars",p.stars):"—")+'</td></tr>').join("")+'</table>'}
 function vKind(){const k=S.kinds.kinds.find(x=>x.id===S.kind);if(!k){S.kind=null;return vBuild()}const ex=S.kinds.exempt;
 const needs=["توکن ربات (از BotFather)"].concat(k.needs_api?["API ID و API HASH (از my.telegram.org)"]:[]).concat(k.needs_login?["ورود با شماره‌ی یک اکانت اختصاصی (کد تأیید)"]:[]);
@@ -610,7 +610,7 @@ sec("نسخه‌ها و قیمت‌ها","tag")+(ex?note("برای تو رایگ
  '<div class="card">'+((k.build.ton||k.build.stars)?'<div class="row"><span>هزینه‌ی ساخت (یک‌بار)</span><b>'+((k.build.ton?money("ton",k.build.ton):"")+(k.build.ton&&k.build.stars?" · ":"")+(k.build.stars?money("stars",k.build.stars):""))+'</b></div>':"")+
  k.tiers.map(t=>'<div style="margin-top:10px"><div class="row" style="border:0;padding:0"><b class="rtl">'+esc(t.name)+'</b>'+(t.free?pillF("رایگان","good"):"")+'</div>'+(t.info?'<small class="muted" style="display:block;margin:2px 0 6px">'+esc(t.info)+'</small>':"")+optTable(t)+'</div>').join("")+'</div>')+
 (S.kinds.managed&&k.auto&&k.ready!==false?'<button class="btn full good" style="margin-top:16px" data-a="managed" data-v="'+k.id+'">'+I("bolt")+'ساخت خودکار (بدون توکن)</button>':"")+
-'<button class="btn full" style="margin-top:8px" data-a="wzStart" '+(k.ready===false?"disabled":"")+(S.kinds.allowed?"":"disabled")+'>'+I("plus")+'ساخت با توکن</button>'}
+'<button class="btn full" style="margin-top:8px" data-a="wzStart" '+(k.ready===false?"disabled":"")+(S.kinds.allowed?"":"disabled")+'>'+I("plus")+'ساخت با توکن</button>'+tgBuildBtn(k)}
 
 /* ───── ویزارد ساخت ───── */
 const wzK=()=>S.kinds.kinds.find(x=>x.id===S.wz.kind);
@@ -765,9 +765,9 @@ function receiptSheet(o){const st=ORD_ST[o.status]||[o.status,"off"];const txt="
 S._rc=txt;sheet(I("receipt")+"رسید خرید",'<div class="receipt"><div class="big">'+money(o.cur,o.amount)+'</div><div class="row"><span>شماره سفارش</span><b>#'+o.id+'</b></div><div class="row"><span>محصول</span><b class="rtl">'+esc(noEmoji(o.title))+'</b></div><div class="row"><span>وضعیت</span>'+pillF(st[0],st[1])+'</div><div class="row"><span>تاریخ</span><b class="rtl">'+when(o.created_at)+'</b></div>'+(o.result?'<div class="row"><span>نتیجه</span><b class="rtl">'+esc(o.result)+'</b></div>':"")+'</div><button class="btn ghost full" style="margin-top:12px" data-a="copyRc">'+I("copy")+'کپی رسید</button>')}
 
 /* ───── مدیریت (مالک) ───── */
-function vAdmin(){const a=S.asub||"wd";const G=[["home","تنظیمات خانه",[["wd","برداشت‌ها"],["rep","گزارش و مالی"],["bb","بیلبورد"]]],["earn","تنظیمات درآمد",[["tasks","مأموریت‌ها"],["g3","تسک 3G"],["stake","استیک"],["boost","بوست"],["eset","کمیسیون، گسترده و چک"]]],["fun","تنظیمات سرگرمی",[["fun","سرگرمی"]]],["mk","تنظیمات بازار",[["market","بازار"],["gift","گیفت"],["aord","سفارش‌ها"],["ld","لینکدونی"]]],["build","تنظیمات ربات‌سازی",[["price","قیمت‌ها و کوپن"],["tg","سرور تلگرام"]]],["oth","سایر",[["usr","کاربران"],["note","اعلان‌ها"],["ai","هوش مصنوعی"],["theme","ظاهر و تم"],["gate","شروط ورود"],["reqs","آمار درخواست"],["node","سرور سوم"],["tools","ابزار مالک"]]]];
+function vAdmin(){const a=S.asub||"wd";const G=[["home","تنظیمات خانه",[["wd","برداشت‌ها"],["rep","گزارش و مالی"],["bb","بیلبورد"]]],["earn","تنظیمات درآمد",[["tasks","مأموریت‌ها"],["g3","تسک 3G"],["stake","استیک"],["boost","بوست"],["eset","کمیسیون، گسترده و چک"]]],["fun","تنظیمات سرگرمی",[["fun","سرگرمی"]]],["mk","تنظیمات بازار",[["market","بازار"],["gift","گیفت"],["aord","سفارش‌ها"],["ld","لینکدونی"]]],["build","تنظیمات ربات‌سازی",[["price","قیمت‌ها و کوپن"]]],["oth","سایر",[["usr","کاربران"],["note","اعلان‌ها"],["ai","هوش مصنوعی"],["theme","ظاهر و تم"],["gate","شروط ورود"],["reqs","آمار درخواست"],["node","سرور سوم"],["tools","ابزار مالک"]]]];
 const g=G.find(x=>x[2].some(i=>i[0]===a))||G[0];
-return chips(G.map(x=>[x[0],x[1]]),g[0],"agrp",1)+'<div style="height:8px"></div>'+(g[2].length>1?chips(g[2],a,"asub",1)+'<div style="height:12px"></div>':'<div style="height:6px"></div>')+({wd:vAdminWd,note:vAdminNotes,market:vAdminMarket,gift:vAdminGift,ld:vAdminLd,usr:vAdminUsers,aord:vAdminOrders,price:vAdminPricing,fun:vAdminFun,tasks:vTasksAdmin,g3:vG3Admin,stake:vStakeAdmin,boost:vBoostAdmin,eset:vAdminEarnSet,gate:vAdminGate,bb:vAdminBB,rep:vReport,ai:vAdminAi,theme:vTheme,reqs:vReqs,node:vNode,tools:vTools,tg:vAdminTg}[a]||vAdminWd)()+(a==='price'?vCouponCard():'')+(a==='wd'?vResetCard():'')}
+return chips(G.map(x=>[x[0],x[1]]),g[0],"agrp",1)+'<div style="height:8px"></div>'+(g[2].length>1?chips(g[2],a,"asub",1)+'<div style="height:12px"></div>':'<div style="height:6px"></div>')+({wd:vAdminWd,note:vAdminNotes,market:vAdminMarket,gift:vAdminGift,ld:vAdminLd,usr:vAdminUsers,aord:vAdminOrders,price:vAdminPricing,fun:vAdminFun,tasks:vTasksAdmin,g3:vG3Admin,stake:vStakeAdmin,boost:vBoostAdmin,eset:vAdminEarnSet,gate:vAdminGate,bb:vAdminBB,rep:vReport,ai:vAdminAi,theme:vTheme,reqs:vReqs,node:vNode,tools:vTools}[a]||vAdminWd)()+(a==='price'?vCouponCard():'')+(a==='wd'?vResetCard():'')}
 
 function vTools(){return '<div class="card"><div class="row" style="padding-top:0"><b>'+I("key")+' دریافت همه توکن‌ها و کلیدها</b></div><small class="muted" style="display:block;margin-bottom:10px">کلید هوش مصنوعی، کلید و آدرس سرور سوم، تنظیمات کیف پول و توکن همهٔ ربات‌های ساخته‌شده با کارخانه در یک فایل متنی به پیوی تلگرام خودت فرستاده می‌شود.</small><button class="btn full" data-a="keysExport">'+I("key")+'ارسال فایل کلیدها</button></div>'+vResetCard()}
 function fmtB(n){n=Number(n)||0;return n>=1073741824?(n/1073741824).toFixed(2)+" GB":n>=1048576?(n/1048576).toFixed(0)+" MB":(n/1024).toFixed(0)+" KB"}
@@ -868,7 +868,7 @@ else if(!d.ton_address)h='<div class="card muted">شارژ با تون هنوز 
 else{const conn=!!(S.tcAddr||S.me.ton_wallet);h='<div class="field"><label>مقدار تون (حداقل '+esc(d.min_ton)+')</label><input id="f_amt" type="number" inputmode="decimal" step="0.01" placeholder="1.5"></div>'+
 (conn?'<button class="btn full" data-a="payTon">'+I("link")+'پرداخت از کیف پول متصل</button><small class="muted" style="display:block;margin-top:8px">کیف پول متصل: '+esc(short(S.tcAddr||S.me.ton_wallet))+' — بعد از تأیید، موجودی خودکار اضافه می‌شود.</small>':'<button class="btn full" data-a="connectPay">'+I("link")+'اتصال کیف پول و پرداخت</button><small class="muted" style="display:block;margin-top:8px">هر کیف پول تون (کیف پول تلگرام، Tonkeeper، …): بعد از اتصال، تأیید پرداخت خودکار باز می‌شود.</small>')+
 '<div class="flex" style="gap:8px;margin-top:8px"><button class="btn sm ghost" data-a="manualDep">پرداخت دستی</button><button class="btn sm ghost" data-a="chkDep">🔄 بررسی شارژ</button></div>'+(S.tcFail?note("اتصال به کیف پول از این اینترنت باز نشد؛ فیلترشکن را روشن کن و دوباره امتحان کن.",true):"")}
-h+='<small class="muted" style="display:block;margin-top:10px;text-align:center;opacity:.6">نسخهٔ مینی‌اپ: 1223-0940 · کیف پول: '+esc(S.tcApp||"-")+'</small>';$("#depBody").innerHTML=h}
+h+='<small class="muted" style="display:block;margin-top:10px;text-align:center;opacity:.6">نسخهٔ مینی‌اپ: 1223-1014 · کیف پول: '+esc(S.tcApp||"-")+'</small>';$("#depBody").innerHTML=h}
 function curChips(act,cur){return '<div class="chips" style="margin:8px 0"><button class="chip '+(cur==="ton"?"on":"")+'" data-a="'+act+'" data-v="ton">'+curI("ton")+'تون</button><button class="chip '+(cur==="stars"?"on":"")+'" data-a="'+act+'" data-v="stars">'+curI("star")+'استارز</button></div>'}
 function xferSheet(cur){cur=cur||"ton";const l=(S.wallet||{}).limits||{};sheet(I("swap")+"انتقال به کاربر دیگر",curChips("xcur",cur)+'<div class="field"><label>آیدی عددی تلگرام یا «کد کیف پول» گیرنده</label><input id="f_to" placeholder="123456789 یا SBF-XXXXXX" autocomplete="off"></div><div class="field"><label>مقدار ('+CN[cur]+')</label><input id="f_amt" type="number" inputmode="decimal" placeholder="1"></div><small class="muted">کمیسیون: '+fa(l["xf_fee_"+cur]||0)+'٪ · حداقل: '+esc(l["min_xf_"+cur]||1)+'<br>کد کیف پول تو: <b>'+esc((S.wallet&&S.wallet.memo)||"")+'</b></small><button class="btn full" style="margin-top:12px" data-a="doXfer" data-v="'+cur+'">ارسال</button>')}
 function wdSheet(cur){cur=cur||"ton";const l=(S.wallet||{}).limits||{};const w=S.me.wallet||{};const addr=S.me.ton_wallet;
@@ -2458,24 +2458,39 @@ Object.assign(ACT,{
  gSync:(v,b)=>run(b,async()=>{const r=await api("/api/mini/admin/gifts",{action:"sync"});S.gifts=r;toast(fa(r.added||0)+" گیفت جدید ثبت شد");render()}),
 });
 
-/* ───── مدیریت ← سرور تلگرام (فقط مالک): ساخت ربات با توکن app… و مینی‌اپ اختصاصی ───── */
-function vAdminTg(){LOAD.tg();const d=S.tg;let h=hero("سرور تلگرام","ساخت ربات روی سرور رایگان تلگرام، هر ربات با مینی‌اپ خودش",false,"crown");if(!d||!d.kinds)return h+skel(4);
- h+=sec("ربات جدید","key")+'<div class="card"><small class="muted" style="display:block;margin-bottom:8px">در BotFather: یک ربات تازه ← Serverless را روشن کن ← CLI Access ← Access token را کپی کن.</small>';
- h+='<input id="tg_tk" type="password" autocomplete="off" dir="ltr" placeholder="app123456:XXXX" style="width:100%">';
- h+='<select id="tg_kind" style="width:100%;margin-top:8px">'+d.kinds.map(k=>'<option value="'+esc(k.id)+'">'+esc(k.title)+'</option>').join("")+'</select>';
- h+='<button class="btn full" style="margin-top:10px" data-a="tgInstall">ساخت ربات</button></div>';
- h+=sec("ربات‌های ساخته‌شده","chart");if(!d.bots.length)h+='<div class="muted">هنوز رباتی نساخته‌ای.</div>';
- h+=d.bots.map(b=>'<div class="card"><div class="row"><span>'+esc(b.title)+'<br><small class="muted" dir="ltr">'+esc(b.username?"@"+b.username:b.id)+'</small></span><b>'+(b.ready?"فعال":"ناقص")+'</b></div>'+(b.error?'<small class="muted">'+esc(b.error)+'</small>':'')
-  +'<button class="btn full ghost" style="margin-top:8px" data-a="tgApp" data-v="'+esc(b.id)+'">مینی‌اپ: '+(b.factory?"روشن (خاموش کن)":"خاموش (روشن کن)")+'</button>'
-  +'<button class="btn full ghost" style="margin-top:8px" data-a="tgUpdate" data-v="'+esc(b.id)+'">به‌روزرسانی کد</button>'
-  +'<button class="btn full ghost" style="margin-top:8px" data-a="tgRemove" data-v="'+esc(b.id)+'">حذف</button></div>').join("");
- return h}
+/* ───── ربات‌سازی ← Telegram Serverless (فقط مالک کارخانه): ساخت با توکن app… و مدیریت ───── */
+const TG_OF={anonbot:"anon",contest:"contest",uploader:"uploader",groupmgr:"groupmgr",gamebot:"game",storebuilder:"store",ultrabot:"stars",reactionbot:"react",mediabot:"media",member13:"member",saghipool:"pool"};
+const tgKind=b=>Object.keys(TG_OF).find(k=>TG_OF[k]===b.kind)||b.kind;
+function tgBuildBtn(k){if(!(S.me&&S.me.is_factory_owner))return"";
+ return TG_OF[k.id]?'<button class="btn full good" style="margin-top:8px" data-a="tgStart" data-v="'+k.id+'">'+I("crown")+'ساخت با Telegram Serverless</button>'
+  :'<small class="muted" style="display:block;margin-top:8px;text-align:center">این نوع هنوز با Telegram Serverless ساخته نمی‌شود.</small>'}
+const tgState=b=>!b.ready?["ناقص","off"]:b.on?["روشن","good"]:["خاموش","off"];
+function tgMine(){if(!S.me.is_factory_owner)return"";LOAD.tg();const d=S.tg;if(!d||!d.bots)return"";
+ if(d.bots.length&&Date.now()-(S.tgAt||0)>30000){S.tgAt=Date.now();api("/api/mini/admin/tg",{action:"live"}).then(r=>{S.tg=r;render()}).catch(()=>{})}
+ const q=S.bq.trim().toLowerCase(),f=S.bflt;
+ const bs=d.bots.filter(b=>(f==="all"||(f==="on"&&b.ready&&b.on)||(f==="off"&&b.ready&&!b.on)||(f==="err"&&(!b.ready||b.error)))&&(!q||(b.title+" "+b.name+" "+b.username).toLowerCase().includes(q)));
+ if(!bs.length)return"";
+ const old=d.bots.filter(b=>b.outdated).length;
+ return sec("Telegram Serverless","crown")+(old?'<button class="btn full ghost" style="margin-bottom:10px;color:inherit" data-a="tgUpdateAll">به‌روزرسانی همه ('+fa(old)+')</button>':"")+bs.map(b=>{const s=tgState(b);return '<button class="bot" data-a="tgOpen" data-v="'+esc(b.id)+'"><div class="avatar">'+kI(tgKind(b))+'</div><div class="botinfo"><b>'+esc(b.name||b.title)+'</b><small class="muted">'+esc(b.title)+(b.username?" · "+bdi("@"+b.username):"")+(b.users!=null?" · "+fa(b.users)+" کاربر":"")+(b.outdated?" · نسخهٔ تازه دارد":"")+'</small></div>'+pillF(s[0],s[1])+'</button>'}).join("")}
+function tgSheet(id){const b=((S.tg||{}).bots||[]).find(x=>x.id===id);if(!b)return closeSheet();S.tgSel=id;const s=tgState(b);
+ const btnT=(a,t,cls)=>'<button class="btn full '+(cls||"ghost")+'" style="margin-top:8px'+(cls==="good"?"":";color:inherit")+'" data-a="'+a+'" data-v="'+esc(id)+'">'+t+'</button>';
+ sheet(kI(tgKind(b))+esc(b.name||b.title),'<div class="row"><span>نوع</span><b>'+esc(b.title)+'</b></div><div class="row"><span>آیدی</span><b dir="ltr">'+esc(b.username?"@"+b.username:b.id)+'</b></div><div class="row"><span>وضعیت</span><b>'+s[0]+'</b></div><div class="row"><span>تعداد کاربران</span><b>'+(b.users!=null?fa(b.users):"—")+'</b></div><div class="row"><span>مینی‌اپ ربات</span><b>'+(b.factory?"روشن":"خاموش")+'</b></div><div class="row"><span>نسخهٔ کد</span><b>'+(b.outdated?"قدیمی":"تازه")+'</b></div>'
+  +(b.error?'<small class="muted" style="display:block;margin-top:6px">'+esc(b.error)+'</small>':"")
+  +(b.ready?btnT("tgPower",b.on?"خاموش کردن ربات":"روشن کردن ربات",b.on?"ghost":"good")+btnT("tgApp",b.factory?"خاموش کردن مینی‌اپ":"روشن کردن مینی‌اپ")+(b.username?btnT("tgLink","باز کردن ربات"):""):"")
+  +btnT("tgUpdate","به‌روزرسانی کد")+btnT("tgRemove","حذف ربات"))}
 const tgPost=async body=>{try{S.tg=await api("/api/mini/admin/tg",body)}catch(e){S.tg=await api("/api/mini/admin/tg");render();throw e}render()};
+const tgDo=(btn,id,body,msg)=>run(btn,async()=>{await tgPost({...body,id});tgSheet(id);toast(msg)});
+const tgBot=id=>S.tg.bots.find(x=>x.id===id);
 Object.assign(ACT,{
- tgInstall:(v,b)=>{const token=(($("#tg_tk")||{}).value||"").trim(),kind=($("#tg_kind")||{}).value;if(!token)return toast("توکن را وارد کن",1);run(b,async()=>{await tgPost({action:"install",token,kind});toast("ربات ساخته شد")})},
- tgApp:(v,b)=>{const x=S.tg.bots.find(y=>y.id===v);if(x)run(b,()=>tgPost({action:"app",id:v,on:!x.factory}))},
- tgUpdate:(v,b)=>run(b,async()=>{await tgPost({action:"update",id:v});toast("به‌روز شد")}),
- tgRemove:v=>ask("کد ربات از سرور تلگرام پاک و ربات متوقف شود؟",()=>tgPost({action:"remove",id:v}).then(()=>toast("حذف شد")).catch(e=>toast(e.message,1)))
+ tgStart:v=>sheet(I("crown")+"ساخت با Telegram Serverless",'<div class="muted rtl" style="margin-bottom:10px;line-height:1.9">۱) در BotFather یک ربات تازه بساز.<br>۲) برای همان ربات Serverless را روشن کن.<br>۳) از CLI Access توکن را کپی کن و اینجا بگذار.</div><input id="tg_tk" type="password" autocomplete="off" dir="ltr" placeholder="app123456:XXXX" style="width:100%"><button class="btn full" style="margin-top:10px" data-a="tgInstall" data-v="'+v+'">ساخت ربات</button>'),
+ tgInstall:(v,b)=>{const token=(($("#tg_tk")||{}).value||"").trim();if(!token)return toast("توکن را وارد کن",1);run(b,async()=>{await tgPost({action:"install",token,kind:TG_OF[v]});closeSheet();S.kind=null;S.bsub="mine";S.bflt="all";S.bq="";S.tgAt=0;render();toast("ربات ساخته شد")})},
+ tgOpen:v=>tgSheet(v),
+ tgPower:(v,b)=>{const x=tgBot(v);if(x)tgDo(b,v,{action:"power",on:!x.on},x.on?"ربات خاموش شد":"ربات روشن شد")},
+ tgApp:(v,b)=>{const x=tgBot(v);if(x)tgDo(b,v,{action:"app",on:!x.factory},"انجام شد")},
+ tgLink:v=>{const x=tgBot(v);if(x)ACT.openLink("https://t.me/"+x.username)},
+ tgUpdate:(v,b)=>tgDo(b,v,{action:"update"},"به‌روز شد"),
+ tgUpdateAll:(v,b)=>run(b,async()=>{for(const x of S.tg.bots.filter(y=>y.outdated))await tgPost({action:"update",id:x.id});toast("همه به‌روز شدند")}),
+ tgRemove:v=>ask("کد ربات از سرور تلگرام پاک و ربات متوقف شود؟",()=>tgPost({action:"remove",id:v}).then(()=>{closeSheet();toast("حذف شد")}).catch(e=>toast(e.message,1)))
 });
 
 // صفحهٔ واردکردن داده‌های v32 (فقط مالک): مینی‌اپ را با startapp=import باز کن.

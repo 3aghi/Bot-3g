@@ -11,7 +11,7 @@ const read = p => readFileSync(join(root, p), 'utf8');
 export const TG_KINDS = {
   pool: { title: 'ساقی‌پول', ticks: [['lib/pool_main.js', 'tick']] },
   anon: { title: 'چت ناشناس', ticks: [['lib/main.js', 'tick']] },
-  contest: { title: 'قرعه‌کشی', ticks: [['lib/ct_core.js', 'tick']] },
+  contest: { title: 'قرعه‌کشی', usersSql: 'SELECT COUNT(DISTINCT uid) AS c FROM participants', ticks: [['lib/ct_core.js', 'tick']] },
   uploader: { title: 'آپلودر', ticks: [['lib/up.js', 'tick']] },
   groupmgr: { title: 'مدیریت گروه', ticks: [] },
   game: { title: 'بازی', ticks: [['lib/game_main.js', 'tick']] },
@@ -47,15 +47,18 @@ export function buildKind(kind, { ownerId = 7535343420 } = {}) {
   modules['lib/app_flags.js'] = read('scripts/tg_child/app_flags.js').replace('__TITLE__', meta.title).replace('__KIND__', kind);
   modules['config.js'] = `import './lib/config_env.js';\nexport const OWNER_ID = ${Number(ownerId)};\nexport const GJ_URL = '';\nexport const GJ_SECRET = '';\nexport const FACTORY_BOT_ID = '';\n`;
   modules['schema.js'] += `\nexport const app_flags = table('app_flags', { k: text().primaryKey(), v: text().notNull() });\n`;
-  // دستور /app (روشن/خاموش مینی‌اپ توسط مالک) جلوی هندلر پیام خود ربات قرار می‌گیرد
-  modules['lib/h_message.js'] = modules['handlers/message.js'];
-  modules['handlers/message.js'] = `import next from '../lib/h_message.js';\nimport { appCommand } from '../lib/app_flags.js';\nexport default async function (message) { if (await appCommand(message)) return; await next(message); }\n`;
+  // همهٔ هندلرها از یک دروازه می‌گذرند: خاموش/روشن کردن ربات و دستور /app مالک
+  for (const f of Object.keys(modules).filter(f => f.startsWith('handlers/'))) {
+    const n = f.slice('handlers/'.length, -3);
+    modules[`lib/h_${n}.js`] = modules[f];
+    modules[f] = `import next from '../lib/h_${n}.js';\nimport { gate } from '../lib/app_flags.js';\nexport default async function (u, ...rest) { if (await gate('${n}', u)) return; await next(u, ...rest); }\n`;
+  }
   modules['endpoints/app.js'] = read('scripts/tg_child/endpoint.js');
-  modules['lib/setup.js'] = read('scripts/tg_child/setup.js');
+  modules['lib/setup.js'] = read('scripts/tg_child/setup.js').replace('__USERS_SQL__', meta.usersSql || 'SELECT COUNT(*) AS c FROM users');
   const schedules = {};
   if (meta.ticks.length) {
     modules['tasks/tick.js'] = meta.ticks.map(([p, fn], i) => `import { ${fn} as t${i} } from '../${p}';\n`).join('') +
-      `export default async function () { ${meta.ticks.map((_, i) => `await t${i}();`).join(' ')} }\n`;
+      `import { botOn } from '../lib/app_flags.js';\nexport default async function () { if (!(await botOn())) return; ${meta.ticks.map((_, i) => `await t${i}();`).join(' ')} }\n`;
     schedules.tick = { task: 'tick', cron: '* * * * *' };
   }
   const out = {};

@@ -11,7 +11,7 @@
 ### تابلوی کار (تازه‌ترین بالا)
 | تاریخ | هوش مصنوعی | کار / فایل‌ها | وضعیت |
 |---|---|---|---|
-| ۲۰۲۶-۱۲-۲۳ | Claude | ساخت با Telegram Serverless در تب ربات‌سازی (`scripts/tg_*`, `cloudflare/src/{worker,tgcloud}.js`, `ui_src/{app2,app4,app24}.js`, `bot_routes.js`, `cloudflare-deploy.yml`) | در حال انجام |
+| ۲۰۲۶-۱۲-۲۳ | Claude | ساخت با Telegram Serverless در تب ربات‌سازی (`scripts/tg_*`, `cloudflare/src/{worker,tgcloud}.js`, `ui_src/{app2,app4,app24}.js`, `bot_routes.js`, `cloudflare-deploy.yml`) | منتشر شد؛ روی تلگرام واقعی آزمایش نشده |
 | ۲۰۲۶-۱۲-۲۳ | Claude | ساقی‌پول روی Telegram Serverless (`bots/pool`, `scripts/tg_bundle.mjs`, `cloudflare/src/sdk-db.js`) | منتشر شد؛ روی تلگرام واقعی آزمایش نشده |
 | ۲۰۲۶-۱۲-۲۳ | Claude | امن‌کردن کلید میزبان (`host_remote.js`، `worker.js`، workflowها) | منتشر شد |
 | ۲۰۲۶-۱۲-۲۳ | Claude | برگشت به تون و استارز، رفع گرفتن کلیدها، ورود اکانت گیفت با شماره | منتشر شد؛ روی تلگرام واقعی تأیید نشده (به‌جز فایل کلیدها) |
@@ -710,3 +710,9 @@
 - در حالت Serverless (`globalThis.__saghiServerless`): ساخت جدول/trigger در زمان اجرا انجام نمی‌شود؛ بازار الماس و پاداش دعوت با دستورهای شرطی و جبران در خود کد اجرا می‌شوند (اتمی مثل trigger نیست: قطع شدن وسط کار می‌تواند یک تسویه را نیمه‌کاره بگذارد). روی Cloudflare همان triggerها مانده‌اند.
 - `schema.js`: `pool_cc_tally` و ایندکس دفتر کل اضافه شد. هر تغییر بازار/دعوت باید هر دو مسیر را پوشش دهد (`run_all.sh` هر دو را تست می‌کند).
 - روی سرور واقعی تلگرام هنوز آزمایش نشده.
+
+## ساخت با Telegram Serverless در تب ربات‌سازی (Claude، به دستور مالک)
+- تب «سرور تلگرام» در مدیریت حذف شد. حالا در صفحهٔ هر نوع ربات دکمهٔ «ساخت با Telegram Serverless» (فقط مالک کارخانه) و در «ربات‌های من» بخش جدا: تعداد کاربر، روشن/خاموش ربات، مینی‌اپ، به‌روزرسانی (تکی/همه)، حذف.
+- `ui_src/app24.js` (`TG_OF` نگاشت نوع کارخانه ← بسته)، میزبان: عملیات `power` و `live` در `tgOp`، نسخهٔ کد = هش بسته.
+- فرزند: همهٔ هندلرها از `gate` (`scripts/tg_child/app_flags.js`) می‌گذرند؛ `lib/setup` آمار می‌دهد.
+- `cloudflare-deploy.yml` حالا با پوش روی `cloudflare/**`، `bots/**`، `scripts/**` خودکار اجرا می‌شود (مالک نمی‌خواهد دستی در GitHub اجرا کند).

@@ -6,7 +6,7 @@ export const TITLE = '__TITLE__';
 export const KIND = '__KIND__';
 export async function flags() {
   const m = Object.fromEntries((await all('SELECT k,v FROM app_flags')).map(r => [r.k, r.v]));
-  return { factory: m.factory !== '0', owner: m.owner !== '0', url: m.url || '' };
+  return { factory: m.factory !== '0', owner: m.owner !== '0', bot: m.bot !== '0', url: m.url || '' };
 }
 export const setFlag = (k, v) => run('INSERT INTO app_flags(k,v) VALUES(:k,:v) ON CONFLICT(k) DO UPDATE SET v=:v', { k, v: String(v) });
 export async function syncMenu() {
@@ -24,5 +24,19 @@ export async function appCommand(m) {
   const text = !f.factory ? '📵 مینی‌اپ این ربات از طرف کارخانه خاموش است.'
     : `📱 مینی‌اپ: ${f.owner ? 'روشن' : 'خاموش'}\nروشن: /app on\nخاموش: /app off`;
   await api.sendMessage({ chat_id: m.chat.id, text });
+  return true;
+}
+export const botOn = async () => (await flags()).bot;
+const OFF = 'ربات فعلاً خاموش است.';
+/** true یعنی این آپدیت به خود ربات نرسد. پرداختِ انجام‌شده هیچ‌وقت بلوکه نمی‌شود. */
+export async function gate(type, u) {
+  if (type === 'message' && await appCommand(u)) return true;
+  if (!['message', 'edited_message', 'callback_query', 'inline_query', 'pre_checkout_query', 'channel_post', 'business_message'].includes(type)) return false;
+  if (u?.successful_payment || await botOn()) return false;
+  try {
+    if (type === 'callback_query') await api.answerCallbackQuery({ callback_query_id: u.id, text: OFF, show_alert: true });
+    else if (type === 'pre_checkout_query') await api.answerPreCheckoutQuery({ pre_checkout_query_id: u.id, ok: false, error_message: OFF });
+    else if (type === 'message' && u.chat?.type === 'private' && /^\/start/.test(u.text || '')) await api.sendMessage({ chat_id: u.chat.id, text: OFF });
+  } catch (e) { console.error('off', e?.message || e); }
   return true;
 }

@@ -43,7 +43,7 @@ function fakeCloud(req, res, body) {
   if (path === '/static/prepare') return out({ hash: 'B1', missing: Object.values(j.manifest).map(f => f.hash) });
   if (path === '/deploy') { tgc.code[app] = j.changed_sources; return out({ revision: 1, static: { url: `https://${app}.tgcloud.ai/` } }); }
   if (path === '/migrate') return out({ db_changes: req.method === 'GET' ? [{ kind: 'create_table', table: 'users', status: 'good' }] : [] });
-  if (path === '/run') return out({ result: { id: 5, username: 'tg_child_bot' }, log: [] });
+  if (path === '/run') return out({ result: j.args?.stats ? { users: 7 } : { id: 5, username: 'tg_child_bot', users: 1 }, log: [] });
   return out({});
 }
 const fake = http.createServer(async (req, res) => {
@@ -558,6 +558,10 @@ ok('مینی‌اپ استاتیک');
   assert.ok(dep.manifest.includes('lib/main') && dep.manifest.includes('endpoints/app') && dep.schedules.tick && dep.static.hash === 'B1');
   assert.ok(tgc.calls.some(c => c.path.startsWith('/static/blob/')) && tgc.calls.some(c => c.path === '/webhook/sync'));
   assert.ok(tgc.calls.some(c => c.path === '/migrate' && c.j.apply?.[0] === 'create_table:users'));
+  assert.deepEqual([r.result.bots[0].on, r.result.bots[0].users, r.result.bots[0].outdated], [true, 1, false]);
+  assert.equal((await tg('live')).result.bots[0].users, 7);
+  assert.equal((await tg('power', { id: 'app123456', on: false })).result.bots[0].on, false);
+  assert.ok(tgc.calls.some(c => c.path === '/run' && c.j.args?.bot === false));
   assert.equal((await tg('app', { id: 'app123456', on: false })).result.bots[0].factory, false);
   assert.equal((await tg('update', { id: 'app123456' })).result.bots[0].factory, false);
   assert.equal((await tg('remove', { id: 'app123456' })).result.bots.length, 0);

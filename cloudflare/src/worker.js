@@ -2,7 +2,7 @@ import { vaultOp } from './giftvault.js';
 // میزبان کارخانه: یک Worker برای ربات مادر، همهٔ ربات‌های فرزند و مینی‌اپ.
 // هر ربات یک Durable Object جدا با دیتابیس SQLite خودش دارد.
 import TG_BUNDLES from './tg_bundles.js';
-import { deployBundle, runSetup, tgClient, TG_TOKEN, TgCloudError } from './tgcloud.js';
+import { deployBundle, bundleVersion, runSetup, tgClient, TG_TOKEN, TgCloudError } from './tgcloud.js';
 import * as AC from './apicreds.js';
 import { DurableObject } from 'cloudflare:workers';
 import { als } from './context.js';
@@ -129,7 +129,8 @@ export class Bot extends DurableObject {
   async reqGet() { return (await this.ctx.storage.get('rq')) || {}; }
   // ── ربات‌های نصب‌شده روی Telegram Serverless (فقط در DO مشترک «global»). توکن رمزشده است و هیچ‌وقت برگردانده نمی‌شود. ──
   async tgOp(op, a = {}) {
-    const view = (id, r) => ({ id, kind: r.kind, title: TG_BUNDLES[r.kind]?.title || r.kind, username: r.username || '', url: r.url || '', factory: r.factory !== false, ready: !!r.ready, error: r.error || '' });
+    const versions = Object.fromEntries(await Promise.all(Object.entries(TG_BUNDLES).map(async ([k, b]) => [k, await bundleVersion(b)])));
+    const view = (id, r) => ({ id, kind: r.kind, title: TG_BUNDLES[r.kind]?.title || r.kind, name: r.name || '', username: r.username || '', url: r.url || '', factory: r.factory !== false, on: r.on !== false, users: r.users ?? null, outdated: r.ver !== versions[r.kind], ready: !!r.ready, error: r.error || '' });
     const load = async () => (await this.ctx.storage.get('tg')) || {};
     const save = async (id, patch) => { const all = await load(); if (patch) all[id] = { ...all[id], ...patch }; else delete all[id]; await this.ctx.storage.put('tg', all); return all[id]; };
     const list = async () => ({ kinds: Object.entries(TG_BUNDLES).map(([id, b]) => ({ id, title: b.title })), bots: Object.entries(await load()).map(([id, r]) => view(id, r)) });
@@ -140,7 +141,7 @@ export class Bot extends DurableObject {
       try {
         const out = await deployBundle(token, bundle, { base, overwrite: known, onClaim: async () => { await save(id, { kind, box: await seal(master(this.env), token), ready: false, error: '' }); } });
         if ((await load())[id]?.factory === false) await runSetup(tgClient(token, base), bundle, { factory: false });
-        await save(id, { username: out.me?.username || '', url: out.url, ready: true, error: '' });
+        await save(id, { username: out.me?.username || '', name: out.me?.name || '', users: out.me?.users ?? null, url: out.url, ver: versions[kind], ready: true, error: '' });
       } catch (e) {
         if ((await load())[id]) await save(id, { error: String(e?.message || e).slice(0, 200) });
         throw e;
@@ -155,10 +156,27 @@ export class Bot extends DurableObject {
       await install(id, token, kind, !!old);
       return list();
     }
+    if (op === 'live') { // آمار تازه؛ خطای یک ربات بقیه را متوقف نمی‌کند (سقف درخواست Cloudflare: ۴۰ ربات)
+      const got = await Promise.all(Object.entries(await load()).filter(([, r]) => r.ready && TG_BUNDLES[r.kind]).slice(0, 40).map(async ([id, r]) => {
+        try {
+          const s = await runSetup(tgClient(await open(master(this.env), r.box), base), TG_BUNDLES[r.kind], { stats: true });
+          return [id, { users: s?.users ?? null, error: '' }];
+        } catch (e) { return [id, { error: String(e?.message || e).slice(0, 200) }]; }
+      }));
+      const now = await load();
+      for (const [id, patch] of got) if (now[id]) now[id] = { ...now[id], ...patch };
+      await this.ctx.storage.put('tg', now);
+      return list();
+    }
     const id = String(a.id || ''), r = (await load())[id];
     if (!r) throw new TgCloudError('ربات پیدا نشد.');
     const token = await open(master(this.env), r.box);
     if (op === 'update') await install(id, token, r.kind, true);
+    else if (op === 'power') {
+      if (r.ver !== versions[r.kind]) await install(id, token, r.kind, true); // کد قدیمی کلید خاموشی ندارد
+      await runSetup(tgClient(token, base), TG_BUNDLES[r.kind], { bot: !!a.on });
+      await save(id, { on: !!a.on });
+    }
     else if (op === 'app') {
       await runSetup(tgClient(token, base), TG_BUNDLES[r.kind], { factory: !!a.on });
       await save(id, { factory: !!a.on });

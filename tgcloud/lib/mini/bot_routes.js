@@ -100,6 +100,6 @@ async function tg(ctx, write, op, a) {
 export const tgList = ctx => tg(ctx, false, 'list', {});
 export const tgAction = (ctx, _q, b) => {
   const op = String(b?.action || '');
-  if (!['install', 'update', 'app', 'remove'].includes(op)) err('عمل نامعتبر.');
+  if (!['install', 'update', 'app', 'remove', 'power', 'live'].includes(op)) err('عمل نامعتبر.');
   return tg(ctx, true, op, { token: String(b.token || ''), kind: String(b.kind || ''), id: String(b.id || ''), on: !!b.on });
 };

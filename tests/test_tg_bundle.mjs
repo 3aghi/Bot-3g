@@ -83,5 +83,17 @@ for (const kind of Object.keys(TG_KINDS)) {
   await onMessage(msg('/app on', owner));
   assert.equal((await app({}, { initData: { user: owner } })).factoryOff, true);
   if (b.schedules.tick) await (await load('tasks/tick')).default();
+  // خاموش/روشن از کارخانه
+  await setup({ bot: false });
+  calls.length = 0; await onMessage(msg('/start', { id: 111, first_name: 'U' }));
+  assert.deepEqual(calls.map(c => [c[0], c[1].text]), [['sendMessage', 'ربات فعلاً خاموش است.']], kind + ': off');
+  calls.length = 0; await onMessage(msg('hello', { id: 111, first_name: 'U' })); assert.equal(calls.length, 0);
+  if (b.schedules.tick) await (await load('tasks/tick')).default();
+  assert.equal(calls.length, 0, kind + ': tick while off');
+  await setup({ bot: true });
+  calls.length = 0; await onMessage(msg('/start', { id: 111, first_name: 'U' }));
+  assert.ok(!calls.some(c => c[1]?.text === 'ربات فعلاً خاموش است.'), kind + ': back on');
+  const st = await setup({ stats: true });
+  assert.equal(typeof st.users, 'number', kind + ': users count'); assert.equal(st.flags.bot, true);
   console.log('✓ serverless bundle', kind, names.size, 'modules');
 }

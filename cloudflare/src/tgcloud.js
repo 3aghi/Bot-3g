@@ -26,6 +26,8 @@ export function tgClient(token, base = 'https://cloud.telegram.org') {
   };
 }
 
+export const bundleVersion = async bundle => (await sha(new TextEncoder().encode(JSON.stringify([bundle.modules, bundle.static, bundle.schedules])))).slice(0, 16);
+
 export const runSetup = async (call, bundle, args) => (await call('POST', '/run', { module: 'lib/setup', sources: bundle.modules, args, ctx: {} }))?.result;
 
 /** نصب/به‌روزرسانی. overwrite فقط وقتی true است که این پروژه را خود کارخانه قبلاً نصب کرده باشد. */

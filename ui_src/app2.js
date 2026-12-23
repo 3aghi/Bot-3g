@@ -39,7 +39,7 @@ function vMyBots(){const bs=S.bots;const fo=S.me.is_factory_owner;
 const flt=S.bflt,q=S.bq.trim().toLowerCase();
 let list=bs.filter(b=>(flt==="all"||(flt==="on"&&b.status==="running")||(flt==="off"&&b.status!=="running"&&b.status!=="error")||(flt==="err"&&b.status==="error")||(flt==="users"&&!b.mine))&&(!q||(b.name+" "+(b.username||"")+" "+b.kind_name).toLowerCase().includes(q)));
 const items=[["all","همه"],["on","روشن"],["off","خاموش"],["err","خطا"]].concat(fo?[["users","کاربران"]]:[]);
-return '<div class="grid">'+stat("کل ربات‌ها",(S.ov||{}).bots,"bot")+stat("در حال اجرا",(S.ov||{}).running,"bolt")+'</div>'+searchBox("bq",S.bq,"جستجو بین ربات‌ها…","bq")+chips(items,flt,"bflt",1)+'<div id="blist" style="margin-top:10px">'+(list.map(botCard).join("")||'<div class="card">'+empty("bot","رباتی پیدا نشد.")+'</div>')+'</div>'}
+return '<div class="grid">'+stat("کل ربات‌ها",(S.ov||{}).bots,"bot")+stat("در حال اجرا",(S.ov||{}).running,"bolt")+'</div>'+searchBox("bq",S.bq,"جستجو بین ربات‌ها…","bq")+chips(items,flt,"bflt",1)+'<div id="blist" style="margin-top:10px">'+(list.map(botCard).join("")||'<div class="card">'+empty("bot","رباتی پیدا نشد.")+'</div>')+tgMine()+'</div>'}
 function optTable(t){if(t.free)return '<div class="muted">'+(t.free_days?"رایگان برای "+fa(t.free_days)+" روز؛ بعد باید نسخهٔ پولی بخری.":"رایگان و دائمی.")+'</div>';if(!t.options.length){const sc=[t.surcharge.ton?money("ton",t.surcharge.ton):"",t.surcharge.stars?money("stars",t.surcharge.stars):""].filter(Boolean).join(" · ");return '<div class="muted">'+(sc?"یک‌بار: ":"")+(sc||"بدون اشتراک جداگانه")+'</div>'}return '<table class="price-t"><tr><th>مدت</th><th>تون</th><th>استارز</th></tr>'+t.options.map(p=>'<tr><td>'+fa(p.days)+' روز</td><td>'+(p.ton?money("ton",p.ton):"—")+'</td><td>'+(p.stars?money("stars",p.stars):"—")+'</td></tr>').join("")+'</table>'}
 function vKind(){const k=S.kinds.kinds.find(x=>x.id===S.kind);if(!k){S.kind=null;return vBuild()}const ex=S.kinds.exempt;
 const needs=["توکن ربات (از BotFather)"].concat(k.needs_api?["API ID و API HASH (از my.telegram.org)"]:[]).concat(k.needs_login?["ورود با شماره‌ی یک اکانت اختصاصی (کد تأیید)"]:[]);
@@ -49,7 +49,7 @@ sec("نسخه‌ها و قیمت‌ها","tag")+(ex?note("برای تو رایگ
  '<div class="card">'+((k.build.ton||k.build.stars)?'<div class="row"><span>هزینه‌ی ساخت (یک‌بار)</span><b>'+((k.build.ton?money("ton",k.build.ton):"")+(k.build.ton&&k.build.stars?" · ":"")+(k.build.stars?money("stars",k.build.stars):""))+'</b></div>':"")+
  k.tiers.map(t=>'<div style="margin-top:10px"><div class="row" style="border:0;padding:0"><b class="rtl">'+esc(t.name)+'</b>'+(t.free?pillF("رایگان","good"):"")+'</div>'+(t.info?'<small class="muted" style="display:block;margin:2px 0 6px">'+esc(t.info)+'</small>':"")+optTable(t)+'</div>').join("")+'</div>')+
 (S.kinds.managed&&k.auto&&k.ready!==false?'<button class="btn full good" style="margin-top:16px" data-a="managed" data-v="'+k.id+'">'+I("bolt")+'ساخت خودکار (بدون توکن)</button>':"")+
-'<button class="btn full" style="margin-top:8px" data-a="wzStart" '+(k.ready===false?"disabled":"")+(S.kinds.allowed?"":"disabled")+'>'+I("plus")+'ساخت با توکن</button>'}
+'<button class="btn full" style="margin-top:8px" data-a="wzStart" '+(k.ready===false?"disabled":"")+(S.kinds.allowed?"":"disabled")+'>'+I("plus")+'ساخت با توکن</button>'+tgBuildBtn(k)}
 
 /* ───── ویزارد ساخت ───── */
 const wzK=()=>S.kinds.kinds.find(x=>x.id===S.wz.kind);

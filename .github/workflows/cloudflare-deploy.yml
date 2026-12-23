@@ -1,7 +1,10 @@
 name: راه‌اندازی کارخانه (Cloudflare)
 
 on:
-  workflow_dispatch:   # فقط دستی؛ با هر پوش اجرا نمی‌شود (ربات مادر روی Serverless کار می‌کند)
+  workflow_dispatch:
+  push:                # مالک نمی‌خواهد دستی اجرا کند: فقط وقتی کد میزبان/ربات‌های فرزند عوض شود
+    branches: [main]
+    paths: ['cloudflare/**', 'bots/**', 'scripts/**', '.github/workflows/cloudflare-deploy.yml']
 
 permissions:
   contents: read
