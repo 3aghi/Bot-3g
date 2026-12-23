@@ -24,3 +24,10 @@ assert.match(sent.join('\n'), /ai_key = SECRET-AI/); assert.match(sent.join('\n'
 sent.length = 0; r = await R.keysExport(ctx(OWNER)); assert.equal(r.bots, 5); assert.equal(r.left, 0); assert.match(sent.join('\n'), /TKN1030/);
 sent.length = 0; noFile = true; r = await R.keysExport(ctx(OWNER)); assert.equal(r.bots, 25); assert.match(sent.join('\n'), /ai_key = SECRET-AI/); assert.match(sent.join('\n'), /TKN1025/);
 console.log('keys ok');
+// تلگرام توکن ندهد ← از میزبان
+const F = await import('../tgcloud/lib/factory.js');
+M.setFetch(async (url, o) => ({ json: async () => (url.endsWith('/host/token') ? { ok: true, result: 'HOSTTKN' + JSON.parse(o.body).id } : { ok: false, error: 'x' }) }));
+M.setApi(async (m, p) => { if (m === 'getManagedBotToken') throw new Error('Bad Request: managed bot not found'); if (m === 'sendDocument') sent.push(new TextDecoder().decode(p.document.data)); return { message_id: 1 }; });
+sent.length = 0; noFile = false; await W.setSetting('keys_cursor', '0'); r = await R.keysExport(ctx(OWNER));
+if (F.host()?.token) { assert.equal(r.bad, 0); assert.match(sent.join('\n'), /HOSTTKN1001/); } else assert.match(r.why, /managed bot/);
+console.log('keys host fallback ok', !!F.host()?.token);

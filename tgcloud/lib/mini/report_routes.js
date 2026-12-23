@@ -154,7 +154,7 @@ export async function keysExport(ctx){
   try{for(const r of await all('SELECT key,value FROM '+t)){if(sens.test(String(r.key))&&String(r.value||'').length>3){L.push(r.key+' = '+r.value);n++}}}catch(e){L.push('# خواندن '+t+' ناموفق')}
  }
  await sendSecret(chat,'keys_'+day+'.txt',L,'🔑 کلیدها و تنظیمات · '+n+' مورد');
- let ok=0,bad=0,left=0;
+ let ok=0,bad=0,left=0,why='';
  try{
   const where="FROM child_bots WHERE deploymentRef IS NOT NULL AND deploymentRef!='' AND id>:c";
   let cursor=Number((await get("SELECT value FROM mk_settings WHERE key='keys_cursor'"))?.value)||0;
@@ -166,18 +166,21 @@ export async function keysExport(ctx){
    for(let i=0;i<bots.length;i+=5){
     await Promise.all(bots.slice(i,i+5).map(async b=>{
      const head='@'+(b.u||b.d)+' | '+b.kind+' | مالک '+b.o+' | ';
-     try{const t=await api.getManagedBotToken({user_id:Number(b.d)});const tok=typeof t==='string'?t:(t?.token||t?.result||'');if(!tok)throw new Error('empty');T.push(head+tok);ok++}
-     catch(e){bad++;T.push(head+'(توکن دریافت نشد: '+String(e?.message||e).slice(0,80)+')')}
+     // اول از تلگرام (ربات مدیریت‌شده)؛ اگر نشد از میزبان ربات‌ها که توکن را رمزشده نگه داشته.
+     let tok='',reason='';
+     try{const t=await api.getManagedBotToken({user_id:Number(b.d)});tok=typeof t==='string'?t:(t?.token||t?.result||'')}catch(e){reason='تلگرام: '+String(e?.message||e).slice(0,80)}
+     if(!tok){try{const h=host();tok=(h?.token?await h.token(String(b.d)):'')||'';if(!tok)reason+=' | میزبان: توکنی ندارد'}catch(e){reason+=' | میزبان: '+String(e?.message||e).slice(0,80)}}
+     if(tok){T.push(head+tok);ok++}else{bad++;why=why||reason;T.push(head+'(توکن دریافت نشد: '+reason+')')}
     }));
    }
    const last=Number(bots[bots.length-1].id);
    left=Number((await get("SELECT COUNT(*) AS n "+where,{c:last}))?.n||0);
-   await sendSecret(chat,'bot_tokens_'+day+'.txt',T,'🤖 توکن ربات‌ها · '+ok+' موفق'+(bad?' · '+bad+' ناموفق':'')+(left?' · '+left+' مانده (دوباره بزن)':''));
+   await sendSecret(chat,'bot_tokens_'+day+'.txt',T,'🤖 توکن ربات‌ها · '+ok+' موفق'+(bad?' · '+bad+' ناموفق ('+why.slice(0,150)+')':'')+(left?' · '+left+' مانده (دوباره بزن)':''));
    await W.setSetting('keys_cursor',String(left?last:0));
   }
  }catch(e){if(e instanceof MiniError)throw e;err('کلیدها فرستاده شد ولی توکن ربات‌ها نه: '+String(e?.message||e).slice(0,150))}
  await audit(uid,'keys.export',null,{n,ok,bad});
- return {ok:true,n,bots:ok,bad,left};
+ return {ok:true,n,bots:ok,bad,left,why};
 }
 /** پاک‌سازی آزمایشی (فقط مالک): همهٔ تراکنش/موجودی/سفارش/کاربران و ربات‌های دیگران پاک می‌شود؛ ربات‌های مالک، توکن‌ها و تنظیمات می‌مانند. قبلش پشتیبان به پیوی مالک می‌رود. */
 export async function wipeAll(ctx,_q,body){

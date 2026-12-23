@@ -119,6 +119,7 @@ export const remoteHost = {
   tables: id => call('tables', { id }),
   rows: (id, table, offset, limit) => call('rows', { id, table, offset, limit }),
   cfg: id => call('cfg', { id }),
+  token: id => call('token', { id }), // توکن رمزشدهٔ خود میزبان (ربات‌هایی که توکنشان دستی داده شده)
   restoreCfg: (id, cfg) => call('restoreCfg', { id, cfg }),
   restoreRows: (id, table, columns, rows) => call('restoreRows', { id, table, columns, rows }),
   deliver: (id, payload) => call('deliver', { id, payload }),
