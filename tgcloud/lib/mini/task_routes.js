@@ -106,7 +106,7 @@ export async function taskAdminPost(ctx, _q, b) {
     const cur = String(b.cur || '');
     if (!W.CURS.includes(cur)) err('ارز نامعتبر است.');
     const amount = W.toUnits(cur, b.amount);
-    if (!(amount > 0)) err(cur === 'stars' ? 'استارز فقط عدد صحیح (حداقل ۱) می‌شود.' : 'مبلغ تون نامعتبر است.');
+    if (!(amount > 0)) err(cur === 'stars' ? 'استارز فقط عدد صحیح (حداقل ۱) می‌شود.' : 'مبلغ گرام نامعتبر است.');
     const mode = b.mode === 'review' ? 'review' : 'auto';
     const cap = Number(b.cap || 0);
     if (!Number.isInteger(cap) || cap < 0 || cap > 1000000) err('سقف تعداد نامعتبر است.');

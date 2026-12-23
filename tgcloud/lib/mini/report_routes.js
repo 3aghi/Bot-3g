@@ -188,7 +188,7 @@ export async function wipeAll(ctx,_q,body){
  if(!body||body.confirm!==true)err('تأیید لازم است.');
  const O=String(FACTORY_OWNER_ID);
  try{await sendMotherBackup(Number(uid),'پشتیبان قبل از پاک‌سازی')}catch{}
- const full=['g3_claims','g3_bal','wallet_ledger','mk_lots','mk_tx','mk_deposits','mk_wd_campaigns','mk_wd_joins','mk_wd_links','mk_stakes','mk_coupon_uses','mk_wheel_state','mk_task_claims','mk_boost_orders','mk_boost_slots','mk_unmatched','mk_withdrawals','fun_runtime','fun_locks','fun_rate','pvp_settlements','pvp_matches','mk_locks','mk_ops','mk_rate','shop_orders','audit_log','factory_jobs','conversation_states','admin_notices','rx_auto','ld_entries','ld_posts','mk_fraud','mk_checks','mk_check_claims','mk_check_dev','mk_check_refs','mk_tickets','mini_billboard_rentals','child_backup_chunks','child_backup_meta'];
+ const full=['g3_claims','g3_bal','wallet_ledger','mk_lots','mk_tx','mk_deposits','mk_wd_campaigns','mk_wd_joins','mk_wd_links','mk_stakes','mk_coupon_uses','mk_wheel_state','mk_task_claims','mk_boost_orders','mk_boost_slots','mk_unmatched','mk_withdrawals','fun_runtime','fun_locks','fun_rate','pvp_settlements','pvp_matches','mk_locks','mk_ops','mk_rate','shop_orders','audit_log','factory_jobs','conversation_states','admin_notices','rx_auto','ld_entries','ld_posts','mk_fraud','mk_checks','mk_gifts','mk_gift_log','mk_gift_req','mk_check_claims','mk_check_dev','mk_check_refs','mk_tickets','mini_billboard_rentals','child_backup_chunks','child_backup_meta'];
  let t=0;
  for(const x of full){try{await run('DELETE FROM '+x);t++}catch{}}
  try{await run('UPDATE wallet_accounts SET balance=0')}catch{}

@@ -67,8 +67,8 @@ async function userFacts(uid) {
 async function bossFacts(ctx) {
   const out = [];
   try { const r7 = await report(ctx, null, { days: 7 }), r30 = await report(ctx, null, { days: 30 });
-    out.push(`درآمد خالص ۷ روز: ${r7.net.ton} TON و ${r7.net.stars} استارز؛ ۳۰ روز: ${r30.net.ton} TON و ${r30.net.stars} استارز`, `واریز ۳۰ روز: ${r30.deposits.ton} TON، ${r30.deposits.stars} استارز`, `کاربران جدید ۷ روز: ${r7.new_users}، ۳۰ روز: ${r30.new_users}`,
-      'ساخت ربات ۳۰ روز: ' + (r30.bots_built.map(b => `${b.id}=${b.n}`).join('، ') || 'هیچ'), 'منبع درآمد ۳۰ روز: ' + (r30.categories.map(c => `${c.label}=${c.ton}TON/${c.stars}⭐`).join('، ') || 'هیچ')); } catch { out.push('گزارش درآمد در دسترس نبود'); }
+    out.push(`درآمد خالص ۷ روز: ${r7.net.ton} GRAM و ${r7.net.stars} استارز؛ ۳۰ روز: ${r30.net.ton} GRAM و ${r30.net.stars} استارز`, `واریز ۳۰ روز: ${r30.deposits.ton} GRAM، ${r30.deposits.stars} استارز`, `کاربران جدید ۷ روز: ${r7.new_users}، ۳۰ روز: ${r30.new_users}`,
+      'ساخت ربات ۳۰ روز: ' + (r30.bots_built.map(b => `${b.id}=${b.n}`).join('، ') || 'هیچ'), 'منبع درآمد ۳۰ روز: ' + (r30.categories.map(c => `${c.label}=${c.ton}GRAM/${c.stars}⭐`).join('، ') || 'هیچ')); } catch { out.push('گزارش درآمد در دسترس نبود'); }
   const n = async (q) => { try { return Number((await get(q))?.n || 0); } catch { return -1; } };
   out.push(`کل کاربران: ${await n('SELECT COUNT(*) AS n FROM mk_users')}`, `کل رباتِ ساخته‌شده: ${await n('SELECT COUNT(*) AS n FROM child_bots')}`, `اعلان‌/خطای ثبت‌شده: ${await n('SELECT COUNT(*) AS n FROM admin_notices')}`, `برداشت‌های در انتظار: ${await n("SELECT COUNT(*) AS n FROM mk_withdrawals WHERE status='pending'")}`);
   return out;

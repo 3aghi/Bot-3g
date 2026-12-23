@@ -30,7 +30,7 @@ async function ckNet(){const u=S.checks&&S.checks.ip_url;if(!u)return;const t=aw
 function bubble(t){const o=$(".bubble");if(o)o.remove();const d=document.createElement("div");d.className="bubble";d.innerHTML='<b>'+I("info")+' پول واقعی</b><div>'+t+'</div>';d.onclick=()=>d.remove();document.body.appendChild(d);setTimeout(()=>{try{d.remove()}catch(e){}},12000)}
 async function ckDo(id,a){const c=ckFind(id);if(!c||c.ipc||c.dev){if(!c||c.ipc)await ckNet();await api("/api/mini/checks/verify",{id:Number(id),dev:devId()})}
 const r=await api("/api/mini/checks/claim",{id:Number(id),a:a==null?undefined:a});
-if(r.ok){closeSheet();S.checks=null;await reloadMe();toast("جایزه به کیف پولت اضافه شد: "+moneyT(r.cur,r.got));render();bubble("این مبلغ واقعی است؛ حتی اگر رایگان به دست آمده باشد ارزش واقعی دارد. برای برداشت به بخش «خانه ← برداشت» برو.");return}
+if(r.ok){closeSheet();S.checks=null;await reloadMe();toast("جایزه به کیف پولت اضافه شد: "+moneyT(r.cur,r.got));render();bubble(r.cur==="usd"?"این موجودی دلاری برای خرید محصولات دلاری است؛ قابل برداشت نیست.":"این مبلغ واقعی است؛ حتی اگر رایگان به دست آمده باشد ارزش واقعی دارد. برای برداشت به بخش «خانه ← برداشت» برو.");return}
 ckNeedSheet(r)}
 async function ckHash(){const m=/(?:^|[?&])ck=(\d+)/.exec(location.search||"");let id=m?Number(m[1]):0,explicit=!!id;
 try{if(!S.checks)S.checks=await api("/api/mini/checks");if(!id){const p=await api("/api/mini/checks/pending");id=p&&p.id||0}if(!id)return;
@@ -38,11 +38,11 @@ await ckNet();await api("/api/mini/checks/verify",{id:id,dev:devId()});
 sheet(I("check-c")+" تأیید شد","<div><p>تأیید IP و دستگاه برای این چک انجام شد.</p><p class=\"muted\">حالا به ربات برگرد و «بررسی دوباره» را بزن (حداکثر ۱۰ دقیقه بعد).</p><button class=\"btn full\" data-a=\"ckClose\">بستن مینی‌اپ و برگشت به ربات</button></div>")}catch(e){if(explicit)sheet(I("x-c")+" تأیید نشد","<div><p>"+esc(e.message)+"</p></div>")}}
 function ckNewSheet(cur){cur=cur||(S._ckd&&S._ckd.cur)||"ton";const d=S._ckd||{},k=S.checks||{},b=k.balance||{};
 const chk=(id,t,on)=>'<label class="row" style="cursor:pointer"><span>'+t+'</span><input id="'+id+'" type="checkbox" '+(on?"checked":"")+'></label>';
-sheet(I("gift")+"ساخت چک",curChips("ckcur",cur)+
-'<small class="muted">موجودی آزاد: '+(cur==="ton"?money("ton",(b.ton||0)/1e9):money("stars",b.stars||0))+(k.is_owner?" · چک مالک رایگان است":" · مبلغ کل هنگام ساخت بلوکه می‌شود")+'</small>'+
+sheet(I("gift")+"ساخت چک",'<div class="chips" style="margin:8px 0">'+["ton","stars","usd"].map(c=>'<button class="chip '+(cur===c?"on":"")+'" data-a="ckcur" data-v="'+c+'">'+(c==="ton"?curI("ton")+"گرام":c==="stars"?curI("star")+"استارز":usdCoin()+" دلار")+'</button>').join("")+'</div>'+
+'<small class="muted">موجودی آزاد: '+(cur==="ton"?money("ton",(b.ton||0)/1e9):cur==="usd"?money("usd",b.usd||0):money("stars",b.stars||0))+(k.is_owner?" · چک مالک رایگان است":" · مبلغ کل هنگام ساخت بلوکه می‌شود")+'</small>'+
 '<div class="field"><label>تعداد نفرات</label><input id="f_n" type="number" inputmode="numeric" value="'+esc(d.n||"")+'" placeholder="100"></div>'+
-'<div class="field"><label>جایزهٔ فعال‌سازی (هر نفر)</label><input id="f_act" type="number" inputmode="decimal" value="'+esc(d.act||"")+'" placeholder="'+(cur==="ton"?"0.01":"1")+'"></div>'+
-'<div class="field"><label>جایزهٔ دعوت (به دعوت‌کننده؛ خالی = بدون دعوت)</label><input id="f_ref" type="number" inputmode="decimal" value="'+esc(d.ref||"")+'" placeholder="'+(cur==="ton"?"0.03":"3")+'"></div>'+
+'<div class="field"><label>جایزهٔ فعال‌سازی (هر نفر)</label><input id="f_act" type="number" inputmode="decimal" value="'+esc(d.act||"")+'" placeholder="'+(cur==="ton"?"0.01":cur==="usd"?"0.1":"1")+'"></div>'+
+'<div class="field"><label>جایزهٔ دعوت (به دعوت‌کننده؛ خالی = بدون دعوت)</label><input id="f_ref" type="number" inputmode="decimal" value="'+esc(d.ref||"")+'" placeholder="'+(cur==="ton"?"0.03":cur==="usd"?"0.5":"3")+'"></div>'+
 '<div class="field"><label>کانال‌ها (هر خط یکی، تا '+fa(k.max_ch||10)+'؛ ربات باید ادمین باشد)</label><textarea id="f_chs" rows="3" dir="ltr" placeholder="@channel">'+esc(d.chs||"")+'</textarea></div>'+
 '<div class="field"><label>عنوان (اختیاری)</label><input id="f_ttl" maxlength="60" value="'+esc(d.ttl||"")+'"></div>'+
 chk("f_cap","کپچا ریاضی",d.cap)+chk("f_phone","تأیید شماره",d.phone)+chk("f_dev","یک‌بار برای هر دستگاه",d.dev)+chk("f_ipc","کپچای IP (یک شبکه = یک حساب)",d.ipc)+chk("f_pub","نمایش در فهرست عمومی",d.pub!==false)+

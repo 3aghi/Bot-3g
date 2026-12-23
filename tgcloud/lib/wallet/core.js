@@ -8,7 +8,7 @@ export const NANO = 1_000_000_000;
 export const CURS = ['ton', 'stars'];
 export const CUR_OK = ['ton', 'stars', 'usd']; // usd = میکرو‌دلار (۱$ = ۱٬۰۰۰٬۰۰۰)؛ فقط در دفتر لات‌ها
 export const ICON = { ton: '💎', stars: '⭐', usd: '$' };
-export const NAME = { ton: 'تون', stars: 'استارز', usd: 'دلار' };
+export const NAME = { ton: 'گرام', stars: 'استارز', usd: 'دلار' };
 export const SOURCE_LABEL = {
   deposit: 'شارژ مستقیم', referral: 'پاداش زیرمجموعه', transfer_in: 'انتقال از کاربر', refund: 'بازگشت وجه',
   admin: 'شارژ مدیر', restore: 'بازگشت برداشت ردشده', duel: 'برد دوئل بمب', game: 'برد بازی', wheel: 'جایزهٔ چرخش', stake_profit: 'سود استیک', check: 'جایزهٔ چک'
@@ -171,7 +171,7 @@ export async function setTierPlans(kind, tier, items) {
     seen.add(d);
     const row = { d };
     for (const cur of CURS) row[cur] = normPrice(cur, (it || {})[cur] ?? '');
-    if (row.ton === '0' && row.stars === '0') throw new Error(`برای ${d} روز حداقل یک قیمت (تون یا استارز) بگذار`);
+    if (row.ton === '0' && row.stars === '0') throw new Error(`برای ${d} روز حداقل یک قیمت (گرام یا استارز) بگذار`);
     out.push(row);
   }
   out.sort((a, b) => a.d - b.d);
@@ -387,13 +387,7 @@ export async function depositUsd(uid, cur, amt, refId, memo = '', fetcher) {
     const hold = hd ? epoch() + hd * 86400 : 0;
     const note = `${cur === 'usd' ? '' : human(cur, amt) + ' @ $' + price}`;
     await credit(t, uid, 'usd', micro, 'deposit', 0, note, refId, 'deposit', hold);
-    let bonus = null;
-    const u = await get('SELECT ref_by FROM mk_users WHERE user_id=:u', { u: uid });
-    const p = await pct('ref_pct');
-    if (u && u.ref_by && p > 0) {
-      const b = feeOf(micro, p);
-      if (b > 0) { await credit(t, u.ref_by, 'usd', b, 'referral', uid, `شارژ ${fmt('usd', micro)} توسط او`, refId, 'referral', hold); bonus = [Number(u.ref_by), b]; }
-    }
+    const bonus = null; // تصمیم مالک: واریز دلاری پاداش زیرمجموعه ندارد (فقط گرام و استارز)
     return { bonus, usd: micro, rate: price };
   }, `deposit_usd ${uid} ${cur} ${amt} ${refId}`);
 }
@@ -514,7 +508,7 @@ export async function requestWithdraw(uid, cur, amt, address = '') {
   uid = toInt(uid); amt = toInt(amt);
   const mn = toUnits(cur, await setting(`min_wd_${cur}`, '0')) || 0;
   if (amt < Math.max(mn, 1)) return [false, `حداقل برداشت ${human(cur, Math.max(mn, 1))} است.`, 0];
-  if (cur === 'ton' && !address) return [false, 'اول آدرس کیف پول TON خودتان را ثبت کنید.', 0];
+  if (cur === 'ton' && !address) return [false, 'اول آدرس کیف پول GRAM خودتان را ثبت کنید.', 0];
   const fee = feeOf(amt, await pct(`wd_fee_${cur}`));
   const net = amt - fee;
   if (net <= 0) return [false, 'مبلغ بعد از کمیسیون صفر می‌شود.', 0];

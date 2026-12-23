@@ -188,5 +188,5 @@ const dg = await TP.diagnose(); globalThis.URLSearchParams = U0; setFetch(async 
 assert.ok(!/URLSearchParams/.test(dg) && /✅ toncenter-v2/.test(dg), dg); assert.match(seenUrl, /^https:\/\//);
 const dg0 = dg; assert.match(dg0, /آدرس دریافت/); assert.match(dg0, /قصد شارژ ثبت‌شده/);
 assert.equal(await OG.gateCallback({ ...ocq('td:run') }), true);
-assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === OWNER && /تشخیص شارژ تون/.test(c.p.text)));
+assert.ok(calls.some(c => c.m === 'sendMessage' && c.p.chat_id === OWNER && /تشخیص شارژ گرام/.test(c.p.text)));
 console.log('test_checks OK');

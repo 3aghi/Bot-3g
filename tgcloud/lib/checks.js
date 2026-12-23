@@ -34,7 +34,7 @@ async function ensure() {
 }
 
 const parseCh = s => { try { const a = JSON.parse(s || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
-/** ردیف DB ← شیء قابل‌نمایش (واحدهای کاربر: تون اعشاری / استارز صحیح). */
+/** ردیف DB ← شیء قابل‌نمایش (واحدهای کاربر: گرام اعشاری / استارز صحیح / دلار میکرو). */
 export function view(r, uid = 0) {
   const cv = x => (r.cur === 'ton' ? Number(x) / W.NANO : Number(x));
   return { id: Number(r.id), cur: r.cur, n: Number(r.n), used: Number(r.used), left: Math.max(0, Number(r.n) - Number(r.used)), act: cv(r.act), ref: cv(r.ref), free: !!r.free,
@@ -65,7 +65,7 @@ async function resolveChannels(list) {
 /** d: { cur, n, act, ref, channels[], cap, phone, dev, pub, title } با مقادیر «واحد کاربر». */
 export async function createCheck(uid, d) {
   await ensure(); uid = Number(uid);
-  const cur = d.cur; if (!W.CURS.includes(cur)) bad('ارز نامعتبر است.');
+  const cur = d.cur; if (!W.CUR_OK.includes(cur)) bad('ارز نامعتبر است.') /* دلار فقط برای چک باز است */;
   if (!isOwnerId(uid) && (await W.setting('ck:on', '1')) !== '1') bad('ساخت چک فعلاً توسط مدیریت غیرفعال است.');
   const maxN = await nLimit(), n = Math.trunc(Number(d.n)); if (!(n >= 1 && n <= maxN)) bad(`تعداد نفرات باید بین ۱ تا ${maxN} باشد.`);
   const toU = (x, what) => { const v = (x === '' || x == null) ? 0 : W.toUnits(cur, x); if (v === null) bad(`${what} نامعتبر است.${cur === 'stars' ? ' (استارز باید عدد صحیح باشد)' : ''}`); return v; };
@@ -213,7 +213,7 @@ export async function claim(uid, id, { ref = 0, a = null } = {}) {
   await flagClear(r.id, uid);
   return { ok: true, check: view({ ...r, used: slot.used }, uid), paid: { act: Number(r.act), ref: Number(r.ref), refUser }, creator: Number(r.creator) };
 }
-export const fmtMoney = (cur, v) => (cur === 'ton' ? `${Number(v).toFixed(3).replace(/\.?0+$/, '')} 💎` : `${v} ⭐`);
+export const fmtMoney = (cur, v) => (cur === 'usd' ? W.fmt('usd', Number(v)) : cur === 'ton' ? `${Number(v).toFixed(3).replace(/\.?0+$/, '')} 💎` : `${v} ⭐`);
 /** فقط اعتبارسنجی کانال‌ها (برای پیوی، قبل از ذخیرهٔ پیش‌نویس). */
 export const checkChannels = list => resolveChannels(list);
 
@@ -237,6 +237,8 @@ const parseStart = t => { const m = /^\/start(?:@\w+)?\s+c([a-z0-9]{10})$/.exec(
 // پارامتر در query می‌گذاریم، چون تلگرام hash آدرس را با داده‌های خودش جایگزین می‌کند.
 const miniUrl = id => (MINI_APP_URL ? String(MINI_APP_URL).split('#')[0] + (String(MINI_APP_URL).includes('?') ? '&' : '?') + 'ck=' + id : '');
 const REAL = '💡 این پول واقعی است؛ حتی اگر رایگان به دست آمده باشد ارزش واقعی دارد. برای برداشت به مینی‌اپ برو.';
+const REAL_USD = '💡 این موجودی دلاری برای خرید محصولات دلاری است؛ قابل برداشت یا تبدیل نیست.';
+const realNote = cur => (cur === 'usd' ? REAL_USD : REAL);
 
 function condLine(c) {
   const p = [];
@@ -286,8 +288,8 @@ async function claimCard(uid, id, { a = null, q = null, chat = null } = {}) {
   if (r.ok) {
     const c = r.check, cv = x => (c.cur === 'ton' ? x / W.NANO : x);
     await ans(`🎉 ${money(c.cur, cv(r.paid.act))} به کیف پولت اضافه شد`);
-    if (r.paid.refUser && r.paid.ref > 0) { try { await html(r.paid.refUser, `🎁 <b>جایزهٔ دعوت چک</b>\nیک نفر با لینک تو چک را فعال کرد؛ <b>${money(c.cur, cv(r.paid.ref))}</b> به کیف پولت اضافه شد.\n<blockquote>${REAL}</blockquote>`); } catch { /* بلاک */ } }
-    return out(`🎉 <b>چک فعال شد</b>\n${r.paid.act ? `${money(c.cur, cv(r.paid.act))} به کیف پولت اضافه شد.` : ''}\n<blockquote>${REAL}</blockquote>`, kb([[B('🔗 لینک دعوت من (جایزهٔ دعوت)', `ck:l:${c.id}`)], [B('⬅️ چک‌ها', 'ck:menu')]]));
+    if (r.paid.refUser && r.paid.ref > 0) { try { await html(r.paid.refUser, `🎁 <b>جایزهٔ دعوت چک</b>\nیک نفر با لینک تو چک را فعال کرد؛ <b>${money(c.cur, cv(r.paid.ref))}</b> به کیف پولت اضافه شد.\n<blockquote>${realNote(c.cur)}</blockquote>`); } catch { /* بلاک */ } }
+    return out(`🎉 <b>چک فعال شد</b>\n${r.paid.act ? `${money(c.cur, cv(r.paid.act))} به کیف پولت اضافه شد.` : ''}\n<blockquote>${realNote(c.cur)}</blockquote>`, kb([[B('🔗 لینک دعوت من (جایزهٔ دعوت)', `ck:l:${c.id}`)], [B('⬅️ چک‌ها', 'ck:menu')]]));
   }
   await ans(r.error || '', !!r.error);
   const rows = [], lines = [`🧾 <b>فعال‌سازی چک</b>`, 'شرط‌ها به ترتیب؛ هر کدام که انجام شد ✅ می‌خورد:', '━━━━━━━━━━━━━━━━'];
@@ -311,7 +313,7 @@ async function claimCard(uid, id, { a = null, q = null, chat = null } = {}) {
 const draftText = async (d, uid) => {
   const cur = d.cur, n = d.n, A = W.toUnits(cur, d.act) || 0, R = W.toUnits(cur, d.ref) || 0, total = n * (A + R), owner = String(uid) === String(FACTORY_OWNER_ID);
   const bal = await W.balance(uid, cur), disp = x => (cur === 'ton' ? x / W.NANO : x);
-  return [`🧾 <b>چک جدید</b> (${cur === 'ton' ? 'تون' : 'استارز'})`, '━━━━━━━━━━━━━━━━', `👥 تعداد نفرات: <b>${n}</b>`, `🎁 جایزهٔ فعال‌سازی: <b>${money(cur, d.act)}</b>`, `👥 جایزهٔ دعوت: <b>${money(cur, d.ref)}</b>${Number(d.ref) ? '' : ' (بدون دعوت)'}`,
+  return [`🧾 <b>چک جدید</b> (${W.NAME[cur]})`, '━━━━━━━━━━━━━━━━', `👥 تعداد نفرات: <b>${n}</b>`, `🎁 جایزهٔ فعال‌سازی: <b>${money(cur, disp(A))}</b>`, `👥 جایزهٔ دعوت: <b>${money(cur, disp(R))}</b>${Number(d.ref) ? '' : ' (بدون دعوت)'}`,
     `📢 کانال‌ها: ${d.channels.length ? d.channels.length + ' مورد' : 'ندارد'}`, `🧮 کپچا: ${d.cap ? 'روشن' : 'خاموش'} · 📱 شماره: ${d.phone ? 'روشن' : 'خاموش'} · 📟 دستگاه: ${d.dev ? 'روشن' : 'خاموش'} · 🌐 IP: ${d.ipc ? 'روشن' : 'خاموش'} · 👁 نمایش عمومی: ${d.pub ? 'بله' : 'خیر'}`,
     '', owner ? '💰 چک مالک رایگان است (از موجودی کم نمی‌شود).' : `💰 مبلغ بلوکه‌شده: <b>${money(cur, disp(total))}</b> (موجودی آزاد: ${money(cur, disp(bal))})`,
     'اگر کسی دعوت نشده باشد سهم دعوت به خودت برمی‌گردد؛ با لغو چک باقی‌مانده هم برمی‌گردد.'].join('\n');
@@ -335,8 +337,8 @@ export async function ckCallback(q) {
       case 'l': { try { const link = await refLink(Number(p[2]), uid); await ans(); await html(uid, `🔗 <b>لینک دعوت تو برای چک</b>\nهر کسی با این لینک چک را فعال کند، جایزهٔ دعوت به تو می‌رسد (این لینک فقط مخصوص همین چک است):\n${link}`); } catch (e) { if (!(e instanceof CkErr)) throw e; await ans(e.message, true); } return true; }
       case 'x': await ans(); await show(q, `🗑 چک لغو شود؟ باقی‌ماندهٔ پول به کیف پولت برمی‌گردد.`, kb([[B('✅ بله، لغو', `ck:xy:${p[2]}`, 'danger'), B('نه', `ck:v:${p[2]}`)]])); return true;
       case 'xy': { try { const r = await cancelCheck(uid, Number(p[2])); await ans('لغو شد'); await show(q, `🗑 چک لغو شد.${r.free ? '' : '\nبرگشت به کیف پول: ' + money(r.cur, r.cur === 'ton' ? r.back / W.NANO : r.back)}`, kb([[B('⬅️ چک‌ها', 'ck:menu')]])); } catch (e) { if (!(e instanceof CkErr)) throw e; await ans(e.message, true); } return true; }
-      case 'new': await ans(); await show(q, '🧾 <b>ساخت چک</b>\nپول چک از کیف پول تو بلوکه می‌شود. ارز را انتخاب کن:', kb([[B('💎 تون', 'ck:nc:ton'), B('⭐ استارز', 'ck:nc:stars')], [B('⬅️ چک‌ها', 'ck:menu')]])); return true;
-      case 'nc': { const cur = p[2] === 'stars' ? 'stars' : 'ton'; await setState(uid, 'ck_nums', { cur }, 1800); await ans(); await show(q, `🧾 سه عدد را در یک پیام بفرست (با فاصله):\n<b>تعداد نفرات ⎵ جایزهٔ فعال‌سازی ⎵ جایزهٔ دعوت</b>\n\nمثال: <code>${cur === 'ton' ? '100 0.01 0.03' : '100 1 3'}</code>\nجایزهٔ دعوت را ۰ بگذار تا فقط فعال‌سازی داشته باشد.`, kb([[B('❌ انصراف', 'ck:menu')]])); return true; }
+      case 'new': await ans(); await show(q, '🧾 <b>ساخت چک</b>\nپول چک از کیف پول تو بلوکه می‌شود. ارز را انتخاب کن:', kb([[B('💎 گرام', 'ck:nc:ton'), B('⭐ استارز', 'ck:nc:stars'), B('💵 دلار', 'ck:nc:usd')], [B('⬅️ چک‌ها', 'ck:menu')]])); return true;
+      case 'nc': { const cur = W.CUR_OK.includes(p[2]) ? p[2] : 'ton'; await setState(uid, 'ck_nums', { cur }, 1800); await ans(); await show(q, `🧾 سه عدد را در یک پیام بفرست (با فاصله):\n<b>تعداد نفرات ⎵ جایزهٔ فعال‌سازی ⎵ جایزهٔ دعوت</b>\n\nمثال: <code>${cur === 'ton' ? '100 0.01 0.03' : cur === 'usd' ? '100 0.1 0.5' : '100 1 3'}</code>\nجایزهٔ دعوت را ۰ بگذار تا فقط فعال‌سازی داشته باشد.`, kb([[B('❌ انصراف', 'ck:menu')]])); return true; }
       case 't': { const d = await loadDraft(uid); if (!d) { await ans('زمان ساخت تمام شد؛ دوباره شروع کن.', true); return true; } d[p[2]] = !d[p[2]]; await ans(); await showDraft(q, uid, d); return true; }
       case 'ch': { const d = await loadDraft(uid); if (!d) { await ans('زمان ساخت تمام شد.', true); return true; } await setState(uid, 'ck_chan', d, 1800); await ans(); await show(q, `📢 کانال‌ها را بفرست (هر کدام در یک خط، حداکثر ${MAX_CH}): @نام یا لینک t.me\nربات باید در همهٔ آن‌ها <b>ادمین</b> باشد.`, kb([[B('⬅️ بازگشت', 'ck:back')]])); return true; }
       case 'chx': { const d = await loadDraft(uid); if (!d) { await ans('زمان ساخت تمام شد.', true); return true; } d.channels = []; await ans('پاک شد'); await showDraft(q, uid, d); return true; }
@@ -383,7 +385,7 @@ export async function ckMessage(message) {
   if (s.state === 'ck_nums') {
     const cur = s.data.cur, parts = text.split(/\s+/);
     const n = W.toUnits('stars', parts[0]), act = W.toUnits(cur, parts[1]), ref = W.toUnits(cur, parts[2] ?? '0');
-    if (parts.length < 2 || !n || n > MAX_N || act === null || ref === null || act + ref <= 0) { await html(chat, `❗️ فرمت درست نیست. مثال: <code>${cur === 'ton' ? '100 0.01 0.03' : '100 1 3'}</code>\n(تعداد حداکثر ${MAX_N}؛ جایزهٔ فعال‌سازی و دعوت نباید هر دو صفر باشند.)`); return true; }
+    if (parts.length < 2 || !n || n > MAX_N || act === null || ref === null || act + ref <= 0) { await html(chat, `❗️ فرمت درست نیست. مثال: <code>${cur === 'ton' ? '100 0.01 0.03' : cur === 'usd' ? '100 0.1 0.5' : '100 1 3'}</code>\n(تعداد حداکثر ${MAX_N}؛ جایزهٔ فعال‌سازی و دعوت نباید هر دو صفر باشند.)`); return true; }
     const d = { cur, n, act: parts[1], ref: parts[2] ?? '0', cap: false, phone: false, dev: false, ipc: false, pub: true, channels: [] };
     await setState(from.id, 'ck_draft', d, 1800); await html(chat, await draftText(d, from.id), draftKb(d)); return true;
   }

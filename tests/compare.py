@@ -1,5 +1,10 @@
-import json, sys
-a = json.load(open(sys.argv[1])); b = json.load(open(sys.argv[2]))
+import json, re, sys
+# تغییر نام TON به GRAM فقط نمایشی است؛ متن‌های پایتونِ مرجع را هم‌نام می‌کنیم
+def gram(path):
+    t = open(path).read()
+    t = re.sub(r'(?<![\u0621-\u06ff\u200c])تون(?![\u0621-\u064a\u066e-\u06d3\u200c])', 'گرام', t)
+    return json.loads(re.sub(r'(?<![A-Za-z_])TON(?![A-Za-z_-])', 'GRAM', t))
+a = gram(sys.argv[1]); b = gram(sys.argv[2])
 bad = 0
 ops = json.load(open(sys.argv[3]))
 for i, (x, y) in enumerate(zip(a["results"], b["results"])):

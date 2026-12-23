@@ -158,6 +158,6 @@ async function tonDiagCallback(query) {
   await api.answerCallbackQuery({ callback_query_id: query.id, text: 'در حال بررسی…' });
   let t; try { t = await diagnose(); } catch (e) { t = '❌ خطا در تشخیص: ' + hesc(e?.message || e); }
   let n = null; try { n = await pollIfDue(0); } catch { /* */ }
-  await html(query.message.chat.id, `🔍 <b>تشخیص شارژ تون</b>\n${LINE}\n${t}\n${LINE}\nبررسی همین لحظه: ${n === null ? 'انجام نشد' : n + ' واریز جدید ثبت شد'}`, kb([[b('🔄 دوباره بررسی', 'td:run', 'success')], [b('⬅️ پنل مالک', 'owner')]]));
+  await html(query.message.chat.id, `🔍 <b>تشخیص شارژ گرام</b>\n${LINE}\n${t}\n${LINE}\nبررسی همین لحظه: ${n === null ? 'انجام نشد' : n + ' واریز جدید ثبت شد'}`, kb([[b('🔄 دوباره بررسی', 'td:run', 'success')], [b('⬅️ پنل مالک', 'owner')]]));
   return true;
 }

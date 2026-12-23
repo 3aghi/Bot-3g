@@ -221,7 +221,7 @@ export async function renewView(uid, id) {
   const rows = [];
   for (const o of opts) for (const c of W.CURS) if (o[c]) rows.push([b(`${o.days} روز — ${W.human(c, o[c])}`, `bt:renok:${row.id}:${o.days}-${c}`, 'success')]);
   rows.push([b('{back} بازگشت', `bt:view:${row.id}`)]);
-  return [`{coin} تمدید @${lit(row.botUsername)}\n${LINE}\nموجودی: TON ${W.human('ton', bal.ton)} · Stars ${W.human('stars', bal.stars)}\n${opts.length ? 'مدت و ارز را انتخاب کن:' : 'این ربات پلن تمدید ندارد.'}`, kb(rows)];
+  return [`{coin} تمدید @${lit(row.botUsername)}\n${LINE}\nموجودی: GRAM ${W.human('ton', bal.ton)} · Stars ${W.human('stars', bal.stars)}\n${opts.length ? 'مدت و ارز را انتخاب کن:' : 'این ربات پلن تمدید ندارد.'}`, kb(rows)];
 }
 
 export async function upgradeView(uid, id) {
@@ -229,5 +229,5 @@ export async function upgradeView(uid, id) {
   const rows = [];
   for (const o of opts) for (const c of W.CURS) if (o[c]) rows.push([b(`${F.TIER_NAME[o.tier] || o.tier}${o.days ? ' · ' + o.days + ' روز' : ''} — ${W.human(c, o[c])}`, `bt:upok:${row.id}:${o.tier}-${o.days}-${c}`, 'success')]);
   rows.push([b('{back} بازگشت', `bt:view:${row.id}`)]);
-  return [`{diamond} ارتقای سطح @${lit(row.botUsername)}\n${LINE}\nسطح فعلی: ${F.tierLabel(row.kind, F.tierOf(row))}\nموجودی: TON ${W.human('ton', bal.ton)} · Stars ${W.human('stars', bal.stars)}\n${opts.length ? 'گزینه را انتخاب کن:' : 'قیمت ارتقا هنوز توسط مالک تعیین نشده.'}`, kb(rows)];
+  return [`{diamond} ارتقای سطح @${lit(row.botUsername)}\n${LINE}\nسطح فعلی: ${F.tierLabel(row.kind, F.tierOf(row))}\nموجودی: GRAM ${W.human('ton', bal.ton)} · Stars ${W.human('stars', bal.stars)}\n${opts.length ? 'گزینه را انتخاب کن:' : 'قیمت ارتقا هنوز توسط مالک تعیین نشده.'}`, kb(rows)];
 }

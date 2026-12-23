@@ -46,13 +46,20 @@ mt.push({ ref: '7', uniq: true, slug: 'New-3', base: 'New', number: 3, transfer:
 assert.equal(await G.syncVault(), 1); assert.equal((await get("SELECT owner_uid FROM mk_gifts WHERE owned_id='mt:7'")).owner_uid, 12);
 // برداشت
 await W.wideCredit(11, 'stars', 100, 'test', '', 'test');
-await G.withdraw(11, rows[0].id, 'stars', 'ali'); const tr = ops.find(x => x[0] === 'transfer')[1];
-assert.equal(tr.slug, 'Plush-1'); assert.equal(tr.username, 'ali'); assert.equal(tr.max, 25); assert.equal((await W.balances(11)).stars, 75);
-// خطای قطعی ← گیفت و هزینه برمی‌گردد؛ قطعی شبکه ← معلق (بدون بازپرداخت فوری)
+const req = async () => (await G.listReqs()).reqs;
+await G.withdraw(11, rows[0].id, 'stars', 'ali'); assert.equal((await W.balances(11)).stars, 75);
+assert.ok(!ops.some(x => x[0] === 'transfer'), 'server never moves gifts');
+let q = (await req())[0]; assert.equal(q.username, 'ali');
+await assert.rejects(() => G.decideReq(q.id, true), /هنوز در اکانت/);
+mt = mt.filter(x => x.ref !== '5'); await assert.rejects(() => G.decideReq(q.id, false), /دیگر در اکانت نیست/);
+await G.decideReq(q.id, true); assert.equal((await get('SELECT status FROM mk_gifts WHERE id=:i', { i: rows[0].id })).status, 'withdrawn');
+await assert.rejects(() => G.decideReq(q.id, true), /باز نیست/);
 await W.wideCredit(12, 'stars', 100, 'test', '', 'test'); const g7 = (await get("SELECT id FROM mk_gifts WHERE owned_id='mt:7'")).id;
-transferErr = 'RECIPIENT_UNKNOWN'; await assert.rejects(() => G.withdraw(12, g7), /یوزرنیم/); assert.equal((await W.balances(12)).stars, 100);
-transferErr = ''; netDown = true; await assert.rejects(() => G.withdraw(12, g7), /مشخص نیست/); assert.equal((await W.balances(12)).stars, 75);
+await assert.rejects(() => G.withdraw(12, g7), /یوزرنیم/);
+await G.withdraw(12, g7, 'stars', 'bob'); netDown = true; await G.giftTick(); // تیک خودکار چیزی را تعیین تکلیف نمی‌کند
 assert.equal((await get('SELECT status FROM mk_gifts WHERE id=:i', { i: g7 })).status, 'out'); netDown = false;
+q = (await req())[0]; await G.decideReq(q.id, false); assert.equal((await W.balances(12)).stars, 100, 'refunded');
+assert.equal((await get('SELECT status FROM mk_gifts WHERE id=:i', { i: g7 })).status, 'held');
 // برگشت به Business: همان گیفت دوباره ثبت نمی‌شود و صاحبش می‌ماند
 biz = [{ type: 'unique', owned_gift_id: 'biz3', gift: { name: 'New-3', base_name: 'New', number: 3 } }];
 await admin({ action: 'set_mode', mode: 'business' });

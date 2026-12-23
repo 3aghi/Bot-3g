@@ -83,7 +83,7 @@ assert.equal((await W.balances(C)).stars,90);assert.equal((await W.balances(OWNE
 
 // Without enough owner TON, no virtual opponent is created and the user's queued stake remains refundable.
 await W.setSetting('duel_price_ton','0.1');await W.adminAdjust(D,'ton',W.NANO);
-const q=await P.join(D,'No TON owner','duel','ton');const meta=JSON.parse(await W.setting('pvp_q_'+D,'{}'));meta.botAt=epoch()-1;await W.setSetting('pvp_q_'+D,JSON.stringify(meta));
+const q=await P.join(D,'No GRAM owner','duel','ton');const meta=JSON.parse(await W.setting('pvp_q_'+D,'{}'));meta.botAt=epoch()-1;await W.setSetting('pvp_q_'+D,JSON.stringify(meta));
 const queued=await P.state(D,'duel');assert.equal(queued.me.status,'queued');assert.equal((await W.balances(OWNER)).ton,0);
 await P.cancel(D);assert.equal((await W.balances(D)).ton,W.NANO);
 

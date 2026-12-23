@@ -14,16 +14,16 @@ export const PRIZES = [
   { id: 'teddy', emoji: '🧸', label: 'گیفت تدی', pct: 1, real: true },
   { id: 'self1d', emoji: '🤖', label: 'یک روز سلف پرو مکس', pct: 5, real: true },
   { id: 'stars', emoji: '⭐', label: '۰٫۰۰۰۵ استارز', pct: 14, real: true },
-  { id: 'ton', emoji: '💎', label: '۰٫۰۰۰۳ تون', pct: 15, real: true },
-  { id: 'coupon', emoji: '🎟', label: 'کد تخفیف ساخت ربات ۰٫۵ تون', pct: 5, real: true },
+  { id: 'ton', emoji: '💎', label: '۰٫۰۰۰۳ گرام', pct: 15, real: true },
+  { id: 'coupon', emoji: '🎟', label: 'کد تخفیف ساخت ربات ۰٫۵ گرام', pct: 5, real: true },
   { id: 'nft', emoji: '🖼', label: 'گیفت NFT', pct: 0, real: false },
   { id: 'diamond', emoji: '💠', label: 'گیفت الماس', pct: 0, real: false },
   { id: 'prem', emoji: '👑', label: 'پرمیوم ۱۲ ماهه', pct: 0, real: false },
   { id: 'empty', emoji: '💨', label: 'پوچ', pct: 50, real: true },
   { id: 'again', emoji: '🔁', label: 'چرخش دوباره', pct: 10, real: true }
 ];
-const TON_WIN = 300000;         // ۰٫۰۰۰۳ تون به نانو
-const COUPON_NANO = 500000000;  // ۰٫۵ تون
+const TON_WIN = 300000;         // ۰٫۰۰۰۳ گرام به نانو
+const COUPON_NANO = 500000000;  // ۰٫۵ گرام
 const STAR_MICRO = 5;           // ۰٫۰۰۰۵ استارز = ۵ واحد از ۱۰۰۰۰ در هر استارز
 const STAR_FULL = 10000;
 const SELF_BOT_TIER = 'promax';
@@ -98,7 +98,7 @@ export async function wheelShared(ctx) {
 async function grant(uid, p) {
   const at = nowIso();
   const add = (kind, label, status, code = '', meta = 0) => run('INSERT INTO mk_wheel_items(user_id,kind,label,status,code,meta,created_at) VALUES(:u,:k,:l,:s,:c,:m,:at)', { u: uid, k: kind, l: label, s: status, c: code, m: meta, at });
-  if (p.id === 'ton') { await W.wideCredit(uid, 'ton', TON_WIN, 'wheel', 'جایزهٔ چرخش روزانه', 'wheel_win'); return { note: '۰٫۰۰۰۳ تون به کیف پولت اضافه شد.' }; }
+  if (p.id === 'ton') { await W.wideCredit(uid, 'ton', TON_WIN, 'wheel', 'جایزهٔ چرخش روزانه', 'wheel_win'); return { note: '۰٫۰۰۰۳ گرام به کیف پولت اضافه شد.' }; }
   if (p.id === 'stars') {
     const [r] = await ret('UPDATE mk_wheel_state SET star_micro=star_micro+:m WHERE user_id=:u RETURNING star_micro', { m: STAR_MICRO, u: uid });
     const whole = Math.floor(Number(r.star_micro) / STAR_FULL);
@@ -113,7 +113,7 @@ async function grant(uid, p) {
   if (p.id === 'coupon') {
     const code = 'WHL-' + randomChars('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 8);
     await add('coupon', p.label, 'ready', code, COUPON_NANO);
-    return { note: 'کد تخفیف در پروفایلت ذخیره شد و ۲۴ ساعت اعتبار دارد؛ موقع ساخت ربات واردش کن (فقط با پرداخت تون).', code };
+    return { note: 'کد تخفیف در پروفایلت ذخیره شد و ۲۴ ساعت اعتبار دارد؛ موقع ساخت ربات واردش کن (فقط با پرداخت گرام).', code };
   }
   if (p.id === 'self1d') { await add('self1d', p.label, 'ready'); return { note: 'در پروفایلت ذخیره شد؛ از آنجا «فعال‌سازی» را بزن.' }; }
   if (p.id === 'teddy') {
@@ -215,7 +215,7 @@ export async function wheelShareMsg(ctx) {
     const r = await api.savePreparedInlineMessage({
       user_id: uid, allow_user_chats: true, allow_bot_chats: false, allow_group_chats: true, allow_channel_chats: true,
       result: { type: 'photo', id: 'w' + uid, photo_url: photo, thumbnail_url: photo, photo_width: 1280, photo_height: 720, title: 'چرخ شانس',
-        caption: '🎡 چرخ شانس ساقی\nهر ۲۴ ساعت یک بار بچرخان و تون، استارز، کد تخفیف و سلف ببر!',
+        caption: '🎡 چرخ شانس ساقی\nهر ۲۴ ساعت یک بار بچرخان و گرام، استارز، کد تخفیف و سلف ببر!',
         reply_markup: { inline_keyboard: [[{ text: '🎡 ورود و چرخش', url: link }]] } }
     });
     id = String(r?.id || '');

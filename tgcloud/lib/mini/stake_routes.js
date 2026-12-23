@@ -7,7 +7,7 @@ import { guard, ownerOnly, err, audit, tell, OWNER } from './guard.js';
 import { notice } from '../notices.js';
 
 export const PLANS = [{ days: 30, label: 'یک‌ماهه' }, { days: 90, label: 'سه‌ماهه' }, { days: 180, label: 'شش‌ماهه' }, { days: 365, label: 'دوازده‌ماهه' }];
-const FLOOR_MIN = 10, MAX_PCT = 1000, MAX_ACTIVE = 50, MIN_CLAIM = 1_000_000; // ۰٫۰۰۱ تون
+const FLOOR_MIN = 10, MAX_PCT = 1000, MAX_ACTIVE = 50, MIN_CLAIM = 1_000_000; // ۰٫۰۰۱ گرام
 const DEFAULT_TEXT = 'تون‌هایی که استیک می‌کنی برای کمک به مردم، توسعهٔ فناوری‌های ربات، کمک به کارخانهٔ ربات‌سازی و تیم آن خرج می‌شود. تیم با این پول کار می‌کند، دوباره آن را درمی‌آورد و پول با سود خودکار به حساب تو واریز می‌شود.';
 
 const bpOf = async days => { const n = Math.round(Number(await W.setting(`stake_pct_${days}`, '0')) * 100); return Number.isFinite(n) && n > 0 ? Math.min(n, MAX_PCT * 100) : 0; };
@@ -34,7 +34,7 @@ async function warnOwner() {
     const claim = await ret('INSERT OR IGNORE INTO mk_settings(key,value) VALUES(:k,:v) RETURNING key', { k: `stake_warn_${s.id}`, v: String(now) });
     if (!claim.length) continue;
     const left = Math.max(0, Math.ceil((s.ends_at - now) / 86400));
-    const msg = `استیک کاربر ${s.user_id}: ${left ? left + ' روز دیگر' : 'همین حالا'} تمام می‌شود. اصل ${W.human('ton', s.principal)} + سود باقی‌مانده ${W.human('ton', W.stakeTotal(s) - s.claimed)} = ${W.human('ton', s.principal + W.stakeTotal(s) - s.claimed)}؛ این مقدار تون را در ولت آماده کن.`;
+    const msg = `استیک کاربر ${s.user_id}: ${left ? left + ' روز دیگر' : 'همین حالا'} تمام می‌شود. اصل ${W.human('ton', s.principal)} + سود باقی‌مانده ${W.human('ton', W.stakeTotal(s) - s.claimed)} = ${W.human('ton', s.principal + W.stakeTotal(s) - s.claimed)}؛ این مقدار گرام را در ولت آماده کن.`;
     await notice('warn', 'استیک', msg);
     await tell(OWNER, '⏰ ' + msg);
   }
@@ -65,12 +65,12 @@ export async function stakeOpen(ctx, _q, b) {
   const days = Number(b.days); if (!PLANS.some(p => p.days === days)) err('مدت نامعتبر است.');
   const bp = await bpOf(days); if (!bp) err('این مدت فعلاً فعال نیست.');
   if (Math.round(Number(b.pct) * 100) !== bp) err('درصد این پلن تغییر کرده؛ صفحه را تازه کن و دوباره تأیید کن.');
-  const amt = W.toUnits('ton', b.amount); if (!amt || !Number.isSafeInteger(amt)) err('مقدار تون را درست وارد کن.');
-  const min = await minTon(); if (amt < min * W.NANO) err(`حداقل استیک ${min} تون است.`);
+  const amt = W.toUnits('ton', b.amount); if (!amt || !Number.isSafeInteger(amt)) err('مقدار گرام را درست وارد کن.');
+  const min = await minTon(); if (amt < min * W.NANO) err(`حداقل استیک ${min} گرام است.`);
   const n = await get("SELECT COUNT(*) AS n FROM mk_stakes WHERE user_id=:u AND status='active'", { u: uid });
   if (Number(n.n) >= MAX_ACTIVE) err(`حداکثر ${MAX_ACTIVE} استیک فعال هم‌زمان.`);
   const id = await W.stakeOpen(uid, amt, days, bp);
-  if (!id) err('موجودی تون کیف پول کافی نیست.');
+  if (!id) err('موجودی گرام کیف پول کافی نیست.');
   await audit(uid, 'stake_open', id, `${ton(amt)} ton ${days}d ${bp / 100}%`);
   if (uid !== OWNER) await tell(OWNER, `🔒 استیک تازه: <b>${W.human('ton', amt)}</b> · ${days} روز · ${bp / 100}٪ · کاربر <code>${uid}</code>`);
   return { ok: true, id, state: await state(uid) };
@@ -82,7 +82,7 @@ export async function stakeClaim(ctx, _q, b) {
   const rows = await all("SELECT id FROM mk_stakes WHERE user_id=:u AND status='active'" + (id ? ' AND id=:i' : '') + ' ORDER BY id', id ? { u: uid, i: id } : { u: uid });
   let profit = 0, principal = 0;
   for (const s of rows) { const r = await W.stakeCollect(uid, s.id, MIN_CLAIM); profit += r.profit; principal += r.principal; }
-  if (!profit && !principal) err(`هنوز سود قابل برداشت به ${ton(MIN_CLAIM)} تون نرسیده.`);
+  if (!profit && !principal) err(`هنوز سود قابل برداشت به ${ton(MIN_CLAIM)} گرام نرسیده.`);
   return { ok: true, profit: ton(profit), principal: ton(principal), state: await state(uid) };
 }
 
@@ -104,7 +104,7 @@ export async function stakeAdminPost(ctx, _q, b) {
     const n = num(raw); if (!(n >= 0 && n <= MAX_PCT)) err(`درصد ${p.label} باید بین ۰ تا ${MAX_PCT} باشد.`);
     writes.push([`stake_pct_${p.days}`, Math.round(n * 100) / 100]);
   }
-  if (b.min !== undefined) { const n = num(b.min); if (!(n >= FLOOR_MIN && n <= 1e6)) err(`حداقل استیک نمی‌تواند کمتر از ${FLOOR_MIN} تون باشد.`); writes.push(['stake_min', n]); }
+  if (b.min !== undefined) { const n = num(b.min); if (!(n >= FLOOR_MIN && n <= 1e6)) err(`حداقل استیک نمی‌تواند کمتر از ${FLOOR_MIN} گرام باشد.`); writes.push(['stake_min', n]); }
   if (b.about !== undefined) writes.push(['stake_text', String(b.about).trim().slice(0, 1500)]);
   if (b.on !== undefined) writes.push(['stake_on', b.on ? '1' : '0']);
   for (const [k, v] of writes) await W.setSetting(k, v);

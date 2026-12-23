@@ -49,7 +49,7 @@ ok('انتقال با کد کیف پول + خطاهای موجودی/گیرند�
 
 // برداشت تون: نیاز به آدرس، بعد ثبت + اعلان مالک با دکمه‌ها
 await W.setSetting('min_wd_ton', '1');
-await rejects(() => call(101, 'POST', '/api/mini/withdraw', { cur: 'ton', amount: '1' }), /کیف پول تون/);
+await rejects(() => call(101, 'POST', '/api/mini/withdraw', { cur: 'ton', amount: '1' }), /کیف پول گرام/);
 await rejects(() => call(101, 'POST', '/api/mini/wallet/address', { address: 'bad' }), /معتبر نیست/);
 const ADDR = 'UQAJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCYXe';
 await call(101, 'POST', '/api/mini/wallet/address', { address: ADDR });

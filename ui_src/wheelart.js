@@ -1,5 +1,5 @@
 /* ───── هنر چرخ شانس (SVG خالص؛ بدون وابستگی) ───── */
-const WNAME={teddy:"گیفت تدی",self1d:"سلف پرو مکس",stars:"استارز",ton:"تون",coupon:"کد تخفیف",nft:"گیفت NFT",diamond:"گیفت الماس",prem:"پرمیوم ۱۲ ماهه",empty:"پوچ",again:"چرخش دوباره"};
+const WNAME={teddy:"گیفت تدی",self1d:"سلف پرو مکس",stars:"استارز",ton:"گرام",coupon:"کد تخفیف",nft:"گیفت NFT",diamond:"گیفت الماس",prem:"پرمیوم ۱۲ ماهه",empty:"پوچ",again:"چرخش دوباره"};
 const WEMO={teddy:"🧸",self1d:"🤖",stars:"⭐",ton:"💎",coupon:"🎟",nft:"🖼",diamond:"💠",prem:"👑",empty:"💨",again:"🔁"};
 const WCL={teddy:["#ff6b8b","#c2185b"],self1d:["#7aa2ff","#3558d6"],stars:["#ffd36b","#d98a00"],ton:["#4fc3ff","#0a6fd1"],coupon:["#b48cff","#6a35d8"],nft:["#4fe3b5","#0a9a73"],diamond:["#6fc2ff","#1f6fb8"],prem:["#ffa066","#d94f12"],empty:["#7d89a8","#3b4560"],again:["#d98cff","#8a2bd1"]};
 
@@ -37,5 +37,5 @@ return '<svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" class="wba
 '<g transform="translate(20 62) scale(.68)">'+w+'</g>'+
 '<g font-family="inherit" text-anchor="middle"><text x="478" y="108" font-size="48" font-weight="900" fill="url(#gold)" stroke="#6b2d00" stroke-width="6" paint-order="stroke">چرخ شانس</text>'+
 '<path d="M340 150 h270 l-12 28 l12 28 h-270 l12 -28 z" fill="url(#rib)" stroke="#ffd36b" stroke-width="2.5"/><text x="475" y="187" font-size="19" font-weight="800" fill="#fff">هر ۲۴ ساعت یک چرخش</text>'+
-'<text x="475" y="250" font-size="17" font-weight="800" fill="#ffe28a">تون · استارز · کد تخفیف · سلف</text>'+
+'<text x="475" y="250" font-size="17" font-weight="800" fill="#ffe28a">گرام · استارز · کد تخفیف · سلف</text>'+
 '<rect x="375" y="278" width="190" height="40" rx="20" fill="#ffd24a"/><text x="470" y="305" font-size="18" font-weight="900" fill="#3a2400">همین حالا بچرخان!</text></g></svg>'}

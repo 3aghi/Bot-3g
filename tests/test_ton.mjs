@@ -112,4 +112,4 @@ ok('مسیر deposit/check مینی‌اپ کار می‌کند');
   for (const u of [22, 24, 25]) assert.equal(await W.balance(u, 'ton'), b[u]);
   ok('۵ حساب با یک کیف پول: مبلغ یکتا هر واریز را به صاحبش می‌رساند؛ مبلغ مبهم شارژ نمی‌شود');
 }
-console.log(`\n${pass} آزمون TON سبز`);
+console.log(`\n${pass} آزمون GRAM سبز`);

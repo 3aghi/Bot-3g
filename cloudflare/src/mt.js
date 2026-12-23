@@ -673,23 +673,6 @@ const OPS = {
     }
     return { items, complete: false };
   },
-  async vaultTransfer(tg, a) {
-    const stargift = { _: 'inputSavedStarGiftUser', msgId: Number(a.ref) };
-    const toId = await userPeer(tg, a.toUid, a.username);
-    const r = await tg.call({ _: 'payments.getSavedStarGift', stargift: [stargift] });
-    const x = (r.gifts || [])[0];
-    if (!x || x.gift?._ !== 'starGiftUnique' || String(x.gift.slug) !== String(a.slug)) throw new Error('GIFT_MISMATCH'); // هرگز گیفت اشتباه منتقل نشود
-    const price = num(x.transferStars);
-    if (!price) { await tg.call({ _: 'payments.transferStarGift', stargift, toId }); return { paid: 0 }; }
-    if (price > Number(a.max || 0)) throw new Error('TRANSFER_PRICE_' + price);
-    const invoice = { _: 'inputInvoiceStarGiftTransfer', stargift, toId };
-    const form = await tg.call({ _: 'payments.getPaymentForm', invoice });
-    const total = (form.invoice?.prices || []).reduce((t, p) => t + num(p.amount), 0);
-    if (total > Number(a.max || 0)) throw new Error('TRANSFER_PRICE_' + total);
-    await tg.call({ _: 'payments.sendStarsForm', formId: form.formId, invoice });
-    return { paid: total };
-  },
-  async vaultConvert(tg, a) { await tg.call({ _: 'payments.convertStarGift', stargift: { _: 'inputSavedStarGiftUser', msgId: Number(a.ref) } }); return {}; },
   // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان
   async giftScan(tg, a) {
     const max = Number(a.max) || 0;

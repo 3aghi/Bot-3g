@@ -20,7 +20,7 @@ export async function applySetting(key, raw) {
   }
   if (key === 'ton_address') {
     if (v === '-') { await W.setSetting(key, ''); return null; }
-    if (!validAddress(v)) return 'آدرس ولت معتبر نیست (آدرس تون ۴۸ نویسه‌ای یا raw).';
+    if (!validAddress(v)) return 'آدرس ولت معتبر نیست (آدرس گرام ۴۸ نویسه‌ای یا raw).';
     await W.setSetting(key, v); return null;
   }
   if (key === 'trx_address' || key === 'bsc_address') {

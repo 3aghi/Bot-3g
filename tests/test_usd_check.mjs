@@ -1,0 +1,22 @@
+// چک دلاری: بلوکه، فعال‌سازی، لغو؛ واریز دلاری پاداش زیرمجموعه ندارد
+import assert from 'node:assert/strict';
+import { rmSync, existsSync } from 'node:fs';
+const M = await import('./mock-sdk.mjs');
+const path = '/tmp/saghi-usd-check.db';
+for (const s of ['', '-wal', '-shm']) if (existsSync(path + s)) rmSync(path + s);
+M.openDb(path);
+const W = await import('../tgcloud/lib/wallet/core.js');
+const C = await import('../tgcloud/lib/checks.js');
+const f = async () => ({ price: '0.25' });
+await W.ensureUser(1); await W.ensureUser(2, 1); await W.ensureUser(3); await W.setSetting('ref_pct', '10');
+const d = await W.depositUsd(2, 'trx', 40_000_000, 'tr:a', '', f);
+assert.equal(d.bonus, null); assert.equal((await W.balances(1)).usd, 0, 'no usd referral');
+const { check, total } = await C.createCheck(2, { cur: 'usd', n: 3, act: '1', ref: '0.5' });
+assert.equal(total, 4_500_000); assert.equal((await W.balances(2)).usd, 5_500_000);
+assert.equal(C.view(check).act, 1_000_000); assert.equal(C.fmtMoney('usd', 1_000_000), '$1.00');
+const r = await C.claim(3, check.id); assert.ok(r.ok);
+let b = await W.balances(3); assert.deepEqual([b.usd, b.ton, b.stars], [1_000_000, 0, 0]);
+assert.equal((await W.balances(2)).usd, 6_000_000, 'unused invite share returns');
+await C.cancelCheck(2, check.id); assert.equal((await W.balances(2)).usd, 9_000_000);
+await assert.rejects(() => C.createCheck(3, { cur: 'usd', n: 2, act: '5' }), /موجودی/);
+console.log('usd check ok');

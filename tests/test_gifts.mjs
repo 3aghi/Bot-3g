@@ -19,9 +19,12 @@ await W.wideCredit(12, 'stars', 1000, 'test', '', 'test'); await W.wideCredit(12
 await assert.rejects(() => G.buyShop(12, 'g1', 12), /غیرفعال/); await assert.rejects(() => G.buyUnique(12, 1), /غیرفعال/);
 // فروشگاه: ۱۰۰⭐ + ۱۰٪ = ۱۱۰⭐ ؛ به تون: ۱۱۰×۰٫۰۱۳÷۵ = ۰٫۲۸۶
 await W.setSetting('gift_shop_on', '1'); assert.equal(await G.shopPrice(100), 110); assert.equal(await G.shopPriceTon(100), 286_000_000);
-await G.buyShop(12, 'g1', 777); assert.equal(await bal(12), 890); assert.ok(calls.some(c => c[0] === 'sendGift' && c[1].user_id === 777));
+const req = async () => (await G.listReqs()).reqs.at(-1);
+await G.buyShop(12, 'g1', 777); assert.equal(await bal(12), 890); assert.ok(!calls.some(c => c[0] === 'sendGift'), 'no send before owner approval');
+let q = await req(); await G.decideReq(q.id, true); assert.ok(calls.some(c => c[0] === 'sendGift' && c[1].user_id === 777));
 await G.buyShop(12, 'g1', 777, 'ton'); assert.equal(await bal(12, 'ton'), 5e9 - 286_000_000);
-failNext = 'sendGift'; await assert.rejects(() => G.buyShop(12, 'g1', 777), /پولت برگشت/); assert.equal(await bal(12), 890, 'refunded');
+q = await req(); failNext = 'sendGift'; await assert.rejects(() => G.decideReq(q.id, true), /ارسال ناموفق/); await G.decideReq(q.id, false);
+assert.equal(await bal(12, 'ton'), 5e9, 'refunded'); assert.equal(await bal(12), 890);
 await W.ensureUser(13); await assert.rejects(() => G.buyShop(13, 'g1', 13), /موجودی/);
 await W.deposit(13, 'stars', 500, 'st:lock'); await assert.rejects(() => G.buyShop(13, 'g1', 13), /قفل/, 'locked stars cannot buy gifts');
 // گیفت ورودی: کاربر شناخته ← به نام او؛ ناشناس ← فروشگاه
@@ -47,18 +50,16 @@ assert.equal(await bal(OWNER) - own0, buyer === OWNER ? -190 : 10, 'owner fee');
 await W.wideCredit(buyer, 'stars', 100, 'test', '', 'test');
 const myG = (await G.mine(buyer)).find(x => x.kind === 'unique'); await G.listGift(buyer, myG.id, 'ton', '999'); await assert.rejects(() => G.buyUnique(11, myG.id), /موجودی/); assert.equal((await G.listUnique()).length, 1);
 await G.unlistGift(buyer, myG.id);
-// برداشت: کارمزد ۲۵⭐؛ شکست ← بازگشت
-const b0 = await bal(buyer); failNext = 'transferGift'; await assert.rejects(() => G.withdraw(buyer, myG.id), /برگشت/); assert.equal(await bal(buyer), b0); assert.ok((await G.mine(buyer)).some(x => x.id === myG.id));
-const w = await G.withdraw(buyer, myG.id); assert.equal(w.fee, 25); assert.equal(await bal(buyer), b0 - 25);
-assert.ok(calls.some(c => c[0] === 'transferGift' && c[1].owned_gift_id && c[1].new_owner_chat_id === buyer));
-await assert.rejects(() => G.withdraw(buyer, myG.id), /قابل برداشت/);
-// ── امنیت: خطای مبهم انتقال (گیفت واقعاً رفته) ← نه بازپرداخت نه برگشت؛ دوباره‌خرج جلوگیری
-const { all: sq, run: sr } = await import('../tgcloud/lib/wallet/sql.js');
-const ids = async () => (await sq("SELECT id,owned_id FROM mk_gifts WHERE kind='unique' AND status='held' AND owner_uid=:u", { u: buyer }));
-await G.addGift({ unique_gift: { base_name: 'X', number: 9, name: 'x9' }, owned_gift_id: 'own-amb', transfer_star_count: 0 }, buyer, buyer);
-const amb = (await ids()).find(x => x.owned_id === 'own-amb'); const bA = await bal(buyer);
-failNext = 'transferGift'; gone.add('own-amb'); await G.withdraw(buyer, amb.id); assert.equal(await bal(buyer), bA - 25, 'fee kept when gift left');
-assert.equal((await sq('SELECT status FROM mk_gifts WHERE id=:i', { i: amb.id }))[0].status, 'withdrawn');
+// برداشت: کارمزد ۲۵⭐؛ رد ← بازگشت؛ تأیید فقط وقتی گیفت واقعاً از اکانت رفته
+const b0 = await bal(buyer); await G.withdraw(buyer, myG.id, 'stars', 'u'); assert.equal(await bal(buyer), b0 - 25);
+await G.decideReq((await req()).id, false); assert.equal(await bal(buyer), b0); assert.ok((await G.mine(buyer)).some(x => x.id === myG.id && x.status === 'held'));
+await G.withdraw(buyer, myG.id, 'stars', 'u'); await assert.rejects(() => G.withdraw(buyer, myG.id, 'stars', 'u'), /قابل برداشت/);
+q = await req(); await assert.rejects(() => G.decideReq(q.id, true), /هنوز در اکانت/);
+const { all: sq } = await import('../tgcloud/lib/wallet/sql.js');
+gone.add((await sq('SELECT owned_id FROM mk_gifts WHERE id=:i', { i: myG.id }))[0].owned_id);
+await G.decideReq(q.id, true); assert.equal((await sq('SELECT status FROM mk_gifts WHERE id=:i', { i: myG.id }))[0].status, 'withdrawn');
+assert.ok(!calls.some(c => c[0] === 'transferGift'), 'server never transfers');
+assert.equal((await G.listReqs()).income.wd_stars, 25);
 // ── گم‌شدن در اکانت ← تطبیق دوره‌ای علامت missing می‌زند و از فروش خارج می‌کند
 await G.addGift({ unique_gift: { base_name: 'Y', number: 1, name: 'y1' }, owned_gift_id: 'own-miss', transfer_star_count: 0 }, 0, 0);
 await G.addGift({ unique_gift: { base_name: 'Y', number: 2, name: 'y2' }, owned_gift_id: 'own-ok', transfer_star_count: 0 }, 0, 0);

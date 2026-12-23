@@ -57,7 +57,7 @@ export async function checkClaim(ctx, _q, d) {
     const r = await C.claim(uid, d?.id, { a: d?.a });
     if (!r.ok) return r;
     const cv = x => (r.check.cur === 'ton' ? x / W.NANO : x);
-    if (r.paid.refUser && r.paid.ref > 0) await tell(r.paid.refUser, `🎁 <b>جایزهٔ دعوت چک</b>\n${esc(u.first_name || uid)} با لینک تو چک را فعال کرد؛ <b>${C.fmtMoney(r.check.cur, cv(r.paid.ref))}</b> به کیف پولت اضافه شد.\n<blockquote>💡 این پول واقعی است؛ برای برداشت به مینی‌اپ برو.</blockquote>`);
+    if (r.paid.refUser && r.paid.ref > 0) await tell(r.paid.refUser, `🎁 <b>جایزهٔ دعوت چک</b>\n${esc(u.first_name || uid)} با لینک تو چک را فعال کرد؛ <b>${C.fmtMoney(r.check.cur, cv(r.paid.ref))}</b> به کیف پولت اضافه شد.\n<blockquote>${r.check.cur === 'usd' ? '💡 موجودی دلاری برای خرید محصولات دلاری است؛ قابل برداشت نیست.' : '💡 این پول واقعی است؛ برای برداشت به مینی‌اپ برو.'}</blockquote>`);
     return { ok: true, id: r.check.id, got: cv(r.paid.act), cur: r.check.cur, ref_paid: r.paid.refUser ? cv(r.paid.ref) : 0 };
   });
 }

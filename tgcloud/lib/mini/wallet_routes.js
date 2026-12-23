@@ -73,7 +73,7 @@ export async function chainIntent(ctx, _q, d) {
 export async function walletAddress(ctx, _q, d) {
   const { uid } = await guard(ctx, true);
   const a = String(d.address ?? '').trim();
-  if (a && !validAddress(a)) err('آدرس کیف پول تون معتبر نیست.');
+  if (a && !validAddress(a)) err('آدرس کیف پول گرام معتبر نیست.');
   await W.setWallet(uid, a);
   return { ok: true, ton_wallet: a };
 }
@@ -117,7 +117,7 @@ export async function withdraw(ctx, _q, d) {
   if (!amt) err('مبلغ نامعتبر است.');
   const usr = (await W.user(uid)) || {};
   const addr = cur === 'ton' ? (usr.ton_wallet || '') : '🎁 گیفت';
-  if (cur === 'ton' && !validAddress(addr)) err('اول کیف پول تون خودت را به مینی‌اپ وصل کن.');
+  if (cur === 'ton' && !validAddress(addr)) err('اول کیف پول گرام خودت را به مینی‌اپ وصل کن.');
   const [ok, msg, wid] = await W.requestWithdraw(uid, cur, amt, addr);
   if (!ok) err(msg);
   const w = await W.withdrawal(wid);

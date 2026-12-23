@@ -16,7 +16,7 @@ async function userView(uid) {
   const rows = [[b('🔗 لینک من', 'wd:link', 'success'), b(`💰 برداشت (${s.claimable})`, 'wd:claim', 'success')], [b('📈 سفارش ممبر گسترده', 'wd:order', 'primary')]];
   if (isOwner(uid)) rows.push([b('⚙️ مدیریت گسترده (مالک)', 'wd:own', 'danger')]);
   rows.push(back('home', '🏠 خانه'));
-  return [`🌐 گسترده — درآمد از ممبر\n${LINE}\n💎 هر ۱۰۰۰ ممبرِ ماندگار = ${await D.rate()} تون (هر مضرب ${step} هم جداگانه)\n👥 کل: ${s.total} | ماندگار: ${s.active} | پرداخت‌شده: ${s.paid}\n💰 قابل برداشت: ${s.claimable} ممبر (پس از ${await D.hold()} ساعت ماندن)\n\nلینک خودت را بگیر و پخش کن؛ هر ممبری که بیاید و بماند حساب می‌شود.`, kb(rows)];
+  return [`🌐 گسترده — درآمد از ممبر\n${LINE}\n💎 هر ۱۰۰۰ ممبرِ ماندگار = ${await D.rate()} گرام (هر مضرب ${step} هم جداگانه)\n👥 کل: ${s.total} | ماندگار: ${s.active} | پرداخت‌شده: ${s.paid}\n💰 قابل برداشت: ${s.claimable} ممبر (پس از ${await D.hold()} ساعت ماندن)\n\nلینک خودت را بگیر و پخش کن؛ هر ممبری که بیاید و بماند حساب می‌شود.`, kb(rows)];
 }
 async function orderView() {
   const rows = [], lines = [];
@@ -38,7 +38,7 @@ async function ownView() {
   for (const cur of W.CURS) rows.push(D.PACKS.map(n => b(`${W.ICON[cur]} قیمت ${n}`, `wd:o:set:wd:ord:${cur}:${n}`)));
   for (const k of paid.slice(0, 5)) rows.push([b(`↩️ لغو ${String(k.title||'').slice(0,20)} (${k.delivered}/${k.target})`, `wd:o:cancel:${k.id}`, 'danger')]);
   rows.push(back());
-  return [`🌐 مدیریت گسترده\n${LINE}\nوضعیت: ${(await D.S('wd:on')) === '1' ? '🟢 روشن' : '🔴 خاموش'}\nکانال اصلی: ${lit((await D.S('wd:title')) || '—')}\nنرخ ۱۰۰۰: ${await D.rate()} تون | مهلت: ${await D.hold()} ساعت | حداقل: ${await D.unit()}\nقیمت سفارش:\n${prices.join('\n')}\nکمپین‌های سفارشی فعال: ${paid.length}\n\nقیمت سفارش را بالاتر از پرداختی به همکاران بگذار.`, kb(rows)];
+  return [`🌐 مدیریت گسترده\n${LINE}\nوضعیت: ${(await D.S('wd:on')) === '1' ? '🟢 روشن' : '🔴 خاموش'}\nکانال اصلی: ${lit((await D.S('wd:title')) || '—')}\nنرخ ۱۰۰۰: ${await D.rate()} گرام | مهلت: ${await D.hold()} ساعت | حداقل: ${await D.unit()}\nقیمت سفارش:\n${prices.join('\n')}\nکمپین‌های سفارشی فعال: ${paid.length}\n\nقیمت سفارش را بالاتر از پرداختی به همکاران بگذار.`, kb(rows)];
 }
 
 export async function wideCallback(query) {

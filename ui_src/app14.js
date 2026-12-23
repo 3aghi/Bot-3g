@@ -1,6 +1,6 @@
 /* ───── مأموریت‌های عضویت (درآمد) ───── */
 const TSTATUS={paid:["گرفتی","good"],pending:["در انتظار تأیید","warn"],ipblock:["نیاز به تأیید مالک","warn"],rejected:["رد شد","bad"],opened:["باز شده","off"],paying:["در حال بررسی","warn"]};
-const rw=(c,x)=>c==="ton"?Number(x).toLocaleString("en-US",{maximumFractionDigits:9})+" تون":fa(x)+" استارز";
+const rw=(c,x)=>c==="ton"?Number(x).toLocaleString("en-US",{maximumFractionDigits:9})+" گرام":fa(x)+" استارز";
 LOAD.tasks=()=>ensure("tasks","/api/mini/tasks");
 function vTasks(){LOAD.tasks();const t=S.tasks;if(!t)return"";if(!t.items.length)return"";
 return sec("مأموریت‌ها (جایزهٔ عضویت)","gift")+'<div class="card">'+t.items.map(x=>{const st=TSTATUS[x.status];
@@ -17,7 +17,7 @@ let h='<div class="card" style="margin-top:14px"><div class="row" style="padding
 '<div class="field"><label>نام ربات / مینی‌اپ</label><input id="ta_title" value="'+esc(e.title||"")+'"></div>'+
 '<div class="field"><label>لینک (https://t.me/…)</label><input id="ta_url" dir="ltr" value="'+esc(e.url||"")+'"></div>'+
 '<div class="field"><label>توضیح (اختیاری؛ خالی = متن پیش‌فرض)</label><textarea id="ta_descr" rows="2">'+esc(e.descr&&e.descr!==""&&e.descr!==DEFAULT_TASK_DESC?e.descr:"")+'</textarea></div>'+
-'<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><select id="ta_cur"><option value="ton"'+(e.cur==="ton"?" selected":"")+'>تون</option><option value="stars"'+(e.cur==="stars"?" selected":"")+'>استارز</option></select><input id="ta_amount" inputmode="decimal" placeholder="مبلغ مثلاً 0.0005" value="'+esc(e.amount||"")+'"></div>'+
+'<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px"><select id="ta_cur"><option value="ton"'+(e.cur==="ton"?" selected":"")+'>گرام</option><option value="stars"'+(e.cur==="stars"?" selected":"")+'>استارز</option></select><input id="ta_amount" inputmode="decimal" placeholder="مبلغ مثلاً 0.0005" value="'+esc(e.amount||"")+'"></div>'+
 '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px"><select id="ta_mode"><option value="auto"'+(e.mode==="auto"?" selected":"")+'>خودکار</option><option value="review"'+(e.mode==="review"?" selected":"")+'>تأیید مالک</option></select><input id="ta_cap" inputmode="numeric" placeholder="سقف تعداد" value="'+esc(e.cap||"")+'"></div>'+
 '<div class="flex" style="margin-top:10px"><button class="btn sm" data-a="taskSave">'+(e.id?"ذخیرهٔ ویرایش":"ثبت مأموریت")+'</button>'+(e.id?'<button class="btn sm ghost" data-a="taskEditEnd">انصراف</button>':"")+'</div></div>';
 if(a.pending.length)h+='<div class="card" style="margin-top:14px"><b>درخواست‌های در انتظار</b>'+a.pending.map(p=>'<div class="row"><span>'+esc(p.title)+' · <span dir="ltr">'+esc(p.user_id)+'</span>'+(p.status==="ipblock"?" · شبکهٔ مشترک":"")+'</span><span class="flex"><button class="btn sm" data-a="taskDecide" data-v="approve:'+esc(p.key)+'">تأیید</button><button class="btn sm ghost" data-a="taskDecide" data-v="reject:'+esc(p.key)+'">رد</button></span></div>').join("")+'</div>';

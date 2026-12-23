@@ -33,8 +33,6 @@ export async function vaultOp(env, storage, master, op, a = {}) {
     if (op === 'logout') { try { if (st.ready) await run('logout', {}, false); } catch { /* نشست شاید از قبل باطل است */ } await storage.delete('vault'); return {}; }
     if (!st.ready) throw new Error('NOT_LOGGED_IN');
     if (op === 'list') { const { session, ...r } = await run('vaultList'); return r; }
-    if (op === 'transfer') { const { session, ...r } = await run('vaultTransfer', { ref: a.ref, slug: a.slug, toUid: a.toUid, username: a.username, max: a.max }); return r; }
-    if (op === 'convert') { await run('vaultConvert', { ref: a.ref }); return {}; }
     throw new Error('BAD_OP');
   } catch (e) {
     const m = String(e?.code || e?.message || e);

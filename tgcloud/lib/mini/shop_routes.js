@@ -147,7 +147,7 @@ export async function adminProduct(ctx, _q, b) {
     const units = (cur, raw) => (String(raw ?? '').trim() ? W.toUnits(cur, raw) : 0);
     const ton = units('ton', b.ton), stars = units('stars', b.stars);
     if (ton === null || stars === null || ton > 1e15 || stars > 1e9) err('قیمت نامعتبر است (استارز باید عدد صحیح باشد).');
-    if (!ton && !stars) err('حداقل یک قیمت (تون یا استارز) بگذار.');
+    if (!ton && !stars) err('حداقل یک قیمت (گرام یا استارز) بگذار.');
     const coin = Number(String(b.coin ?? '').replace(/[^\d]/g, '')) || 0;
     if (coin && (coin > 1_000_000 || !(await get("SELECT id FROM child_bots WHERE id=:id AND kind='anonbot'", { id: botId })))) err('تحویل خودکار ارز فقط برای ربات چت ناشناس است (حداکثر ۱٬۰۰۰٬۰۰۰).');
     const v = { b: botId, t: title, d: clip(b.descr, 400), ton, s: stars, pr: coin ? '' : clip(b.prompt, 120), a: b.active === false ? 0 : 1, dl: coin ? 'coin' : 'manual', cd: coin ? 'coin:' + coin : '' };
@@ -236,7 +236,7 @@ export async function adminDaysGrid(ctx, _q, b) {
     if (seen.has(d)) err('مدت ' + d + ' روز دوبار آمده است.');
     seen.add(d);
     const [ton, stars] = cell(r);
-    if (!ton && !stars) err('برای ' + d + ' روز یک قیمت (تون یا استارز) بگذار یا ردیف را پاک کن.');
+    if (!ton && !stars) err('برای ' + d + ' روز یک قیمت (گرام یا استارز) بگذار یا ردیف را پاک کن.');
     await upsertCoded(botId, `gm:${d}`, 'groupmgr', `اشتراک ${d} روزهٔ مدیریت گروه`, 'اول ربات را در گروهت ادمین کن، بعد بخر؛ اشتراک همان لحظه و خودکار برای همان گروه فعال می‌شود.', 'یوزرنیم یا آیدی گروه', ton, stars);
   }
   for (const p of await all("SELECT id,code FROM shop_products WHERE bot_id=:b AND code LIKE 'gm:%'", { b: botId })) if (!seen.has(Number(String(p.code).split(':')[1]))) await run('DELETE FROM shop_products WHERE id=:id', { id: p.id });

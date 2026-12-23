@@ -112,7 +112,7 @@ export async function boostAdminPost(ctx, _q, b) {
       if (!B.FOLDERS.includes(Number(f.days))) continue;
       for (const cur of W.CURS) {
         const v = String(f[cur + '_price'] ?? '').trim(), tx = Number(f[cur + '_tax'] || 0);
-        if (v !== '' && !(W.toUnits(cur, v) > 0)) err(`قیمت ${cur === 'ton' ? 'تون' : 'استارز'} پوشهٔ ${f.days} روزه نامعتبر است (استارز فقط عدد صحیح).`);
+        if (v !== '' && !(W.toUnits(cur, v) > 0)) err(`قیمت ${cur === 'ton' ? 'گرام' : 'استارز'} پوشهٔ ${f.days} روزه نامعتبر است (استارز فقط عدد صحیح).`);
         if (!(tx >= 0 && tx <= 100)) err('مالیات باید بین ۰ تا ۱۰۰ درصد باشد.');
         await W.setSetting(`boost:${f.days}:${cur}:price`, v); await W.setSetting(`boost:${f.days}:${cur}:tax`, String(tx));
       }

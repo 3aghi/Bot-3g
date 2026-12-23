@@ -145,24 +145,24 @@ export async function processTxs(txs) {
     if (await W.depositSeen('ton:' + hsh)) continue;
     let u = memo.startsWith(prefix) ? await W.userByMemo(memo) : null, via = 'memo';
     if (!u && !memo.startsWith(prefix) && value >= minTon) { // بدون ممو: با آدرس فرستنده + مبلغ قصد شارژ
-      const iu = await matchIntent(tx, value, hsh); if (iu) { u = await W.user(iu); via = 'intent'; } else { const ml = await matchLinked(tx); if (ml) { if (await W.unmatched('ton:' + hsh, value, comment)) await tell(OWNER, `⚠️ واریز <b>${W.tonStr(value)}</b> تون بدون ممو و بدون «قصد شارژ» مطابق آمد؛ فرستنده به ${ml.shared.length > 1 ? 'چند حساب (' + ml.shared.join('، ') + ')' : 'حساب ' + ml.shared[0]} وصل است ولی خودکار شارژ نشد (احتمالاً مبلغ دقیق مینی‌اپ تغییر کرده یا از بیرون مینی‌اپ پرداخت شده). اگر درست است دستی تخصیص بده.\nهش: <code>${hsh}</code>`); continue; } }
+      const iu = await matchIntent(tx, value, hsh); if (iu) { u = await W.user(iu); via = 'intent'; } else { const ml = await matchLinked(tx); if (ml) { if (await W.unmatched('ton:' + hsh, value, comment)) await tell(OWNER, `⚠️ واریز <b>${W.tonStr(value)}</b> گرام بدون ممو و بدون «قصد شارژ» مطابق آمد؛ فرستنده به ${ml.shared.length > 1 ? 'چند حساب (' + ml.shared.join('، ') + ')' : 'حساب ' + ml.shared[0]} وصل است ولی خودکار شارژ نشد (احتمالاً مبلغ دقیق مینی‌اپ تغییر کرده یا از بیرون مینی‌اپ پرداخت شده). اگر درست است دستی تخصیص بده.\nهش: <code>${hsh}</code>`); continue; } }
     }
     if (!u && !memo.startsWith(prefix)) {
       if (value >= minTon && (await W.unmatched('ton:' + hsh, value, comment))) {
-        if (loud(utime)) await tell(OWNER, `💎 واریز بدون ممو: <b>${W.tonStr(value)}</b> تون${utime ? ' — ' + new Date(utime * 1000).toLocaleString('fa-IR', { timeZone: 'Asia/Tehran' }) : ''}\nفرستنده: <code>${esc(String(tx.src || ''))}</code>\nبه کاربری نسبت داده نشد (اگر مال کاربری است، از «مدیریت کاربر» دستی شارژ کن).`); else quiet++;
+        if (loud(utime)) await tell(OWNER, `💎 واریز بدون ممو: <b>${W.tonStr(value)}</b> گرام${utime ? ' — ' + new Date(utime * 1000).toLocaleString('fa-IR', { timeZone: 'Asia/Tehran' }) : ''}\nفرستنده: <code>${esc(String(tx.src || ''))}</code>\nبه کاربری نسبت داده نشد (اگر مال کاربری است، از «مدیریت کاربر» دستی شارژ کن).`); else quiet++;
       }
       continue;
     }
     if (!u || u.banned || value < minTon) {
       if (await W.unmatched('ton:' + hsh, value, comment))
-        await tell(OWNER, `💎 واریز بدون تطبیق/کمتر از حداقل: <b>${W.tonStr(value)}</b> تون\nکامنت: <code>${esc(comment.slice(0, 60)) || '-'}</code>\nهش: <code>${hsh.slice(0, 20)}…</code>\nدر صورت نیاز از «مدیریت کاربر» دستی شارژ کنید.`);
+        await tell(OWNER, `💎 واریز بدون تطبیق/کمتر از حداقل: <b>${W.tonStr(value)}</b> گرام\nکامنت: <code>${esc(comment.slice(0, 60)) || '-'}</code>\nهش: <code>${hsh.slice(0, 20)}…</code>\nدر صورت نیاز از «مدیریت کاربر» دستی شارژ کنید.`);
       continue;
     }
     const res = await W.deposit(u.user_id, 'ton', value, 'ton:' + hsh, via === 'intent' ? 'intent' : memo);
     if (res !== null && via === 'intent') await run("DELETE FROM mk_settings WHERE key=:k", { k: INTENT_KEY(u.user_id) });
     if (res === null) continue;
     n++;
-    await tell(u.user_id, `💎 <b>شارژ موفق</b>\nواریز: <b>${W.tonStr(value)}</b> تون\nموجودی: ${await W.header(u.user_id)}`);
+    await tell(u.user_id, `💎 <b>شارژ موفق</b>\nواریز: <b>${W.tonStr(value)}</b> گرام\nموجودی: ${await W.header(u.user_id)}`);
     await afterDeposit(u.user_id, 'ton', value, res);
   }
   if (quiet) await tell(OWNER, `ℹ️ ${quiet} واریز ناشناس دیگر (قدیمی یا بدون ممو) ثبت شد (بدون اعلان جدا).`);
@@ -179,7 +179,7 @@ export async function pollIfDue(minGap = 20) {
     { n: String(now), cut: now - minGap });
   if (!claim.length) return null;
   try { return await processTxs(await fetchTxs(addr, 60, await W.setting('toncenter_key'))); }
-  catch (e) { await notice('error', 'بررسی واریز تون', String(e?.message || e).slice(0, 300)); return null; }
+  catch (e) { await notice('error', 'بررسی واریز گرام', String(e?.message || e).slice(0, 300)); return null; }
 }
 export async function pollStatus() {
   const g = async k => (await get('SELECT value FROM mk_settings WHERE key=:k', { k }))?.value || '';
@@ -207,11 +207,11 @@ export async function diagnose() {
     }
     const inc = all1.map(parseIncoming).filter(Boolean).slice(0, 4);
     L.push(inc.length ? '📥 آخرین واریزهای ورودی:' : '📥 واریز ورودی دیده نشد.');
-    for (const [h, v, c, t] of inc) { const seen = await W.depositSeen('ton:' + h); L.push(`• ${W.tonStr(v)} تون · ${Math.max(0, epoch() - t)} ث پیش · کامنت: ${esc(c.slice(0, 20)) || '-'} · ${seen ? '✅ ثبت‌شده' : '⏳ ثبت‌نشده'}`); }
+    for (const [h, v, c, t] of inc) { const seen = await W.depositSeen('ton:' + h); L.push(`• ${W.tonStr(v)} گرام · ${Math.max(0, epoch() - t)} ث پیش · کامنت: ${esc(c.slice(0, 20)) || '-'} · ${seen ? '✅ ثبت‌شده' : '⏳ ثبت‌نشده'}`); }
   }
   const rows = await all("SELECT key,value FROM mk_settings WHERE key LIKE 'dep_intent:%'");
   L.push(`🧾 قصد شارژ ثبت‌شده: ${rows.length}`);
-  for (const r of rows.slice(-3)) { try { const it = JSON.parse(r.value); L.push(`• کاربر ${String(r.key).split(':')[1]} · ${W.tonStr(it.amt)} تون · کیف پول ${esc(short(it.wallet)) || '❌ خالی'} · ${Math.max(0, epoch() - it.ts)} ث پیش`); } catch { /* */ } }
+  for (const r of rows.slice(-3)) { try { const it = JSON.parse(r.value); L.push(`• کاربر ${String(r.key).split(':')[1]} · ${W.tonStr(it.amt)} گرام · کیف پول ${esc(short(it.wallet)) || '❌ خالی'} · ${Math.max(0, epoch() - it.ts)} ث پیش`); } catch { /* */ } }
   const linked = await all("SELECT COUNT(*) AS n FROM mk_users WHERE ton_wallet<>''"); L.push(`👛 کاربران با کیف پول متصل: ${linked[0]?.n || 0}`);
   return L.join('\n');
 }

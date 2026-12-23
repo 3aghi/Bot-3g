@@ -36,7 +36,7 @@ async function groupView(g) {
   const rows = [];
   if (g === 'gen') {
     for (const [k, n] of [...TEXT_KEYS, ...NUM_KEYS]) rows.push([b(`${n}: ${await shown(k)}`.slice(0, 60), `mk:e:${k}`)]);
-    return [`{coin} ولت و کمیسیون\n${LINE}\nروی یک مورد بزن و مقدار جدید را بفرست.\n«آدرس ولت» همان آدرسی است که کاربران به آن تون شارژ می‌فرستند.\nهر کیف پولی (تلگرام، Tonkeeper، …) جواب می‌دهد؛ فقط آدرسش را دستی بفرست.`, kb([...rows, back()])];
+    return [`{coin} ولت و کمیسیون\n${LINE}\nروی یک مورد بزن و مقدار جدید را بفرست.\n«آدرس ولت» همان آدرسی است که کاربران به آن گرام شارژ می‌فرستند.\nهر کیف پولی (تلگرام، Tonkeeper، …) جواب می‌دهد؛ فقط آدرسش را دستی بفرست.`, kb([...rows, back()])];
   }
   const [title, items] = GROUPS[g];
   for (const [base, name] of items()) rows.push([b(`${name} | 💎 ${await W.setting(base + ':ton', '0')} | ⭐ ${await W.setting(base + ':stars', '0')}`.slice(0, 60), `mk:gi:${base}`)]);
@@ -71,7 +71,7 @@ export async function applyShopPrice(key, raw) {
   const v = String(raw ?? '').trim(), units = v === '0' || v === '-' ? 0 : W.toUnits(m[2], v.replace(',', '.'));
   if (units === null || units < 0 || units > (m[2] === 'ton' ? 1e15 : 1e9)) return 'قیمت نامعتبر است (استارز باید عدد صحیح باشد).';
   const p = await get('SELECT ton,stars FROM shop_products WHERE id=:i', { i: Number(m[1]) }); if (!p) return 'محصول پیدا نشد.';
-  if (!(m[2] === 'ton' ? units : p.ton) && !(m[2] === 'stars' ? units : p.stars)) return 'حداقل یک قیمت (تون یا استارز) باید بماند.';
+  if (!(m[2] === 'ton' ? units : p.ton) && !(m[2] === 'stars' ? units : p.stars)) return 'حداقل یک قیمت (گرام یا استارز) باید بماند.';
   await run(`UPDATE shop_products SET ${m[2]}=:u WHERE id=:i`, { u: units, i: Number(m[1]) });
   return null;
 }
