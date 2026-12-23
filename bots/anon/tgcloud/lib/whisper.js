@@ -21,11 +21,31 @@ const hint = async (title, desc) => ({ type: 'article', id: 'h' + hash(title + d
 async function result(sender, text, tid, tun, label) {
   const t = now(), tok = hash(`${sender}|${tid}|${tun}|${text}`);
   // نتیجه‌های نیمه‌تمام همین تایپ (پیشوند/پسوند) حذف می‌شوند
-  await run('DELETE FROM whispers WHERE s=:s AND state=0 AND tok!=:k AND ts>=:t8 AND (instr(:x,t)=1 OR instr(t,:x)=1)', { s: sender, k: tok, t8: t - 8, x: text });
+  await run('DELETE FROM whispers WHERE s=:s AND state=0 AND tok!=:k AND ts>=:t8 AND t!=:x AND (instr(:x,t)=1 OR instr(t,:x)=1)', { s: sender, k: tok, t8: t - 8, x: text });
   await run('INSERT INTO whispers(tok,s,tid,tun,t,label,state,seen,ch,ts) VALUES(:k,:s,:i,:u,:x,:l,0,0,0,:t) ON CONFLICT(tok) DO UPDATE SET ts=:t WHERE whispers.state=0', { k: tok, s: sender, i: tid, u: tun, x: text, l: label, t });
   return { type: 'article', id: tok, title: `🤫 نجوا برای ${label}`, description: text.length > 60 ? text.slice(0, 60) + '…' : text,
     input_message_content: { message_text: `🔒 <b>نجوا</b> برای <b>${esc(label)}</b>\nفقط خودش می‌تونه ببینه 👇\nروی «نمایش» بزن تا متن روی صفحه‌ات باز شه.`, parse_mode: 'HTML' },
     reply_markup: K([B('👁 نمایش', `w:${tok}`)]) };
+}
+const RP = '↩️ ریپلای';
+/** «ارسال با ریپلای»: گیرنده بعداً از روی ریپلای پیامِ ارسال‌شده تعیین می‌شود (bindReply یا خود دکمه). */
+async function rpResult(sender, text) {
+  const r = await result(sender, text, 0, '', RP);
+  return { ...r, title: '↩️ ارسال با ریپلای', description: 'اول روی پیام شخص ریپلای کن، بعد این را بفرست — ' + (text.length > 40 ? text.slice(0, 40) + '…' : text),
+    input_message_content: { message_text: '🔒 <b>نجوا</b>\nفقط شخصِ ریپلای‌شده می‌تونه ببینه 👇\nروی «نمایش» بزن تا متن روی صفحه‌ات باز شه.', parse_mode: 'HTML' } };
+}
+const rpLabel = to => to.username ? '@' + to.username : String(to.first_name || 'کاربر').slice(0, 40);
+async function bind(tok, sender, to) {
+  if (!to || to.is_bot || to.id === sender) return false;
+  const g = await all("UPDATE whispers SET tid=:i,tun=:u,label=:l WHERE tok=:k AND s=:s AND tid=0 AND tun='' AND label=:rp RETURNING tok", { i: to.id, u: String(to.username || '').toLowerCase(), l: rpLabel(to), k: tok, s: sender, rp: RP });
+  if (g.length) await run('INSERT INTO wcontacts(k,owner,key,label,ts) VALUES(:k,:o,:key,:l,:t) ON CONFLICT(k) DO UPDATE SET label=:l,ts=:t', { k: `${sender}:${to.id}`, o: sender, key: String(to.id), l: rpLabel(to), t: now() });
+  return g.length > 0;
+}
+/** پیام گروهی که با اینلاین (via_bot) فرستاده شده و ریپلای است ← گیرنده را ثبت کن (نیاز: ربات ادمین گروه باشد یا پیام را ببیند). */
+export async function bindReply(m) {
+  const tok = String(m.reply_markup?.inline_keyboard?.[0]?.[0]?.callback_data || '');
+  if (!tok.startsWith('w:') || !m.reply_to_message) return;
+  await bind(tok.slice(2), m.from.id, m.reply_to_message.from);
 }
 const ansIq = (iq, results, button) => tg('answerInlineQuery', { inline_query_id: iq.id, results, cache_time: 0, is_personal: true, ...(button ? { button } : {}) });
 
@@ -40,10 +60,11 @@ export async function onInline(iq) {
   let [text, tgt] = parse(iq.query);
   if (!text) return ansIq(iq, [await hint('🤫 نجوا بفرست', 'بنویس: - متن پیام @یوزرنیم')]);
   text = text.slice(0, MAXLEN);
+  const rp = await rpResult(uid, text);
   if (tgt) return ansIq(iq, [tgt[0] === 'id' ? await result(uid, text, tgt[1], '', `کاربر ${tgt[1]}`) : await result(uid, text, 0, tgt[1], '@' + tgt[1])]);
   const rows = await all('SELECT key,label FROM wcontacts WHERE owner=:o ORDER BY ts DESC LIMIT 12', { o: uid });
-  if (!rows.length) return ansIq(iq, [await hint('🤫 گیرنده رو هم بنویس', 'آخر متن، @یوزرنیم یا آیدی عددی گیرنده')]);
-  const out = [];
+  if (!rows.length) return ansIq(iq, [rp, await hint('🤫 گیرنده رو هم بنویس', 'آخر متن، @یوزرنیم یا آیدی عددی گیرنده')]);
+  const out = [rp];
   for (const c of rows) out.push(c.key.startsWith('@') ? await result(uid, text, 0, c.key.slice(1).toLowerCase(), c.label) : await result(uid, text, Number(c.key), '', c.label));
   return ansIq(iq, out);
 }
@@ -72,7 +93,7 @@ async function promote(tok, charged) {
   const got = await all('UPDATE whispers SET state=1,ts=:t,ch=:c WHERE tok=:k AND state=0 RETURNING *', { t: now(), c: charged ? 1 : 0, k: tok });
   if (!got.length) return null;
   const w = got[0], key = w.tun ? `@${w.tun}` : String(w.tid);
-  await run('INSERT INTO wcontacts(k,owner,key,label,ts) VALUES(:k,:o,:key,:l,:t) ON CONFLICT(k) DO UPDATE SET label=:l,ts=:t', { k: `${w.s}:${key}`, o: w.s, key, l: w.label, t: now() });
+  if (w.tid || w.tun) await run('INSERT INTO wcontacts(k,owner,key,label,ts) VALUES(:k,:o,:key,:l,:t) ON CONFLICT(k) DO UPDATE SET label=:l,ts=:t', { k: `${w.s}:${key}`, o: w.s, key, l: w.label, t: now() });
   if (charged) await charge(w.s, 'pr_whis');
   return w;
 }
@@ -89,6 +110,7 @@ export async function view(q) {
   if (w && w.state === 0) { await promote(tok, false); w = await get('SELECT * FROM whispers WHERE tok=:k', { k: tok }); }
   if (!w) return answer(q, '⌛ این نجوا منقضی شده است.', true);
   const u = q.from;
+  if (w.label === RP && !w.tid && !w.tun && u.id !== w.s && q.message?.reply_to_message?.from?.id === u.id && await bind(tok, w.s, u)) w = await get('SELECT * FROM whispers WHERE tok=:k', { k: tok }); // اگر پیام در آپدیت ریپلای دارد
   let ok = u.id === w.s || (w.tid && u.id === w.tid) || (w.tun && String(u.username || '').toLowerCase() === w.tun);
   // یوزرنیم گیرنده ممکن است «یوزرنیم دوم/NFT (Fragment)» باشد؛ در آپدیت فقط یوزرنیم اصلی می‌آید ← با getChat همهٔ یوزرنیم‌های فعال را می‌سنجیم
   if (!ok && w.tun) {
@@ -99,6 +121,7 @@ export async function view(q) {
     if (!ok) { const tc = await tg('getChat', { chat_id: '@' + w.tun }); ok = Boolean(tc.ok && tc.r && tc.r.type === 'private' && Number(tc.r.id) === u.id); }
   }
   if (ok && !w.tid && u.id !== w.s) await run('UPDATE whispers SET tid=:i WHERE tok=:k', { i: u.id, k: tok }); // بعد از اولین تأیید به آیدی عددی گره می‌خورد
+  if (!ok && w.label === RP && !w.tid && !w.tun) return answer(q, '⏳ گیرندهٔ این نجوا هنوز ثبت نشده (ربات باید ادمین گروه باشد تا ریپلای را ببیند). فرستنده دوباره با @یوزرنیم بفرستد.', true);
   if (!ok) return answer(q, '🚫 این نجوا برای شما نیست.', true);
   if (u.id !== w.s && !w.seen) {
     const first = await all('UPDATE whispers SET seen=1 WHERE tok=:k AND seen=0 RETURNING ch', { k: tok });

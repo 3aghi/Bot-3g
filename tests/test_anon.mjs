@@ -144,7 +144,7 @@ assert.ok(c.some(x => x.m === 'answerCallbackQuery' && x.p.text === 'راز بز
 assert.ok(c.some(x => x.m === 'editMessageText' && x.p.inline_message_id === 'IM1'));
 assert.ok(c.some(x => x.m === 'sendMessage' && x.p.chat_id === A && /دیده شد/.test(x.p.text)));
 await M.onInline({ id: 'iq2', from: { id: A, username: 'u101' }, query: 'متن دوم' }); c = take();
-assert.match(last(c, 'answerInlineQuery').p.results[0].title, /@u102/, 'منوی مخاطبین قبلی');
+assert.match(last(c, 'answerInlineQuery').p.results[1].title, /@u102/, 'منوی مخاطبین قبلی');
 ok('نجوا: ساخت نتیجه، رد غیرگیرنده، نمایش به گیرنده (با username)، اعلان دیده‌شدن، منوی مخاطبین');
 
 // نجوا به یوزرنیم NFT/دوم: گیرنده با یوزرنیم اصلی دیگری کلیک می‌کند ولی getChat یوزرنیم فعال را نشان می‌دهد
@@ -166,6 +166,17 @@ assert.ok(c.some(x => x.m === 'answerCallbackQuery' && /برای شما نیست
 await M.onCallback({ id: 'w10', from: { id: Bb, username: 'U102' }, data: tokR }); c = take();
 assert.ok(c.some(x => x.m === 'answerCallbackQuery' && x.p.text === 'راز ریپلای'));
 ok('نجوا با ریپلای در گروه');
+
+// «ارسال با ریپلای» از اینلاین: نتیجهٔ اول، بعد گره‌خوردن به صاحب پیامِ ریپلای‌شده
+await M.onInline({ id: 'iq4', from: { id: A, username: 'u101' }, query: '- راز ریپلایی' }); c = take();
+const rr = last(c, 'answerInlineQuery').p.results[0]; assert.ok(/ارسال با ریپلای/.test(rr.title));
+const tokP = rr.reply_markup.inline_keyboard[0][0].callback_data;
+await M.onMessage({ message_id: 90, via_bot: { id: 555, username: 'anon_bot' }, from: { id: A, username: 'u101' }, chat: { id: -100500, type: 'supergroup' }, reply_markup: { inline_keyboard: [[{ text: '👁', callback_data: tokP }]] }, reply_to_message: { message_id: 80, from: { id: Bb, username: 'U102' } } }); take();
+await M.onCallback({ id: 'w11', from: { id: 999, username: 'x' }, data: tokP }); c = take();
+assert.ok(c.some(x => x.m === 'answerCallbackQuery' && /برای شما نیست/.test(x.p.text)));
+await M.onCallback({ id: 'w12', from: { id: Bb, username: 'U102' }, data: tokP }); c = take();
+assert.ok(c.some(x => x.m === 'answerCallbackQuery' && x.p.text === 'راز ریپلایی'));
+ok('نجوا: ارسال با ریپلای (اینلاین)');
 const WP = (await import('../bots/anon/tgcloud/lib/whisper.js')).parse;
 assert.deepEqual(WP('- سلام دنیا 123456'), ['سلام دنیا', ['id', 123456]]); assert.deepEqual(WP('فقط متن'), ['فقط متن', null]);
 ok('پارس فرمت نجوا');
