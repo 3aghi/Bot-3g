@@ -227,13 +227,13 @@ async function route(m, hashes, wgById, deps) {
   const wg = m.chat === 1 ? (wgById.get(m.cid) || (await get('SELECT * FROM wgroups WHERE cid=:c', { c: m.cid }))) : null;
   const t = peerOfMsg(m, wg, hashes);
   if (m.chat === 0) await aiAcctNote(m, t, hashes.get(m.uid)?.name || (await kvGet(`aclh:${m.uid}`))?.name);
-  if (m.out) {
+  // در «پیام‌های ذخیره‌شده» تلگرام معمولاً پرچم out را نمی‌گذارد؛ چتِ خودِ اکانت همیشه پیام مالک است
+  if (m.out || (m.chat === 0 && m.uid === await meId())) {
     // یک پیام ممکن است هم از getDifference و هم از اسکن گفتگوها برسد: فقط یک بار
     const key = `${t.k}:${t.id}:${m.id}`, seen = (await kvGet('cmdseen')) || [];
     if (seen.includes(key)) return; seen.push(key); await kvSet('cmdseen', seen.slice(-60), 3600);
     if (await captureBanner(m, t)) return; if (await captureBcast(m, t)) return; return ownerCmd(m, t, hashes, deps);
   }
-  if (m.chat === 0 && m.uid === await meId()) return;
   if ((await getS('acl_paused', '0')) === '1') return;
   return others(m, t, wg, deps, hashes);
 }
@@ -295,6 +295,7 @@ export async function acctTick(deps) {
   }
   await putS('acl_state', r.r.state || ''); if (nowMs - HOT.hb > 60000) { HOT.hb = nowMs; await kvSet('acl_hb', now(), 86400); } await learn(r.r.users);
   const wgs = await watched(), wgById = new Map(wgs.map(w => [w.cid, w]));
+  if (r.r.scanError && !await kvGet('acl_scannote')) { await kvSet('acl_scannote', 1, 3600); await note(`⚠️ پیدا کردن دستورها در گروه‌ها خطا داد: ${esc(r.r.scanError)}`); }
   for (const m of r.r.msgs || []) { try { await route(m, hashes, wgById, deps); } catch (e) { console.error('acct route', e?.message || e); } }
   const sg = wgs.filter(w => w.k === 'g').slice(0, 8);
   if (sg.length) {

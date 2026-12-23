@@ -215,20 +215,27 @@ const OPS = {
       const ns = d.state || d.intermediateState; st = { pts: ns.pts, qts: ns.qts, date: ns.date };
       if (d._ === 'updates.difference') break;
     }
-    // دستور در گروه‌ها/ابرگروه‌ها هم باید دیده شود (getDifference فقط پیام‌های خصوصی را می‌دهد):
-    // آخرین پیام چند گفتگوی اخیر را هم می‌خوانیم؛ فقط پیام‌های خروجی تازه (۲ دقیقه)
-    if (a.scan) try { // فقط گاهی و فقط چند گفتگوی اخیر (هزینه کم)
-      const dl = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 6, hash: 0 });
-      const hs = new Map((dl.chats || []).filter(c => c._ === 'channel' && c.accessHash !== undefined).map(c => [String(c.id), String(c.accessHash)]));
+    // getDifference پیام ابرگروه‌ها را نمی‌دهد. دو راه (فقط گاهی، کم‌هزینه؛ فقط پیام خروجی تازه):
+    // ۱) آخرین پیام گفتگوهای اخیر (سنجاق‌شده‌ها اول می‌آیند، پس سقف کوچک کافی نیست)
+    // ۲) جست‌وجوی سراسری «پنل»: حتی اگر بعدش کسی پیام داده باشد هم پیدا می‌شود
+    let scanError = '';
+    if (a.scan) {
       const nowS = Math.floor(Date.now() / 1000);
-      for (const m of dl.messages || []) {
-        if (!m.out || !(nowS - m.date <= 90)) continue;
-        const x = simpleMsg(m); if (!x || x.chat !== 0 && x.k !== 'g' && x.k !== 'c') continue;
-        if (x.k === 'g') x.h = hs.get(x.cid) || '0';
-        x.scan = true; msgs.push(x);
-      }
-    } catch { /* اسکن گفتگوها اختیاری است */ }
-    return { state: JSON.stringify(st), msgs, users: [...users.values()] };
+      const collect = (r) => {
+        const hs = new Map((r.chats || []).filter(c => c._ === 'channel' && c.accessHash !== undefined).map(c => [String(c.id), String(c.accessHash)]));
+        for (const m of r.messages || []) {
+          if (!m.out || !(nowS - m.date <= 90)) continue;
+          const x = simpleMsg(m); if (!x || x.chat !== 0 && x.k !== 'g' && x.k !== 'c') continue;
+          if (x.k === 'g') x.h = hs.get(x.cid) || '0';
+          x.scan = true; msgs.push(x);
+        }
+      };
+      try { collect(await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 30, hash: 0 })); }
+      catch (e) { scanError = String(e?.message || e).slice(0, 80); }
+      try { collect(await tg.call({ _: 'messages.searchGlobal', q: 'پنل', filter: { _: 'inputMessagesFilterEmpty' }, minDate: nowS - 90, maxDate: 0, offsetRate: 0, offsetPeer: { _: 'inputPeerEmpty' }, offsetId: 0, limit: 10 })); }
+      catch (e) { scanError = String(e?.message || e).slice(0, 80); }
+    }
+    return { state: JSON.stringify(st), msgs, users: [...users.values()], ...(scanError ? { scanError } : {}) };
   },
   // ارسال پیام خصوصی با اکانت: { uid, hash, text }
   async send(tg, a) {

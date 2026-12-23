@@ -1,11 +1,39 @@
 // هستهٔ ممبرگیر (پورت member13_db/core/levels): کاربر، 💎، سطح، شرایط ورود، آگهی و پاداش.
-import { all, get, run, now, esc, btn, kb, panel as kpanel, send, edit, answer, tg, getS, putS, flag as kflag, kvGet, kvSet, kvDel, botUsername, ownerId, randomChars, planTier } from './kit.js';
+import { all, get, run, now, esc, btn, kb, panel as kpanel, send, edit, answer, tg, setTextFix, getS, putS, flag as kflag, kvGet, kvSet, kvDel, botUsername, ownerId, randomChars, planTier } from './kit.js';
 import { GJ_URL, GJ_SECRET, FACTORY_BOT_ID } from '../config.js';
 import { fetch } from 'sdk';
 import { loggedIn } from './account.js';
 export { all, get, run, now, esc, send, edit, answer, tg, getS, putS, kvGet, kvSet, kvDel, botUsername, ownerId };
 
 export const EPS = 1e-9;
+
+// ── ارز ربات (مثل پایتون: مالک انتخاب می‌کند)؛ متن‌ها با 💎 نوشته شده‌اند و موقع ارسال «نام + ایموجی» می‌شوند ──
+export const CURRENCIES = [['💎', 'الماس'], ['🦄', 'یونی'], ['🪙', 'سکه'], ['⚡', 'انرژی'], ['💵', 'دلار']];
+export const currency = async () => { const v = await getS('currency', '💎'); return CURRENCIES.find(c => c[0] === v) || CURRENCIES[0]; };
+export function curText(s, [ic, nm] = CURRENCIES[0]) {
+  if (typeof s !== 'string' || !/💎|الماس/.test(s)) return s;
+  const I = '\u0001'; // جای ایموجی تا دوباره پردازش نشود
+  let out = s
+    // «💎 موجودی: <b>۵</b>» ← نام ارز بعد از عدد
+    .replace(/^((?:<b>)?)💎 ((?:(?!الماس)[^\n<\d]){0,30}<b>[+\-]?\d[\d.,]*)(<\/b>)(?!\s*(?:💎|الماس))/gm, (_, b, mid, end) => `${b}${I} ${mid}${end} ${nm}`)
+    .replace(/(?:الماس[ \u00a0]*)?💎(?:[ \u00a0]*الماس)?/g, (m, at, all) => {
+      const before = all.slice(0, at), after = all.slice(at + m.length);
+      // ایموجیِ سرِ تیتر یا دکمه فقط آیکون می‌ماند
+      if (m === '💎' && /(^|\n)(<b>)?$/.test(before) && /^ (?!<b>[+\-]?\d|\d|چیست|پول )/.test(after)) return I;
+      return `${/[\d>)]$/.test(before) && !/(^|\n)<b>$/.test(before) ? ' ' : ''}${nm} ${I}`;
+    });
+  if (nm !== 'الماس') out = out.replace(/الماس/g, nm);
+  return out.replaceAll(I, ic);
+}
+setTextFix(async p => {
+  const texts = [p.text, p.caption, ...(p.reply_markup?.inline_keyboard || []).flat().map(b => b.text)];
+  if (!texts.some(t => typeof t === 'string' && /💎|الماس/.test(t))) return p;
+  const cur = await currency(), out = { ...p };
+  if (p.text !== undefined) out.text = curText(p.text, cur);
+  if (p.caption !== undefined) out.caption = curText(p.caption, cur);
+  if (p.reply_markup?.inline_keyboard) out.reply_markup = { ...p.reply_markup, inline_keyboard: p.reply_markup.inline_keyboard.map(r => r.map(b => ({ ...b, text: curText(b.text, cur) }))) };
+  return out;
+});
 export const money = x => { const s = Number(x).toFixed(4).replace(/0+$/, '').replace(/\.$/, ''); return s || '0'; };
 export const B = (t, d, s = 'primary', url) => btn(t, d, s, url);
 export const K = kb;

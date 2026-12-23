@@ -33,7 +33,11 @@ export const panel = (title, lines = [], hint = null) => [`<b>${title}</b>`, LIN
 // ── Telegram (خطا را قورت می‌دهد و { ok, r, err } برمی‌گرداند) ──
 // موتور مستقلِ یک اکانت: دکمه‌های پنل با «~aid» برچسب می‌خورند تا ربات اصلی کلیک را به همان اکانت برساند
 const tagKb = (m, aid) => (m && m.inline_keyboard ? { ...m, inline_keyboard: m.inline_keyboard.map(r => r.map(b => (b.callback_data && !/~\d+$/.test(b.callback_data) && b.callback_data.length + String(aid).length + 1 <= 64 ? { ...b, callback_data: `${b.callback_data}~${aid}` } : b))) } : m);
+// هر ربات می‌تواند متن‌های خروجی را پیش از ارسال تغییر دهد (مثلاً نام ارز). هر ربات نسخهٔ جدا از این فایل دارد.
+let textFix = null;
+export const setTextFix = f => { textFix = f; };
 export async function tg(method, params) {
+  if (textFix && params) params = await textFix(params);
   const aid = globalThis.__saghiSub?.() || 0;
   if (aid && params) {
     params = { ...params };

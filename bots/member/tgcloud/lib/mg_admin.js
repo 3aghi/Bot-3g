@@ -59,6 +59,7 @@ async function secView(g) {
   for (const k of S_.nums) { const n = NUM.find(x => x[0] === k); if (n) { rows.push([B(shortName(n[1]).slice(0, 40), `admin:set:${k}`)]); lines.push(`✏️ <b>${esc(shortName(n[1]))}</b> — ${esc(DESC[k] || '')} (الان: <b>${money(await Sf(k))}</b>)`); } }
   for (const k of S_.txts) { rows.push([B(shortName(TXT[k]).slice(0, 40), `admin:txt:${k}`)]); lines.push(`📝 <b>${esc(shortName(TXT[k]))}</b> — ${esc(DESC[k] || '')}${(await getS(k, '')) ? ' (تنظیم شده ✓)' : ''}`); }
   if (S_.extra) { const ex = await S_.extra(); rows.push(...ex); for (const r of ex) for (const b of r) if (DESC[b.callback_data]) lines.push(`${b.text} — ${DESC[b.callback_data]}`); }
+  if (g === 'rew') { const [ic, nm] = await C.currency(); rows.unshift([B(`💱 ارز ربات: ${nm} ${ic}`, 'admin:cur')]); }
   rows.push([B('🔙 پنل', 'admin:home', 'danger')]);
   return [P(S_.t, S_.d, '', ...lines, { hint: 'روی دکمه بزن؛ توضیح هر دکمه همین‌جا بالاست.' }), K(...rows)];
 }
@@ -104,6 +105,7 @@ export async function adminCb(c) {
   }
   if (x === 'sec') { const [t, k] = await secView(a[2]); return V(t, k); }
   if (x === 'money') { const [t, k] = await secView('rew'); return V(t, k); }
+  if (x === 'cur') { const L = C.CURRENCIES, now_ = await C.currency(); await putS('currency', L[(L.indexOf(now_) + 1) % L.length][0]); await C.audit(uid, 'flag', 'currency'); const [t, k] = await secView('rew'); return V(t, k); }
   if (x === 'settings') { const [t, k] = await secView('lock'); return V(t, k); }
   if (x === 'flag') { const k = a[2]; if (C.ACCT_FLAGS.has(k) && !(await F(k)) && !(await hasLogged())) { await answer(c.q, '⚠️ اول اکانت را وصل کنید (پنل ← اکانت)؛ این قابلیت بدون اکانت کار نمی‌کند.', true); return true; } if (FLAGS.some(f => f[0] === k)) { await putS(k, (await F(k)) ? '0' : '1'); if (k === 'ton_enabled' && (await F(k)) && !Number(await getS('ton_since', '0'))) await putS('ton_since', now()); await C.audit(uid, 'flag', k); } const [t, kk] = await secView(secOf(k)); return V(t, kk); }
   if (x === 'lvl' && a[2] !== 'e') { const [t, k] = await lvlView(Math.max(0, Number(a[2]) || 0)); return V(t, k); }

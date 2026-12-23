@@ -250,4 +250,12 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/حرفه�
   delete globalThis.__saghiTier; ok('پنل مالک: بخش‌بندی و بازگشت به همان بخش');
 }
 
+// ارز ربات: اسم کنار ایموجی و انتخاب مالک
+{
+  assert.equal(C.curText('<b>5💎</b>'), '<b>5 الماس 💎</b>');
+  take(); await cb(OWNER, 'admin:sec:rew'); assert.ok(JSON.stringify(take()).includes('ارز ربات: الماس 💎'));
+  await cb(OWNER, 'admin:cur'); const j = JSON.stringify(take()); assert.ok(j.includes('ارز ربات: یونی 🦄') && !j.includes('💎'));
+  ok('ارز ربات: نام کنار ایموجی و تغییر ارز');
+}
+
 console.log(`\nmember: ${pass} tests passed`);
