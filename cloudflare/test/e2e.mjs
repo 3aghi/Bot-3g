@@ -45,6 +45,7 @@ function fakeCloud(req, res, body) {
   const fail = d => res.end(JSON.stringify({ ok: false, description: d }));
   if (path === '/deploy' && !j.manifest.every(n => /^(schema|lib\/[\w/-]+|(handlers|endpoints|tasks)\/[\w-]+)$/.test(n))) return fail('INVALID_MODULE_NAME');
   if (path === '/run' && !/^(handlers|endpoints|tasks)\//.test(j.module)) return fail('NOT_RUNNABLE');
+  if (path === '/webhook/sync' && !tgc.limited) { tgc.limited = 1; return res.end(JSON.stringify({ ok: false, error_code: 429, description: 'Too Many Requests: retry after 1' })); }
   if (path === '/deploy') { tgc.code[app] = j.changed_sources; return out({ revision: 1, static: { url: `https://${app}.tgcloud.ai/` } }); }
   if (path === '/migrate') return out({ db_changes: req.method === 'GET' ? [{ kind: 'create_table', table: 'users', status: 'good' }] : [] });
   if (path === '/run') return out({ result: j.args?.stats ? { users: 7 } : { id: 5, username: 'tg_child_bot', users: 1 }, log: [] });

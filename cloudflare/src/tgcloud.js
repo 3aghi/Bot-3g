@@ -8,21 +8,29 @@ const sha = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-25
 export function tgClient(token, base = 'https://cloud.telegram.org') {
   if (!TG_TOKEN.test(token)) throw new TgCloudError('فرمت توکن سرور تلگرام درست نیست (app…:…).');
   const app = token.split(':')[0];
-  return async (method, path, body, raw) => {
-    let j;
+  const once = async (method, path, body, raw) => {
+    let r, j;
     try {
-      const r = await globalThis.fetch(`${base}/${app}/manage${path}`, {
+      r = await globalThis.fetch(`${base}/${app}/manage${path}`, {
         method, headers: { authorization: 'Bearer ' + token, 'content-type': raw ? 'application/octet-stream' : 'application/json' },
         body: raw || (body ? JSON.stringify(body) : undefined)
       });
       if (r.status === 401 || r.status === 403) throw new TgCloudError('سرور تلگرام توکن را قبول نکرد. از BotFather ← Serverless ← CLI Access توکن تازه بگیر.');
       j = await r.json();
     } catch (e) { if (e instanceof TgCloudError) throw e; throw new TgCloudError('ارتباط با سرور تلگرام برقرار نشد.'); }
-    if (!j?.ok) {
-      const p = j?.parameters || {};
-      throw new TgCloudError(`سرور تلگرام (${path}): ${String(j?.description || j?.error_type || 'خطا').slice(0, 500)}${p.module ? ' — ' + p.module : ''}`);
+    return { status: r.status, j };
+  };
+  return async (method, path, body, raw) => {
+    for (let attempt = 0; ; attempt++) {
+      const { status, j } = await once(method, path, body, raw);
+      if (j?.ok) return j.result;
+      const p = j?.parameters || {}, text = String(j?.description || j?.error_type || 'خطا');
+      // محدودیت سرعت تلگرام: همان‌قدر که خودش می‌گوید صبر و دوباره تلاش می‌کنیم
+      const limited = status === 429 || j?.error_code === 429 || j?.error_type === 'RATE_LIMITED' || /too many requests|retry after \d/i.test(text);
+      const wait = Number(p.retry_after ?? /retry after (\d+)/i.exec(text)?.[1] ?? 1);
+      if (limited && attempt < 4 && wait <= 20) { await new Promise(ok => setTimeout(ok, wait * 1000 + 300)); continue; }
+      throw new TgCloudError(`سرور تلگرام (${path}): ${text.slice(0, 500)}${p.module ? ' — ' + p.module : ''}`);
     }
-    return j.result;
   };
 }
 
@@ -56,7 +64,9 @@ export async function deployBundle(token, bundle, { overwrite = false, base, onC
   const changes = (await call('GET', '/migrate'))?.db_changes || [];
   const ids = changes.filter(c => c.status === 'good').map(c => c.column ? `${c.kind}:${c.table}.${c.column}` : c.index ? `${c.kind}:${c.table}.${c.index}` : `${c.kind}:${c.table}`);
   if (ids.length) await call('POST', '/migrate', { apply: ids });
-  await call('POST', '/webhook/sync', {});
+  // اگر خود استقرار وب‌هوک را درست کرده، دوباره تنظیمش نمی‌کنیم (تلگرام سرعت آن را محدود می‌کند)
+  const hook = await call('GET', '/webhook').catch(() => null);
+  if (hook?.in_sync !== true) await call('POST', '/webhook/sync', {});
 
   const url = dep?.static?.url || `https://${token.split(':')[0]}.tgcloud.ai/`;
   return { url, me: await runSetup(call, bundle, { install: true, url }), skipped: changes.length - ids.length };

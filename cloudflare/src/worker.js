@@ -160,13 +160,16 @@ export class Bot extends DurableObject {
       const got = await Promise.all(Object.entries(await load()).filter(([, r]) => r.ready && TG_BUNDLES[r.kind]).slice(0, 40).map(async ([id, r]) => {
         try {
           const s = await runSetup(tgClient(await open(master(this.env), r.box), base), TG_BUNDLES[r.kind], { stats: true });
-          return [id, { users: s?.users ?? null, error: '' }];
+          return [id, { users: s?.users ?? null, error: s?.lastError || '' }];
         } catch (e) { return [id, { error: String(e?.message || e).slice(0, 700) }]; }
       }));
-      const now = await load();
-      for (const [id, patch] of got) if (now[id]) now[id] = { ...now[id], ...patch };
+      const now = await load(), newErrors = [];
+      for (const [id, patch] of got) if (now[id]) {
+        if (patch.error && patch.error !== now[id].error) newErrors.push({ name: now[id].username || id, error: patch.error });
+        now[id] = { ...now[id], ...patch };
+      }
       await this.ctx.storage.put('tg', now);
-      return list();
+      return { ...(await list()), newErrors };
     }
     const id = String(a.id || ''), r = (await load())[id];
     if (!r) throw new TgCloudError('ربات پیدا نشد.');

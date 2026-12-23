@@ -99,7 +99,9 @@ for (const kind of Object.keys(TG_KINDS)) {
   calls.length = 0; await onMessage(msg('/start', { id: 111, first_name: 'U' }));
   assert.ok(!calls.some(c => c[1]?.text === 'ربات فعلاً خاموش است.'), kind + ': back on');
   const st = await setup({ stats: true });
-  assert.equal(typeof st.users, 'number', kind + ': users count'); assert.equal(st.flags.bot, true);
+  assert.equal(typeof st.users, 'number', kind + ': users count'); assert.equal(st.flags.bot, true); assert.equal(st.lastError, '', kind);
+  const flagsMod = await load('lib/app_flags'); await flagsMod.logError('message', new Error('boom'));
+  assert.match((await setup({ stats: true })).lastError, /^message: boom/, kind);
   assert.equal(new URLSearchParams({ a: 'b c', n: 1 }).toString(), params, kind + ': URLSearchParams');
   console.log('✓ serverless bundle', kind, names.size, 'modules');
 }

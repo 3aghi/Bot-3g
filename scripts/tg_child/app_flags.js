@@ -40,3 +40,8 @@ export async function gate(type, u) {
   } catch (e) { console.error('off', e?.message || e); }
   return true;
 }
+/** آخرین خطای اجرای ربات؛ کارخانه آن را می‌خواند و در «اعلان‌ها» ثبت می‌کند. */
+export async function logError(where, e) {
+  try { await setFlag('err', `${where}: ${String(e?.message || e).slice(0, 300)} (${new Date().toISOString().slice(0, 16)}Z)`); } catch { /* */ }
+}
+export const lastError = async () => { try { return (await all("SELECT v FROM app_flags WHERE k='err'"))[0]?.v || ''; } catch { return ''; } };

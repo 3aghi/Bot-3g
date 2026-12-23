@@ -60,14 +60,14 @@ export function buildKind(kind, { ownerId = 7535343420 } = {}) {
   for (const f of Object.keys(modules).filter(f => f.startsWith('handlers/'))) {
     const n = f.slice('handlers/'.length, -3);
     modules[`lib/h_${n}.js`] = modules[f];
-    modules[f] = `import next from '../lib/h_${n}.js';\nimport { gate } from '../lib/app_flags.js';\nexport default async function (u, ...rest) { if (await gate('${n}', u)) return; await next(u, ...rest); }\n`;
+    modules[f] = `import next from '../lib/h_${n}.js';\nimport { gate, logError } from '../lib/app_flags.js';\nexport default async function (u, ...rest) { try { if (await gate('${n}', u)) return; await next(u, ...rest); } catch (e) { await logError('${n}', e); throw e; } }\n`;
   }
   modules['endpoints/app.js'] = read('scripts/tg_child/endpoint.js');
   modules['tasks/setup.js'] = read('scripts/tg_child/setup.js').replace('__USERS_SQL__', meta.usersSql || 'SELECT COUNT(*) AS c FROM users');
   const schedules = {};
   if (meta.ticks.length) {
     modules['tasks/tick.js'] = meta.ticks.map(([p, fn], i) => `import { ${fn} as t${i} } from '../${p}';\n`).join('') +
-      `import { botOn } from '../lib/app_flags.js';\nexport default async function () { if (!(await botOn())) return; ${meta.ticks.map((_, i) => `await t${i}();`).join(' ')} }\n`;
+      `import { botOn, logError } from '../lib/app_flags.js';\nexport default async function () { if (!(await botOn())) return; try { ${meta.ticks.map((_, i) => `await t${i}();`).join(' ')} } catch (e) { await logError('tick', e); throw e; } }\n`;
     schedules.tick = { task: 'tick', cron: '* * * * *' };
   }
   const out = {};

@@ -1,4 +1,5 @@
 // مسیرهای «ربات‌ها / ساخت» مینی‌اپ (همان شکل داده‌ای که رابط v32 انتظار دارد).
+import { notice } from '../notices.js';
 import * as F from '../factory.js';
 import { findBotKind } from '../catalog.js';
 import * as W from '../wallet/core.js';
@@ -95,7 +96,13 @@ export async function buildManaged(ctx, _q, d) { const { uid } = await builder(c
 async function tg(ctx, write, op, a) {
   const { uid } = await guard(ctx, write); ownerOnly(uid);
   const h = F.host(); if (!h?.tg) err('میزبان کارخانه در دسترس نیست.');
-  try { return await h.tg(op, a); } catch (e) { err(String(e?.message || e)); }
+  let out;
+  try { out = await h.tg(op, a); } catch (e) {
+    await notice('error', 'Telegram Serverless', `${op}${a.kind ? ' ' + a.kind : ''}${a.id ? ' ' + a.id : ''}: ${String(e?.message || e)}`);
+    err(String(e?.message || e));
+  }
+  for (const x of out?.newErrors || []) await notice('error', 'Telegram Serverless ← ' + x.name, x.error);
+  return out;
 }
 export const tgList = ctx => tg(ctx, false, 'list', {});
 export const tgAction = (ctx, _q, b) => {
