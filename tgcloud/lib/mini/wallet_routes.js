@@ -52,7 +52,7 @@ export async function me(ctx) {
   return {
     theme: await W.setting('ui_theme', 'default'), lang: String(await W.setting('lang:' + uid, '') || ''),
     id: uid, features: { market: true, wheel: (await W.setting('wheel_on', '0')) === '1' }, first_name: u.first_name || '', username: u.username || '', mother_username: mu,
-    is_factory_owner: OWNER === uid, wallet: { usd: st.usd, ton: st.balances.ton, stars: st.balances.stars, stars_whole: st.balances.stars_whole, history: st.history.slice(0, 8) },
+    is_factory_owner: OWNER === uid, wallet: { g3: Number((await get('SELECT bal FROM g3_bal WHERE user_id=:u', { u: uid }).catch(() => null))?.bal || 0), usd: st.usd, ton: st.balances.ton, stars: st.balances.stars, stars_whole: st.balances.stars_whole, history: st.history.slice(0, 8) },
     memo: st.memo, ton_wallet: st.ton_wallet,
     ref_link: mu ? `https://t.me/${mu}?start=ref_${uid}` : '', ref_count: ref.count,
     ref_earned: { ton: ref.earned.ton / NANO, stars: ref.earned.stars }, ref_pct: await W.pct('ref_pct')

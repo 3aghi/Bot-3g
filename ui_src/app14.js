@@ -39,9 +39,9 @@ LOAD.g3=()=>ensure("g3","/api/mini/g3");
 const G3K={first_deposit:"اولین واریز",first_bot:"ساخت ربات",bot_users:"کاربران ربات‌ها",bot_groups:"گروه‌های نصب",free_spin:"چرخش رایگان",buy_self:"خرید سلف",stake:"استیک",invite:"دعوت دوستان",daily_login:"حضور روزانه"};
 function vG3(){LOAD.g3();const g=S.g3;if(!g||!g.on)return"";
 const open=g.items.filter(x=>!x.done).length;
-return sec("تسک‌های 3G","gift")+'<button class="card row" style="width:100%;text-align:right" data-a="g3Open"><span><b>موجودی: '+fa(g.bal)+' 3G</b><br><small class="muted">'+fa(open)+' تسک باز · روزانه و یک‌بارمصرف</small></span><span class="pill on">باز کردن</span></button>'}
+return sec("تسک‌های 3G","gift")+'<button class="card row" style="width:100%;text-align:right" data-a="g3Open"><span><b>'+g3Coin()+' موجودی: '+fa(g.bal)+' 3G</b><br><small class="muted">'+fa(open)+' تسک باز · روزانه و یک‌بارمصرف</small></span><span class="pill on">باز کردن</span></button>'}
 function g3Sheet(){const g=S.g3;if(!g)return;
-sheet("تسک‌های 3G",'<div class="row"><span>موجودی من</span><b>'+fa(g.bal)+' 3G</b></div>'+g.items.map(x=>{const pr=x.progress!=null&&x.kind!=="daily_login"?" · پیشرفت: "+fa(Math.min(Number(x.progress),999999999))+" از "+fa(x.param):"";
+sheet("تسک‌های 3G",'<div class="row"><span>موجودی من</span><b>'+g3Coin()+' '+fa(g.bal)+'</b></div>'+g.items.map(x=>{const pr=x.progress!=null&&x.kind!=="daily_login"?" · پیشرفت: "+fa(Math.min(Number(x.progress),999999999))+" از "+fa(x.param):"";
 return '<div class="card" style="margin:8px 0"><div class="row" style="padding-top:0"><b>'+esc(x.title)+'</b><b>+'+fa(x.reward)+' 3G</b></div><small class="muted" style="display:block">'+esc(x.descr||"")+pr+'</small><div class="flex" style="margin-top:8px">'+pillF(x.period==="daily"?"روزانه":"یک‌بار",x.period==="daily"?"warn":"off")+(x.left!=null?pillF("ظرفیت "+fa(x.left),"off"):"")+(x.done?pillF(x.period==="daily"?"امروز گرفتی":"گرفتی","good"):'<button class="btn sm" '+(x.ready?"":"disabled ")+'data-a="g3Claim" data-v="'+x.id+'">'+(x.ready?"دریافت":"هنوز کامل نیست")+'</button>')+'</div></div>'}).join("")||'<p class="muted">تسکی نیست.</p>')}
 function vG3Admin(){if(!S.g3adm){if(!S._lg3a){S._lg3a=1;api("/api/mini/admin/g3").then(r=>{S.g3adm=r;S._lg3a=0;render()}).catch(()=>{S._lg3a=0})}return '<div class="card" style="margin-top:14px">'+skel(3)+'</div>'}
 const a=S.g3adm,e=S.g3e||{kind:"daily_login",period:"once",param:1,cap:0,reward:10};
@@ -52,7 +52,7 @@ h+='<div class="card" style="margin-top:14px"><b>اعطای دستی 3G</b><div 
 return h}
 Object.assign(ACT,{
 g3Open:()=>g3Sheet(),
-g3Claim:(v,b)=>run(b,async()=>{const r=await api("/api/mini/g3/claim",{id:Number(v)});S.g3=await api("/api/mini/g3");toast("+"+fa(r.reward)+" 3G گرفتی");g3Sheet();render()}),
+g3Claim:(v,b)=>run(b,async()=>{const r=await api("/api/mini/g3/claim",{id:Number(v)});S.g3=await api("/api/mini/g3");await reloadMe();toast("+"+fa(r.reward)+" 3G گرفتی");g3Sheet();render()}),
 g3Section:(v,b)=>run(b,async()=>{S.g3adm=await api("/api/mini/admin/g3",{action:"section",on:!S.g3adm.on});S.g3=null;render()}),
 g3Save:(v,b)=>run(b,async()=>{S.g3adm=await api("/api/mini/admin/g3",{action:"save",id:(S.g3e&&S.g3e.id)||undefined,title:fv("g3_title"),descr:fv("g3_descr"),kind:fv("g3_kind"),param:fv("g3_param"),reward:fv("g3_reward"),cap:fv("g3_cap"),period:fv("g3_period")});S.g3e=null;S.g3=null;toast("ثبت شد");render()}),
 g3Edit:v=>{S.g3e=(S.g3adm.items||[]).find(x=>String(x.id)===String(v))||null;render();window.scrollTo(0,0)},g3EditEnd:()=>{S.g3e=null;render()},

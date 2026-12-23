@@ -1,6 +1,7 @@
 
 /* ───── اجزای مشترک نما ───── */
-function balBoxes(){const w=(S.me&&S.me.wallet)||{ton:0,stars:0};return '<div class="bal"><div class="balbox"><small>'+I("ton","c-ton")+'تون</small><b>'+tonF(w.ton)+'</b></div><div class="balbox"><small>'+I("star","c-stars")+'استارز</small><b>'+starF(w.stars)+'</b></div><div class="balbox"><small>💵 دلار</small><b>'+usdF(w.usd)+'</b></div></div>'}
+function balBoxes(){const w=(S.me&&S.me.wallet)||{ton:0,stars:0};return '<div class="bal b4"><div class="balbox"><small>'+I("ton","c-ton")+'تون</small><b>'+tonF(w.ton)+'</b></div><div class="balbox"><small>'+I("star","c-stars")+'استارز</small><b>'+starF(w.stars)+'</b></div><div class="balbox"><small>💵 دلار</small><b>'+usdF(w.usd)+'</b></div><div class="balbox gold"><small>'+g3Coin()+' سکهٔ 3G</small><b>'+fa(w.g3||0)+'</b></div></div>'}
+function g3Coin(){return '<span class="g3c" style="font-size:inherit">3G</span>'}
 function hero(title,sub,bal,ic){return '<div class="hero"><div class="brand">SAGHI BOT FACTORY</div><div class="hello">'+(ic?I(ic,"lg"):"")+title+'</div><div class="sub">'+(sub||"")+'</div>'+(bal?balBoxes():"")+'</div>'}
 function stat(l,v,i){return '<div class="stat"><small>'+(i?I(i):"")+l+'</small><strong>'+(v==null?'—':fa(v))+'</strong></div>'}
 function sec(t,ic,act){return '<div class="section"><span>'+(ic?I(ic):"")+t+'</span>'+(act||"")+'</div>'}

@@ -6,7 +6,7 @@ LOAD.wheel=()=>ensure("wheel","/api/mini/wheel");
 function updProf(){const b=document.getElementById("profBtn");if(!b||!S.me)return;const me=S.me,w=me.wallet||{ton:0,stars:0};
 let ph="";try{ph=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.photo_url||""}catch(e){}
 const ch=esc(String(me.first_name||"؟").trim().slice(0,1)||"؟");
-b.hidden=false;b.innerHTML='<span class="pav"'+(ph?' style="background-image:url('+esc(ph)+')"':"")+'>'+(ph?"":ch)+'</span><span class="pbal"><b>'+I("ton","c-ton")+tonF(w.ton)+'</b><b>'+I("star","c-stars")+starF(w.stars)+'</b></span>'}
+b.hidden=false;b.innerHTML='<span class="pav"'+(ph?' style="background-image:url('+esc(ph)+')"':"")+'>'+(ph?"":ch)+'</span><span class="pbal"><b>'+I("ton","c-ton")+tonF(w.ton)+'</b><b>'+I("star","c-stars")+starF(w.stars)+'</b>'+(w.usd?'<b>💵'+usdF(w.usd)+'</b>':'')+'<b>'+g3Coin()+fa(w.g3||0)+'</b></span>'}
 function profileSheet(){const me=S.me;if(!me)return;
 const draw=()=>{const wl=S.wheel||{items:[],star_progress:0};const w=me.wallet||{history:[]};
 let h='<div class="pfhead"><span class="pav big"></span><div><b>'+esc(me.first_name||"کاربر")+'</b><small class="muted" style="display:block">'+(me.username?"@"+esc(me.username)+" · ":"")+'<span dir="ltr">'+esc(me.id)+'</span></small></div></div>'+balBoxes()+
