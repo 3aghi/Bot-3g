@@ -74,3 +74,8 @@ Object.assign(ACT,{
  gReqOk:(v,b)=>{const x=((S.greq||{}).reqs||[]).find(y=>String(y.id)===String(v))||{};ask("این کار را دستی در تلگرام انجام دادی؟ (فقط بعد از انجام واقعی تأیید کن)",()=>gReqPost({action:"decide",id:Number(v),ok:true}).then(()=>toast("انجام شد")).catch(e=>toast(e.message,1)))},
  gReqNo:v=>ask("رد شود و پول/گیفت به کاربر برگردد؟",()=>gReqPost({action:"decide",id:Number(v),ok:false}).then(()=>toast("رد شد")).catch(e=>toast(e.message,1))),
 });
+
+/* ───── تبدیل استارز ───── */
+Object.assign(ACT,{
+ cvOpen:()=>{const o=()=>cvSheet();if(!S.wallet)ensure("wallet","/api/mini/wallet").then(o);else o()},cvTo:v=>cvSheet(v),
+ cvGo:(v,b)=>run(b,async()=>{const r=await api("/api/mini/convert",{to:v,amount:fv("cv_amt")});closeSheet();S.wallet=null;await reloadMe();toast("تبدیل شد: "+r.got);render()})});

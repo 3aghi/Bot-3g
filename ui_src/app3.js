@@ -278,6 +278,3 @@ function vAdminNotes(){LOAD.notes();const a=S.notes;let h=hero("اعلان‌ه�
 if(!a.items.length)return h+'<div class="card">'+empty("check-c","فعلاً خطایی ثبت نشده است.")+'</div>';
 return h+'<div class="card">'+a.items.map(n=>'<div class="row" style="align-items:flex-start"><span style="flex:1"><b>'+(n.kind==="error"?"🔴 ":n.kind==="warn"?"🟡 ":"🔵 ")+esc(n.source)+'</b><br><small dir="auto" style="word-break:break-word">'+esc(n.text)+'</small><br><small class="muted">'+esc(String(n.created_at).replace("T"," ").slice(0,16))+'</small></span></div>').join("")+'</div><button class="btn full ghost" style="margin-top:10px" data-a="notesClear">پاک کردن همه</button>'}
 
-Object.assign(ACT,{
- cvOpen:()=>{const o=()=>cvSheet();if(!S.wallet)ensure("wallet","/api/mini/wallet").then(o);else o()},cvTo:v=>cvSheet(v),
- cvGo:(v,b)=>run(b,async()=>{const r=await api("/api/mini/convert",{to:v,amount:fv("cv_amt")});closeSheet();S.wallet=null;await reloadMe();toast("تبدیل شد: "+r.got);render()})});
