@@ -1,7 +1,7 @@
 // با /run اجرا می‌شود: نصب، روشن/خاموش کردن از کارخانه و گرفتن آمار.
 import { api } from 'sdk';
-import { get } from './kit.js';
-import { setFlag, syncMenu, flags } from './app_flags.js';
+import { get } from '../lib/kit.js';
+import { setFlag, syncMenu, flags } from '../lib/app_flags.js';
 
 const users = async () => { try { return Number((await get('__USERS_SQL__'))?.c || 0); } catch { return null; } };
 

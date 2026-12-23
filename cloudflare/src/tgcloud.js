@@ -20,7 +20,7 @@ export function tgClient(token, base = 'https://cloud.telegram.org') {
     } catch (e) { if (e instanceof TgCloudError) throw e; throw new TgCloudError('ارتباط با سرور تلگرام برقرار نشد.'); }
     if (!j?.ok) {
       const p = j?.parameters || {};
-      throw new TgCloudError(`سرور تلگرام (${path}): ${String(j?.description || j?.error_type || 'خطا').slice(0, 160)}${p.module ? ' — ' + p.module : ''}`);
+      throw new TgCloudError(`سرور تلگرام (${path}): ${String(j?.description || j?.error_type || 'خطا').slice(0, 500)}${p.module ? ' — ' + p.module : ''}`);
     }
     return j.result;
   };
@@ -28,7 +28,7 @@ export function tgClient(token, base = 'https://cloud.telegram.org') {
 
 export const bundleVersion = async bundle => (await sha(new TextEncoder().encode(JSON.stringify([bundle.modules, bundle.static, bundle.schedules])))).slice(0, 16);
 
-export const runSetup = async (call, bundle, args) => (await call('POST', '/run', { module: 'lib/setup', sources: bundle.modules, args, ctx: {} }))?.result;
+export const runSetup = async (call, bundle, args) => (await call('POST', '/run', { module: 'tasks/setup', sources: bundle.modules, args, ctx: {} }))?.result;
 
 /** نصب/به‌روزرسانی. overwrite فقط وقتی true است که این پروژه را خود کارخانه قبلاً نصب کرده باشد. */
 export async function deployBundle(token, bundle, { overwrite = false, base, onClaim } = {}) {
@@ -49,7 +49,9 @@ export async function deployBundle(token, bundle, { overwrite = false, base, onC
   for (const h of prepared?.missing || []) await call('PUT', `/static/blob/${h}?bundle=${prepared.hash}`, null, blobs.get(h));
 
   const names = Object.keys(bundle.modules);
-  const dep = await call('POST', '/deploy', { manifest: names, changed_sources: bundle.modules, static: { hash: prepared.hash }, schedules: bundle.schedules });
+  // بخش schedules فقط وقتی فرستاده می‌شود که ربات کار زمان‌بندی‌شده دارد (مثل CLI رسمی)
+  const schedules = Object.keys(bundle.schedules).length ? bundle.schedules : undefined;
+  const dep = await call('POST', '/deploy', { manifest: names, changed_sources: bundle.modules, static: { hash: prepared.hash }, schedules });
 
   const changes = (await call('GET', '/migrate'))?.db_changes || [];
   const ids = changes.filter(c => c.status === 'good').map(c => c.column ? `${c.kind}:${c.table}.${c.column}` : c.index ? `${c.kind}:${c.table}.${c.index}` : `${c.kind}:${c.table}`);

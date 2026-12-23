@@ -25,6 +25,8 @@ export const db = globalThis.__db;
 export default db;
 `;
 
+const params = new URLSearchParams({ a: 'b c', n: 1 }).toString().replace('+', '%20');
+globalThis.URLSearchParams = undefined; // روی Serverless وجود ندارد
 for (const kind of Object.keys(TG_KINDS)) {
   const b = buildKind(kind);
   const names = new Set(Object.keys(b.modules));
@@ -36,6 +38,9 @@ for (const kind of Object.keys(TG_KINDS)) {
     }
   }
   assert.ok(names.size <= 100, kind + ': too many modules');
+  // قانون پلتفرم واقعی (CLI رسمی): در ریشه فقط schema؛ endpoints/handlers/tasks بدون زیرپوشه
+  for (const n of names) assert.match(n, /^(schema|lib\/[\w/-]+|(handlers|endpoints|tasks)\/[\w-]+)$/, `${kind}: ${n} is not a valid module name`);
+  for (const [n, src] of Object.entries(b.modules)) for (const m of src.matchAll(/^\s*(?:import|export)\b[^'\n]*?from\s+'([^']+)'/gm)) assert.ok(m[1].startsWith('.') ? m[1].endsWith('.js') : /^sdk(\/\w+)?$/.test(m[1]), `${kind}/${n}: bad import ${m[1]}`);
 
   const sql = new DatabaseSync(':memory:');
   const bind = (q, p = {}) => { const used = Object.fromEntries(Object.entries(p).filter(([k]) => new RegExp(k + '\\b').test(q)).map(([k, v]) => [k.slice(1), typeof v === 'boolean' ? Number(v) : v ?? null])); return Object.keys(used).length ? [used] : []; };
@@ -64,7 +69,7 @@ for (const kind of Object.keys(TG_KINDS)) {
   for (const n of names) if (/^(handlers|endpoints|tasks)\//.test(n)) await load(n);
 
   const owner = { id: 7535343420, first_name: 'Owner' };
-  const setup = (await load('lib/setup')).default;
+  const setup = (await load('tasks/setup')).default;
   assert.equal((await setup({ install: true, url: 'https://app1.tgcloud.ai/' })).username, 'x_bot');
   const msg = (text, from) => ({ message_id: 1, date: Math.floor(Date.now() / 1000), from, chat: { id: from.id, type: 'private' }, text });
   const onMessage = (await load('handlers/message')).default;
@@ -95,5 +100,6 @@ for (const kind of Object.keys(TG_KINDS)) {
   assert.ok(!calls.some(c => c[1]?.text === 'ربات فعلاً خاموش است.'), kind + ': back on');
   const st = await setup({ stats: true });
   assert.equal(typeof st.users, 'number', kind + ': users count'); assert.equal(st.flags.bot, true);
+  assert.equal(new URLSearchParams({ a: 'b c', n: 1 }).toString(), params, kind + ': URLSearchParams');
   console.log('✓ serverless bundle', kind, names.size, 'modules');
 }

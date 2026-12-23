@@ -15,7 +15,7 @@ function tgMine(){if(!S.me.is_factory_owner)return"";LOAD.tg();const d=S.tg;if(!
 function tgSheet(id){const b=((S.tg||{}).bots||[]).find(x=>x.id===id);if(!b)return closeSheet();S.tgSel=id;const s=tgState(b);
  const btnT=(a,t,cls)=>'<button class="btn full '+(cls||"ghost")+'" style="margin-top:8px'+(cls==="good"?"":";color:inherit")+'" data-a="'+a+'" data-v="'+esc(id)+'">'+t+'</button>';
  sheet(kI(tgKind(b))+esc(b.name||b.title),'<div class="row"><span>نوع</span><b>'+esc(b.title)+'</b></div><div class="row"><span>آیدی</span><b dir="ltr">'+esc(b.username?"@"+b.username:b.id)+'</b></div><div class="row"><span>وضعیت</span><b>'+s[0]+'</b></div><div class="row"><span>تعداد کاربران</span><b>'+(b.users!=null?fa(b.users):"—")+'</b></div><div class="row"><span>مینی‌اپ ربات</span><b>'+(b.factory?"روشن":"خاموش")+'</b></div><div class="row"><span>نسخهٔ کد</span><b>'+(b.outdated?"قدیمی":"تازه")+'</b></div>'
-  +(b.error?'<small class="muted" style="display:block;margin-top:6px">'+esc(b.error)+'</small>':"")
+  +(b.error?'<small class="muted" style="display:block;margin-top:6px;user-select:text;word-break:break-word">'+esc(b.error)+'</small>'+btnT("tgCopyErr","کپی متن خطا"):"")
   +(b.ready?btnT("tgPower",b.on?"خاموش کردن ربات":"روشن کردن ربات",b.on?"ghost":"good")+btnT("tgApp",b.factory?"خاموش کردن مینی‌اپ":"روشن کردن مینی‌اپ")+(b.username?btnT("tgLink","باز کردن ربات"):""):"")
   +btnT("tgUpdate","به‌روزرسانی کد")+btnT("tgRemove","حذف ربات"))}
 const tgPost=async body=>{try{S.tg=await api("/api/mini/admin/tg",body)}catch(e){S.tg=await api("/api/mini/admin/tg");render();throw e}render()};
@@ -25,6 +25,7 @@ Object.assign(ACT,{
  tgStart:v=>sheet(I("crown")+"ساخت با Telegram Serverless",'<div class="muted rtl" style="margin-bottom:10px;line-height:1.9">۱) در BotFather یک ربات تازه بساز.<br>۲) برای همان ربات Serverless را روشن کن.<br>۳) از CLI Access توکن را کپی کن و اینجا بگذار.</div><input id="tg_tk" type="password" autocomplete="off" dir="ltr" placeholder="app123456:XXXX" style="width:100%"><button class="btn full" style="margin-top:10px" data-a="tgInstall" data-v="'+v+'">ساخت ربات</button>'),
  tgInstall:(v,b)=>{const token=(($("#tg_tk")||{}).value||"").trim();if(!token)return toast("توکن را وارد کن",1);run(b,async()=>{await tgPost({action:"install",token,kind:TG_OF[v]});closeSheet();S.kind=null;S.bsub="mine";S.bflt="all";S.bq="";S.tgAt=0;render();toast("ربات ساخته شد")})},
  tgOpen:v=>tgSheet(v),
+ tgCopyErr:v=>{const x=tgBot(v);if(x)copy(x.error)},
  tgPower:(v,b)=>{const x=tgBot(v);if(x)tgDo(b,v,{action:"power",on:!x.on},x.on?"ربات خاموش شد":"ربات روشن شد")},
  tgApp:(v,b)=>{const x=tgBot(v);if(x)tgDo(b,v,{action:"app",on:!x.factory},"انجام شد")},
  tgLink:v=>{const x=tgBot(v);if(x)ACT.openLink("https://t.me/"+x.username)},

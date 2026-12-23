@@ -143,7 +143,7 @@ export class Bot extends DurableObject {
         if ((await load())[id]?.factory === false) await runSetup(tgClient(token, base), bundle, { factory: false });
         await save(id, { username: out.me?.username || '', name: out.me?.name || '', users: out.me?.users ?? null, url: out.url, ver: versions[kind], ready: true, error: '' });
       } catch (e) {
-        if ((await load())[id]) await save(id, { error: String(e?.message || e).slice(0, 200) });
+        if ((await load())[id]) await save(id, { error: String(e?.message || e).slice(0, 700) });
         throw e;
       }
     };
@@ -161,7 +161,7 @@ export class Bot extends DurableObject {
         try {
           const s = await runSetup(tgClient(await open(master(this.env), r.box), base), TG_BUNDLES[r.kind], { stats: true });
           return [id, { users: s?.users ?? null, error: '' }];
-        } catch (e) { return [id, { error: String(e?.message || e).slice(0, 200) }]; }
+        } catch (e) { return [id, { error: String(e?.message || e).slice(0, 700) }]; }
       }));
       const now = await load();
       for (const [id, patch] of got) if (now[id]) now[id] = { ...now[id], ...patch };

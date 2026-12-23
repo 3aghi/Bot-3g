@@ -11,7 +11,7 @@
 ### تابلوی کار (تازه‌ترین بالا)
 | تاریخ | هوش مصنوعی | کار / فایل‌ها | وضعیت |
 |---|---|---|---|
-| ۲۰۲۶-۱۲-۲۳ | Claude | رفع خطای استقرار ربات‌های Telegram Serverless (`scripts/tg_*`, `cloudflare/src/{tgcloud,worker}.js`, `ui_src/app24.js`) | در حال انجام |
+| ۲۰۲۶-۱۲-۲۳ | Claude | رفع خطای استقرار ربات‌های Telegram Serverless (`scripts/tg_*`, `cloudflare/src/{tgcloud,worker}.js`, `ui_src/app24.js`) | منتشر شد؛ منتظر آزمایش مالک روی تلگرام واقعی |
 | ۲۰۲۶-۱۲-۲۳ | Claude | ساخت با Telegram Serverless در تب ربات‌سازی (`scripts/tg_*`, `cloudflare/src/{worker,tgcloud}.js`, `ui_src/{app2,app4,app24}.js`, `bot_routes.js`, `cloudflare-deploy.yml`) | منتشر شد؛ روی تلگرام واقعی آزمایش نشده |
 | ۲۰۲۶-۱۲-۲۳ | Claude | ساقی‌پول روی Telegram Serverless (`bots/pool`, `scripts/tg_bundle.mjs`, `cloudflare/src/sdk-db.js`) | منتشر شد؛ روی تلگرام واقعی آزمایش نشده |
 | ۲۰۲۶-۱۲-۲۳ | Claude | امن‌کردن کلید میزبان (`host_remote.js`، `worker.js`، workflowها) | منتشر شد |
@@ -717,3 +717,9 @@
 - `ui_src/app24.js` (`TG_OF` نگاشت نوع کارخانه ← بسته)، میزبان: عملیات `power` و `live` در `tgOp`، نسخهٔ کد = هش بسته.
 - فرزند: همهٔ هندلرها از `gate` (`scripts/tg_child/app_flags.js`) می‌گذرند؛ `lib/setup` آمار می‌دهد.
 - `cloudflare-deploy.yml` حالا با پوش روی `cloudflare/**`، `bots/**`، `scripts/**` خودکار اجرا می‌شود (مالک نمی‌خواهد دستی در GitHub اجرا کند).
+
+## رفع خطای استقرار ربات‌های Serverless (Claude، به گزارش مالک)
+- پلتفرم واقعی در ریشه فقط `schema.js` را می‌پذیرد → `config.js` بسته‌ها به `lib/config.js` رفت (بستهٔ قبلی رد می‌شد).
+- `/run` فقط `handlers/`، `endpoints/`، `tasks/` را اجرا می‌کند → `lib/setup` به `tasks/setup` رفت.
+- `URLSearchParams` روی Serverless نیست → جایگزین در `lib/config_env.js`.
+- علت دقیق از روی قوانین CLI 0.3.0 نتیجه گرفته شده؛ متن خطای مالک در دسترس نبود.
