@@ -11,6 +11,7 @@ node tests/test_multi_manager_static.mjs
 $N tests/test_atomicity.mjs
 $N tests/test_mini.mjs
 $N tests/test_keys.mjs
+$N tests/test_gift_phone.mjs
 $N tests/test_fun_admin.mjs
 $N tests/test_fun_engine.mjs
 $N tests/test_fun_gate.mjs

@@ -110,6 +110,24 @@ function simpleMsg(m) {
   if (m.peerId._ === 'peerChannel') return { ...base, chat: 1, k: 'g', cid: String(m.peerId.channelId) };
   return null;
 }
+const vaultItem = x => {
+  const g = x.gift, ref = x.msgId ? String(x.msgId) : '';
+  if (!ref || !g) return null;
+  const base = { ref, from: x.fromId?._ === 'peerUser' ? num(x.fromId.userId) : 0, date: num(x.date) };
+  if (g._ === 'starGiftUnique') return { ...base, uniq: true, slug: String(g.slug), base: String(g.title || 'گیفت'), number: num(g.num), transfer: num(x.transferStars) };
+  const doc = g.sticker, alt = (doc?.attributes || []).find(z => z._ === 'documentAttributeSticker' || z._ === 'documentAttributeCustomEmoji')?.alt;
+  return { ...base, uniq: false, stars: num(g.stars), convert: num(x.convertStars), emoji: alt || '🎁' };
+};
+// گیرنده: با یوزرنیم (و تطبیق آیدی)، وگرنه از گفتگوهای اخیر خود اکانت.
+async function userPeer(tg, uid, username) {
+  const pick = users => (users || []).find(u => u._ === 'user' && num(u.id) === Number(uid) && u.accessHash !== undefined);
+  let u = null;
+  const un = String(username || '').replace(/^@/, '');
+  if (un) { try { u = pick((await tg.call({ _: 'contacts.resolveUsername', username: un })).users); } catch { /* یوزرنیم عوض شده */ } }
+  if (!u) u = pick((await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 100, hash: 0 })).users);
+  if (!u) throw new Error('RECIPIENT_UNKNOWN');
+  return { _: 'inputPeerUser', userId: u.id, accessHash: u.accessHash };
+}
 const activeBroadcasts = new Set();
 const TIER_ORDER = ['normal', 'pro', 'promax', 'vip'];
 const requireTier = min => {
@@ -645,6 +663,33 @@ const OPS = {
     return { texts: texts.slice(0, 120) };
   },
   async logout(tg) { await tg.call({ _: 'auth.logOut' }); return {}; },
+  // ───── اکانت نگهدارندهٔ گیفت (فقط giftvault.js) ─────
+  async vaultList(tg) {
+    const items = []; let offset = '';
+    for (let i = 0; i < 30; i++) {
+      const r = await tg.call({ _: 'payments.getSavedStarGifts', peer: { _: 'inputPeerSelf' }, offset, limit: 100 });
+      for (const x of r.gifts || []) { const it = vaultItem(x); if (it) items.push(it); }
+      offset = r.nextOffset || ''; if (!offset) return { items, complete: true };
+    }
+    return { items, complete: false };
+  },
+  async vaultTransfer(tg, a) {
+    const stargift = { _: 'inputSavedStarGiftUser', msgId: Number(a.ref) };
+    const toId = await userPeer(tg, a.toUid, a.username);
+    const r = await tg.call({ _: 'payments.getSavedStarGift', stargift: [stargift] });
+    const x = (r.gifts || [])[0];
+    if (!x || x.gift?._ !== 'starGiftUnique' || String(x.gift.slug) !== String(a.slug)) throw new Error('GIFT_MISMATCH'); // هرگز گیفت اشتباه منتقل نشود
+    const price = num(x.transferStars);
+    if (!price) { await tg.call({ _: 'payments.transferStarGift', stargift, toId }); return { paid: 0 }; }
+    if (price > Number(a.max || 0)) throw new Error('TRANSFER_PRICE_' + price);
+    const invoice = { _: 'inputInvoiceStarGiftTransfer', stargift, toId };
+    const form = await tg.call({ _: 'payments.getPaymentForm', invoice });
+    const total = (form.invoice?.prices || []).reduce((t, p) => t + num(p.amount), 0);
+    if (total > Number(a.max || 0)) throw new Error('TRANSFER_PRICE_' + total);
+    await tg.call({ _: 'payments.sendStarsForm', formId: form.formId, invoice });
+    return { paid: total };
+  },
+  async vaultConvert(tg, a) { await tg.call({ _: 'payments.convertStarGift', stargift: { _: 'inputSavedStarGiftUser', msgId: Number(a.ref) } }); return {}; },
   // فقط خواندن بازار گیفت: چند نوع (از cursor) که کف قیمتشان زیر سقف است و ارزان‌ترین آگهی‌هایشان
   async giftScan(tg, a) {
     const max = Number(a.max) || 0;

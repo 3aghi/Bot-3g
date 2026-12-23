@@ -7,6 +7,8 @@
  * امنیت: خرید گیفت با استارز فقط با استارز آزاد (قفل ۲۱روزه دور زده نشود)؛ هر تغییر وضعیت اتمیک؛ بازیابی در giftTick.
  */
 import * as W from './wallet/core.js';
+import { fetch } from 'sdk';
+import { HOST_URL } from './host_remote.js';
 import { usdPrice } from './wallet/rates.js';
 import { all, get, run, epoch } from './wallet/sql.js';
 import { tg, send } from './sb/kit.js';
@@ -34,6 +36,59 @@ const j = s => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
 const CUR = c => { c = String(c || 'stars'); if (!W.CURS.includes(c)) throw new Error('ارز: stars یا ton'); return c; };
 const FREE = ' (استارزِ تازه‌شارژشده تا پایان قفل برای خرید گیفت قابل استفاده نیست)';
 const need = (cur, amt) => `موجودی کافی نیست (لازم: ${W.human(cur, amt)}).` + (cur === 'stars' ? FREE : '');
+
+// ───────── دو حالت اتصال اکانت نگهدارنده: business (پیش‌فرض) یا phone (ورود با شماره، روی Cloudflare) ─────────
+const VAULT_KEY = '__VAULT_KEY__'; // هنگام استقرار با sha256(MASTER_KEY+':vault') جایگزین می‌شود؛ در مخزن مقدار ندارد.
+const vaultKey = () => globalThis.__saghiVaultKey || VAULT_KEY;
+export const vaultMode = async () => ((await W.setting('vault_mode', 'business')) === 'phone' ? 'phone' : 'business');
+const MT_FA = { RECIPIENT_UNKNOWN: 'اکانت گیفت تو را نمی‌شناسد؛ یوزرنیم بگذار یا یک پیام به اکانت گیفت بفرست و دوباره بزن.', NOT_LOGGED_IN: 'اکانت گیفت وارد نشده است.', BALANCE_TOO_LOW: 'استارزِ اکانت گیفت برای کارمزد انتقال کافی نیست.', PHONE_CODE_INVALID: 'کد اشتباه است.', PHONE_CODE_EXPIRED: 'کد منقضی شد؛ دوباره کد بگیر.', PASSWORD_HASH_INVALID: 'رمز دومرحله‌ای اشتباه است.', PHONE_NUMBER_INVALID: 'شماره درست نیست.', API_ID_INVALID: 'API ID / API HASH درست نیست.', ALREADY: 'اکانت از قبل وارد شده است.', NO_PENDING: 'اول کد بگیر.' };
+/** { ok, r, err, unknown } ؛ unknown = معلوم نیست عملیات انجام شده یا نه (قطعی/تایم‌اوت). */
+export async function mtCall(op, a = {}) {
+  const key = vaultKey(); if (key.length !== 64) return { ok: false, err: 'کلید اکانت گیفت در استقرار تنظیم نشده است.' };
+  let body;
+  try { const res = await fetch(HOST_URL + '/vault', { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' }, body: JSON.stringify({ op, a }) }); body = await res.json(); }
+  catch (e) { return { ok: false, unknown: true, err: 'ارتباط با میزبان برقرار نشد.' }; }
+  if (body?.ok) return { ok: true, r: body.result || {} };
+  const code = String(body?.error || 'خطا');
+  return { ok: false, unknown: code === 'TIMEOUT', err: MT_FA[code] || code };
+}
+/** راننده: همهٔ کارهای گیفت روی اکانت از این‌جا می‌گذرد. null = وصل نیست. شناسهٔ گیفت در حالت شماره «mt:<id>» است. */
+export async function driver() {
+  if (await vaultMode() === 'phone') {
+    if ((await W.setting('vault_mt_ready', '0')) !== '1') return null;
+    return {
+      mode: 'phone', mine: id => String(id).startsWith('mt:'),
+      async list() {
+        const r = await mtCall('list'); if (!r.ok) return { ok: false, err: r.err };
+        return { ok: true, complete: r.r.complete !== false, items: (r.r.items || []).map(x => ({ ...x, owned: 'mt:' + x.ref })) };
+      },
+      async transfer(g, meta, uid, username) {
+        if (!this.mine(g.owned_id)) return { ok: false, err: 'این گیفت هنوز در حالت ورود با شماره همگام نشده است.' };
+        return mtCall('transfer', { ref: g.owned_id.slice(3), slug: meta.name, toUid: uid, username, max: meta.transfer || 0 });
+      },
+      async convert(owned) { return this.mine(owned) ? mtCall('convert', { ref: owned.slice(3) }) : { ok: false, err: 'این گیفت هنوز همگام نشده است.' }; }
+    };
+  }
+  const conn = await vaultConn(); if (!conn) return null;
+  return {
+    mode: 'business', mine: id => !String(id).startsWith('mt:'),
+    async list() {
+      const items = []; let off = '';
+      for (let i = 0; i < 30; i++) {
+        const r = await tg('getBusinessAccountGifts', { business_connection_id: conn, limit: 100, ...(off ? { offset: off } : {}) });
+        if (!r.ok) return { ok: false, err: r.err };
+        for (const og of r.r?.gifts || []) {
+          const u = og.type === 'unique', gi = og.gift || {};
+          items.push({ owned: String(og.owned_gift_id), uniq: u, slug: u ? gi.name : '', base: gi.base_name, number: gi.number, transfer: og.transfer_star_count || 0, stars: gi.star_count || 0, convert: og.convert_star_count || 0, emoji: gi.sticker?.emoji || '🎁', from: 0, date: 0 });
+        }
+        off = r.r?.next_offset; if (!off) return { ok: true, complete: true, items };
+      }
+      return { ok: true, complete: false, items };
+    },
+    transfer: (g, meta, uid) => tg('transferGift', { business_connection_id: conn, owned_gift_id: g.owned_id, new_owner_chat_id: uid, ...(meta.transfer ? { star_count: meta.transfer } : {}) }),
+    convert: owned => tg('convertGiftToStars', { business_connection_id: conn, owned_gift_id: owned })
+  };
+}
 
 // ───────── اتصال اکانت مالک (Telegram Business) ─────────
 export const vaultUid = async () => Number(await W.setting('vault_uid', '0')) || 0;
@@ -71,6 +126,7 @@ export async function addGift(g, ownerUid, src) {
   const raw = g.unique_gift?.gift || g.gift?.gift || g.gift;
   const meta = uniq ? { name: raw?.name, base: raw?.base_name, number: raw?.number, transfer: g.transfer_star_count || 0 } : { stars: raw?.star_count || 0, convert: g.convert_star_count || 0, emoji: raw?.sticker?.emoji || '🎁' };
   const name = uniq ? `${raw?.base_name || 'گیفت'} #${raw?.number ?? ''}` : `${meta.emoji} گیفت ${meta.stars}⭐`;
+  if (await adopt(owned, uniq, meta, src)) return null;
   const r = await all('INSERT INTO mk_gifts(owned_id,owner_uid,kind,name,meta,status,src_uid,created_at) VALUES(:o,:u,:k,:n,:m,\'held\',:s,:c) ON CONFLICT(owned_id) DO NOTHING RETURNING id', { o: owned, u: ownerUid, k: uniq ? 'unique' : 'regular', n: name, m: JSON.stringify(meta), s: src || 0, c: epoch() });
   if (r.length) { await glog(r[0].id, 'in', ownerUid, { src, owned }); return { id: r[0].id, name, uniq }; }
   // همان گیفت قبلاً از اکانت رفته/گم‌شده بود و دوباره آمد ← زنده‌سازی (حق فرستندهٔ جدید ضایع نشود)
@@ -78,20 +134,37 @@ export async function addGift(g, ownerUid, src) {
   if (rv.length) { await glog(rv[0].id, 'revive', ownerUid, { src }); return { id: rv[0].id, name, uniq }; }
   return null;
 }
-/** آیا گیفت هنوز در اکانت هست؟ true/false؛ null = نامعلوم (خطا/ناقص) */
-async function inAccount(conn, owned) {
-  let off = '';
-  for (let i = 0; i < 30; i++) {
-    const r = await tg('getBusinessAccountGifts', { business_connection_id: conn, limit: 100, ...(off ? { offset: off } : {}) });
-    if (!r.ok) return null;
-    if ((r.r?.gifts || []).some(g => String(g.owned_gift_id) === String(owned))) return true;
-    off = r.r?.next_offset; if (!off) return false;
+/**
+ * همان گیفت با شناسهٔ دیگر (تغییر حالت Business↔شماره): ردیف قبلی (با همان صاحب) شناسهٔ تازه می‌گیرد و دوباره ثبت نمی‌شود.
+ * یکتا با slug؛ معمولی فقط بین دو حالت و با همان ارزش استارزی.
+ */
+async function adopt(owned, uniq, meta, src) {
+  if (await get('SELECT 1 AS x FROM mk_gifts WHERE owned_id=:o', { o: owned })) return false;
+  const mt = owned.startsWith('mt:');
+  const rows = await all("SELECT id,owned_id,meta,status,src_uid FROM mk_gifts WHERE kind=:k AND status IN ('held','listed','sale','out','conv','missing') ORDER BY id", { k: uniq ? 'unique' : 'regular' });
+  const other = r => r.owned_id.startsWith('mt:') !== mt;
+  let hit;
+  if (uniq) hit = rows.find(r => meta.name && j(r.meta).name === meta.name && (r.status !== 'missing' || other(r)));
+  else {
+    const same = rows.filter(r => other(r) && j(r.meta).stars === meta.stars);
+    hit = same.find(r => Number(r.src_uid) === Number(src || 0) && src) || same.find(r => !r.src_uid || !src);
   }
-  return null;
+  if (!hit) return false;
+  await run("UPDATE mk_gifts SET owned_id=:n,meta=:m,status=CASE WHEN status='missing' THEN 'held' ELSE status END WHERE id=:i", { n: owned, m: JSON.stringify({ ...j(hit.meta), ...meta }), i: hit.id });
+  await glog(hit.id, 'relink', 0, { from: hit.owned_id, to: owned });
+  return true;
+}
+/** آیا گیفت هنوز در اکانت هست؟ true/false؛ null = نامعلوم (خطا/ناقص) */
+async function inAccount(drv, owned) {
+  if (!drv.mine(owned)) return null;
+  const r = await drv.list(); if (!r.ok) return null;
+  if (r.items.some(x => x.owned === String(owned))) return true;
+  return r.complete ? false : null;
 }
 export async function onVaultMessage(msg) {
   const conn = await vaultConn(); if (!conn || msg.business_connection_id !== conn) return false;
   const g = msg.unique_gift || msg.gift; if (!g) return false;
+  if (await vaultMode() === 'phone') return true; // ثبت از همگام‌سازی اکانت (جلوگیری از دوبار ثبت)
   const from = Number(msg.from?.id || 0), vu = await vaultUid();
   if (!from || from === vu || Number(msg.chat?.id) !== from) return true; // پیام خروجی خود اکانت/گروه ← گیفتِ ورودی نیست
   const known = from !== OWNER ? await get('SELECT 1 AS x FROM mk_users WHERE user_id=:u', { u: from }) : null;
@@ -100,18 +173,35 @@ export async function onVaultMessage(msg) {
   if (r) { if (owner) await send(owner, `🎁 گیفت <b>${r.name}</b> به موجودی‌ات اضافه شد.\nاز مینی‌اپ ← بازار ← گیفت کلکسیونی می‌توانی لیست کنی یا برداشت کنی.`); else await notice('info', 'گیفت ورودی', `${r.name} (فرستنده ${from || 'نامشخص'}) به موجودی اکانت اضافه شد.`); }
   return true;
 }
-/** همگام‌سازی کامل: گیفت‌های موجود در اکانت که ثبت نشده‌اند به نام فروشگاه (مالک) ثبت می‌شوند. */
+/**
+ * همگام‌سازی: گیفت‌های ثبت‌نشدهٔ اکانت ثبت می‌شوند. در حالت شماره، گیفتی که بعد از اولین ورود رسیده و فرستنده‌اش
+ * کاربر ربات است به نام او ثبت می‌شود؛ بقیه (قدیمی‌ترها، ناشناس‌ها) به فروشگاه مالک.
+ */
 export async function syncVault() {
-  await ensure(); const conn = await vaultConn(); if (!conn) throw new Error('اکانت Business وصل نیست.');
-  let off = '', added = 0;
-  for (let i = 0; i < 20; i++) {
-    const r = await tg('getBusinessAccountGifts', { business_connection_id: conn, limit: 100, ...(off ? { offset: off } : {}) });
-    if (!r.ok) throw new Error('getBusinessAccountGifts: ' + r.err);
-    for (const og of r.r?.gifts || []) { const x = og.type === 'unique' ? { unique_gift: og.gift, owned_gift_id: og.owned_gift_id, transfer_star_count: og.transfer_star_count } : { gift: og.gift, owned_gift_id: og.owned_gift_id, convert_star_count: og.convert_star_count }; if (await addGift(x, 0, 0)) added++; }
-    off = r.r?.next_offset; if (!off) break;
+  await ensure(); const drv = await driver(); if (!drv) throw new Error('اکانت گیفت وصل نیست.');
+  const list = await drv.list(); if (!list.ok) throw new Error('خواندن گیفت‌های اکانت ناموفق: ' + list.err);
+  const since = Number(await W.setting('vault_since', '0')), vu = await vaultUid(); let added = 0;
+  for (const x of list.items) {
+    const from = Number(x.from || 0);
+    const known = from && from !== OWNER && from !== vu && since && x.date >= since ? await get('SELECT 1 AS x FROM mk_users WHERE user_id=:u', { u: from }) : null;
+    const owner = known ? from : 0;
+    const raw = x.uniq ? { name: x.slug, base_name: x.base, number: x.number } : { star_count: x.stars, sticker: { emoji: x.emoji } };
+    const g = x.uniq ? { unique_gift: { ...raw, gift: raw }, owned_gift_id: x.owned, transfer_star_count: x.transfer } : { gift: { ...raw, gift: raw }, owned_gift_id: x.owned, convert_star_count: x.convert };
+    const r = await addGift(g, owner, from);
+    if (r) { added++; if (owner) await send(owner, `🎁 گیفت <b>${r.name}</b> به موجودی‌ات اضافه شد.`); else if (drv.mode === 'phone' && x.date >= since) await notice('info', 'گیفت ورودی', `${r.name} (فرستنده ${from || 'نامشخص'}) به فروشگاه اضافه شد.`); }
+    else if (x.uniq && x.transfer !== undefined) await run("UPDATE mk_gifts SET meta=:m WHERE owned_id=:o AND meta!=:m", { o: x.owned, m: JSON.stringify({ name: x.slug, base: x.base, number: x.number, transfer: x.transfer || 0 }) });
   }
+  await W.setSetting('vault_need_sync', '');
   return added;
 }
+/** حالت شماره رویداد ندارد؛ حداکثر هر every ثانیه یک‌بار همگام می‌شود. */
+export async function phoneSync(every = 60) {
+  if (await vaultMode() !== 'phone' || (await W.setting('vault_mt_ready', '0')) !== '1') return 0;
+  const t = epoch(); if (t - Number(await W.setting('vault_sync_at', '0')) < every) return 0;
+  await W.setSetting('vault_sync_at', String(t));
+  try { return await syncVault(); } catch (e) { console.error('phone sync', e?.message || e); return 0; }
+}
+
 // ───────── تب ۱: خرید گیفت استارزی ─────────
 export async function catalog() {
   let c = j(await W.setting('gift_catalog', ''));
@@ -158,7 +248,7 @@ export function parseListPrice(cur, raw) {
 }
 export async function listGift(uid, id, cur, raw, asOwner = false) {
   if (!(await collOn())) throw new Error('این بخش فعلاً غیرفعال است.'); await ensure();
-  if (!(await vaultConn())) throw new Error('اکانت گیفت وصل نیست؛ فعلاً امکان لیست‌کردن نیست.');
+  if (!(await driver())) throw new Error('اکانت گیفت وصل نیست؛ فعلاً امکان لیست‌کردن نیست.');
   cur = CUR(cur); const amt = parseListPrice(cur, raw), f = await fees(), min = W.toUnits(cur, cur === 'ton' ? f.min_list_ton : f.min_list_stars);
   if (amt < min) throw new Error(`حداقل قیمت ${W.human(cur, min)} است.`);
   const r = await all("UPDATE mk_gifts SET status='listed',list_cur=:c,list_amt=:a,at=:t WHERE id=:i AND owner_uid=:u AND kind='unique' AND status='held' RETURNING id", { c: cur, a: amt, t: epoch(), i: id, u: asOwner ? 0 : uid });
@@ -169,7 +259,7 @@ export async function unlistGift(uid, id, asOwner = false) {
 }
 export async function buyUnique(uid, id) {
   if (!(await collOn())) throw new Error('این بخش فعلاً غیرفعال است.'); await ensure();
-  if (!(await vaultConn())) throw new Error('اکانت گیفت وصل نیست؛ فعلاً خرید ممکن نیست.');
+  if (!(await driver())) throw new Error('اکانت گیفت وصل نیست؛ فعلاً خرید ممکن نیست.');
   const g0 = await get("SELECT * FROM mk_gifts WHERE id=:i AND status='listed' AND kind='unique'", { i: id }); if (!g0) throw new Error('این گیفت دیگر برای فروش نیست.');
   if (Number(g0.owner_uid) === uid) throw new Error('گیفت خودت را نمی‌توانی بخری.');
   const cur = CUR(g0.list_cur), price = Number(g0.list_amt), claimAt = epoch();
@@ -184,10 +274,11 @@ export async function buyUnique(uid, id) {
   if (seller !== OWNER) await send(seller, `💰 گیفت <b>${g0.name}</b> فروخته شد: +${W.human(cur, price - fee)} (کارمزد ${W.human(cur, fee)})`);
   return { price, cur, name: g0.name };
 }
-export async function withdraw(uid, id, cur = 'stars') {
+export async function withdraw(uid, id, cur = 'stars', username = '') {
   cur = CUR(cur);
-  await ensure(); const conn = await vaultConn(); if (!conn) throw new Error('برداشت فعلاً ممکن نیست (اکانت گیفت وصل نیست).');
+  await ensure(); const drv = await driver(); if (!drv) throw new Error('برداشت فعلاً ممکن نیست (اکانت گیفت وصل نیست).');
   const g = await get("SELECT * FROM mk_gifts WHERE id=:i AND owner_uid=:u AND status='held' AND kind='unique'", { i: id, u: uid }); if (!g) throw new Error('این گیفت قابل برداشت نیست.');
+  if (!drv.mine(g.owned_id)) throw new Error('این گیفت هنوز با اکانت همگام نشده؛ به مالک خبر بده.');
   const f = await fees(), fee = W.toUnits(cur, cur === 'ton' ? f.wd_ton : f.wd_stars) || 0;
   const c = await all("UPDATE mk_gifts SET status='out',at=:t WHERE id=:i AND owner_uid=:u AND status='held' RETURNING id", { i: id, u: uid, t: epoch() }); if (!c.length) throw new Error('این گیفت قابل برداشت نیست.');
   let used = null;
@@ -198,17 +289,18 @@ export async function withdraw(uid, id, cur = 'stars') {
   }
   await glog(id, 'wd_start', uid, { fee });
   const meta = j(g.meta);
-  const r = await tg('transferGift', { business_connection_id: conn, owned_gift_id: g.owned_id, new_owner_chat_id: uid, ...(meta.transfer ? { star_count: meta.transfer } : {}) });
+  const r = await drv.transfer(g, meta, uid, username);
   if (r.ok) { await run("UPDATE mk_gifts SET status='withdrawn' WHERE id=:i AND status='out'", { i: id }); await glog(id, 'wd_ok', uid); return { fee }; }
   // خطا: اول مطمئن شو گیفت واقعاً هنوز در اکانت است (ممکن است انتقال انجام شده و فقط پاسخ گم شده باشد)
-  const st = await settleOut(g, conn);
+  // قطعی/تایم‌اوت: انتقال شاید هنوز در جریان باشد؛ فوراً بازپرداخت نمی‌کنیم، giftTick چند دقیقه بعد تعیین تکلیف می‌کند.
+  const st = r.unknown ? 'pending' : await settleOut(g, drv);
   if (st === 'back') throw new Error('انتقال گیفت ناموفق بود؛ هزینه برگشت. (' + String(r.err).slice(0, 80) + ')');
   if (st === 'done') return { fee };
   throw new Error('وضعیت انتقال هنوز مشخص نیست؛ گیفت و هزینه نگه داشته شد و مالک بررسی می‌کند. هیچ حقی ضایع نمی‌شود.');
 }
 /** تکلیف یک برداشت نیمه‌کاره: done = گیفت رفته؛ back = هنوز در اکانت بود، برگشت+بازپرداخت؛ pending = نامعلوم (دست نمی‌زنیم، مالک خبر می‌شود) */
-async function settleOut(g, conn) {
-  const here = await inAccount(conn, g.owned_id);
+async function settleOut(g, drv) {
+  const here = await inAccount(drv, g.owned_id);
   if (here === true) {
     const r = await all("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='out' RETURNING id", { i: g.id });
     if (r.length) {
@@ -222,12 +314,13 @@ async function settleOut(g, conn) {
   return 'pending';
 }
 export async function convertRegular(uid, id, asOwner = false) {
-  await ensure(); const conn = await vaultConn(); if (!conn) throw new Error('اکانت گیفت وصل نیست.');
+  await ensure(); const drv = await driver(); if (!drv) throw new Error('اکانت گیفت وصل نیست.');
   const owner = asOwner ? 0 : uid;
   const c = await all("UPDATE mk_gifts SET status='conv',at=:t WHERE id=:i AND owner_uid=:u AND kind='regular' AND status='held' RETURNING owned_id,meta", { i: id, u: owner, t: epoch() }); if (!c.length) throw new Error('این گیفت قابل تبدیل نیست.');
-  const r = await tg('convertGiftToStars', { business_connection_id: conn, owned_gift_id: c[0].owned_id });
+  const r = await drv.convert(c[0].owned_id);
   if (!r.ok) {
-    const here = await inAccount(conn, c[0].owned_id);
+    const here = r.unknown ? null : await inAccount(drv, c[0].owned_id);
+    if (!drv.mine(c[0].owned_id)) { await run("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='conv'", { i: id }); throw new Error(r.err); }
     if (here === true) { await run("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='conv'", { i: id }); throw new Error('تبدیل ناموفق بود: ' + String(r.err).slice(0, 80)); }
     if (here === null) throw new Error('نتیجهٔ تبدیل هنوز مشخص نیست؛ گیفت نگه داشته شد و خودکار تعیین تکلیف می‌شود.');
   }
@@ -248,24 +341,21 @@ export async function giftTick() {
     if (charged) await run("UPDATE mk_gifts SET owner_uid=buyer,status='held',list_cur='',list_amt=0,buyer=0,paid=0 WHERE id=:i AND status='sale' AND paid=1", { i: g.id });
     else await run("UPDATE mk_gifts SET status='listed',buyer=0 WHERE id=:i AND status='sale' AND paid=0", { i: g.id });
   }
-  const conn = await vaultConn(); if (!conn) return;
-  for (const g of await all("SELECT * FROM mk_gifts WHERE status='out' AND at<:t LIMIT 10", { t: t - 300 })) await settleOut(g, conn);
+  await phoneSync(60);
+  const drv = await driver(); if (!drv) return;
+  for (const g of await all("SELECT * FROM mk_gifts WHERE status='out' AND at<:t LIMIT 10", { t: t - 300 })) await settleOut(g, drv);
   for (const g of await all("SELECT id,owned_id,owner_uid FROM mk_gifts WHERE status='conv' AND at<:t LIMIT 10", { t: t - 300 })) {
-    const here = await inAccount(conn, g.owned_id);
+    const here = await inAccount(drv, g.owned_id);
     if (here === false) await finishConv(g.id, g.owner_uid || OWNER); else if (here === true) await run("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='conv'", { i: g.id });
   }
-  if (t - Number(await W.setting('gift_recon_at', '0')) > 1800) { await W.setSetting('gift_recon_at', String(t)); await reconcile(conn).catch(e => console.error('gift recon', e?.message || e)); }
+  if (t - Number(await W.setting('gift_recon_at', '0')) > 1800) { await W.setSetting('gift_recon_at', String(t)); await reconcile(drv).catch(e => console.error('gift recon', e?.message || e)); }
 }
 /** تطبیق دوره‌ای: گیفتی که در دیتابیس «داریم» ولی در اکانت نیست ← علامت «missing» + خارج از فهرست فروش + خبر به مالک. اگر تقریباً همه گم بودند (احتمال قطع مجوز) دست نمی‌زنیم. */
-export async function reconcile(conn) {
-  const seen = new Set(); let off = '';
-  for (let i = 0; i < 30; i++) {
-    const r = await tg('getBusinessAccountGifts', { business_connection_id: conn, limit: 100, ...(off ? { offset: off } : {}) });
-    if (!r.ok) return { skipped: true };
-    for (const g of r.r?.gifts || []) seen.add(String(g.owned_gift_id));
-    off = r.r?.next_offset; if (!off) break; if (i === 29) return { skipped: true };
-  }
-  const rows = await all("SELECT id,owned_id,name,owner_uid FROM mk_gifts WHERE status IN ('held','listed')");
+export async function reconcile(drv) {
+  if (!drv?.list) drv = await driver(); if (!drv || await W.setting('vault_need_sync', '')) return { skipped: true };
+  const list = await drv.list(); if (!list.ok || !list.complete) return { skipped: true };
+  const seen = new Set(list.items.map(x => x.owned));
+  const rows = (await all("SELECT id,owned_id,name,owner_uid FROM mk_gifts WHERE status IN ('held','listed')")).filter(g => drv.mine(g.owned_id));
   const gone = rows.filter(g => !seen.has(String(g.owned_id)));
   if (!gone.length) return { missing: 0 };
   if (rows.length >= 4 && gone.length > rows.length / 2) { await notice('error', 'تطبیق گیفت', `${gone.length} از ${rows.length} گیفت در اکانت دیده نشد؛ احتمالاً مجوز/اتصال مشکل دارد. چیزی تغییر نکرد.`); return { suspicious: true }; }
@@ -278,8 +368,8 @@ export async function reconcile(conn) {
 const amtOf = g => g.list_cur === 'ton' ? g.list_amt / 1e9 : g.list_amt;
 async function view(uid) {
   await ensure(); const f = await fees(), shop = await shopOn(), coll = await collOn(), b = await W.balances(uid);
-  const out = { shop_on: shop, coll_on: coll, fees: f, balance: { ton: b.ton / W.NANO, stars: b.stars }, vault: !!(await vaultConn()), owner: uid === OWNER };
-  if (uid === OWNER) { out.vault_uid = await vaultUid(); out.vault_seen = !!(await W.setting('bcid:' + out.vault_uid, '')); }
+  const out = { shop_on: shop, coll_on: coll, fees: f, balance: { ton: b.ton / W.NANO, stars: b.stars }, vault: !!(await driver()), owner: uid === OWNER };
+  if (uid === OWNER) { out.mode = await vaultMode(); out.mt_ready = (await W.setting('vault_mt_ready', '0')) === '1'; out.mt_phone = await W.setting('vault_mt_phone', ''); out.has_api = !!(await W.setting('api_shared_id', '')); out.vault_uid = await vaultUid(); out.vault_seen = !!(await W.setting('bcid:' + out.vault_uid, '')); }
   if (shop) { try { out.catalog = await Promise.all((await catalog()).map(async g => { const t = await shopPriceTon(g.stars); return { ...g, price: await shopPrice(g.stars), ton: t == null ? null : t / W.NANO }; })); } catch (e) { out.catalog = []; out.catalog_err = e.message; } }
   if (coll) {
     out.market = (await listUnique()).map(g => ({ id: g.id, name: g.name, mine: g.owner_uid === uid, store: g.owner_uid === 0, cur: g.list_cur, amt: amtOf(g) }));
@@ -289,16 +379,16 @@ async function view(uid) {
   if (uid === OWNER) out.store = (await sqlAll("SELECT id,kind,name,status,list_cur,list_amt FROM mk_gifts WHERE owner_uid=0 AND status IN ('held','listed') ORDER BY id DESC LIMIT 200")).map(g => ({ ...g, amt: amtOf(g) }));
   return out;
 }
-export async function giftsGet(ctx) { const { uid } = await guard(ctx); return view(uid); }
+export async function giftsGet(ctx) { const { uid } = await guard(ctx); if (await collOn() || uid === OWNER) { await ensure(); await phoneSync(30); } return view(uid); }
 export async function giftsPost(ctx, _q, d) {
-  const { uid } = await guard(ctx, true), a = String(d.action || ''), id = Number(d.id);
+  const { uid, u } = await guard(ctx, true), a = String(d.action || ''), id = Number(d.id);
   const own = uid === OWNER && d.as === 'store';
   try {
     if (a === 'buy_shop') await buyShop(uid, d.gift_id, d.to, d.cur);
     else if (a === 'buy') await buyUnique(uid, id);
     else if (a === 'list') await listGift(uid, id, String(d.cur), d.price, own);
     else if (a === 'unlist') await unlistGift(uid, id, own);
-    else if (a === 'withdraw') await withdraw(uid, id, d.cur);
+    else if (a === 'withdraw') await withdraw(uid, id, d.cur, u.username);
     else if (a === 'convert') await convertRegular(uid, id, own);
     else err('عمل نامعتبر.');
   } catch (e) { err(e.message); }
@@ -307,6 +397,11 @@ export async function giftsPost(ctx, _q, d) {
 export async function giftsAdmin(ctx, _q, d) {
   const { uid } = await guard(ctx, true); ownerOnly(uid); const a = String(d.action || '');
   if (a === 'set_vault') { const r = await setVault(d.vault_uid); await audit(uid, 'gift_vault', '', { id: d.vault_uid, linked: r.linked }); return { ok: true, linked: r.linked, ...(await view(uid)) }; }
+  else if (a === 'set_mode') {
+    const m = d.mode === 'phone' ? 'phone' : 'business';
+    if (m !== await vaultMode()) { await W.setSetting('vault_mode', m); await W.setSetting('vault_need_sync', '1'); await W.setSetting('vault_sync_at', '0'); await audit(uid, 'gift_mode', '', { m }); }
+    if (await driver()) { try { await syncVault(); } catch (e) { err(e.message); } }
+  } else if (a.startsWith('mt_')) { await ensure(); const extra = await mtLogin(uid, a.slice(3), d); return { ok: true, ...extra, ...(await view(uid)) }; }
   else if (a === 'reassign') {
     const id = Number(d.id), to = Number(d.to); if (!(to > 0)) err('آیدی کاربر نامعتبر است.');
     if (!(await get('SELECT 1 AS x FROM mk_users WHERE user_id=:u', { u: to }))) err('این کاربر ربات را استارت نکرده است.');
@@ -322,4 +417,31 @@ export async function giftsAdmin(ctx, _q, d) {
   } else if (a === 'sync') { try { const n = await syncVault(); await audit(uid, 'gift_sync', '', { n }); return { ok: true, added: n, ...(await view(uid)) }; } catch (e) { err(e.message); } }
   else err('عمل نامعتبر.');
   return { ok: true, ...(await view(uid)) };
+}
+
+/** ورود/خروج اکانت گیفت با شماره (فقط مالک). کد و رمز ذخیره و لاگ نمی‌شوند؛ نشست فقط رمزشده روی Cloudflare است. */
+async function mtLogin(uid, step, d) {
+  const fail = r => { if (!r.ok) err(r.err); return r.r; };
+  if (step === 'send') {
+    let apiId = String(d.api_id || '').trim(), apiHash = String(d.api_hash || '').trim();
+    if (!apiId && !apiHash) { apiId = await W.setting('api_shared_id', ''); apiHash = await W.setting('api_shared_hash', ''); }
+    if (!apiId || !apiHash) err('API ID و API HASH را وارد کن (از my.telegram.org).');
+    fail(await mtCall('send', { phone: d.phone, apiId, apiHash })); return { step: 'code' };
+  }
+  if (step === 'logout') { fail(await mtCall('logout')); await W.setSetting('vault_mt_ready', ''); await W.setSetting('vault_mt_phone', ''); await audit(uid, 'gift_mt_logout', '', {}); return {}; }
+  if (step !== 'code' && step !== 'pass') err('عمل نامعتبر.');
+  const r = fail(await mtCall(step === 'code' ? 'code' : 'password', step === 'code' ? { code: d.code } : { password: String(d.password || '') }));
+  if (r.need_password) return { step: 'pass' };
+  const prev = await vaultUid();
+  if (prev && prev !== Number(r.uid)) {
+    // اکانت دیگری است: اگر گیفتِ امانت داریم قبول نکن (وگرنه همه «گم‌شده» می‌شوند)
+    if (await get("SELECT 1 AS x FROM mk_gifts WHERE status IN ('held','listed','sale','out','conv') AND owner_uid!=0 LIMIT 1")) { await mtCall('logout'); err(`این اکانت (${r.uid}) با اکانت ثبت‌شده (${prev}) فرق دارد و گیفت امانتیِ کاربران داری؛ با همان اکانت وارد شو.`); }
+    await W.setSetting('vault_conn', '');
+  }
+  await W.setSetting('vault_uid', String(r.uid)); await W.setSetting('vault_mt_ready', '1');
+  const st = await mtCall('status'); await W.setSetting('vault_mt_phone', st.r?.phone || '');
+  if (!Number(await W.setting('vault_since', '0'))) await W.setSetting('vault_since', String(epoch()));
+  await audit(uid, 'gift_mt_login', String(r.uid), {});
+  try { await syncVault(); } catch (e) { console.error('mt first sync', e?.message || e); }
+  return { step: 'done' };
 }

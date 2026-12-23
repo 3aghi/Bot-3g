@@ -56,6 +56,15 @@ jobs:
             echo "::error::Add the BotFather Serverless CLI token as repository secret TGCLOUD_TOKEN."
             exit 1
           fi
+      - name: Inject gift-vault key (never stored in the repository)
+        env:
+          MASTER_KEY: ${{ secrets.MASTER_KEY }}
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          SEED="${MASTER_KEY:-$BOT_TOKEN}"
+          if [ -z "$SEED" ]; then echo "::warning::MASTER_KEY/BOT_TOKEN not set; gift-account phone login stays disabled"; exit 0; fi
+          KEY=$(printf '%s:vault' "$SEED" | sha256sum | cut -c1-64)
+          sed -i "s/__VAULT_KEY__/$KEY/" tgcloud/lib/gifts.js
       - name: Deploy modules and Mini App
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}

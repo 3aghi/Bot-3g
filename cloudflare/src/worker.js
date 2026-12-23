@@ -1,3 +1,4 @@
+import { vaultOp } from './giftvault.js';
 // میزبان کارخانه: یک Worker برای ربات مادر، همهٔ ربات‌های فرزند و مینی‌اپ.
 // هر ربات یک Durable Object جدا با دیتابیس SQLite خودش دارد.
 import TG_BUNDLES from './tg_bundles.js';
@@ -61,6 +62,12 @@ export class Bot extends DurableObject {
         tg: (op, a) => this.env.BOTS.get(this.env.BOTS.idFromName('global')).tgOp(op, a)
       }
     };
+  }
+  async vault(op, a) {
+    // عملیات اکانت گیفت پشت‌سرهم اجرا می‌شوند تا نشست و انتقال‌ها قاطی نشوند.
+    const job = (this.vaultQueue || Promise.resolve()).then(() => vaultOp(this.env, this.ctx.storage, master(this.env), op, a));
+    this.vaultQueue = job.catch(() => {});
+    return job;
   }
   async motherUpdate(update, origin) {
     return this.dispatch(MOTHER, this.motherStore(origin), update);
@@ -711,6 +718,12 @@ export default {
         }
         const status = await env.BOTS.get(env.BOTS.idFromName('bot:' + hook[1])).childUpdate(secret, update);
         return json({ ok: status === 200 }, status);
+      }
+      if (path === '/vault') { // اکانت گیفت؛ کلید جدا از HOST_KEY
+        if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await sha256(master(env) + ':vault'))) return json({ ok: false, error: 'forbidden' }, 403);
+        const b = await readJson(request) || {};
+        try { return json({ ok: true, result: await env.BOTS.get(env.BOTS.idFromName('giftvault')).vault(String(b.op || ''), b.a || {}) }); }
+        catch (e) { return json({ ok: false, error: String(e?.message || e).slice(0, 200) }, 200); }
       }
       if (path === '/host/mtcheck') { // مسیر واقعی MTProto بدون هیچ اکانتی: اتصال، استفادهٔ دوباره از نشست، و خطای تلگرام
         if (!safeEqual(request.headers.get('authorization'), 'Bearer ' + await hostKey(env))) return json({ ok: false, error: 'forbidden' }, 403);

@@ -172,6 +172,21 @@ ok('حذف ربات');
 {
   const hostKey = createHash('sha256').update(MOTHER + ':host').digest('hex');
   const H = (op, b, key = hostKey) => post('/host/' + op, b, { authorization: 'Bearer ' + key }).then(r => r.json().then(j => ({ s: r.status, ...j })));
+  { // اکانت گیفت (ورود با شماره): کلید جدا از HOST_KEY، ورود دومرحله‌ای، فهرست، خروج
+    const vk = createHash('sha256').update(MOTHER + ':vault').digest('hex');
+    const V = (op, a = {}, key = vk) => post('/vault', { op, a }, { authorization: 'Bearer ' + key }).then(r => r.json().then(j => ({ s: r.status, ...j })));
+    assert.equal((await V('status', {}, hostKey)).s, 403, 'کلید میزبان نباید به اکانت گیفت دسترسی بدهد');
+    assert.equal((await V('status')).result.ready, false);
+    assert.match((await V('list')).error, /NOT_LOGGED_IN/);
+    assert.ok((await V('send', { phone: '+989120000000', apiId: 1, apiHash: 'a'.repeat(32) })).ok);
+    assert.equal((await V('code', { code: '12345' })).result.need_password, true);
+    const done = await V('password', { password: account.password }); assert.ok(done.ok, done.error); assert.equal(done.result.uid, 1);
+    assert.equal((await V('status')).result.ready, true);
+    const l = await V('list'); assert.ok(l.ok && !('session' in l.result), 'نشست هرگز برنمی‌گردد');
+    assert.ok((await V('logout')).ok); assert.equal((await V('status')).result.ready, false);
+    console.log('  ✓ اکانت گیفت (ورود با شماره، کلید جدا)');
+    mtCalls.length = 0;
+  }
   assert.equal((await H('provision', { id: '2000000030', cfg: {} }, 'bad')).s, 403);
   const T = tok(30), BID = String(idOf(T));
   let r = await H('provision', { id: BID, cfg: { token: T, kind: 'member13', dir: 'member', ownerId: CREATOR, username: 'child30_bot', expiresAt: 0 } });
@@ -202,7 +217,7 @@ ok('حذف ربات');
   assert.equal((await H('provision', { id: 'abc', cfg: {} })).s, 400);
   ok('/host/*: ساخت، خاموش/روشن، آمار، انقضا، حذف با کلید میزبان');
   // شمارندهٔ درخواست‌ها: با ۳۰ درخواست به وب‌هوک، شمارش ربات در آمار روزانه می‌آید و کلید غلط ردّ می‌شود
-  for (let i = 0; i < 30; i++) await post('/hook/' + BID, {}, { 'x-telegram-bot-api-secret-token': 'x' });
+  for (let i = 0; i < 50; i++) await post('/hook/' + BID, {}, { 'x-telegram-bot-api-secret-token': 'x' }); // شمارنده دسته‌ای است (هر ۲۵)؛ با ۵۰ حداقل ۲۵ تا حتماً ثبت می‌شود
   await new Promise(r => setTimeout(r, 400));
   r = await H('reqstats', {}); const day = Object.values(r.result || {}).pop() || {};
   assert.ok(r.ok && day['bot:' + BID] >= 20, 'شمارندهٔ درخواست ربات: ' + JSON.stringify(day));
