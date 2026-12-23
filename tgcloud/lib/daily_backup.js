@@ -84,7 +84,11 @@ export async function dailyBackupTick() {
   if ((await kvGet('bk_day')) === day) return false;
   const lock = Number(await kvGet('bk_lock')) || 0;
   if (lock > epoch()) return false;
+  const tries = Number(await kvGet('bk_try_' + day)) || 0;
+  if (tries >= 3) return false; // حداکثر ۳ تلاش در روز
+  await kvSet('bk_try_' + day, tries + 1);
+  await kvSet('bk_day', day); // اول «امروز» را رزرو می‌کنیم: اگر اجرا وسط کار بریده شد (سقف زمان درخواست)، پشتیبان تکراری فرستاده نشود
   await kvSet('bk_lock', epoch() + 600);
-  try { await sendMotherBackup(); await kvSet('bk_day', day); await kvSet('bk_lock', 0); return true; }
-  catch (e) { console.error('daily backup', e?.message || e); await kvSet('bk_lock', epoch() + 1800); return false; } // خطا: نیم ساعت بعد دوباره
+  try { await sendMotherBackup(); await kvSet('bk_lock', 0); return true; }
+  catch (e) { console.error('daily backup', e?.message || e); await kvSet('bk_day', ''); await kvSet('bk_lock', epoch() + 1800); return false; } // خطا: نیم ساعت بعد دوباره (حداکثر ۳ بار)
 }
