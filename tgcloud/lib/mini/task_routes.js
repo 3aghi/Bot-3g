@@ -126,3 +126,106 @@ export async function taskAdminPost(ctx, _q, b) {
   await audit(uid, 'task_' + a, null, '');
   return adminState();
 }
+
+
+// ───── تسک‌های 3G (سکهٔ داخلی؛ جدا از تون/استارز) ─────
+// تسک‌ها: یک‌بارمصرف یا روزانه؛ شرط هر تسک از روی داده‌های خود کارخانه بررسی می‌شود. مالک می‌تواند تسک اضافه/ویرایش/خاموش کند و کل بخش را خاموش کند.
+export const G3_KINDS = {
+  first_deposit: 'اولین واریز', first_bot: 'ساخت ربات (تعداد)', bot_users: 'کاربران رباتهایم (تعداد)', bot_groups: 'نصب رباتهایم در گروه (تعداد)',
+  free_spin: 'چرخاندن گردونهٔ رایگان', buy_self: 'خرید سلف', stake: 'استیک', invite: 'دعوت دوستان (تعداد)', daily_login: 'حضور روزانه (بدون شرط)'
+};
+const G3_SEED = [
+  ['اولین واریز', 'اولین شارژ کیف پولت را انجام بده.', 'first_deposit', 1, 50, 'once'], ['اولین ربات', 'اولین ربات‌ات را با کارخانه بساز.', 'first_bot', 1, 30, 'once'],
+  ['۱۰۰۰ کاربر برای ربات‌هایت', 'مجموع کاربران ربات‌هایت به ۱۰۰۰ برسد.', 'bot_users', 1000, 200, 'once'], ['نصب ربات در ۵ گروه', 'ربات‌هایت در ۵ گروه نصب باشند.', 'bot_groups', 5, 40, 'once'],
+  ['چرخش رایگان', 'یک بار گردونهٔ رایگان سرگرمی را بچرخان.', 'free_spin', 1, 10, 'once'], ['خرید سلف', 'یک سلف از بازار بخر.', 'buy_self', 1, 80, 'once'],
+  ['دعوت ۳ دوست', 'سه نفر را با لینک دعوتت بیاور.', 'invite', 3, 25, 'once'], ['حضور روزانه', 'هر روز سر بزن و جایزه‌ات را بگیر.', 'daily_login', 1, 2, 'daily']
+];
+const g3On = async () => (await W.setting('g3_on', '1')) !== '0';
+const g3Day = () => new Date(Date.now() + 12600000).toISOString().slice(0, 10);
+const g3Pk = t => (t.period === 'daily' ? g3Day() : 'once');
+const g3Seed = async () => {
+  if ((await get('SELECT COUNT(*) AS n FROM g3_tasks'))?.n > 0) return;
+  for (const x of G3_SEED) await run('INSERT INTO g3_tasks(title,descr,kind,param,reward,period,active,cap,paid_n,created_at) VALUES(:t,:d,:k,:p,:r,:o,1,0,0,:c)', { t: x[0], d: x[1], k: x[2], p: x[3], r: x[4], o: x[5], c: nowIso() });
+};
+async function g3Facts(uid) {
+  const f = {};
+  f.first_deposit = Number((await get('SELECT COUNT(*) AS n FROM mk_deposits WHERE user_id=:u', { u: uid }))?.n || 0);
+  const bots = await all("SELECT id,deploymentRef AS d FROM child_bots WHERE CAST(ownerTelegramId AS TEXT)=:u AND deploymentRef IS NOT NULL AND deploymentRef!=''", { u: String(uid) });
+  f.first_bot = bots.length;
+  f.bot_users = null; f.bot_groups = null;
+  f._bots = bots;
+  f.free_spin = Number((await get('SELECT spins FROM mk_wheel_state WHERE user_id=:u', { u: uid }))?.spins || 0);
+  f.buy_self = Number((await get("SELECT COUNT(*) AS n FROM shop_orders WHERE user_id=:u AND status IN ('done','paid','delivered') AND title LIKE '%سلف%'", { u: uid }))?.n || 0);
+  f.stake = Number((await get('SELECT COUNT(*) AS n FROM mk_stakes WHERE user_id=:u', { u: uid }))?.n || 0);
+  try { f.invite = Number((await W.referralStats(uid))?.count || 0); } catch { f.invite = 0; }
+  f.daily_login = 1;
+  return f;
+}
+async function g3Stats(f) {
+  if (f.bot_users !== null) return;
+  let u = 0, g = 0;
+  const host = F.host();
+  for (const b of f._bots.slice(0, 20)) { try { const s = (await host?.stats(b.d)) || {}; u += Number(s.users || 0); g += Number(s.groups || 0); } catch { /* آمار در دسترس نیست */ } }
+  f.bot_users = u; f.bot_groups = g;
+}
+async function g3Ready(t, f) {
+  if (t.kind === 'bot_users' || t.kind === 'bot_groups') await g3Stats(f);
+  const v = Number(f[t.kind] ?? 0);
+  return t.kind === 'daily_login' ? true : v >= Math.max(1, Number(t.param) || 1);
+}
+export async function g3Get(ctx) {
+  const { uid } = await guard(ctx);
+  const on = await g3On();
+  if (!on) return { on: false, bal: 0, items: [] };
+  await g3Seed();
+  const rows = await all('SELECT * FROM g3_tasks WHERE active=1 ORDER BY id LIMIT 100');
+  const done = new Set((await all('SELECT key FROM g3_claims WHERE user_id=:u AND (key LIKE :d OR key LIKE :o)', { u: uid, d: '%:' + g3Day(), o: '%:once' })).map(r => r.key.split(':').slice(0, 2).join(':')));
+  const f = await g3Facts(uid), bal = await get('SELECT bal,earned FROM g3_bal WHERE user_id=:u', { u: uid });
+  const items = [];
+  for (const t of rows) {
+    const d = done.has(`${t.id}:${uid}`), left = Number(t.cap) > 0 ? Math.max(0, Number(t.cap) - Number(t.paid_n)) : null;
+    items.push({ id: t.id, title: t.title, descr: t.descr, kind: t.kind, param: t.param, reward: t.reward, period: t.period, done: d, left, ready: !d && (left === null || left > 0) && await g3Ready(t, f), progress: ['bot_users', 'bot_groups'].includes(t.kind) ? f[t.kind] : (f[t.kind] ?? null) });
+  }
+  return { on: true, bal: Number(bal?.bal || 0), earned: Number(bal?.earned || 0), items };
+}
+export async function g3Claim(ctx, _q, d) {
+  const { uid } = await guard(ctx, true);
+  if (!(await g3On())) err('بخش تسک‌های 3G فعلاً خاموش است.');
+  const t = await get('SELECT * FROM g3_tasks WHERE id=:i', { i: Number(d?.id) || 0 });
+  if (!t || !t.active) err('این تسک پیدا نشد یا خاموش است.');
+  const f = await g3Facts(uid);
+  if (!(await g3Ready(t, f))) err('شرط این تسک هنوز کامل نشده است.');
+  const k = `${t.id}:${uid}:${g3Pk(t)}`;
+  if (!(await ret('UPDATE g3_tasks SET paid_n=paid_n+1 WHERE id=:i AND active=1 AND (cap=0 OR paid_n<cap) RETURNING id', { i: t.id })).length) err('ظرفیت این تسک تمام شده است.');
+  const got = await ret('INSERT OR IGNORE INTO g3_claims(key,task_id,user_id,reward,ts) VALUES(:k,:t,:u,:r,:n) RETURNING key', { k, t: t.id, u: uid, r: t.reward, n: epoch() });
+  if (!got.length) { await run('UPDATE g3_tasks SET paid_n=MAX(paid_n-1,0) WHERE id=:i', { i: t.id }); err('این تسک را قبلاً گرفته‌ای.'); }
+  await run('INSERT INTO g3_bal(user_id,bal,earned) VALUES(:u,:r,:r) ON CONFLICT(user_id) DO UPDATE SET bal=bal+:r,earned=earned+:r', { u: uid, r: t.reward });
+  return { ok: true, reward: t.reward, bal: Number((await get('SELECT bal FROM g3_bal WHERE user_id=:u', { u: uid }))?.bal || 0) };
+}
+export async function g3AdminGet(ctx) {
+  const { uid } = await guard(ctx); ownerOnly(uid);
+  await g3Seed();
+  return { on: await g3On(), kinds: G3_KINDS, items: await all('SELECT * FROM g3_tasks ORDER BY id DESC LIMIT 200'),
+    total: Number((await get('SELECT COALESCE(SUM(bal),0) AS s FROM g3_bal'))?.s || 0), holders: Number((await get('SELECT COUNT(*) AS n FROM g3_bal WHERE bal>0'))?.n || 0) };
+}
+export async function g3AdminPost(ctx, q, b) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const a = String(b?.action || '');
+  if (a === 'section') await W.setSetting('g3_on', b.on ? '1' : '0');
+  else if (a === 'toggle') await run('UPDATE g3_tasks SET active=1-active WHERE id=:i', { i: Number(b.id) || 0 });
+  else if (a === 'delete') await run('DELETE FROM g3_tasks WHERE id=:i', { i: Number(b.id) || 0 });
+  else if (a === 'grant') {
+    const to = Number(b.user), amt = Math.trunc(Number(b.amount));
+    if (!to || !Number.isSafeInteger(amt) || amt === 0 || Math.abs(amt) > 1e9) err('آیدی یا مقدار نامعتبر است.');
+    await run('INSERT INTO g3_bal(user_id,bal,earned) VALUES(:u,MAX(:r,0),MAX(:r,0)) ON CONFLICT(user_id) DO UPDATE SET bal=MAX(bal+:r,0),earned=earned+MAX(:r,0)', { u: to, r: amt });
+  } else if (a === 'save') {
+    const title = clip(b.title, 60), descr = clip(b.descr, 300), kind = String(b.kind || ''), period = b.period === 'daily' ? 'daily' : 'once';
+    if (!title) err('عنوان تسک را بنویس.');
+    if (!G3_KINDS[kind]) err('نوع تسک نامعتبر است.');
+    const reward = Math.trunc(Number(b.reward)), param = Math.max(1, Math.trunc(Number(b.param) || 1)), cap = Math.max(0, Math.trunc(Number(b.cap) || 0));
+    if (!(reward >= 1 && reward <= 1e9) || param > 1e9 || cap > 1e7) err('پاداش/شرط/سقف نامعتبر است.');
+    if (b.id) await run('UPDATE g3_tasks SET title=:t,descr=:d,kind=:k,param=:p,reward=:r,period=:o,cap=:c WHERE id=:i', { t: title, d: descr, k: kind, p: param, r: reward, o: period, c: cap, i: Number(b.id) });
+    else await run('INSERT INTO g3_tasks(title,descr,kind,param,reward,period,active,cap,paid_n,created_at) VALUES(:t,:d,:k,:p,:r,:o,1,:c,0,:n)', { t: title, d: descr, k: kind, p: param, r: reward, o: period, c: cap, n: nowIso() });
+  } else err('درخواست نامعتبر است.');
+  return g3AdminGet(ctx);
+}

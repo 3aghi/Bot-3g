@@ -121,6 +121,12 @@ export const mkTasks = table('mk_tasks', {
 export const mkTaskClaims = table('mk_task_claims', {
   key: text().primaryKey(), task_id: integer().notNull(), user_id: integer().notNull(), status: text().notNull(), opened_at: integer().notNull().default(0), note: text().notNull().default('')
 });
+export const g3Tasks = table('g3_tasks', {
+  id: integer().primaryKey({ autoIncrement: true }), title: text().notNull(), descr: text().notNull().default(''), kind: text().notNull(), param: integer().notNull().default(1),
+  reward: integer().notNull(), period: text().notNull().default('once'), active: integer().notNull().default(1), cap: integer().notNull().default(0), paid_n: integer().notNull().default(0), created_at: text().notNull()
+});
+export const g3Claims = table('g3_claims', { key: text().primaryKey(), task_id: integer().notNull(), user_id: integer().notNull(), reward: integer().notNull(), ts: integer().notNull() });
+export const g3Bal = table('g3_bal', { user_id: integer().primaryKey(), bal: integer().notNull().default(0), earned: integer().notNull().default(0) });
 export const mkBoostOrders = table('mk_boost_orders', {
   id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), chat_id: text().notNull(), chat_user: text().notNull(), chat_title: text().notNull(),
   days: integer().notNull(), qty: integer().notNull(), cur: text().notNull(), price: integer().notNull(), payout: integer().notNull(), paid: integer().notNull(),

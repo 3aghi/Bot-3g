@@ -56,6 +56,7 @@ $N tests/test_game_owner.mjs
 $N tests/test_talk.mjs
 $N tests/test_account_need.mjs
 $N tests/test_tasks.mjs
+$N tests/test_g3.mjs
 $N tests/test_boost.mjs
 $N tests/test_pvp_bomb.mjs
 $N tests/test_pvp_chess.mjs
