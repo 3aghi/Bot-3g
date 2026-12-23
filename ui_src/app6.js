@@ -25,20 +25,20 @@ function vCrash(){const r=S.fun;if(!r){funStart();return hero("انفجار","د
  if(!FUN_T)funStart();
  if(!r.enabled)return hero("سرگرمی","فعلاً خاموش است؛ به‌زودی دوباره باز می‌شود.",false,"burst")+'<div class="card">'+empty("burst","انفجار الان فعال نیست.")+'</div>';
  const ph=r.phase,my=r.my;
- let h='<div class="flex" style="justify-content:space-between;margin:6px 0"><b style="font-size:18px">'+I("burst")+' انفجار</b><span class="coins">'+I("coins")+fa(r.coins||0)+' سکه</span></div>';
+ let h='<div class="flex" style="justify-content:space-between;margin:6px 0"><b style="font-size:18px">'+I("burst")+' انفجار</b><span class="coins">'+I("coins")+fa(r.coins||0)+' 3G</span></div>';
  h+='<div class="crash '+ph+(ph==="crashed"?" bust":"")+'"><div class="rk" id="frk" data-k="'+(ph==="crashed"?"b":"r")+'">'+I(ph==="crashed"?"burst":"rocket","xl")+'</div><div class="mult" id="fm">×1.00</div><div class="sub2">'+(ph==="betting"?"شرط‌بندی باز است":ph==="flying"?"موشک در حال پرواز":"ترکید! راند بعدی به‌زودی")+'</div></div>';
  h+='<div class="hist">'+(r.history||[]).map(x=>'<span class="'+(x>=10?"hi":x>=2?"mid":"")+'">×'+x.toFixed(2)+'</span>').join("")+'</div>';
  let ctl="";
- if(ph==="betting"){ctl=my?note("شرطت ثبت شد: "+fa(my.amount)+" سکه"+(my.auto?" · برداشت خودکار ×"+my.auto:"")+"؛ منتظر شروع پرواز…",0,"check-c"):
-  '<div class="field"><label>مبلغ شرط — حداکثر '+fa(r.max_bet)+' سکه</label>'+betFields("fun_")+'</div><button class="btn full" data-a="funBet">'+I("burst")+'شرط می‌بندم</button>'}
+ if(ph==="betting"){ctl=my?note("شرطت ثبت شد: "+fa(my.amount)+" 3G"+(my.auto?" · برداشت خودکار ×"+my.auto:"")+"؛ منتظر شروع پرواز…",0,"check-c"):
+  '<div class="field"><label>مبلغ شرط — حداکثر '+fa(r.max_bet)+' سکهٔ 3G</label>'+betFields("fun_")+'</div><button class="btn full" data-a="funBet">'+I("burst")+'شرط می‌بندم</button>'}
  else if(ph==="flying"){ctl=my&&my.cash==null?'<button class="btn full" id="fbtn" data-a="funCash">برداشت</button>':note(my?(my.cash!=null?"برداشت کردی: ×"+my.cash:""):"این راند شرط نبستی؛ برای راند بعد همین حالا شرط بگذار.",0,"info")}
- else{const w=my&&my.cash!=null;ctl=my?note(w?"برنده شدی: ×"+my.cash+" (+"+fa(Math.floor(my.amount*my.cash)-my.amount)+" سکه)":"موشک ترکید و شرطت سوخت.",!w,w?"check-c":"warn"):note("راند تمام شد؛ شرط بعدی تا چند لحظه دیگر باز می‌شود.",0,"info")}
+ else{const w=my&&my.cash!=null;ctl=my?note(w?"برنده شدی: ×"+my.cash+" (+"+fa(Math.floor(my.amount*my.cash)-my.amount)+" 3G)":"موشک ترکید و شرطت سوخت.",!w,w?"check-c":"warn"):note("راند تمام شد؛ شرط بعدی تا چند لحظه دیگر باز می‌شود.",0,"info")}
  h+=ctl;
  if(ph!=="betting"||my){h+='<div class="card" id="fnext" style="margin-top:12px"><div class="row" style="padding-top:0"><b>'+I("clock")+' شرط راند بعد</b>'+(r.next?pillF("ثبت شد","on"):"")+'</div>'+
-  (r.next?'<div class="row"><span>مبلغ</span><b>'+fa(r.next.amount)+' سکه'+(r.next.auto?' · ×'+r.next.auto:'')+'</b></div><button class="btn sm ghost" data-a="funNextX">لغو شرط راند بعد</button>':
+  (r.next?'<div class="row"><span>مبلغ</span><b>'+fa(r.next.amount)+' 3G'+(r.next.auto?' · ×'+r.next.auto:'')+'</b></div><button class="btn sm ghost" data-a="funNextX">لغو شرط راند بعد</button>':
   '<small class="muted" style="display:block;margin-bottom:8px">همین حالا شرط راند بعد را تنظیم کن؛ با شروع راند بعدی خودکار ثبت می‌شود.</small>'+betFields("fun_n")+'<button class="btn full" style="margin-top:10px" data-a="funNext">'+I("check-c")+'ثبت برای راند بعد</button>')+'</div>'}
- h+='<div class="card bets" style="margin-top:12px"><div class="row" style="padding-top:0"><b>شرط‌بندهای این راند</b><small class="muted">'+fa(r.bettors||0)+' نفر</small></div>'+((r.bets||[]).length?r.bets.map(b=>'<div class="row '+(b.me?"me":"")+'"><span>'+(b.me?"تو":esc(b.name))+'</span><span>'+fa(b.amount)+' سکه</span><b class="'+(b.status==="won"?"win":b.status==="lost"?"lose":"")+'">'+(b.status==="won"?"×"+b.cash+"  +"+fa(b.profit):b.status==="lost"?fa(b.profit):"…")+'</b></div>').join(""):'<small class="muted">هنوز کسی شرط نبسته.</small>')+'</div>';
- h+=note("«سکهٔ سرگرمی» فقط برای بازی است: ارزش پولی ندارد، خریدنی و برداشت‌شدنی نیست و به گرام/استارز تبدیل نمی‌شود. نتیجهٔ هر راند پیش از شروع قطعی می‌شود"+(r.hash?" (hash: "+esc(r.hash.slice(0,12))+"…"+(r.seed?"؛ seed: "+esc(r.seed.slice(0,12))+"…":"")+")":"")+".",0,"info");
+ h+='<div class="card bets" style="margin-top:12px"><div class="row" style="padding-top:0"><b>شرط‌بندهای این راند</b><small class="muted">'+fa(r.bettors||0)+' نفر</small></div>'+((r.bets||[]).length?r.bets.map(b=>'<div class="row '+(b.me?"me":"")+'"><span>'+(b.me?"تو":esc(b.name))+'</span><span>'+fa(b.amount)+' 3G</span><b class="'+(b.status==="won"?"win":b.status==="lost"?"lose":"")+'">'+(b.status==="won"?"×"+b.cash+"  +"+fa(b.profit):b.status==="lost"?fa(b.profit):"…")+'</b></div>').join(""):'<small class="muted">هنوز کسی شرط نبسته.</small>')+'</div>';
+ h+=note("بازی با سکهٔ 3G است: اگر به‌موقع برداشت کنی سکه‌ات زیاد می‌شود و اگر موشک بترکد شرطت می‌سوزد. نتیجهٔ هر راند پیش از شروع قطعی می‌شود"+(r.hash?" (hash: "+esc(r.hash.slice(0,12))+"…"+(r.seed?"؛ seed: "+esc(r.seed.slice(0,12))+"…":"")+")":"")+".",0,"info");
  return h}
 Object.assign(ACT,{
  funAmt:(v)=>{const r=S.fun||{};const x=v==="max"?Math.min(r.coins||0,r.max_bet||0):Number(v);S.funAmt=String(x);document.querySelectorAll('[id$="amt"][id^="fun_"]').forEach(i=>i.value=S.funAmt)},
@@ -46,8 +46,8 @@ Object.assign(ACT,{
  funNext:(v,b)=>run(b,async()=>{const amt=fv("fun_namt").trim(),auto=fv("fun_nauto").trim();S.funAmt=amt;S.funAuto=auto;const r=await api("/api/mini/fun/next",{amount:amt,auto:auto||null});S.fun=r.state;FUN_LAST=null;toast("برای راند بعد ثبت شد");render()}),
  funNextX:(v,b)=>run(b,async()=>{const r=await api("/api/mini/fun/next",{cancel:true});S.fun=r.state;FUN_LAST=null;render()}),
  funCash:(v,b)=>run(b,async()=>{const r=await api("/api/mini/fun/cashout",{});S.fun=r.state;FUN_LAST=null;toast("برداشت شد: ×"+r.mult);render()}),
- funAdm:(v,b)=>run(b,async()=>{const body={action:v};if(v==="event"){body.grant=fv("fa_grant");body.max_bet=fv("fa_max")}if(v==="toggle")body.on=!(S.funadm&&S.funadm.enabled);S.funadm=await api("/api/mini/admin/fun",body);S.fun=null;S._lfunh=0;toast("انجام شد");render()}),
- funReset:(v,b)=>ask("همهٔ سکه‌های سرگرمی همهٔ کاربران صفر می‌شود و هدیهٔ بعدی هم متوقف می‌شود. ادامه می‌دهی؟",()=>run(b,async()=>{S.funadm=await api("/api/mini/admin/fun",{action:"reset"});S.fun=null;toast("سکه‌ها صفر شد");render()}))});
+ funAdm:(v,b)=>run(b,async()=>{const body={action:v};if(v==="event"){body.max_bet=fv("fa_max")}if(v==="toggle")body.on=!(S.funadm&&S.funadm.enabled);S.funadm=await api("/api/mini/admin/fun",body);S.fun=null;S._lfunh=0;toast("انجام شد");render()}),
+ funReset:(v,b)=>ask("راند و تاریخچه پاک شود؟ شرط‌های باز برمی‌گردد و سکهٔ کاربران دست نمی‌خورد.",()=>run(b,async()=>{S.funadm=await api("/api/mini/admin/fun",{action:"reset"});S.fun=null;toast("پاک شد");render()}))});
 
 /* ───── هاب ───── */
 function vFunHub(){funEnsure();if(S.game==="wheel")return vWheel();if(S.game==="chal")return vChal();const gt=gateBlocked();if(gt)return vGate(gt);if(S.game==="crash")return vCrash();if(PV_GAMES.indexOf(S.game)>=0)return vPvp(S.game);
@@ -55,7 +55,7 @@ function vFunHub(){funEnsure();if(S.game==="wheel")return vWheel();if(S.game==="
  PV_GAMES.forEach(g=>{const G=L[g];if(!G||!G.enabled)return;const m=PV_META[g];const pr=Object.keys(G.prices||{}).map(k=>fa(G.prices[k])+" "+CUR_IC(k)).join(" یا ");
   const info=(sy.queue_on?'ورودی: '+(pr||"—")+(G.waiting?' · '+fa(G.waiting)+' نفر در انتظار':''):'')+(sy.queue_on&&sy.link_on?' · ':'')+(sy.link_on?'بازی با لینک (شرط دلخواه)':'');
   c+='<button class="card gcard" data-a="game" data-v="'+g+'">'+coverHTML(g,m.t)+'<div class="gbody"><b>'+m.t+'</b><small class="muted" style="display:block">'+m.d+'</small><small class="entry">'+info+'</small></div></button>'});
- if(S.fun&&S.fun.enabled)c+='<button class="card gcard" data-a="game" data-v="crash">'+coverHTML("crash","انفجار")+'<div class="gbody"><b>انفجار</b><small class="muted" style="display:block">موشک را قبل از ترکیدن برداشت کن · با سکهٔ سرگرمی، بدون هزینه</small></div></button>';
+ if(S.fun&&S.fun.enabled)c+='<button class="card gcard" data-a="game" data-v="crash">'+coverHTML("crash","انفجار")+'<div class="gbody"><b>انفجار</b><small class="muted" style="display:block">موشک را قبل از ترکیدن برداشت کن · با سکهٔ 3G</small></div></button>';
  if(wheelOn()){LOAD.wheel();c='<button class="wbanbox btn0" data-a="game" data-v="wheel" aria-label="چرخ شانس">'+(S.wheel?wheelBannerSvg(S.wheel.prizes):"")+'</button>'+c}
  if(!c)c='<div class="card">'+empty("gamepad","فعلاً بازی فعالی نیست؛ به‌زودی.")+'</div>';
  return h+vBillboards()+c+'<div class="card soon">'+g3Coin()+'<div><b>به‌زودی بازی‌های بیشتر</b><small class="muted" style="display:block">بازی‌هایی که با سکهٔ 3G بازی می‌شوند در راه‌اند.</small></div></div><div class="brandline">'+I("brand")+'<span>3aghi Games</span></div>'}
@@ -87,12 +87,12 @@ Object.assign(ACT,{
  pvGate:(v,b)=>run(b,async()=>{const r=await api("/api/mini/admin/pvp",{game:"gate",channels:fv("pg_ch"),tag:fv("pg_tag")});S.pvAdm=r;S.pvl=null;S._lfunh=0;toast("ذخیره شد");render()})});
 
 /* ───── مدیریت: تب «سرگرمی» ───── */
-function vFunAdmin(){LOAD.funadm();const f=S.funadm;let h='<div class="card" style="margin-top:14px"><div class="row" style="padding-top:0"><b>'+I("burst")+' انفجار (با سکهٔ سرگرمی)</b>'+(f?pillF(f.enabled?"روشن":"خاموش",f.enabled?"on":"off"):"")+'</div>';
+function vFunAdmin(){LOAD.funadm();const f=S.funadm;let h='<div class="card" style="margin-top:14px"><div class="row" style="padding-top:0"><b>'+I("burst")+' انفجار (با سکهٔ 3G)</b>'+(f?pillF(f.enabled?"روشن":"خاموش",f.enabled?"on":"off"):"")+'</div>';
  if(!f)return h+skel(2)+'</div>';
- h+='<small class="muted" style="display:block;margin-bottom:10px">بازی با «سکهٔ سرگرمی» است، نه گرام/استارز. رویداد را شروع کن تا همه هدیهٔ رایگان بگیرند؛ بعد از پایان، سکه‌ها را صفر و بازی را خاموش کن.</small>'+
- '<div class="row"><span>بازیکن‌ها</span><b>'+fa(f.players)+'</b></div><div class="row"><span>مجموع سکهٔ در گردش</span><b>'+fa(f.circulation)+'</b></div><div class="row"><span>هدیهٔ فعلی برای هر نفر</span><b>'+fa(f.grant)+'</b></div>'+
- '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0"><input id="fa_grant" inputmode="numeric" placeholder="هدیه برای هر نفر (سکه)" value="'+esc(f.grant||"")+'"><input id="fa_max" inputmode="numeric" placeholder="سقف شرط" value="'+esc(f.max_bet)+'"></div>'+
- '<button class="btn full" data-a="funAdm" data-v="event">'+I("gift")+'شروع رویداد و هدیه به همه</button><div class="flex" style="margin-top:8px"><button class="btn sm ghost" data-a="funAdm" data-v="toggle">'+(f.enabled?"خاموش کردن":"روشن کردن")+'</button><button class="btn sm bad" data-a="funReset">'+I("undo")+'صفر کردن همهٔ سکه‌ها</button></div></div>';return h}
+ h+='<small class="muted" style="display:block;margin-bottom:10px">بازی با سکهٔ 3G کاربران است (همان سکهٔ مأموریت‌ها).</small>'+
+ '<div class="row"><span>دارندگان 3G</span><b>'+fa(f.players)+'</b></div><div class="row"><span>مجموع 3G کاربران</span><b>'+fa(f.circulation)+'</b></div>'+
+ '<div class="field"><label>سقف شرط (3G)</label><input id="fa_max" inputmode="numeric" value="'+esc(f.max_bet)+'"></div>'+
+ '<button class="btn full" data-a="funAdm" data-v="event">ذخیره و روشن کردن</button><div class="flex" style="margin-top:8px"><button class="btn sm ghost" data-a="funAdm" data-v="toggle">'+(f.enabled?"خاموش کردن":"روشن کردن")+'</button><button class="btn sm ghost" data-a="funReset">'+I("undo")+'پاک کردن راندها</button></div></div>';return h}
 let _padm=0;
 function vPvpAdmin(){const A=S.pvAdm;if(!A){if(!_padm){_padm=1;api("/api/mini/admin/pvp").then(r=>{S.pvAdm=r;_padm=0;render()}).catch(()=>{_padm=0})}return '<div class="card" style="margin-top:14px">'+skel(3)+'</div>'}
  return vPvpSys(A)+PV_GAMES.map(g=>{const f=A.games[g];if(!f)return"";const m=PV_META[g];const tx=["stars","ton"].filter(c=>Number(f.tax_total[c])>0).map(c=>fa(f.tax_total[c])+" "+CUR_IC(c)).join(" + ")||"۰";const P="pa_"+g+"_";

@@ -32,6 +32,7 @@ async function locked(fn){
  try{return await fn();}finally{await run("DELETE FROM fun_locks WHERE key='runtime' AND token=:t",{t:tok});}
 }
 async function ensure(){
+ await run('CREATE TABLE IF NOT EXISTS g3_bal(user_id INTEGER PRIMARY KEY, bal INTEGER NOT NULL DEFAULT 0, earned INTEGER NOT NULL DEFAULT 0)');
  for(const [k,v] of Object.entries(DEFAULTS))await run('INSERT OR IGNORE INTO mk_settings(key,value) VALUES(:k,:v)',{k,v});
  await run("INSERT OR IGNORE INTO fun_runtime(id,data,version,updated_at) VALUES(1,:d,0,:n)",{d:json({next_id:1,round:null,history:[],next_q:{},q_note:{}}),n:epoch()});
 }
@@ -51,33 +52,15 @@ async function save(s,loaded,t){
  t.undo(()=>run('UPDATE fun_runtime SET data=:d,version=:v,updated_at=:u WHERE id=1 AND version=:next',{d:loaded.raw,v:loaded.v,u:loaded.updatedAt,next:loaded.v+1}));
 }
 async function enabled(){return (await setting('fun_enabled'))==='1';}
-async function getCoins(t,uid){
- const ep=num(await setting('fun_epoch')),grant=num(await setting('fun_grant')),on=await enabled();
- const r=await get('SELECT balance,epoch FROM fun_coins WHERE user_id=:u',{u:uid});
- if(!r){
-  const bal=grant>0&&on?grant:0;
-  t.undo(()=>run('DELETE FROM fun_coins WHERE user_id=:u',{u:uid}));
-  await run('INSERT OR IGNORE INTO fun_coins(user_id,balance,epoch) VALUES(:u,:b,:e)',{u:uid,b:bal,e:ep});
-  return bal;
- }
- if(Number(r.epoch)!==ep){
-  const bal=num(r.balance)+(grant>0&&on?grant:0);
-  t.undo(()=>run('UPDATE fun_coins SET balance=:b,epoch=:e WHERE user_id=:u',{u:uid,b:r.balance,e:r.epoch}));
-  await run('UPDATE fun_coins SET balance=:b,epoch=:e WHERE user_id=:u',{u:uid,b:bal,e:ep});
-  return bal;
- }
- return Number(r.balance);
-}
-async function readCoins(uid){const r=await get('SELECT balance FROM fun_coins WHERE user_id=:u',{u:uid});return Number(r?.balance||0);}
-async function needsCoinSync(uid){
- const ep=num(await setting('fun_epoch')),r=await get('SELECT epoch FROM fun_coins WHERE user_id=:u',{u:uid});
- return !r||Number(r.epoch)!==ep;
-}
+// سکهٔ بازی انفجار = سکهٔ 3G کاربر (g3_bal). تغییرها نسبی و اتمیک‌اند تا با مأموریت‌ها/مدیر تداخل نکنند.
+async function getCoins(t,uid){const r=await get('SELECT bal FROM g3_bal WHERE user_id=:u',{u:uid});return Number(r?.bal||0);}
+const readCoins=uid=>getCoins(null,uid);
 async function addCoins(t,uid,delta){
- const old=await getCoins(t,uid),next=Math.max(0,old+Math.trunc(delta));
- t.undo(()=>run('UPDATE fun_coins SET balance=:b WHERE user_id=:u',{u:uid,b:old}));
- await run('UPDATE fun_coins SET balance=:b WHERE user_id=:u',{u:uid,b:next});
- return next;
+ const d=Math.trunc(delta);await run('INSERT OR IGNORE INTO g3_bal(user_id,bal,earned) VALUES(:u,0,0)',{u:uid});
+ const rows=await ret('UPDATE g3_bal SET bal=bal+:d WHERE user_id=:u AND bal+:d>=0 RETURNING bal',{d,u:uid});
+ if(!rows.length)throw new Error('سکهٔ 3G کافی نیست.');
+ t.undo(()=>run('UPDATE g3_bal SET bal=bal-:d WHERE user_id=:u',{d,u:uid}));
+ return Number(rows[0].bal);
 }
 async function newRound(id,t0){
  const seed=token(),crash=await crashPoint(seed),end=t0+BET_SECS+flightSecs(crash);
@@ -117,7 +100,7 @@ async function advance(s,on,now,t){
 }
 function checkedBet(amount,auto,max){
  const a0=String(amount??'').trim();if(!/^[+-]?\d+$/.test(a0))throw new Error('مبلغ شرط نامعتبر است.');
- const n=Number(a0);if(!Number.isSafeInteger(n)||n<1||n>max)throw new Error('مبلغ شرط باید بین ۱ تا '+max+' سکه باشد.');
+ const n=Number(a0);if(!Number.isSafeInteger(n)||n<1||n>max)throw new Error('مبلغ شرط باید بین ۱ تا '+max+' سکهٔ 3G باشد.');
  let a=null;if(auto!==null&&auto!==undefined&&auto!==''&&auto!==0&&auto!=='0'){
   a=Number(auto);if(!Number.isFinite(a)||a<1.01||a>MAX_CRASH)throw new Error('ضریب برداشت خودکار باید بین ۱.۰۱ و ۱۰۰۰۰ باشد.');a=floor2(a);
  }
@@ -125,8 +108,8 @@ function checkedBet(amount,auto,max){
 }
 async function maxBet(){return num(await setting('fun_max_bet'),1000)||1000;}
 async function adminStateUnsafe(){
- const [stats]=await all('SELECT COUNT(*) AS players,COALESCE(SUM(balance),0) AS circulation FROM fun_coins');
- return {enabled:await enabled(),grant:num(await setting('fun_grant')),max_bet:await maxBet(),epoch:num(await setting('fun_epoch')),players:num(stats?.players),circulation:num(stats?.circulation)};
+ const [stats]=await all('SELECT COUNT(*) AS players,COALESCE(SUM(bal),0) AS circulation FROM g3_bal WHERE bal>0');
+ return {enabled:await enabled(),max_bet:await maxBet(),players:num(stats?.players),circulation:num(stats?.circulation)};
 }
 function stateView(s,uid,nowSec,on,coins,note){
  const r=s.round,out={enabled:on,now:Math.floor(nowSec*1000),history:(s.history||[]).map(x=>Math.round(x*100)/100),max_bet:0,phase:'off',bets:[]};
@@ -169,11 +152,11 @@ async function userAction(uid,kind,body={},user={},nowSec=Date.now()/1000){
     if(phase(r,nowSec)!=='betting')throw new Error('زمان شرط‌بندی این راند تمام شد؛ راند بعد را صبر کن.');
     if(r.bets[String(uid)])throw new Error('برای این راند قبلاً شرط بسته‌ای.');
     const [amount,auto]=checkedBet(body.amount,body.auto,await maxBet());
-    if(await getCoins(t,uid)<amount)throw new Error('سکهٔ سرگرمی کافی نیست.');
+    if(await getCoins(t,uid)<amount)throw new Error('سکهٔ 3G کافی نیست.');
     await addCoins(t,uid,-amount);r.bets[String(uid)]={name:cleanName(user.first_name||user.username),amount,cash:null,auto};
    }else if(kind==='next'){
     if(body.cancel)delete s.next_q[String(uid)];
-    else{const [amount,auto]=checkedBet(body.amount,body.auto,await maxBet());if(await getCoins(t,uid)<amount)throw new Error('سکهٔ سرگرمی کافی نیست.');s.next_q[String(uid)]={name:user.first_name||user.username||'',amount,auto};delete s.q_note[String(uid)];}
+    else{const [amount,auto]=checkedBet(body.amount,body.auto,await maxBet());if(await getCoins(t,uid)<amount)throw new Error('سکهٔ 3G کافی نیست.');s.next_q[String(uid)]={name:user.first_name||user.username||'',amount,auto};delete s.q_note[String(uid)];}
    }else if(kind==='cashout'){
     if(phase(r,nowSec)!=='flying')throw new Error('الان نمی‌شود برداشت کرد.');
     const b=r.bets[String(uid)];if(!b||b.cash!==null)throw new Error('شرط فعالی برای برداشت نداری.');
@@ -192,7 +175,7 @@ export async function funState(uid,nowSec=Date.now()/1000){
  return locked(async()=>{
   await ensure();const l=await load(),on=await enabled(),r=l.s.round;
   let need=!on?!!r||Object.keys(l.s.next_q||{}).length>0:!r||nowSec>=r.t_end||nowSec>=r.t_next;
-  if(uid!==undefined){if(await needsCoinSync(uid))need=true;if(l.s.q_note?.[String(uid)])need=true;}
+  if(uid!==undefined){if(l.s.q_note?.[String(uid)])need=true;}
   if(!need){const coins=uid===undefined?undefined:await readCoins(uid),out=stateView(l.s,uid,nowSec,on,coins,null);out.max_bet=await maxBet();return out;}
   return withTx('fun_state',t=>stateUnsafe(uid,nowSec,t,l),'fun game state advance');
  });
@@ -209,14 +192,12 @@ export async function funAdminPost(action,body={}){
     const on=body.on===true||body.on===1||body.on==='1'||body.on==='true';await put(t,'fun_enabled',on?'1':'0');
     if(!on){const l=await load();await advance(l.s,false,Date.now()/1000,t);await save(l.s,l,t);}
    }else if(action==='event'){
-    const [grant,mx]=[Number(body.grant),body.max_bet==null||body.max_bet===''?await maxBet():Number(body.max_bet)];
-    if(!Number.isSafeInteger(grant)||!Number.isSafeInteger(mx)||grant<1||grant>1e9||mx<1||mx>1e9)throw new Error('مقدار هدیه و سقف شرط باید عدد مثبت باشد.');
-    await put(t,'fun_grant',grant);await put(t,'fun_max_bet',mx);await put(t,'fun_epoch',num(await setting('fun_epoch'))+1);await put(t,'fun_enabled','1');
+    const mx=Number(body.max_bet==null||body.max_bet===''?await maxBet():body.max_bet);
+    if(!Number.isSafeInteger(mx)||mx<1||mx>1e9)throw new Error('سقف شرط باید عدد مثبت باشد.');
+    await put(t,'fun_max_bet',mx);await put(t,'fun_enabled','1');
    }else if(action==='reset'){
-    const oldCoins=await all('SELECT user_id,balance,epoch FROM fun_coins');
-    t.undo(async()=>{await run('DELETE FROM fun_coins');for(const c of oldCoins)await run('INSERT INTO fun_coins(user_id,balance,epoch) VALUES(:u,:b,:e)',{u:c.user_id,b:c.balance,e:c.epoch});});
-    await run('DELETE FROM fun_coins');await put(t,'fun_grant',0);await put(t,'fun_epoch',num(await setting('fun_epoch'))+1);
-    const l=await load();l.s.round=null;l.s.next_q={};l.s.q_note={};l.s.history=[];l.s.last_refunds={};await save(l.s,l,t);
+    // فقط راندها پاک می‌شود؛ شرط‌های باز برمی‌گردد. موجودی 3G کاربران هرگز صفر نمی‌شود.
+    const l=await load();await advance(l.s,false,Date.now()/1000,t);l.s.q_note={};l.s.history=[];l.s.last_refunds={};await save(l.s,l,t);
    }else throw new Error('عملیات نامعتبر است.');
    return adminStateUnsafe();
   },'fun admin action');

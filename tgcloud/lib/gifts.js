@@ -12,7 +12,7 @@ import * as W from './wallet/core.js';
 import { fetch } from 'sdk';
 import { HOST_URL } from './host_remote.js';
 import { usdPrice } from './wallet/rates.js';
-import { all, get, run, epoch } from './wallet/sql.js';
+import { all, get, run, epoch, randomChars } from './wallet/sql.js';
 import { tg, send } from './sb/kit.js';
 import { notice } from './notices.js';
 import { OWNER, guard, ownerOnly, err, audit } from './mini/guard.js';
@@ -225,18 +225,40 @@ export async function buyShop(uid, giftId, to, cur = 'stars') {
   const g = (await catalog()).find(x => String(x.id) === String(giftId)); if (!g) throw new Error('گیفت پیدا نشد.');
   if (g.na) throw new Error('این گیفت فعلاً ناموجود است.');
   to = Number(to) || uid; if (!Number.isInteger(to) || to <= 0) throw new Error('آیدی گیرنده نامعتبر است.');
+  if (to !== uid && !(await W.user(to))) throw new Error('گیرنده باید ربات را استارت کرده باشد.');
   const price = cur === 'ton' ? await shopPriceTon(g.stars) : await shopPrice(g.stars); if (price == null) throw new Error('نرخ لحظه‌ای GRAM در دسترس نیست؛ با استارز بخر یا کمی بعد تلاش کن.');
   const ref = `gshop:${uid}:${epoch()}:${g.id}`;
   const used = await W.spend(uid, cur, price, `gift ${g.stars}⭐`, ref, true); if (!used) throw new Error(need(cur, price));
-  try { await addReq({ kind: 'shop', uid, to, giftId: g.id, label: `${g.emoji} گیفت ${g.stars}⭐`, cur, price, used }); }
-  catch (e) { await W.refund(uid, cur, used); throw new Error('ثبت درخواست ناموفق بود؛ پولت برگشت.'); }
-  return { price, cur, to, pending: true };
+  let row;
+  try { [row] = await all("INSERT INTO mk_gifts(owned_id,owner_uid,kind,name,meta,status,src_uid,created_at) VALUES(:o,:u,'shop',:n,:m,'held',:s,:c) RETURNING id", { o: `v:${uid}:${epoch()}:${randomChars('abcdefghjkmnpqrstuvwxyz23456789', 8)}`, u: to, n: `${g.emoji} گیفت ${g.stars}⭐`, m: JSON.stringify({ gift_id: String(g.id), stars: g.stars, emoji: g.emoji }), s: uid, c: epoch() }); }
+  catch (e) { await W.refund(uid, cur, used); throw new Error('ثبت گیفت ناموفق بود؛ پولت برگشت.'); }
+  await glog(row.id, 'shop_buy', uid, { price, cur, to });
+  if (to !== uid) await send(to, `🎁 یک گیفت ${g.emoji} به گیفت‌هایت اضافه شد.`).catch(() => {});
+  return { price, cur, to, id: row.id };
 }
+/** گیفت فروشگاهیِ داخل موجودی: برداشت = درخواست برای مالک (از اکانت خودش می‌فرستد؛ از استارز ربات کم نمی‌شود). */
+async function withdrawShop(uid, g, username) {
+  if (!username) throw new Error('برای برداشت اول در تلگرام یوزرنیم بگذار تا گیفت برایت فرستاده شود.');
+  const c = await all("UPDATE mk_gifts SET status='out',at=:t WHERE id=:i AND owner_uid=:u AND status='held' RETURNING id", { i: g.id, u: uid, t: epoch() }); if (!c.length) throw new Error('این گیفت قابل برداشت نیست.');
+  try { await addReq({ kind: 'wdv', uid, gid: g.id, label: g.name, username: String(username) }); }
+  catch (e) { await run("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='out'", { i: g.id }); throw new Error('ثبت درخواست ناموفق بود.'); }
+  return { fee: 0, pending: true };
+}
+/** تبدیل به استارز ربات: چیزی از اکانت خارج نمی‌شود، پس فوری است؛ استارز حاصل ۲۱ روز قفل است. */
+async function convertShop(uid, g) {
+  const stars = Math.floor(j(g.meta).stars || 0);
+  const c = await all("UPDATE mk_gifts SET status='converted' WHERE id=:i AND owner_uid=:u AND status='held' RETURNING id", { i: g.id, u: uid }); if (!c.length || !(stars > 0)) throw new Error('این گیفت قابل تبدیل نیست.');
+  try { await W.wideCredit(uid, 'stars', stars, 'gift', `convert #${g.id}`, 'gift_convert', true); }
+  catch (e) { await run("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='converted'", { i: g.id }); throw new Error('تبدیل ناموفق بود؛ دوباره تلاش کن.'); }
+  await glog(g.id, 'converted', uid, { stars }); return { stars };
+}
+const shopGift = (uid, id) => get("SELECT * FROM mk_gifts WHERE id=:i AND owner_uid=:u AND status='held' AND kind='shop'", { i: id, u: uid });
+
 // ───────── صف تأیید دستی مالک ─────────
 async function addReq(r) {
   const [row] = await all('INSERT INTO mk_gift_req(kind,uid,gid,to_uid,gift_id,label,username,cur,price,used,at) VALUES(:k,:u,:g,:to,:gi,:l,:un,:c,:p,:us,:t) RETURNING id',
     { k: r.kind, u: r.uid, g: r.gid || 0, to: r.to || r.uid, gi: String(r.giftId || ''), l: r.label, un: r.username || '', c: r.cur || '', p: r.price || 0, us: r.used ? JSON.stringify({ cur: r.cur, used: r.used }) : '', t: epoch() });
-  const what = { shop: 'خرید گیفت استارزی', wd: 'برداشت گیفت', conv: 'تبدیل گیفت به استارز' }[r.kind];
+  const what = { wdv: 'برداشت گیفت استارزی (از اکانت خودت بفرست)', shop: 'خرید گیفت استارزی', wd: 'برداشت گیفت', conv: 'تبدیل گیفت به استارز' }[r.kind];
   await send(OWNER, `🎁 <b>درخواست تازه #${row.id}</b>: ${what}\n${r.label}\nکاربر: <code>${r.uid}</code>\nاز مینی‌اپ ← مدیریت ← برداشت‌ها تأیید یا رد کن.`).catch(() => {});
   return row.id;
 }
@@ -244,7 +266,8 @@ export async function listReqs() {
   await ensure();
   const open = (await all("SELECT * FROM mk_gift_req WHERE status IN ('pending','work') ORDER BY id LIMIT 100")).map(r => ({ id: r.id, kind: r.kind, uid: r.uid, to: r.to_uid, username: r.username, label: r.label, cur: r.cur, amt: r.price ? (r.cur === 'ton' ? r.price / 1e9 : r.price) : 0, stuck: r.status === 'work', at: r.at }));
   const inc = { shop_stars: 0, shop_ton: 0, wd_stars: 0, wd_ton: 0, fee_stars: 0, fee_ton: 0 };
-  for (const r of await all("SELECT kind,cur,SUM(price) s FROM mk_gift_req WHERE status='done' AND price>0 GROUP BY kind,cur")) { const k = `${r.kind}_${r.cur}`; if (k in inc) inc[k] += Number(r.s) || 0; }
+  for (const r of await all("SELECT kind,cur,SUM(price) s FROM mk_gift_req WHERE status='done' AND kind='wd' AND price>0 GROUP BY kind,cur")) { const k = `${r.kind}_${r.cur}`; if (k in inc) inc[k] += Number(r.s) || 0; }
+  for (const r of await all("SELECT data FROM mk_gift_log WHERE ev='shop_buy' ORDER BY id DESC LIMIT 5000")) { const d = j(r.data), k = `shop_${d.cur}`; if (k in inc) inc[k] += Number(d.price) || 0; }
   for (const r of await all("SELECT data FROM mk_gift_log WHERE ev='sold' ORDER BY id DESC LIMIT 5000")) { const d = j(r.data), k = `fee_${d.cur}`; if (k in inc) inc[k] += Number(d.fee) || 0; }
   for (const k of Object.keys(inc)) if (k.endsWith('_ton')) inc[k] /= 1e9;
   return { reqs: open, income: inc };
@@ -257,19 +280,16 @@ export async function decideReq(rid, ok) {
   const q = claim[0], back = () => run("UPDATE mk_gift_req SET status='pending' WHERE id=:i AND status='work'", { i: q.id });
   const close = st => run('UPDATE mk_gift_req SET status=:s,done_at=:t WHERE id=:i', { s: st, t: epoch(), i: q.id });
   const g = q.gid ? await get('SELECT * FROM mk_gifts WHERE id=:i', { i: q.gid }) : null;
-  const from = q.kind === 'wd' ? 'out' : 'conv';
+  const from = q.kind === 'conv' ? 'conv' : 'out';
   if (q.kind !== 'shop' && (!g || g.status !== from)) { await back(); throw new Error('وضعیت گیفت تغییر کرده است؛ گزارش گیفت را ببین.'); }
   let here = null;
-  if (g) { try { const drv = await driver(); if (drv) here = await inAccount(drv, g.owned_id); } catch { here = null; } }
+  if (g && g.kind !== 'shop') { try { const drv = await driver(); if (drv) here = await inAccount(drv, g.owned_id); } catch { here = null; } }
   if (ok) {
-    if (q.kind === 'shop') {
-      const r = await tg('sendGift', { user_id: q.to_uid, gift_id: q.gift_id, text: 'از ساقی' });
-      if (!r.ok) { await back(); throw new Error('ارسال ناموفق: ' + String(r.err).slice(0, 100) + ' — درخواست باز ماند؛ قبل از تلاش دوباره مطمئن شو ارسال نشده، یا رد کن تا پول برگردد.'); }
-      await close('done');
-    } else {
+    if (q.kind === 'shop') await close('done'); // درخواست‌های قدیمی: مالک از اکانت خودش می‌فرستد
+    else {
       if (here === true) { await back(); throw new Error('این گیفت هنوز در اکانت است؛ اول دستی در تلگرام انجام بده، بعد تأیید را بزن.'); }
-      if (q.kind === 'wd') { await run("UPDATE mk_gifts SET status='withdrawn' WHERE id=:i AND status='out'", { i: g.id }); await glog(g.id, 'wd_ok', q.uid); }
-      else await finishConv(g.id, g.owner_uid || OWNER);
+      if (q.kind === 'conv') await finishConv(g.id, g.owner_uid || OWNER);
+      else { await run("UPDATE mk_gifts SET status='withdrawn' WHERE id=:i AND status='out'", { i: g.id }); await glog(g.id, 'wd_ok', q.uid); }
       await close('done');
     }
     await send(q.uid, `✅ درخواست گیفت تو انجام شد: <b>${q.label}</b>`).catch(() => {});
@@ -327,7 +347,8 @@ export async function buyUnique(uid, id) {
 }
 export async function withdraw(uid, id, cur = 'stars', username = '') {
   cur = CUR(cur);
-  await ensure(); if (!(await driver())) throw new Error('برداشت فعلاً ممکن نیست (اکانت گیفت وصل نیست).');
+  await ensure(); const own = await shopGift(uid, id); if (own) return withdrawShop(uid, own, username);
+  if (!(await driver())) throw new Error('برداشت فعلاً ممکن نیست (اکانت گیفت وصل نیست).');
   if (!username) throw new Error('برای برداشت اول در تلگرام یوزرنیم بگذار تا گیفت دستی برایت فرستاده شود.');
   const g = await get("SELECT * FROM mk_gifts WHERE id=:i AND owner_uid=:u AND status='held' AND kind='unique'", { i: id, u: uid }); if (!g) throw new Error('این گیفت قابل برداشت نیست.');
   const f = await fees(), fee = W.toUnits(cur, cur === 'ton' ? f.wd_ton : f.wd_stars) || 0;
@@ -345,7 +366,8 @@ export async function withdraw(uid, id, cur = 'stars', username = '') {
   return { fee, pending: true };
 }
 export async function convertRegular(uid, id, asOwner = false) {
-  await ensure(); if (!(await driver())) throw new Error('اکانت گیفت وصل نیست.');
+  await ensure(); const own = asOwner ? null : await shopGift(uid, id); if (own) return convertShop(uid, own);
+  if (!(await driver())) throw new Error('اکانت گیفت وصل نیست.');
   const owner = asOwner ? 0 : uid;
   const c = await all("UPDATE mk_gifts SET status='conv',at=:t WHERE id=:i AND owner_uid=:u AND kind='regular' AND status='held' RETURNING name", { i: id, u: owner, t: epoch() }); if (!c.length) throw new Error('این گیفت قابل تبدیل نیست.');
   try { await addReq({ kind: 'conv', uid: asOwner ? OWNER : uid, gid: id, label: c[0].name }); }
@@ -376,7 +398,7 @@ export async function reconcile(drv) {
   if (!drv?.list) drv = await driver(); if (!drv || await W.setting('vault_need_sync', '')) return { skipped: true };
   const list = await drv.list(); if (!list.ok || !list.complete) return { skipped: true };
   const seen = new Set(list.items.map(x => x.owned));
-  const rows = (await all("SELECT id,owned_id,name,owner_uid FROM mk_gifts WHERE status IN ('held','listed')")).filter(g => drv.mine(g.owned_id));
+  const rows = (await all("SELECT id,owned_id,name,owner_uid FROM mk_gifts WHERE status IN ('held','listed') AND kind!='shop'")).filter(g => drv.mine(g.owned_id));
   const gone = rows.filter(g => !seen.has(String(g.owned_id)));
   if (!gone.length) return { missing: 0 };
   if (rows.length >= 4 && gone.length > rows.length / 2) { await notice('error', 'تطبیق گیفت', `${gone.length} از ${rows.length} گیفت در اکانت دیده نشد؛ احتمالاً مجوز/اتصال مشکل دارد. چیزی تغییر نکرد.`); return { suspicious: true }; }
@@ -393,10 +415,10 @@ async function view(uid) {
   const out = { shop_on: shop, coll_on: coll, fees: f, balance: { ton: b.ton / W.NANO, stars: b.stars }, vault: !!(await driver()), owner: uid === OWNER };
   if (uid === OWNER) { out.mode = await vaultMode(); out.mt_ready = (await W.setting('vault_mt_ready', '0')) === '1'; out.mt_phone = await W.setting('vault_mt_phone', ''); out.has_api = !!(await W.setting('api_shared_id', '')); out.vault_uid = await vaultUid(); out.vault_seen = !!(await W.setting('bcid:' + out.vault_uid, '')); }
   if (shop) { try { out.catalog = await Promise.all((await catalog()).map(async g => { const t = await shopPriceTon(g.stars); return { ...g, price: await shopPrice(g.stars), ton: t == null ? null : t / W.NANO }; })); } catch (e) { out.catalog = []; out.catalog_err = e.message; } }
+  try { out.mine = (await mine(uid)).map(g => ({ id: g.id, kind: g.kind, name: g.name, status: g.status, cur: g.list_cur, amt: amtOf(g) })); } catch (e) { out.mine = []; }
   if (coll) {
     try {
       out.market = (await listUnique()).map(g => ({ id: g.id, name: g.name, mine: g.owner_uid === uid, store: g.owner_uid === 0, cur: g.list_cur, amt: amtOf(g) }));
-      out.mine = (await mine(uid)).map(g => ({ id: g.id, kind: g.kind, name: g.name, status: g.status, cur: g.list_cur, amt: amtOf(g) }));
     } catch (e) { console.error('gifts list', e?.message || e); out.market = out.market || []; out.mine = out.mine || []; out.warn = 'خواندن لیست گیفت‌ها ناموفق بود'; }
   }
   try { out.pending = await all("SELECT label,kind FROM mk_gift_req WHERE uid=:u AND status IN ('pending','work') ORDER BY id DESC LIMIT 20", { u: uid }); } catch (e) { out.pending = []; }
@@ -404,10 +426,11 @@ async function view(uid) {
   if (uid === OWNER) { try { out.store = (await sqlAll("SELECT id,kind,name,status,list_cur,list_amt FROM mk_gifts WHERE owner_uid=0 AND status IN ('held','listed') ORDER BY id DESC LIMIT 200")).map(g => ({ ...g, amt: amtOf(g) })); } catch (e) { out.store = []; } }
   return out;
 }
-export async function giftsGet(ctx) { const { uid } = await guard(ctx); if (await collOn() || uid === OWNER) { try { await ensure(); await phoneSync(30); } catch (e) { console.error('gifts sync', e?.message || e); } } return view(uid); }
+export async function giftsGet(ctx) { const { uid } = await guard(ctx); await W.applyFee24(); if (await collOn() || uid === OWNER) { try { await ensure(); await phoneSync(30); } catch (e) { console.error('gifts sync', e?.message || e); } } return view(uid); }
 export async function giftsPost(ctx, _q, d) {
   const { uid, u } = await guard(ctx, true), a = String(d.action || ''), id = Number(d.id);
   const own = uid === OWNER && d.as === 'store';
+  await W.applyFee24();
   try {
     if (a === 'buy_shop') await buyShop(uid, d.gift_id, d.to, d.cur);
     else if (a === 'buy') await buyUnique(uid, id);
@@ -462,7 +485,7 @@ async function mtLogin(uid, step, d) {
   const prev = await vaultUid();
   if (prev && prev !== Number(r.uid)) {
     // اکانت دیگری است: اگر گیفتِ امانت داریم قبول نکن (وگرنه همه «گم‌شده» می‌شوند)
-    if (await get("SELECT 1 AS x FROM mk_gifts WHERE status IN ('held','listed','sale','out','conv') AND owner_uid!=0 LIMIT 1")) { await mtCall('logout'); err(`این اکانت (${r.uid}) با اکانت ثبت‌شده (${prev}) فرق دارد و گیفت امانتیِ کاربران داری؛ با همان اکانت وارد شو.`); }
+    if (await get("SELECT 1 AS x FROM mk_gifts WHERE status IN ('held','listed','sale','out','conv') AND kind!='shop' AND owner_uid!=0 LIMIT 1")) { await mtCall('logout'); err(`این اکانت (${r.uid}) با اکانت ثبت‌شده (${prev}) فرق دارد و گیفت امانتیِ کاربران داری؛ با همان اکانت وارد شو.`); }
     await W.setSetting('vault_conn', '');
   }
   await W.setSetting('vault_uid', String(r.uid)); await W.setSetting('vault_mt_ready', '1');

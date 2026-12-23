@@ -20,11 +20,11 @@ await assert.rejects(() => G.buyShop(12, 'g1', 12), /غیرفعال/); await ass
 // فروشگاه: ۱۰۰⭐ + ۱۰٪ = ۱۱۰⭐ ؛ به تون: ۱۱۰×۰٫۰۱۳÷۵ = ۰٫۲۸۶
 await W.setSetting('gift_shop_on', '1'); assert.equal(await G.shopPrice(100), 110); assert.equal(await G.shopPriceTon(100), 286_000_000);
 const req = async () => (await G.listReqs()).reqs.at(-1);
-await G.buyShop(12, 'g1', 777); assert.equal(await bal(12), 890); assert.ok(!calls.some(c => c[0] === 'sendGift'), 'no send before owner approval');
-let q = await req(); await G.decideReq(q.id, true); assert.ok(calls.some(c => c[0] === 'sendGift' && c[1].user_id === 777));
-await G.buyShop(12, 'g1', 777, 'ton'); assert.equal(await bal(12, 'ton'), 5e9 - 286_000_000);
-q = await req(); failNext = 'sendGift'; await assert.rejects(() => G.decideReq(q.id, true), /ارسال ناموفق/); await G.decideReq(q.id, false);
-assert.equal(await bal(12, 'ton'), 5e9, 'refunded'); assert.equal(await bal(12), 890);
+await assert.rejects(() => G.buyShop(12, 'g1', 777), /استارت/); await W.ensureUser(777);
+await G.buyShop(12, 'g1', 777); assert.equal(await bal(12), 890); assert.equal((await G.mine(777))[0].kind, 'shop');
+await G.buyShop(12, 'g1', 12, 'ton'); assert.equal(await bal(12, 'ton'), 5e9 - 286_000_000); await W.wideCredit(12, 'ton', 286_000_000, 'test', '', 'test');
+assert.ok(!calls.some(c => c[0] === 'sendGift'), 'bot never sends gifts');
+let q;
 await W.ensureUser(13); await assert.rejects(() => G.buyShop(13, 'g1', 13), /موجودی/);
 await W.deposit(13, 'stars', 500, 'st:lock'); await assert.rejects(() => G.buyShop(13, 'g1', 13), /قفل/, 'locked stars cannot buy gifts');
 // گیفت ورودی: کاربر شناخته ← به نام او؛ ناشناس ← فروشگاه

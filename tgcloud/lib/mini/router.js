@@ -138,6 +138,7 @@ const ROUTES = [
   ['POST', '/api/mini/deposit/intent', WR.depositIntent],
   ['POST', '/api/mini/deposit/chain', WR.chainIntent],
   ['POST', '/api/mini/withdraw', WR.withdraw],
+  ['POST', '/api/mini/convert', WR.convert],
   ['GET', '/api/mini/rates', WR.rates],
   ['GET', '/api/mini/admin', WR.adminGet],
   ['POST', '/api/mini/admin/hold', WR.adminHold],

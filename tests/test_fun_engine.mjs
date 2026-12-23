@@ -12,7 +12,9 @@ const ctx=id=>({initData:{user:{id,first_name:'Tester',username:'tester'}}});
 const call=(id,m,p,b)=>mini({m,p,b},ctx(id));
 const reject=(fn,re)=>assert.rejects(fn,e=>re.test(e.message));
 await reject(()=>call(55,'GET','/api/mini/admin/fun'),/فقط مالک/);
-await call(OWNER,'POST','/api/mini/admin/fun',{action:'event',grant:1000,max_bet:500});
+await call(OWNER,'POST','/api/mini/admin/fun',{action:'event',max_bet:500});
+const give=async n=>{await run('CREATE TABLE IF NOT EXISTS g3_bal(user_id INTEGER PRIMARY KEY, bal INTEGER NOT NULL DEFAULT 0, earned INTEGER NOT NULL DEFAULT 0)');await run('INSERT INTO g3_bal(user_id,bal,earned) VALUES(:u,:b,0) ON CONFLICT(user_id) DO UPDATE SET bal=:b',{u:USER,b:n});};
+await give(1000);
 let st=await call(USER,'GET','/api/mini/fun/state');
 assert.equal(st.coins,1000);assert.equal(st.phase,'betting');assert.equal(st.enabled,true);
 const firstRound=st.round, hash=st.hash;
@@ -30,10 +32,10 @@ const adm=await call(OWNER,'GET','/api/mini/admin/fun');
 assert.equal(adm.players,1);assert.equal(adm.circulation,900);
 await call(OWNER,'POST','/api/mini/admin/fun',{action:'reset'});
 st=await call(USER,'GET','/api/mini/fun/state');
-assert.equal(st.coins,0);assert.equal(st.bets.length,0);
+assert.equal(st.coins,1000,'reset refunds the open bet and never zeroes 3G');assert.equal(st.bets.length,0);
 assert.notEqual(st.hash,hash,'reset starts a fresh committed round');
 assert.equal((await call(USER,'GET','/api/mini/wallet')).balances.stars,0);
-for(let i=0;i<41;i++){try{await call(333333,'POST','/api/mini/fun/next',{amount:1});if(i===40)assert.fail('expected 41st game write to be rate limited');}catch(e){if(i===40)assert.match(e.message,/درخواست‌ها زیاد است/);else assert.match(e.message,/سکهٔ سرگرمی کافی نیست/);}}
+for(let i=0;i<41;i++){try{await call(333333,'POST','/api/mini/fun/next',{amount:1});if(i===40)assert.fail('expected 41st game write to be rate limited');}catch(e){if(i===40)assert.match(e.message,/درخواست‌ها زیاد است/);else assert.match(e.message,/سکهٔ 3G کافی نیست/);}}
 assert.equal(await get('SELECT n FROM mk_rate WHERE user_id=:u',{u:333333}),null);
 assert.equal((await get('SELECT n FROM fun_rate WHERE user_id=:u',{u:333333})).n,41);
 console.log('Fun engine: persistence, hash, betting, queue, access, reset, wallet isolation and game rate limit OK');
@@ -54,7 +56,8 @@ async function patchRound(seed,crash){
 }
 async function resetEvent(){
  await F.funAdminPost('reset');
- await F.funAdminPost('event',{grant:1000,max_bet:500});
+ await F.funAdminPost('event',{max_bet:500});
+ await give(1000);
 }
 const autoSeed=await seedFor(x=>x>2.2);await resetEvent();
 let t0=Date.now()/1000+100;

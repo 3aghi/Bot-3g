@@ -22,6 +22,7 @@ const fmtTx = r => ({ id: r.id, cur: r.cur, amount: r.amount, kind: r.kind, note
 
 const usdAddr = async cur => (await W.setting('usd_deposit_on', '0')) === '1' ? chainAddress(cur) : '';
 export async function walletState(uid) {
+  await W.applyFee24();
   const u = (await W.user(uid)) || {};
   const b = await W.balances(uid);
   const history = (await W.history(uid, 40)).map(fmtTx);
@@ -36,7 +37,7 @@ export async function walletState(uid) {
     deposit: { chain: { trx: await usdAddr('trx'), usdt: await usdAddr('usdt'), usdt_ton: await usdAddr('usdt_ton'), min_usd: await minDepUsd(), trx_usd: await usdPrice('trx').catch(() => null), stars_usd: Number(await W.setting('stars_usd', '0.013')) }, ton_address: validAddress(addr) ? addr : '', min_ton: await W.setting('min_dep_ton'), min_stars: await W.setting('min_dep_stars') },
     limits: {
       xf_fee_ton: await W.pct('xf_fee_ton'), xf_fee_stars: await W.pct('xf_fee_stars'), wd_fee_ton: await W.pct('wd_fee_ton'), wd_fee_stars: await W.pct('wd_fee_stars'),
-      min_xf_ton: await W.setting('min_xf_ton'), min_xf_stars: await W.setting('min_xf_stars'), min_wd_ton: await W.setting('min_wd_ton'), min_wd_stars: await W.setting('min_wd_stars')
+      min_xf_ton: await W.setting('min_xf_ton'), min_xf_stars: await W.setting('min_xf_stars'), min_wd_ton: await W.setting('min_wd_ton'), min_wd_stars: await W.setting('min_wd_stars'), conv_fee_stars: Number(await W.setting('conv_fee_stars', '24'))
     }
   };
 }
@@ -116,18 +117,30 @@ export async function withdraw(ctx, _q, d) {
   const amt = W.toUnits(cur, d.amount ?? '');
   if (!amt) err('مبلغ نامعتبر است.');
   const usr = (await W.user(uid)) || {};
-  const addr = cur === 'ton' ? (usr.ton_wallet || '') : '🎁 گیفت';
+  if (cur === 'stars' && !u.username) err('برای برداشت استارز اول در تلگرام یوزرنیم بگذار (استارز با فرگمنت به یوزرنیم فرستاده می‌شود).');
+  await W.applyFee24();
+  const addr = cur === 'ton' ? (usr.ton_wallet || '') : '@' + u.username;
   if (cur === 'ton' && !validAddress(addr)) err('اول کیف پول گرام خودت را به مینی‌اپ وصل کن.');
   const [ok, msg, wid] = await W.requestWithdraw(uid, cur, amt, addr);
   if (!ok) err(msg);
   const w = await W.withdrawal(wid);
   const lines = [`💸 <b>درخواست برداشت</b> (مینی‌اپ)`, `👤 کاربر: <code>${uid}</code> ${esc(u.first_name || '')}`,
     `💰 ${W.human(cur, w.amount)} | کمیسیون ${W.human(cur, w.fee)} | <b>پرداخت: ${W.human(cur, w.net)}</b>`];
-  lines.push(cur === 'ton' ? `👛 آدرس: <code>${esc(w.address)}</code>` : '🎁 نوع برداشت: <b>گیفت استارز</b> (گیفت را برای کاربر بفرست)');
+  lines.push(cur === 'ton' ? `👛 آدرس: <code>${esc(w.address)}</code>` : `⭐ با فرگمنت به <b>${esc(w.address)}</b> بفرست، بعد «پرداخت شد» را بزن.`);
   lines.push('', '🔎 <b>منشأ این مبلغ:</b>', ...W.traceLines(w.trace, cur));
   await tell(OWNER, lines.join('\n'), { inline_keyboard: [[{ text: '✅ پرداخت شد', callback_data: `mk:wdok:${wid}`, style: 'success' }, { text: '❌ رد و بازگشت', callback_data: `mk:wdno:${wid}`, style: 'danger' }]] });
   await audit(uid, 'mini_withdraw', null, `${cur} ${amt}`);
   return { ok: true, id: wid, wallet: await walletState(uid) };
+}
+
+export async function convert(ctx, _q, d) {
+  const { uid } = await guard(ctx, true);
+  await W.applyFee24();
+  const amt = W.toUnits('stars', d.amount ?? '');
+  if (!amt) err('مبلغ استارز باید عدد صحیح باشد.');
+  let r; try { r = await W.convertStars(uid, amt, String(d.to || '')); } catch (e) { err(e.message); }
+  await audit(uid, 'mini_convert', null, `${amt} ${d.to}`);
+  return { ok: true, got: W.human(r.to, r.out), fee: r.fee, wallet: await walletState(uid) };
 }
 
 // ───── owner: پنل برداشت‌ها ─────

@@ -3,7 +3,7 @@ import * as W from './core.js';
 import { validAddress } from '../mini/guard.js';
 
 export const NUM_KEYS = [['usd_deposit_on', '💵 شارژ دلار با ترون/تتر (۱ = روشن، ۰ = خاموش)'], ['min_dep_usd', '📉 حداقل شارژ دلار ($)'], ['stars_usd', '⭐ ارزش هر استارز تلگرام ($)'], ['gift_wd_fee_usd', '🎁 هزینهٔ برداشت هر گیفت ($)'], ['ref_pct', '👥 پاداش دعوت‌کننده از هر شارژ (٪)'], ['wd_fee_ton', '🏦 کمیسیون برداشت 💎 (٪)'], ['wd_fee_stars', '🏦 کمیسیون برداشت ⭐ (٪)'],
-  ['xf_fee_ton', '🔁 کمیسیون انتقال 💎 (٪)'], ['xf_fee_stars', '🔁 کمیسیون انتقال ⭐ (٪)'], ['min_wd_ton', '📉 حداقل برداشت 💎'], ['min_wd_stars', '📉 حداقل برداشت ⭐'],
+  ['xf_fee_ton', '🔁 کمیسیون انتقال 💎 (٪)'], ['xf_fee_stars', '🔁 کمیسیون انتقال ⭐ (٪)'], ['conv_fee_stars', '🔄 کمیسیون تبدیل استارز (٪)'], ['min_wd_ton', '📉 حداقل برداشت 💎'], ['conv_fee_stars', '🔄 کمیسیون تبدیل استارز (٪)'], ['min_wd_stars', '📉 حداقل برداشت ⭐'],
   ['min_xf_ton', '📉 حداقل انتقال 💎'], ['min_xf_stars', '📉 حداقل انتقال ⭐'], ['min_dep_ton', '📉 حداقل شارژ 💎'], ['min_dep_stars', '📉 حداقل شارژ ⭐'], ['stars_hold_days', '🔒 قفل برداشت استارز (روز)']];
 export const TEXT_KEYS = [['trx_address', '👛 آدرس ترون مالک (TRX، دریافت شارژ)'], ['bsc_address', '👛 آدرس BEP20 مالک (USDT، دریافت شارژ)'], ['ton_address', '👛 آدرس ولت مالک (دریافت شارژ)'], ['memo_prefix', '🔖 پیشوند ممو'], ['toncenter_key', '🔑 کلید toncenter (اختیاری)']];
 export const LABEL = Object.fromEntries([...NUM_KEYS, ...TEXT_KEYS]);

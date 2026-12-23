@@ -11,7 +11,7 @@ export const ICON = { ton: '💎', stars: '⭐', usd: '$' };
 export const NAME = { ton: 'گرام', stars: 'استارز', usd: 'دلار' };
 export const SOURCE_LABEL = {
   deposit: 'شارژ مستقیم', referral: 'پاداش زیرمجموعه', transfer_in: 'انتقال از کاربر', refund: 'بازگشت وجه',
-  admin: 'شارژ مدیر', restore: 'بازگشت برداشت ردشده', duel: 'برد دوئل بمب', game: 'برد بازی', wheel: 'جایزهٔ چرخش', stake_profit: 'سود استیک', check: 'جایزهٔ چک'
+  admin: 'شارژ مدیر', restore: 'بازگشت برداشت ردشده', duel: 'برد دوئل بمب', game: 'برد بازی', wheel: 'جایزهٔ چرخش', stake_profit: 'سود استیک', check: 'جایزهٔ چک', convert: 'تبدیل استارز'
 };
 export const PLAN_DAYS = [1, 3, 7, 15, 30, 90, 120, 365];
 export const KINDS = ['selfbot', 'gifthunter', 'groupmgr', 'saghipool', 'mediabot', 'anonbot', 'contest', 'storebuilder', 'gamebot', 'ultrabot', 'reactionbot', 'member13', 'uploader', 'talkbot'];
@@ -552,6 +552,33 @@ export async function decideWithdraw(wid, approve) {
     return true;
   }, `decide ${wid} ${approve}`);
   return done ? withdrawal(wid) : null;
+}
+
+/** تصمیم مالک: کمیسیون ۲۴٪ برای هر خروج استارز (برداشت، تبدیل، گیفت). یک‌بار اعمال می‌شود؛ بعد مالک می‌تواند عوض کند. */
+export async function applyFee24() {
+  if (await setting('fee24_done', '')) return;
+  for (const k of ['wd_fee_stars', 'conv_fee_stars', 'gift_shop_markup']) await setSetting(k, '24');
+  await setSetting('fee24_done', '1');
+}
+/** تبدیل استارزِ آزاد (قفل ۲۱روزه حساب نمی‌شود) به گرام یا دلار با کسر کمیسیون. */
+export async function convertStars(uid, amt, to, fetcher) {
+  uid = toInt(uid); amt = toInt(amt);
+  if (!['ton', 'usd'].includes(to) || !(amt > 0)) throw new Error('درخواست تبدیل نامعتبر است.');
+  const min = Number(await setting('min_wd_stars', '50')) || 1;
+  if (amt < min) throw new Error(`حداقل تبدیل ${min} استارز است.`);
+  const feePct = Number(await setting('conv_fee_stars', '24')), starUsd = Number(await setting('stars_usd', '0.013'));
+  const fee = feeOf(amt, feePct), net = amt - fee;
+  const ton = to === 'ton' ? await usdPrice('ton', fetcher).catch(() => null) : 1;
+  if (!(net > 0) || !(starUsd > 0) || !(ton > 0)) throw new Error('نرخ لحظه‌ای در دسترس نیست؛ کمی بعد تلاش کن.');
+  const out = Math.floor(to === 'ton' ? net * starUsd / ton * NANO : net * starUsd * 1_000_000);
+  if (!(out > 0)) throw new Error('مبلغ خیلی کم است.');
+  const ok = await withTx('convert_stars', async t => {
+    if ((await debit(t, uid, 'stars', amt, 'convert', `تبدیل به ${NAME[to]}`, 'convert', true)) === null) return false;
+    await credit(t, uid, to, out, 'convert', 0, `از ${amt} استارز (کمیسیون ${fee})`, 'convert');
+    return true;
+  }, `convert ${uid} ${amt} ${to}`);
+  if (!ok) throw new Error('استارزِ آزاد کافی نیست (استارز تازه تا ۲۱ روز قابل تبدیل نیست).');
+  return { fee, out, to };
 }
 
 // ───────────────────────── گزارش‌ها ─────────────────────────

@@ -25,6 +25,7 @@ $N tests/test_pool_retention.mjs
 $N tests/test_pool_lobby.mjs
 $N tests/test_usd.mjs
 $N tests/test_usd_check.mjs
+$N tests/test_fee24.mjs
 $N tests/test_chain.mjs
 $N tests/test_gifts.mjs
 $N tests/test_pool_levels.mjs

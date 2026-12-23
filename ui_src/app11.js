@@ -38,7 +38,7 @@ function aiForm(b){const id=b?b.id:"new",G=(S.pvAi||{}).games||{};const P="ai_"+
 return '<div class="card" style="margin-top:10px"><div class="row" style="padding-top:0"><b>'+(b?esc(b.name):"حریف جدید")+'</b>'+(b?pillF(b.busy?"در بازی":(b.on?"آماده":"خاموش"),b.busy?"warn":(b.on?"on":"off")):"")+'</div>'+
 '<div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px;margin:8px 0"><input id="'+P+'n" placeholder="نام (مثل یک کاربر واقعی)" maxlength="24" value="'+(b?esc(b.name):"")+'"><input id="'+P+'s" inputmode="numeric" placeholder="هوش ٪" value="'+(b?b.skill:50)+'"><input id="'+P+'a" inputmode="numeric" placeholder="دقت ٪" value="'+(b?b.acc:50)+'"></div>'+
 '<div class="chips" style="margin-bottom:8px">'+Object.keys(G).map(g=>'<label class="chip" style="cursor:pointer"><input type="checkbox" id="'+P+g+'" '+((!b||b.games.includes(g))?"checked":"")+' style="margin-left:4px">'+esc(G[g])+'</label>').join("")+'</div>'+
-'<div class="flex"><button class="btn sm" data-a="aiSave" data-v="'+id+'">'+(b?"ذخیره":"افزودن")+'</button>'+(b?'<button class="btn sm ghost" data-a="aiTog" data-v="'+id+'">'+(b.on?"خاموش":"روشن")+'</button><button class="btn sm ghost" data-a="aiDel" data-v="'+id+'">حذف</button>':"")+'</div></div>'}
+'<div class="flex"><button class="btn sm" data-a="paiSave" data-v="'+id+'">'+(b?"ذخیره":"افزودن")+'</button>'+(b?'<button class="btn sm ghost" data-a="paiTog" data-v="'+id+'">'+(b.on?"خاموش":"روشن")+'</button><button class="btn sm ghost" data-a="aiDel" data-v="'+id+'">حذف</button>':"")+'</div></div>'}
 function vPvpAi(){const A=S.pvAi;if(!A){if(!_aiLoad){_aiLoad=1;api("/api/mini/admin/pvp/ai").then(r=>{S.pvAi=r;_aiLoad=0;render()}).catch(()=>{_aiLoad=0})}return '<div class="card" style="margin-top:14px">'+skel(3)+'</div>'}
 const pn=A.pnl_raw;
 return '<div class="card" style="margin-top:14px"><div class="row" style="padding-top:0"><b>'+I("bot")+' حریف‌های هوش مصنوعی</b>'+pillF(A.on?"روشن":"خاموش",A.on?"on":"off")+'</div>'+
@@ -50,8 +50,8 @@ A.bots.map(aiForm).join("")+aiForm(null)+(A.bots.length?'<button class="btn ghos
 function aiBody(id){const P="ai_"+id+"_";const G=Object.keys((S.pvAi||{}).games||{});return {name:fv(P+"n").trim(),skill:fv(P+"s"),acc:fv(P+"a"),games:G.filter(g=>{const e=document.getElementById(P+g);return e&&e.checked})}}
 async function aiPost(body){S.pvAi=await api("/api/mini/admin/pvp/ai",body);toast("انجام شد");render()}
 Object.assign(ACT,{
-aiSave:(v,b)=>run(b,async()=>{const body=aiBody(v);body.action="save";if(v!=="new"){body.id=Number(v);const it=S.pvAi.bots.find(x=>x.id===Number(v));body.on=it?it.on:true}await aiPost(body)}),
-aiTog:(v,b)=>run(b,async()=>{const it=S.pvAi.bots.find(x=>x.id===Number(v));if(!it)return;await aiPost({action:"save",id:it.id,name:it.name,skill:it.skill,acc:it.acc,games:it.games,on:!it.on})}),
+paiSave:(v,b)=>run(b,async()=>{const body=aiBody(v);body.action="save";if(v!=="new"){body.id=Number(v);const it=S.pvAi.bots.find(x=>x.id===Number(v));body.on=it?it.on:true}await aiPost(body)}),
+paiTog:(v,b)=>run(b,async()=>{const it=S.pvAi.bots.find(x=>x.id===Number(v));if(!it)return;await aiPost({action:"save",id:it.id,name:it.name,skill:it.skill,acc:it.acc,games:it.games,on:!it.on})}),
 aiDel:(v,b)=>run(b,async()=>aiPost({action:"delete",id:Number(v)})),
 aiDelAll:()=>ask("همهٔ حریف‌های هوش مصنوعی حذف شوند؟",async()=>aiPost({action:"delete_all"})),
 aiSet:(v,b)=>run(b,async()=>aiPost({action:"settings",on:v==="toggle"?!S.pvAi.on:S.pvAi.on,wait_min:fv("ai_wmin"),wait_max:fv("ai_wmax")})),
