@@ -3,7 +3,7 @@
 // ایموجی پرمیوم: از بستهٔ تم انتخابی (زنانه/مردانه) خوانده می‌شود؛ اگر تلگرام نپذیرد، همان پست با ایموجی معمولی ارسال می‌شود.
 import { api } from 'sdk';
 import * as W from './wallet/core.js';
-import { all, get, run, nowIso } from './wallet/sql.js';
+import { all, get, run, ret, nowIso } from './wallet/sql.js';
 import { appUrl } from './access.js';
 import { notice } from './notices.js';
 
@@ -12,7 +12,7 @@ export class LdError extends Error {}
 export class PublishError extends Error {}
 const bad = m => { throw new LdError(m); };
 
-export const DEFAULTS = { 'ld:on': '0', 'ld:chat': '', 'ld:name': 'لینکدونی', 'ld:link': '', 'ld:theme': 'f', 'ld:ton': '0.05', 'ld:stars': '10' };
+export const DEFAULTS = { 'ld:on': '0', 'ld:chat': '', 'ld:name': 'لینکدونی', 'ld:link': '', 'ld:theme': 'f', 'ld:ton': '0.05', 'ld:stars': '10', 'ld:g3': '0', 'ld:inv': '0' };
 export const PACKS = { f: 'CuteeeEmoji_by_TgEmodziBot', m: 'psycho_nft' };
 export const THEME_FA = { f: 'زنانه 🌸', m: 'مردانه 🖤' };
 
@@ -22,6 +22,8 @@ export async function cfg() {
   c.theme = c.theme === 'm' ? 'm' : 'f';
   c.chats = [];
   try { const a = JSON.parse(String(await W.setting('ld:chats', '[]'))); if (Array.isArray(a)) c.chats = a.filter(x => x && x.id); } catch { /* خالی */ }
+  c.gate = [];
+  try { const g = JSON.parse(String(await W.setting('ld:gate', '[]'))); if (Array.isArray(g)) c.gate = g.filter(x => x && x.id); } catch { /* خالی */ }
   if (!c.chats.length && c.chat) c.chats = [{ id: c.chat, title: '', type: 'channel', link: c.link || '' }];
   return c;
 }
@@ -32,6 +34,11 @@ export async function saveCfg(patch) {
   if ('name' in patch) out['ld:name'] = String(patch.name || '').trim().slice(0, 40) || 'لینکدونی';
   if ('link' in patch) out['ld:link'] = String(patch.link || '').trim().slice(0, 200);
   if ('theme' in patch) out['ld:theme'] = patch.theme === 'm' ? 'm' : 'f';
+  for (const k of ['g3', 'inv']) if (k in patch) {
+    const v = String(patch[k] ?? '').trim().replace(',', '.');
+    if (v !== '' && !(Number(v) >= 0)) bad('عدد نامعتبر است.');
+    out['ld:' + k] = v === '' ? '0' : String(Math.floor(Number(v)));
+  }
   for (const cur of ['ton', 'stars']) if (cur in patch) {
     const v = String(patch[cur] ?? '').trim().replace(',', '.');
     if (v !== '' && !(Number(v) >= 0)) bad('قیمت نامعتبر است.');
@@ -42,6 +49,52 @@ export async function saveCfg(patch) {
 }
 
 export const MAX_TARGETS = 10;
+/** جوین اجباری مخصوص لینکدونی (جدا از بقیهٔ سیستم‌ها). */
+export async function addGate(ref) {
+  const chat = await checkChannel(ref);
+  const c = await cfg();
+  if (c.gate.some(x => String(x.id) === String(chat.id))) bad('این کانال قبلاً اضافه شده است.');
+  if (c.gate.length >= 5) bad('حداکثر ۵ کانال برای جوین اجباری لینکدونی.');
+  const link = await targetLink(chat);
+  await W.setSetting('ld:gate', JSON.stringify([...c.gate, { id: String(chat.id), title: String(chat.title || '').slice(0, 80), link }]));
+  return cfg();
+}
+export async function removeGate(id) {
+  const c = await cfg();
+  await W.setSetting('ld:gate', JSON.stringify(c.gate.filter(x => String(x.id) !== String(id))));
+  return cfg();
+}
+/** کانال‌هایی از جوین اجباری که کاربر هنوز عضو نیست. */
+export async function gateMissing(uid, c) {
+  const out = [];
+  for (const g of c.gate || []) {
+    try { const m = await api.getChatMember({ chat_id: g.id, user_id: uid }); if (['left', 'kicked'].includes(m.status) || (m.status === 'restricted' && m.is_member === false)) out.push(g); }
+    catch { /* ربات دسترسی ندارد؛ مانع نمی‌شویم */ }
+  }
+  return out;
+}
+const g3Add = (uid, n) => run('INSERT INTO g3_bal(user_id,bal,earned) VALUES(:u,:r,:r) ON CONFLICT(user_id) DO UPDATE SET bal=bal+:r,earned=earned+:r', { u: uid, r: n });
+export async function g3Bal(uid) { return Number((await get('SELECT bal FROM g3_bal WHERE user_id=:u', { u: uid }))?.bal || 0); }
+async function g3Spend(uid, n) { const r = await ret('UPDATE g3_bal SET bal=bal-:n WHERE user_id=:u AND bal>=:n RETURNING bal', { u: uid, n }); return r.length > 0; }
+/** دعوت لینکدونی: ثبت دعوت‌شونده؛ پاداش وقتی کاربر همهٔ کانال‌های جوین اجباری را عضو شد، یک بار پرداخت می‌شود. */
+export async function inviteStart(inviter, invitee) {
+  if (!inviter || inviter === invitee) return null;
+  if (await W.setting(`ldi:${invitee}`, '')) return null;
+  await W.setSetting(`ldi:${invitee}`, String(inviter));
+  return inviter;
+}
+export async function inviteCheck(invitee) {
+  const c = await cfg();
+  const inviter = Number(await W.setting(`ldi:${invitee}`, '') || 0);
+  if (!inviter) return { state: 'none' };
+  if (await W.setting(`ldp:${invitee}`, '')) return { state: 'paid' };
+  const miss = await gateMissing(invitee, c);
+  if (miss.length) return { state: 'missing', miss };
+  const reward = Number(c.inv) || 0;
+  await W.setSetting(`ldp:${invitee}`, '1');
+  if (reward > 0) await g3Add(inviter, reward);
+  return { state: 'ok', inviter, reward };
+}
 async function targetLink(chat) {
   if (chat.username) return 'https://t.me/' + chat.username;
   let l = chat.invite_link || '';
@@ -94,6 +147,9 @@ const SLOT = { star: ['🌟', '⭐️', '✨'], name: ['📛', '🏷', '📝', '
 export const THEME_EMO = {
   f: { star: '💫', name: '🎀', member: '💖', link: '🦋', about: '🌷' },
   m: { star: '💎', name: '🤠', member: '💪', link: '🔥', about: '🗞️' },
+  // کانال‌ها: بدون ایموجی پرمیوم، با ایموجی ساده‌ی تم
+  fc: { star: '🌺', name: '🍫', member: '💜', link: '🦋', about: '🌷', add: '🍭', join: '🍷' },
+  mc: { star: '♟️', name: '🚬', member: '☕️', link: '🗿', about: '🖤', add: '🍾', join: '☕️' },
 };
 const themeEmo = (theme, slot) => (THEME_EMO[theme] || THEME_EMO.f)[slot] || SLOT[slot][0];
 async function emojiMap(theme) {
@@ -174,9 +230,10 @@ export async function readTarget(refRaw, uid = 0) {
 /** پست را در کانال لینکدونی می‌گذارد؛ شناسهٔ پیام را برمی‌گرداند. */
 async function publishOne(c, info, target) {
   const theme = target.theme === 'm' ? 'm' : target.theme === 'f' ? 'f' : c.theme;
-  const list = await emojiMap(theme);
   if (!target.title || !target.link) { try { const ch = await api.getChat({ chat_id: target.id }); target = { ...target, title: target.title || ch.title || '', type: ch.type, link: target.link || await targetLink(ch) }; } catch { /* با نام پیش‌فرض */ } }
-  const cap = caption(c, info, list, target, theme);
+  const isCh = target.type === 'channel'; // کانال: ایموجی ساده؛ گروه: پرمیوم از طریق ربات
+  const list = isCh ? [] : await emojiMap(theme);
+  const cap = caption(c, info, list, target, isCh ? theme + 'c' : theme);
   const mk = (styled) => ({ inline_keyboard: [[{ text: info.type === 'channel' ? 'ورود به کانال' : 'ورود به گروه', url: info.link, ...(styled ? { style: 'success' } : {}) }], [{ text: 'ثبت لینک', url: mkLink, ...(styled ? { style: 'primary' } : {}) }]] });
   const mkLink = await motherLink();
   let kb = mk(true);
@@ -219,17 +276,20 @@ export async function mine(uid) { return all('SELECT chat_id,title,members,link,
 export async function register(uid, ref, cur) {
   const c = await cfg();
   if (c.on !== '1' || !c.chat) bad('لینکدونی فعلاً فعال نیست.');
-  const price = (await W.toUnits(cur, c[cur] || '0')) || 0;
-  if (!W.CURS.includes(cur)) bad('ارز نامعتبر است.');
+  const isG3 = cur === 'g3';
+  if (!isG3 && !W.CURS.includes(cur)) bad('ارز نامعتبر است.');
+  const price = isG3 ? (Number(c.g3) || 0) : ((await W.toUnits(cur, c[cur] || '0')) || 0);
+  if (isG3 && !(price > 0)) bad('پرداخت با 3G فعال نیست.');
   const info = await readTarget(ref, uid);
   let used = null;
-  if (price > 0) { used = await W.spend(uid, cur, price, `لینکدونی: ${info.title}`, `ld:${info.id}`); if (!used) bad(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`); }
+  if (isG3) { if (!(await g3Spend(uid, price))) bad(`موجودی 3G کافی نیست؛ ${price} لازم است.`); used = true; }
+  else if (price > 0) { used = await W.spend(uid, cur, price, `لینکدونی: ${info.title}`, `ld:${info.id}`); if (!used) bad(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`); }
   try {
     const pub = await publish(c, info), msgId = pub.id;
     await run('INSERT INTO ld_posts(chat_id,user_id,title,members,link,msg_id,created_at) VALUES(:c,:u,:t,:m,:l,:id,:at)', { c: info.id, u: uid, t: info.title.slice(0, 120), m: info.members, l: info.link, id: msgId, at: nowIso() });
     return { chat_id: info.id, title: info.title, members: info.members, paid: price, posted: pub.ok, total: pub.total };
   } catch (e) {
-    if (used) { try { await W.refund(uid, cur, used); } catch { /* مالک دستی */ } }
+    if (used) { try { if (isG3) await g3Add(uid, price); else await W.refund(uid, cur, used); } catch { /* مالک دستی */ } }
     if (e instanceof LdError) throw e;
     if (e instanceof PublishError) { bad(`ارسال پست در لینکدونی ناموفق بود: ${e.message.slice(0, 160)} — هزینه برگشت.`); }
     throw e;
@@ -302,10 +362,12 @@ export function whereList(c) {
   const lines = t.map((x, i) => `${i + 1}. ${un(x) ? hesc(un(x)) : (x.link ? `<a href="${hesc(x.link)}">${hesc(x.title || 'کانال')}</a>` : hesc(x.title || x.id))}`);
   return `<blockquote${t.length > 3 ? ' expandable' : ''}>${lines.join('\n')}</blockquote>`;
 }
+const hum = (cur, u) => (cur === 'g3' ? `${u} 3G` : W.human(cur, u));
 const ldSend = (chat, text, rows) => api.sendMessage({ chat_id: chat, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: rows || [] } });
 async function ldPrices(c) {
   const out = [];
   for (const cur of W.CURS) { const u = (await W.toUnits(cur, c[cur] || '0')) || 0; if (u > 0) out.push([cur, u]); }
+  if (Number(c.g3) > 0) out.push(['g3', Number(c.g3)]);
   return out;
 }
 export async function ldMenu(uid, chat) {
@@ -315,9 +377,9 @@ export async function ldMenu(uid, chat) {
   await ldSet(uid, { step: 'menu', cands: known.map(k => String(k.chat_id)) });
   const pr = await ldPrices(c);
   const rows = known.slice(0, 8).map((k, i) => [ldB(`${k.type === 'channel' ? '📢' : '👥'} ${String(k.title || k.chat_id).slice(0, 40)}`, `ld:p:${i}`)]);
-  rows.push([ldB('✍️ ارسال لینک یا آیدی', 'ld:t', 'primary')], [ldB('📜 ثبت‌های من', 'ld:mine')], [ldB('🏠 منو', 'home')]);
+  rows.push([ldB('✍️ ارسال لینک یا آیدی', 'ld:t', 'primary')], [ldB('🎁 لینک دعوت من (3G)', 'ld:inv')], [ldB('📜 ثبت‌های من', 'ld:mine')], [ldB('🏠 منو', 'home')]);
   const bot = (await api.getMe().catch(() => ({}))).username || '';
-  await ldSend(chat, `🔗 <b>ثبت در ${hesc(c.name)}</b>\n\nگروه یا کانالت را آگهی کن تا بقیه ببینند.\n${whereText(c)}\n${whereList(c)}\n${pr.length ? 'هزینه: ' + pr.map(([cur, u]) => W.human(cur, u)).join(' یا ') : 'ثبت رایگان است.'}\n\n` +
+  await ldSend(chat, `🔗 <b>ثبت در ${hesc(c.name)}</b>\n\nگروه یا کانالت را آگهی کن تا بقیه ببینند.\n${whereText(c)}\n${whereList(c)}\n${pr.length ? 'هزینه: ' + pr.map(([cur, u]) => hum(cur, u)).join(' یا ') : 'ثبت رایگان است.'}\n\n` +
     (known.length ? 'یکی از چت‌هایی که ربات را در آن‌ها ادمین کرده‌ای را بزن، یا لینک/آیدی را بفرست.' : `اول ${bot ? '@' + bot : 'ربات'} را در گروه/کانالت ادمین کن، بعد لینک (t.me/…) یا @آیدی را بفرست.`), rows);
 }
 async function ldPreview(uid, chat, ref) {
@@ -326,12 +388,12 @@ async function ldPreview(uid, chat, ref) {
   const pr = await ldPrices(c);
   const un = /t\.me\/([A-Za-z0-9_]{4,})\/?$/.exec(info.link || '');
   await ldSet(uid, { step: 'confirm', ref: un ? '@' + un[1] : String(info.id) });
-  const rows = (pr.length ? pr : [['ton', 0]]).map(([cur, u]) => [ldB(u ? `${cur === 'ton' ? '💎' : '⭐'} ثبت با ${W.human(cur, u)}` : '✅ ثبت رایگان', `ld:b:${cur}`, 'success')]);
+  const rows = (pr.length ? pr : [['ton', 0]]).map(([cur, u]) => [ldB(u ? `${cur === 'ton' ? '💎' : cur === 'g3' ? '🪙' : '⭐'} ثبت با ${hum(cur, u)}` : '✅ ثبت رایگان', `ld:b:${cur}`, 'success')]);
   rows.push([ldB('❌ لغو', 'ld:menu')]);
   await ldSend(chat, `🔗 <b>${hesc(info.title)}</b>\n${info.type === 'channel' ? '📢 کانال' : '👥 گروه'} · ${info.members} عضو\n\nثبت شود؟\n${whereText(c)}`, rows);
 }
 async function doRegister(uid, chat, ref, cur) {
-  const c = await cfg(), price = (await W.toUnits(cur, c[cur] || '0')) || 0;
+  const c = await cfg(), price = cur === 'g3' ? 0 : (await W.toUnits(cur, c[cur] || '0')) || 0;
   // استارز کم است ← مستقیم فاکتور استارز (پرداخت از خود اکانت تلگرام)؛ بعد از پرداخت، ثبت خودکار ادامه می‌یابد.
   if (cur === 'stars' && price > 0) {
     const have = (await W.balance?.(uid, 'stars')) ?? (await W.user(uid))?.stars ?? 0;
@@ -350,7 +412,7 @@ async function doRegister(uid, chat, ref, cur) {
     const r = await register(uid, ref, cur);
     try { await run("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at,done_at) VALUES(:u,0,0,:t,:c,:a,:f,'delivered','پست در لینکدونی منتشر شد','[]',:at,:at)", { u: uid, t: 'لینکدونی: ' + r.title, c: cur, a: r.paid, f: String(r.chat_id), at: nowIso() }); } catch { /* فقط تاریخچه */ }
     try { await api.sendMessage({ chat_id: OWNER_ID, parse_mode: 'HTML', text: `🔗 ثبت جدید در لینکدونی: <b>${hesc(r.title)}</b> (${r.members} عضو) توسط <code>${uid}</code> — ${r.posted}/${r.total} مقصد` }); } catch { /* اختیاری */ }
-    await ldSend(chat, `✅ <b>${hesc(r.title)}</b> ثبت شد${r.total > 1 ? ` و در <b>${r.posted} از ${r.total}</b> گروه/کانال لینکدونی منتشر شد` : ''}.${r.paid ? '\n' + W.human(cur, r.paid) + ' از کیف پولت کم شد.' : ''}`, [[ldB('🔗 ثبت یکی دیگر', 'ld:menu')], [ldB('🏠 منو', 'home')]]);
+    await ldSend(chat, `✅ <b>${hesc(r.title)}</b> ثبت شد${r.total > 1 ? ` و در <b>${r.posted} از ${r.total}</b> گروه/کانال لینکدونی منتشر شد` : ''}.${r.paid ? '\n' + hum(cur, r.paid) + ' از کیف پولت کم شد.' : ''}`, [[ldB('🔗 ثبت یکی دیگر', 'ld:menu')], [ldB('🏠 منو', 'home')]]);
   } catch (e) { await ldSend(chat, '❗️ ' + hesc(e instanceof LdError ? e.message : 'ثبت انجام نشد؛ کمی بعد دوباره تلاش کن.'), [[ldB('⬅️ برگشت', 'ld:menu')]]); if (!(e instanceof LdError)) console.error('ld pm', e?.message || e); }
 }
 /** بعد از شارژ موفق استارز: اگر کاربر وسط ثبت لینکدونی بود، ثبت ادامه پیدا می‌کند. */
@@ -358,18 +420,34 @@ export async function ldAfterDeposit(uid, chat) {
   const st = await ldGetState(uid); if (!st || st.step !== 'pay') return false;
   await doRegister(uid, chat, st.ref, st.cur === 'stars' ? 'stars' : 'ton'); return true;
 }
+/** مرحلهٔ دعوت‌شده: جوین اجباری لینکدونی ← پاداش دعوت‌کننده ← منوی لینکدونی. */
+async function ldInviteStep(uid, chat) {
+  const r = await inviteCheck(uid);
+  if (r.state === 'missing') {
+    const rows = r.miss.map(g => [{ text: '📢 ' + String(g.title || 'کانال').slice(0, 40), url: g.link || `https://t.me/${String(g.id).replace(/^@/, '')}` }]);
+    rows.push([ldB('✅ عضو شدم', 'ld:chk', 'success')]);
+    return void await ldSend(chat, '🔗 برای ورود به لینکدونی اول در کانال‌های زیر عضو شو، بعد «عضو شدم» را بزن.', rows);
+  }
+  if (r.state === 'ok') { try { await api.sendMessage({ chat_id: r.inviter, text: `🎁 یک نفر با لینک تو وارد لینکدونی شد${r.reward ? ` و ${r.reward} 3G گرفتی` : ''}.` }); } catch { /* بسته */ } }
+  await ldMenu(uid, chat);
+}
 export async function ldCallback(q) {
   const uid = q.from.id, chat = q.message?.chat?.id || uid, d = String(q.data || '').split(':'), act = d[1] || 'menu';
   await api.answerCallbackQuery({ callback_query_id: q.id }).catch(() => {});
   if (act === 'menu') { await ldMenu(uid, chat); return true; }
   if (act === 't') { await ldSet(uid, { step: 'wait' }); await ldSend(chat, '✍️ لینک (t.me/…)، @آیدی یا آیدی عددی گروه/کانال را بفرست.\nربات باید در آن ادمین باشد.', [[ldB('⬅️ برگشت', 'ld:menu')]]); return true; }
   if (act === 'p') { const st = await ldGetState(uid), ref = st?.cands?.[Number(d[2])]; if (!ref) return await ldMenu(uid, chat), true; await ldPreview(uid, chat, ref); return true; }
+  if (act === 'inv') {
+    const c = await cfg(), bot = (await api.getMe().catch(() => ({}))).username || '', bal = await g3Bal(uid);
+    await ldSend(chat, `🎁 <b>لینک دعوت لینکدونی</b>\n\nهر کسی با این لینک بیاید${(c.gate || []).length ? ' و در کانال‌های زیر عضو شود' : ''}${Number(c.inv) > 0 ? `، <b>${c.inv} 3G</b> می‌گیری` : ' (پاداش 3G هنوز تنظیم نشده)'}.\n3G را برای ثبت لینک خرج می‌کنی${Number(c.g3) > 0 ? ` (هر ثبت ${c.g3} 3G)` : ''}.\n\n<code>https://t.me/${bot}?start=ldr${uid}</code>\n\nموجودی 3G تو: <b>${bal}</b>`, [[ldB('⬅️ برگشت', 'ld:menu')]]); return true;
+  }
+  if (act === 'chk') { await ldInviteStep(uid, chat); return true; }
   if (act === 'mine') {
     const rows = await mine(uid);
     await ldSend(chat, rows.length ? '📜 <b>ثبت‌های تو</b>\n\n' + rows.map(r => `• ${hesc(r.title)} — ${r.members} عضو`).join('\n') : 'هنوز چیزی ثبت نکرده‌ای.', [[ldB('⬅️ برگشت', 'ld:menu')]]); return true;
   }
   if (act === 'b') {
-    const st = await ldGetState(uid), cur = d[2] === 'stars' ? 'stars' : 'ton';
+    const st = await ldGetState(uid), cur = d[2] === 'stars' ? 'stars' : d[2] === 'g3' ? 'g3' : 'ton';
     if (!st || st.step !== 'confirm') { await ldMenu(uid, chat); return true; }
     await doRegister(uid, chat, st.ref, cur); return true;
   }
@@ -380,6 +458,9 @@ export async function ldMessage(message) {
   const from = message.from, chat = message.chat?.id;
   if (!from || message.chat?.type !== 'private') return false;
   const text = String(message.text || '').trim(), parts = text.split(/\s+/);
+  if (parts[0].split('@')[0] === '/start' && /^ldr\d+$/.test(parts[1] || '')) {
+    await W.ensureUser(from.id); await inviteStart(Number(parts[1].slice(3)), from.id).catch(() => {}); await ldInviteStep(from.id, chat); return true;
+  }
   if (parts[0].split('@')[0] === '/start' && parts[1] === 'ld') { await W.ensureUser(from.id); await ldMenu(from.id, chat); return true; }
   if (!text || text.startsWith('/')) return false;
   if (/^\d{6,}:[\w-]{25,}$/.test(text)) return false; // توکن ربات برای ساخت ربات است

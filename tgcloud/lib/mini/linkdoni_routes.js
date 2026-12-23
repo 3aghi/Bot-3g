@@ -5,14 +5,14 @@ import { api } from 'sdk';
 import { ret, nowIso } from '../wallet/sql.js';
 
 const wrap = async fn => { try { return await fn(); } catch (e) { if (e instanceof LD.LdError) err(e.message); throw e; } };
-const pub = c => ({ on: c.on === '1', targets: (c.chats || []).map(x => ({ id: String(x.id), title: x.title || '', type: x.type || '', link: x.link || '', theme: x.theme === 'm' ? 'm' : (x.theme === 'f' ? 'f' : c.theme) })), max: LD.MAX_TARGETS, theme: c.theme, ton: Number(c.ton) || 0, stars: Number(c.stars) || 0 });
+const pub = c => ({ on: c.on === '1', targets: (c.chats || []).map(x => ({ id: String(x.id), title: x.title || '', type: x.type || '', link: x.link || '', theme: x.theme === 'm' ? 'm' : (x.theme === 'f' ? 'f' : c.theme) })), max: LD.MAX_TARGETS, theme: c.theme, ton: Number(c.ton) || 0, stars: Number(c.stars) || 0, g3: Number(c.g3) || 0, inv: Number(c.inv) || 0, gate: (c.gate || []).map(g => ({ id: String(g.id), title: g.title || '', link: g.link || '' })) });
 
 /** کاربر: پیکربندی عمومی + ثبت‌های خودش. */
 export async function ldGet(ctx) {
   const { uid } = await guard(ctx);
   const c = await LD.cfg();
   let bot = ''; try { bot = (await api.getMe()).username || ''; } catch { /* بی‌اهمیت */ }
-  return { ...pub(c), ready: c.on === '1' && !!(c.chats || []).length, bot, mine: await LD.mine(uid), chats: await LD.knownOf(uid) };
+  return { ...pub(c), ready: c.on === '1' && !!(c.chats || []).length, bot, g3bal: await LD.g3Bal(uid), invite: bot ? `https://t.me/${bot}?start=ldr${uid}` : '', mine: await LD.mine(uid), chats: await LD.knownOf(uid) };
 }
 export async function ldRegister(ctx, _q, b) {
   const { uid } = await guard(ctx, true);
@@ -28,11 +28,13 @@ export async function ldAdminGet(ctx) { const { uid } = await guard(ctx); ownerO
 export async function ldAdminSave(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const patch = {};
-  for (const k of ['on', 'theme', 'ton', 'stars']) if (k in b) patch[k] = b[k];
+  for (const k of ['on', 'theme', 'ton', 'stars', 'g3', 'inv']) if (k in b) patch[k] = b[k];
   await wrap(() => LD.saveCfg(patch)); // اول تنظیمات؛ تم پیش‌فرض برای مقصد تازه
   if (b.add) await wrap(() => LD.addTarget(b.add));
   if (b.settheme) await wrap(() => LD.setTargetTheme(b.settheme.id, b.settheme.theme));
   if (b.remove) await wrap(() => LD.removeTarget(b.remove));
+  if (b.addgate) await wrap(() => LD.addGate(b.addgate));
+  if (b.remgate) await wrap(() => LD.removeGate(b.remgate));
   const c = await wrap(() => LD.cfg());
   if (c.on === '1' && !c.chats.length) { await W.setSetting('ld:on', '0'); err('اول دست‌کم یک گروه یا کانال برای لینکدونی اضافه کن.'); }
   await audit(uid, 'mini_ld_cfg', 0, Object.keys(patch).join(','));
