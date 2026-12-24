@@ -1,6 +1,6 @@
 import { EndpointError } from 'sdk';
 import { dispatch } from '../lib/mini/router.js';
-import { MiniError } from '../lib/mini/guard.js';
+import { MiniError, OWNER } from '../lib/mini/guard.js';
 import { notice } from '../lib/notices.js';
 import { dueTick } from '../lib/sb/smart.js';
 
@@ -28,7 +28,10 @@ export default async function (input, ctx) {
     if (e instanceof MiniError) throw new EndpointError(e.message);
     if (e instanceof EndpointError) throw e;
     console.error('mini route failed', p, e?.message || e);
-    await notice('error', p, String(e?.message || e));
-    throw new EndpointError('خطای موقت؛ دوباره تلاش کن.');
+    const why = String(e?.message || e);
+    try { await notice('error', p, why); } catch (ne) { console.error('notice failed', ne?.message || ne); }
+    // برای مالک دلیل واقعی هم نشان داده می‌شود (برای عیب‌یابی از روی عکس صفحه)
+    const isOwner = Number(ctx?.initData?.user?.id) === OWNER;
+    throw new EndpointError('خطای موقت؛ دوباره تلاش کن.' + (isOwner ? ` [${p.replace('/api/mini', '')}: ${why.slice(0, 120)}]` : ''));
   }
 }

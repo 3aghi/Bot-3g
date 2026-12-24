@@ -9,7 +9,7 @@ function gStore(g){return '<div class="kgrid">'+(g.catalog||[]).map(x=>'<button 
 function vGifts(){LOAD.gifts();const g=S.gifts;let h=hero("بازار","خرید و فروش گیفت با استارز و گرام",true,"store")+seg(giftSegs(),"gifts","msub");if(!g)return h+skel(4);
  h+='<div class="card"><div class="row"><span>موجودی شما</span><b>'+gBal(g)+'</b></div></div>';
  if((g.pending||[]).length)h+='<div class="card"><b>درخواست‌های در انتظار تأیید</b>'+g.pending.map(x=>'<div class="row"><span>'+esc(x.label)+'</span><small class="muted">'+({wdv:"برداشت",shop:"خرید",wd:"برداشت",conv:"تبدیل"}[x.kind]||"")+'</small></div>').join("")+'</div>';
- if(!g.shop_on&&!g.coll_on)return h+'<div class="muted" style="margin-top:8px">بخش گیفت فعلاً غیرفعال است.</div>';
+ if(!g.shop_on&&!g.coll_on)return h+'<div class="muted" style="margin-top:8px">بخش گیفت فعلاً غیرفعال است.</div>'+(g.owner?'<div class="card"><small class="muted" style="display:block;margin-bottom:8px">مالک: از اینجا هم می‌توانی روشن کنی.</small><div class="row"><span>گیفت‌های استارزی</span><button class="btn sm ghost" data-a="gTog" data-v="shop">روشن کن</button></div><div class="row"><span>گیفت‌های کلکسیونی (NFT)</span><button class="btn sm ghost" data-a="gTog" data-v="coll">روشن کن</button></div></div>':'');
  if(g.shop_on){h+=sec("گیفت‌های استارزی","gift")+'<div class="muted" style="margin:6px 0">با استارز یا گرام بخر؛ گیفت در «گیفت‌های من» می‌ماند و می‌توانی برداشت یا به استارز ربات تبدیلش کنی. قیمت = ارزش گیفت + کارمزد ('+fa(g.fees.markup_pct)+'٪). گیفت‌های ناموجود کم‌رنگ‌اند. استارزِ تازه‌شارژشده تا پایان قفل برای خرید گیفت قابل استفاده نیست.</div>';
   if(g.catalog_err)h+=note(g.catalog_err,true);h+=gStore(g)}
  if(g.coll_on){
