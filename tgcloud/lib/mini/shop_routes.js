@@ -25,7 +25,7 @@ const productView = p => {
   if (delivery === 'coin') v.coin = Number(parts[1]) || 0;
   return v;
 };
-const orderField = o => { if (o.delivery !== 'sticker_order') return o.field; try { const x = JSON.parse(o.field || '{}'); return 'گروه: ' + String(x.group || '') + '\\nپک: ' + String(x.pack || ''); } catch { return o.field; } };
+const orderField = o => { if (o.delivery !== 'sticker_order') return o.field; try { const x = JSON.parse(o.field || '{}'); return 'گروه: ' + String(x.group || '') + '\nپک: ' + String(x.pack || ''); } catch { return o.field; } };
 const orderView = o => ({ id: o.id, user_id: o.user_id, bot_id: o.bot_id, product_id: o.product_id, title: o.title, cur: o.cur, amount: human(o.cur, o.amount), field: orderField(o), delivery: o.delivery || '', status: o.status, result: o.result, created_at: o.created_at });
 async function factoryStickerDeliver(payload) {
   const host = F.host(); if (!host) throw new Error('میزبان سلف‌ساز در دسترس نیست.');
@@ -79,7 +79,7 @@ export async function marketGet(ctx) {
     if (b.kind === 'selfbot' && sbOn && biz.length && !motherBiz.length) windows.push({ ...botView(b), bot_id: `${b.id}m`, model: 'biz', name: 'سلف هوشمند (بدون ورود اکانت)', username: mu, status: 'running', products: biz.map(productView) });
   }
   const shown = [];
-  for (const w of windows) { const c = await winCfg(parseInt(w.bot_id, 10) || 0); if (c.hide) continue; if (c.title) w.name = c.title; if (c.descr) w.descr = c.descr; shown.push(w); }
+  for (const w of windows) { const cfgId = w.bot_id === 'sticker' ? -1 : (parseInt(w.bot_id, 10) || 0); const c = await winCfg(cfgId); if (c.hide) continue; if (c.title) w.name = c.title; if (c.descr) w.descr = c.descr; shown.push(w); }
   const orders = await all('SELECT shop_orders.*,shop_products.delivery AS delivery FROM shop_orders LEFT JOIN shop_products ON shop_products.id=shop_orders.product_id WHERE shop_orders.user_id=:u ORDER BY shop_orders.id DESC LIMIT 30', { u: uid });
   const bal = await W.balances(uid);
   return { windows: shown, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars }, tiers: { order: TIERS, fa: TIER_FA }, days: DAYS, sticker_capacity: stickerCapacity };
