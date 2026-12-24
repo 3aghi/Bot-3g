@@ -285,12 +285,12 @@ export async function joinStickerGroupAll(group) {
   const ok = [], failed = [];
   if (primary?.ready) {
     const r = await useAccount('stickerJoin', { group });
-    (r.ok ? ok : failed).push({ slot: 'main', label: String(primary.phone || 'اکانت اصلی'), error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
+    (r.ok ? ok : failed).push({ slot: 'main', label: String(primary.phone || 'اکانت اصلی'), title: r.ok ? String(r.r?.title || '') : '', chat_id: r.ok ? String(r.r?.chat_id || '') : '', error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
     await reactionDelay(1200);
   }
   for (const a of rows) {
     const r = await viaSub(a, 'stickerJoin', { group });
-    (r.ok ? ok : failed).push({ slot: String(a.aid), label: String(a.phone || a.aid), error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
+    (r.ok ? ok : failed).push({ slot: String(a.aid), label: String(a.phone || a.aid), title: r.ok ? String(r.r?.title || '') : '', chat_id: r.ok ? String(r.r?.chat_id || '') : '', error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
     await reactionDelay(1200);
   }
   return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
