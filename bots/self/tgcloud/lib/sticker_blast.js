@@ -105,7 +105,8 @@ export async function stickerMessage(m) {
 export async function stickerTick() {
   if (!isFactory()) return false;
   const job = await readJob();
-  if (!job?.enabled || !job.pack || !job.group || Number(job.next_at || 0) > now()) return false;
+  if (!job?.enabled || !job.pack || !job.group) return false;
+  if (Number(job.next_at || 0) > now()) return true; // زمان‌بندی باید با tick دقیقه‌ای زنده بماند
   const pool = await poolReadyInfo(), slots = pool.slots || [];
   if (!slots.length) {
     job.next_at = now() + 180; job.last_error = 'NO_READY_ACCOUNTS'; await saveJob(job); return true;
