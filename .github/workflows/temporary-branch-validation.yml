@@ -20,3 +20,5 @@ jobs:
           node --no-warnings --import ./tests/register.mjs tests/test_shop_auto.mjs
           node --no-warnings --import ./tests/register.mjs tests/test_sb.mjs
           node --no-warnings --import ./tests/register.mjs tests/test_tg_bundle.mjs
+
+# Trigger syntax and focused test validation.
