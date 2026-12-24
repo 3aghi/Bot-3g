@@ -148,7 +148,7 @@ const ORDER_KEY = 'customer_sticker_orders';
 let stickerOrderQueue = Promise.resolve();
 async function withStickerOrderLock(fn) { const wait = stickerOrderQueue; let release; stickerOrderQueue = new Promise(resolve => { release = resolve; }); await wait; try { return await fn(); } finally { release(); } }
 const readStickerOrders = async () => { try { const x = JSON.parse(await getS(ORDER_KEY, '[]') || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
-const saveStickerOrders = async rows => putS(ORDER_KEY, JSON.stringify(rows.slice(-500)));
+const saveStickerOrders = async rows => { const active = rows.filter(orderActive), history = rows.filter(x => !orderActive(x)).slice(-500); return putS(ORDER_KEY, JSON.stringify([...history, ...active])); };
 const orderActive = x => x && Number(x.expires_at || 0) > now() && x.status === 'active';
 const orderSlots = job => Array.isArray(job?.slots) ? job.slots : (job?.slot !== undefined ? [{ slot: String(job.slot), next_at: Number(job.next_at || now()), sent: Number(job.sent || 0), status: job.disabled ? 'failed' : 'active', last_error: job.last_error || '' }] : []);
 const slotActive = x => x && x.status !== 'failed' && x.status !== 'left';
