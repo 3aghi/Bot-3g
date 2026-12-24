@@ -237,14 +237,14 @@ export async function reactAllAccounts(link, emoji) {
   const ok = [], failed = [];
   const primary = await accountRow();
   if (primary?.ready) {
-    const r = await useAccount('reactLink', { link: target, emoji: reaction });
+    const r = await useAccount('reactLink', { link: target, ...(custom ? { custom } : { emoji: reaction }) });
     if (r.ok) ok.push({ aid: 'main', label: String(primary.phone || 'اکانت اصلی') });
     else failed.push({ aid: 'main', label: String(primary.phone || 'اکانت اصلی'), error: String(r.error || 'خطای نامشخص').slice(0, 100) });
     await reactionDelay(1200);
   }
   for (const a of rows) {
     const label = String(a.phone || a.aid);
-    const r = await viaSub(a, 'reactLink', { link: target, emoji: reaction });
+    const r = await viaSub(a, 'reactLink', { link: target, ...(custom ? { custom } : { emoji: reaction }) });
     if (r.ok) ok.push({ aid: a.aid, label });
     else failed.push({ aid: a.aid, label, error: String(r.error || 'خطای نامشخص').slice(0, 100) });
     // Avoid bursts; Telegram may still impose account-specific limits.
