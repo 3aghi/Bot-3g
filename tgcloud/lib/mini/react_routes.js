@@ -66,7 +66,7 @@ export async function reactOrder(ctx, _q, b) {
   if (!target) err('لینک پست درست نیست (مثل t.me/mychannel/123 یا t.me/c/123456/789).');
   const reaction = { chat: target.chat, msg: target.msg };
   let label, postInfo;
-  try { postInfo = await R.probePost(m[1], Number(m[2]), accs); } catch { err('پست با هیچ‌یک از اکانت‌های سلف خوانده نشد.'); }
+  try { postInfo = await R.probePost(target.chat, target.msg, accs); } catch { err('پست با هیچ‌یک از اکانت‌های سلف خوانده نشد.'); }
   if (mode === 'premium') {
     const id = String(b.emoji || '');
     if (!/^\d{5,25}$/.test(id) || !(postInfo.custom || []).some(x => String(x.id) === id)) err('این ایموجی سفارشی روی پست موجود/مجاز نیست؛ دوباره پست را بررسی کن.');
