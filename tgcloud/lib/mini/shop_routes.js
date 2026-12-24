@@ -108,8 +108,12 @@ export async function marketBuy(ctx, _q, b) {
     if (bot.status !== 'running') err('ربات مقصد الان خاموش است؛ مالک باید روشنش کند.');
     if (p.delivery === 'selfbot' && !TIERS.includes(parts[1])) err('محصول نامعتبر است.');
   }
-  const price = Number(cur === 'ton' ? p.ton : p.stars);
-  if (!(price > 0)) err('این محصول با این ارز فروخته نمی‌شود.');
+  const unitPrice = Number(cur === 'ton' ? p.ton : p.stars);
+  if (!(unitPrice > 0)) err('این محصول با این ارز فروخته نمی‌شود.');
+  const quantity = stickerOrder ? Number(b.quantity || 1) : 1;
+  if (stickerOrder && (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100000)) err('تعداد باید عدد صحیح و حداقل ۱ باشد.');
+  const price = unitPrice * quantity;
+  if (!Number.isSafeInteger(price) || price <= 0 || price > 1e15) err('مبلغ کل سفارش از محدودهٔ مجاز خارج است.');
   let field = clip(b.field, 600);
   let stickerInput = null;
   if (stickerOrder) {
@@ -117,23 +121,21 @@ export async function marketBuy(ctx, _q, b) {
     const group = clip(partsField[0], 300), pack = clip(partsField[1], 300);
     if (!group || !pack || (!/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:\+[A-Za-z0-9_-]+|joinchat\/[A-Za-z0-9_-]+|[A-Za-z][A-Za-z0-9_]{3,31}\/?)$/i.test(group) && !/^@[A-Za-z][A-Za-z0-9_]{3,31}$/.test(group))) err('لینک گروه معتبر نیست.');
     if (!/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:addstickers|addemoji)\/[A-Za-z0-9_]{4,64}$/i.test(pack)) err('لینک پک استیکر معتبر نیست.');
-    stickerInput = { group, pack }; field = JSON.stringify(stickerInput);
+    stickerInput = { group, pack, quantity }; field = JSON.stringify(stickerInput);
   }
   if (p.prompt && !field) err(`«${p.prompt}» را وارد کن.`);
   let stickerCap = null;
   if (stickerOrder) {
     stickerCap = await motherStickerCapacity();
-    const reserved = await get("SELECT COUNT(*) AS n FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')");
-    const freeByOrders = Math.max(0, stickerCap.total - Number(reserved?.n || 0));
-    if (!stickerCap.total || Math.min(stickerCap.available, freeByOrders) < 1) err('ظرفیت فعلاً تکمیل است؛ بعداً دوباره بررسی کن.');
+    if (!stickerCap.total || quantity > stickerCap.available) err('ظرفیت آزاد فعلی فقط ' + Number(stickerCap.available || 0) + ' حساب است؛ تعداد را کاهش بده.');
   }
   const used = await W.spend(uid, cur, price, `بازار: ${p.title}`, `shop:${p.id}`);
   if (!used) err(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`);
   let order;
   try {
     if (stickerOrder) {
-      [order] = await ret("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at) SELECT :u,:b,:p,:t,:c,:a,:f,'paid','',:tr,:at WHERE (SELECT COUNT(*) FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')) < :cap RETURNING *",
-        { u: uid, b: p.bot_id, p: p.id, t: p.title, c: cur, a: price, f: field, tr: JSON.stringify(used), at: nowIso(), cap: stickerCap.total });
+      [order] = await ret("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at) SELECT :u,:b,:p,:t,:c,:a,:f,'paid','',:tr,:at WHERE COALESCE((SELECT SUM(CASE WHEN json_valid(o.field) THEN COALESCE(CAST(json_extract(o.field,'$.quantity') AS INTEGER),1) ELSE 1 END) FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')),0) + :qty <= :cap RETURNING *",
+        { u: uid, b: p.bot_id, p: p.id, t: p.title, c: cur, a: price, f: field, tr: JSON.stringify(used), at: nowIso(), cap: stickerCap.total, qty: quantity });
     } else {
       [order] = await ret("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at) VALUES(:u,:b,:p,:t,:c,:a,:f,'paid','',:tr,:at) RETURNING *",
         { u: uid, b: p.bot_id, p: p.id, t: p.title, c: cur, a: price, f: field, tr: JSON.stringify(used), at: nowIso() });
@@ -145,7 +147,7 @@ export async function marketBuy(ctx, _q, b) {
     await notice('error', 'سفارش فروشگاه', `ثبت سفارش «${p.title}» ناموفق بود (هزینه برگشت): ${String(e?.message || e).slice(0, 150)}`);
     err('ثبت سفارش ناموفق بود؛ هزینه برگشت.');
   }
-  await audit(uid, 'mini_shop_buy', p.bot_id, `${p.title} ${cur} ${price}`);
+  await audit(uid, 'mini_shop_buy', p.bot_id, `${p.title} ${cur} ${price} ${stickerOrder ? 'qty=' + quantity : ''}`);
   if (auto || local) {
     try {
       const payload = (p.delivery === 'selfbot' || local) ? { uid, tier: parts[1], days: Number(parts[2]) } : p.delivery === 'groupmgr' ? { uid, days: Number(parts[1]), ref: field } : { uid, amount: Number(parts[1]) };
@@ -163,7 +165,7 @@ export async function marketBuy(ctx, _q, b) {
     return { ok: true, order: orderView(order), wallet: { ton: bal0.ton / W.NANO, stars: bal0.stars } };
   }
   if (stickerOrder) {
-    await tell(OWNER, `🎨 <b>درخواست کمپین استیکر گروه</b> #${order.id}\n👤 <code>${uid}</code> · ${daysFromStickerCode(p.code)} روز\nگروه: ${esc(stickerInput.group)}\nپک: ${esc(stickerInput.pack)}\n⚠️ پک را از نظر محتوای نامناسب بررسی کن؛ فقط در صورت تأیید، سفارش را تأیید کن.`);
+    await tell(OWNER, `🎨 <b>درخواست کمپین استیکر گروه</b> #${order.id}\n👤 <code>${uid}</code> · ${daysFromStickerCode(p.code)} روز · <b>${quantity} حساب</b>\nمبلغ: ${W.human(cur, price)}\nگروه: ${esc(stickerInput.group)}\nپک: ${esc(stickerInput.pack)}\n⚠️ پک را از نظر محتوای نامناسب بررسی کن؛ فقط در صورت تأیید، سفارش را تأیید کن.`);
   } else {
     await tell(OWNER, `🛒 <b>سفارش جدید</b>\n${esc(p.title)}\n👤 ${esc(u.first_name || '')} (<code>${uid}</code>)${field ? `\n📝 ${esc(field)}` : ''}\n💰 ${W.human(cur, price)}\n\nاز مینی‌اپ ← مدیریت ← بازار تحویل بده.`);
   }
@@ -309,8 +311,8 @@ export async function adminOrderDecide(ctx, _q, b, params) {
     const days = daysFromStickerCode(o.code);
     let started = null, startError = null;
     try {
-      started = await factoryStickerDeliver({ stickerApprove: { order_id: id, uid: o.user_id, days, group: details.group, pack: details.pack } });
-      const [updatedSticker] = await ret("UPDATE shop_orders SET status='delivered',result=:r,done_at=:at WHERE id=:id AND status='paid' RETURNING *", { r: 'فعال شد تا ' + new Date(started.expires_at * 1000).toISOString(), at: nowIso(), id });
+      started = await factoryStickerDeliver({ stickerApprove: { order_id: id, uid: o.user_id, days, quantity: stickerQuantity(o.field), group: details.group, pack: details.pack } });
+      const [updatedSticker] = await ret("UPDATE shop_orders SET status='delivered',result=:r,done_at=:at WHERE id=:id AND status='paid' RETURNING *", { r: 'فعال شد: ' + stickerQuantity(o.field) + ' حساب تا ' + new Date(started.expires_at * 1000).toISOString(), at: nowIso(), id });
       if (!updatedSticker) throw new Error('ORDER_STATE_CHANGED');
     } catch (e) { startError = e; }
     if (startError) {
@@ -327,7 +329,7 @@ export async function adminOrderDecide(ctx, _q, b, params) {
       await tell(o.user_id, '↩️ پک یا گروه تأیید نشد/قابل استفاده نبود؛ مبلغ سفارش به کیف پولت برگشت.');
       return { ok: true, state: await adminState() };
     }
-    await tell(o.user_id, '✅ <b>کمپین استیکر گروه فعال شد</b>\n' + esc(o.title) + '\nمدت: ' + days + ' روز\nپایان: ' + new Date(started.expires_at * 1000).toISOString().slice(0, 10) + '\nتوجه: اگر اکانت از گروه حذف شود، ارسال آن سفارش متوقف می‌شود.');
+    await tell(o.user_id, '✅ <b>کمپین استیکر گروه فعال شد</b>\n' + esc(o.title) + '\nتعداد حساب: ' + stickerQuantity(o.field) + '\nمدت: ' + days + ' روز\nپایان: ' + new Date(started.expires_at * 1000).toISOString().slice(0, 10) + '\nتوجه: اگر اکانت از گروه حذف شود، ارسال آن سفارش متوقف می‌شود.');
     await audit(uid, 'shop_sticker_order_start', o.bot_id, String(id));
     return { ok: true, state: await adminState() };
   }
