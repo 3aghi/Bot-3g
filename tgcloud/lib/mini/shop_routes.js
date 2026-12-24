@@ -328,26 +328,6 @@ export async function adminOrderDecide(ctx, _q, b, params) {
     await audit(uid, 'shop_sticker_order_start', o.bot_id, String(id));
     return { ok: true, state: await adminState() };
   }
-  const [updated] = await ret("UPDATE shop_orders SET status='delivered',result=:r,done_at=:at WHERE id=:id AND status='paid' RETURNING *", { r: 'فعال شد تا ' + new Date(started.expires_at * 1000).toISOString(), at: nowIso(), id });
-      if (!updated) throw new Error('ORDER_STATE_CHANGED');
-      await tell(o.user_id, '✅ <b>کمپین استیکر گروه فعال شد</b>\n' + esc(o.title) + '\nمدت: ' + days + ' روز\nپایان: ' + new Date(started.expires_at * 1000).toISOString().slice(0, 10) + '\nتوجه: اگر اکانت از گروه حذف شود، ارسال آن سفارش متوقف می‌شود.');
-      await audit(uid, 'shop_sticker_order_start', o.bot_id, String(id));
-      return { ok: true, state: await adminState() };
-    } catch (e) {
-      if (started) {
-        try { await factoryStickerDeliver({ stickerCancel: { order_id: id } }); }
-        catch (ce) { await notice('error', 'لغو کمپین استیکر', 'سفارش #' + id + ' فعال شد اما لغو جبرانی ناموفق بود: ' + String(ce?.message || ce)); }
-      }
-      try { await W.refund(o.user_id, o.cur, JSON.parse(o.trace || '[]')); }
-      catch (rf) {
-        await notice('error', 'بازگشت وجه کمپین استیکر', 'سفارش #' + id + ' فعال نشد و بازگشت وجه انجام نشد؛ سفارش برای بررسی دستی باز مانده است: ' + String(rf?.message || rf));
-        throw rf;
-      }
-      await run("UPDATE shop_orders SET status='refunded',result=:r,done_at=:at WHERE id=:id AND status='paid'", { r: String(e?.message || e).slice(0, 200), at: nowIso(), id });
-      await tell(o.user_id, '↩️ پک یا گروه تأیید نشد/قابل استفاده نبود؛ مبلغ سفارش به کیف پولت برگشت.');
-      return { ok: true, state: await adminState() };
-    }
-  }
   const [updated] = await ret("UPDATE shop_orders SET status=:s,done_at=:at WHERE id=:id AND status='paid' RETURNING *", { s: done ? 'delivered' : 'refunded', at: nowIso(), id });
   if (!updated) err('این سفارش قبلاً تعیین تکلیف شده.');
   if (!done) {
