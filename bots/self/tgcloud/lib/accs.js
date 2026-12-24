@@ -253,6 +253,54 @@ export async function reactAllAccounts(link, reactionInput) {
   return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
 }
 
+/** خواندن اطلاعات پک با اولین نشست سالم. */
+export async function stickerPackInfo(pack) {
+  const primary = await accountRow();
+  if (primary?.ready) {
+    const r = await useAccount('stickerPackInfo', { pack });
+    if (r.ok) return r.r;
+  }
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
+  for (const a of rows) {
+    const r = await viaSub(a, 'stickerPackInfo', { pack });
+    if (r.ok) return r.r;
+  }
+  throw new Error('NO_ACCOUNT_CAN_READ_STICKER_PACK');
+}
+
+/** همهٔ نشست‌های متصل را به گروه اضافه می‌کند؛ خطای هر حساب جداگانه ثبت می‌شود. */
+export async function joinStickerGroupAll(group) {
+  const primary = await accountRow(), rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
+  const ok = [], failed = [];
+  if (primary?.ready) {
+    const r = await useAccount('stickerJoin', { group });
+    (r.ok ? ok : failed).push({ slot: 'main', label: String(primary.phone || 'اکانت اصلی'), error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
+    await reactionDelay(1200);
+  }
+  for (const a of rows) {
+    const r = await viaSub(a, 'stickerJoin', { group });
+    (r.ok ? ok : failed).push({ slot: String(a.aid), label: String(a.phone || a.aid), error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
+    await reactionDelay(1200);
+  }
+  return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
+}
+
+/** ارسال یک استیکر از پک توسط نشست مشخص. */
+export async function sendStickerFromSlot(slot, pack, group) {
+  if (String(slot) === 'main') {
+    const primary = await accountRow();
+    if (!primary?.ready) throw new Error('MAIN_ACCOUNT_NOT_READY');
+    const r = await useAccount('stickerSend', { pack, group });
+    if (!r.ok) throw new Error(r.error || 'STICKER_SEND_FAILED');
+    return r.r;
+  }
+  const a = await get('SELECT * FROM accs WHERE aid=:i AND ready=1 AND session<>\'\'', { i: Number(slot) });
+  if (!a) throw new Error('ACCOUNT_SLOT_NOT_READY');
+  const r = await viaSub(a, 'stickerSend', { pack, group });
+  if (!r.ok) throw new Error(r.error || 'STICKER_SEND_FAILED');
+  return r.r;
+}
+
 /** تعداد و وضعیت حساب‌های آمادهٔ استخر؛ حساب اصلی و همهٔ اکانت‌های فرعی مالک. */
 export async function poolReadyInfo() {
   const primary = await accountRow();
