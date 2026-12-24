@@ -29,7 +29,9 @@ async function togglePerm(uid, perm) {
   cur.has(perm) ? cur.delete(perm) : cur.add(perm);
   await adminSet(uid, cur);
 }
-async function fjList() { try { const v = JSON.parse(await S('fj')); return Array.isArray(v) ? v : []; } catch { return []; } }
+const factoryManaged = async () => (await S('factory_managed')) === '1';
+async function fjList() { try { const v = JSON.parse(await S(await factoryManaged() ? 'factory_fj' : 'fj')); return Array.isArray(v) ? v : []; } catch { return []; } }
+async function adConfig() { if (await factoryManaged()) return { text: await S('factory_ad_text'), btn: await S('factory_ad_btn'), url: await S('factory_ad_url') }; return { text: await S('ad_text'), btn: await S('ad_btn'), url: await S('ad_url') }; }
 const fjSave = l => putS('fj', JSON.stringify(l));
 
 // ── اتصال به مادر (گسترده) ──
@@ -151,7 +153,8 @@ export async function deliver(uid, chat_id, code) {
   await run('INSERT INTO opens_day(day,n,users) VALUES(:d,1,:f) ON CONFLICT(day) DO UPDATE SET n=n+1,users=users+:f', { d: day(), f: fresh ? 1 : 0 });
   let mad = null; try { mad = await globalThis.__saghiAd?.(); } catch {}
   const cfg = { ad: mad };
-  for (const [text, label, url] of [[await S('ad_text'), await S('ad_btn'), await S('ad_url')], [cfg.ad?.text || '', cfg.ad?.btn || '', cfg.ad?.url || '']]) {
+  const ownAd = await adConfig();
+  for (const [text, label, url] of [[ownAd.text, ownAd.btn, ownAd.url], [cfg.ad?.text || '', cfg.ad?.btn || '', cfg.ad?.url || '']]) {
     if (!text) continue;
     const r = await send(chat_id, esc(text), label && url ? kb([btn(label.slice(0, 40), null, 'success', url)]) : null);
     if (r.ok) ids.push(r.r.message_id);
@@ -199,13 +202,13 @@ export async function homePanel(uid) {
   return [panel('📤 پنل آپلودر', ['هر پیامی (ویدیو، فایل، عکس، صوت، متن…) بفرستید؛ چند پیام پشت‌سرهم یک لینک می‌شوند.', ...guide], 'پس از فرستادن «🔗 ساخت لینک» را بزنید.'), kb(...rows)];
 }
 export async function cfgPanel() {
-  const fj = await fjList(), sec = Number(await S('autodel')) || 0;
+  const fj = await fjList(), ad = await adConfig(), sec = Number(await S('autodel')) || 0;
   const onoff = async k => ((await F(k)) ? '🟢 روشن' : '🔴 خاموش');
   const text = panel('⚙️ تنظیمات', [
     `🤖 کپچا: <b>${await onoff('captcha')}</b>`, `🔒 ضد فوروارد/ذخیره: <b>${await onoff('protect')}</b>`,
     `⏱ حذف خودکار: <b>${sec ? fmtSec(sec) : 'خاموش'}</b>`,
     `📣 جوین اجباری: <b>${fj.length}</b> کانال` + fj.map(x => `\n   • ${esc(x.title || x.chat_id)}`).join(''),
-    `📝 تبلیغ بعد از فایل: <b>${esc((await S('ad_text')).slice(0, 60)) || '—'}</b>`, `🌐 گسترده: <b>${await onoff('wide_on')}</b>`,
+    `📝 تبلیغ بعد از فایل: <b>${esc(ad.text.slice(0, 60)) || '—'}</b>`, `🌐 گسترده: <b>${await onoff('wide_on')}</b>`,
     `📢 کانال منبع: <b>${esc((await S('src_ch')) || 'ثبت نشده')}</b>`, `💬 متن تایمر: <b>${esc((await S('timer_txt')) || DEF.timer_txt)}</b>`],
     [ '', '<b>دکمه‌ها:</b>', '📢 <b>کانال منبع</b> — زیر هر فایل «منبع: @کانال_شما» می‌آید؛ کاربر فایل را برای دوستانش می‌فرستد و آن‌ها عضو کانال می‌شوند', '💬 <b>متن تایمر</b> — جملهٔ کنار پیام حذف‌خودکار (پیش‌فرض: فور بزن برای دوستانت)', '🤖 <b>کپچا</b> — قبل از دریافت فایل، کاربر یک سؤال ساده جواب می‌دهد', '🔒 <b>محافظت</b> — جلوی فوروارد و ذخیرهٔ فایل را می‌گیرد', '⏱ <b>اعداد پایین‌تر</b> — فایل بعد از این مدت از چت کاربر پاک می‌شود', '➕ <b>کانال جوین اجباری</b> — کاربر باید عضو آن کانال باشد (🗑 برای حذف)', '📝 <b>متن تبلیغ</b> و 🔘 <b>دکمهٔ تبلیغ</b> — پیامی که بعد از هر فایل می‌آید', '👋 <b>متن خوشامد</b> — پیام /start', '🌐 <b>گسترده</b> — توضیح پایین', '📣 <b>ارسال همگانی</b> — یک پیام برای همهٔ کاربران ربات'].join('\n') + '\n\nگسترده: کاربران عضو کانال‌های همکار می‌شوند و درآمد آن به حساب کارخانهٔ سازندهٔ ربات می‌رود. ربات باید در کانال‌های جوین اجباری شما ادمین باشد.');
   const st = async k => ((await F(k)) ? 'success' : 'danger');
@@ -309,6 +312,7 @@ async function handleInput(m, uid, state) {
   const txt = (m.text || '').trim(), chat = m.chat.id;
   let ok = null;
   if (state === 'fj') {
+    if (await factoryManaged()) return send(chat, 'این تنظیمات از مدیریت بازار ربات مادر کنترل می‌شود.');
     const o = m.forward_origin; let ch = o?.chat || o?.sender_chat || m.forward_from_chat || null;
     if (!ch) {
       const t = txt.replace('https://t.me/', '@').replace('t.me/', '@').replace(/\/$/, '');
@@ -447,6 +451,7 @@ export async function onCallback(c) {
     await answer(c, '🗑 حذف شد'); return show(...(await linksPanel(0, uid)));
   }
   if (d === 'cf' || d.startsWith('cf:') || d.startsWith('fjr:')) {
+    if (await factoryManaged() && (d.startsWith('fjr:') || ['fj','ad_text','ad_btn'].includes(d.slice(6)))) { await answer(q, 'این تنظیمات آپلودر رایگان از مدیریت بازار ربات مادر کنترل می‌شود.', true); return true; }
     if (!p.has('cfg')) return answer(c, 'دسترسی ندارید.', true);
     if (d.startsWith('cf:t:') && ['captcha', 'protect', 'wide_on'].includes(d.slice(5))) await toggle(d.slice(5), DEF[d.slice(5)]);
     else if (d.startsWith('cf:ad:') && /^\d+$/.test(d.slice(6)) && AUTODEL.includes(Number(d.slice(6)))) await putS('autodel', d.slice(6));
@@ -474,6 +479,16 @@ export async function deliver(p = {}) {
   if (Object.prototype.hasOwnProperty.call(p, 'adminWideSet')) {
     await putS('wide_on', p.adminWideSet ? '1' : '0');
     return { wide_on: (await S('wide_on')) === '1' };
+  }
+  if (p.adminGlobalConfig) {
+    const g = p.adminGlobalConfig;
+    const fj = Array.isArray(g.fj) ? g.fj.slice(0, 5) : [];
+    await putS('factory_managed', '1');
+    await putS('factory_ad_text', String(g.ad_text || '').slice(0, 500));
+    await putS('factory_ad_btn', String(g.ad_btn || '').slice(0, 40));
+    await putS('factory_ad_url', String(g.ad_url || '').slice(0, 300));
+    await putS('factory_fj', JSON.stringify(fj));
+    return { ok: true, managed: true, fj: fj.length };
   }
   throw new Error('BAD_UPLOADER_DELIVERY');
 }
