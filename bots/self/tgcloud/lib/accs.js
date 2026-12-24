@@ -228,6 +228,7 @@ const reactionDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
  * Paid Star reactions are not supported here.
  */
 export async function reactAllAccounts(link, reactionInput) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
   const target = String(link || '').trim();
   const custom = String(reactionInput?.custom || '').trim();
   const reaction = String(reactionInput?.emoji ?? reactionInput ?? '').trim();
@@ -255,6 +256,7 @@ export async function reactAllAccounts(link, reactionInput) {
 
 /** خواندن اطلاعات پک با اولین نشست سالم. */
 export async function stickerPackInfo(pack) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
   const primary = await accountRow();
   if (primary?.ready) {
     const r = await useAccount('stickerPackInfo', { pack });
@@ -270,6 +272,7 @@ export async function stickerPackInfo(pack) {
 
 /** همهٔ نشست‌های متصل را به گروه اضافه می‌کند؛ خطای هر حساب جداگانه ثبت می‌شود. */
 export async function joinStickerGroupAll(group) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
   const primary = await accountRow(), rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
   const ok = [], failed = [];
   if (primary?.ready) {
@@ -310,6 +313,7 @@ export async function poolReadyInfo() {
 
 /** خواندن واکنش‌های موجود پست از هر نشست در دسترس؛ نتیجهٔ اولین نشست موفق کافی است. */
 export async function probePoolAccounts(chat, msg) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
   const primary = await accountRow();
   if (primary?.ready) {
     const r = await useAccount('reactions', { chat: String(chat), msg: Number(msg) });
@@ -325,6 +329,7 @@ export async function probePoolAccounts(chat, msg) {
 
 /** اجرای یک واکنش از حساب اصلی و تمام اکانت‌های متصل؛ custom فقط شناسهٔ ایموجی موجود روی پست است. */
 export async function reactPoolAccounts(chat, msg, reaction, slot = '') {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
   const args = { chat: String(chat), msg: Number(msg), ...(reaction?.custom ? { custom: String(reaction.custom) } : { emoji: String(reaction?.emoji || '') }) };
   const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
   const primary = await accountRow(), ok = [], failed = [];
