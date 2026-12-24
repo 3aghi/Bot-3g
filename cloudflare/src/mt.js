@@ -66,7 +66,7 @@ async function resolveChannel(tg, chat) {
 // Private /c/ links are resolved against that account's own dialogs so access hashes are never shared.
 async function resolveReactionLink(tg, link) {
   const s = String(link || '').trim();
-  let m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/c\/(\d+)\/(\d+)(?:\/\d+)?(?:\?.*)?$/i.exec(s);
+  let m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/c\/(\d+)\/(\d+)(?:\/(\d+))?(?:\?.*)?$/i.exec(s);
   if (m) {
     const channelId = Number(m[1]), msgId = Number(m[3] || m[2]);
     const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 200, hash: 0 });
