@@ -1,6 +1,6 @@
 // زمان‌بندی ارسال استیکر از پک مشخص به گروه؛ فقط در سلف‌ساز اختصاصی مالک کارخانه.
 import { ownerId, getS, putS, kvGet, kvSet, kvDel, now, esc, panel, kb, btn, send, edit, answer } from './kit.js';
-import { isFactory, poolReadyInfo, stickerPackInfo, joinStickerGroupAll, sendStickerFromSlot } from './accs.js';
+import { isFactory, poolReadyInfo, stickerPackInfo, joinStickerGroupAll, joinStickerGroupSlot, leaveStickerGroupSlot, sendStickerFromSlot } from './accs.js';
 
 const KEY = 'owner_sticker_job';
 const STATE = 'owner_sticker_setup';
@@ -108,10 +108,12 @@ export async function stickerTick() {
   if (tickBusy) return true;
   tickBusy = true;
   try {
+    await stickerOrdersTick().catch(e => console.error('sticker orders tick', e?.message || e));
+    const reserved = await reservedStickerSlots();
     const job = await readJob();
     if (!job?.enabled || !job.pack || !job.group) return false;
     if (Number(job.next_at || 0) > now()) return true;
-    const pool = await poolReadyInfo(), slots = pool.slots || [];
+    const pool = await poolReadyInfo(), slots = (pool.slots || []).filter(x => !reserved.has(String(x)));
     if (!slots.length) {
       job.next_at = now() + 180; job.last_error = 'NO_READY_ACCOUNTS'; await saveJob(job); return true;
     }
@@ -138,4 +140,95 @@ export async function stickerTick() {
   } finally {
     tickBusy = false;
   }
+}
+
+
+// ───── سفارش‌های مستقل بازار مادر؛ هر سفارش یک حساب رزروشده و محدودهٔ زمانی جدا دارد. ─────
+const ORDER_KEY = 'customer_sticker_orders';
+const readStickerOrders = async () => { try { const x = JSON.parse(await getS(ORDER_KEY, '[]') || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
+const saveStickerOrders = async rows => putS(ORDER_KEY, JSON.stringify(rows.slice(-500)));
+const orderActive = x => x && Number(x.expires_at || 0) > now() && x.status === 'active';
+
+export async function reservedStickerSlots() {
+  const rows = await readStickerOrders();
+  return new Set(rows.filter(orderActive).map(x => String(x.slot)));
+}
+
+async function expireStickerOrders(rows) {
+  const keep = [];
+  for (const job of rows) {
+    if (job.status !== 'active' || Number(job.expires_at || 0) > now()) { keep.push(job); continue; }
+    try { await leaveStickerGroupSlot(job.slot, job.group); job.leave_result = 'left'; }
+    catch (e) { job.leave_result = String(e?.message || e).slice(0, 100); }
+    job.status = 'expired';
+    job.expired_at = now();
+    try { await send(ownerId(), `⏱ سفارش استیکر #${job.order_id} تمام شد؛ خروج اکانت همان سفارش از گروه انجام شد.`); } catch { /* اعلان اختیاری */ }
+  }
+  return keep;
+}
+
+export async function stickerCapacity() {
+  if (!isFactory()) throw new Error('FACTORY_SELF_BUILDER_REQUIRED');
+  const pool = await poolReadyInfo();
+  const rows = await expireStickerOrders(await readStickerOrders());
+  await saveStickerOrders(rows);
+  const reserved = new Set(rows.filter(orderActive).map(x => String(x.slot)));
+  return { total: pool.count, active: reserved.size, available: Math.max(0, pool.count - reserved.size), ready: pool.slots || [] };
+}
+
+export async function stickerOrderJobs() {
+  const rows = await readStickerOrders();
+  return rows.map(x => ({ order_id: x.order_id, status: x.status, expires_at: x.expires_at, sent: x.sent || 0, last_error: x.last_error || '' }));
+}
+
+/** تأیید مالک: پک بررسی می‌شود، سپس فقط یک حساب آزاد برای همین سفارش وارد گروه می‌شود. */
+export async function approveStickerOrder(input = {}) {
+  if (!isFactory()) throw new Error('FACTORY_SELF_BUILDER_REQUIRED');
+  const orderId = Number(input.order_id), uid = Number(input.uid), days = Number(input.days);
+  const groupLink = String(input.group || '').trim(), packLink = String(input.pack || '').trim();
+  if (!Number.isSafeInteger(orderId) || orderId <= 0 || !Number.isSafeInteger(uid) || uid <= 0 ||
+      ![1, 7, 15, 30].includes(days) || !groupLink || !packLink) throw new Error('STICKER_ORDER_INVALID');
+  const rows = await expireStickerOrders(await readStickerOrders());
+  const old = rows.find(x => Number(x.order_id) === orderId);
+  if (old?.status === 'active') return { ok: true, duplicate: true, expires_at: old.expires_at };
+  const pool = await poolReadyInfo(), reserved = new Set(rows.filter(orderActive).map(x => String(x.slot)));
+  const slot = (pool.slots || []).find(x => !reserved.has(String(x)));
+  if (slot === undefined) throw new Error('ظرفیت آزاد برای این سفارش باقی نمانده است.');
+  const pack = await stickerPackInfo(packLink);
+  const joined = await joinStickerGroupSlot(slot, groupLink);
+  const job = {
+    order_id: orderId, uid, days, slot: String(slot),
+    group: String(joined.chat_id || groupLink), group_title: String(joined.title || ''),
+    pack: packLink, pack_title: String(pack.title || ''), pack_count: Number(pack.count || 0),
+    status: 'active', created_at: now(), expires_at: now() + days * 86400,
+    next_at: now() + 180, sent: 0, last_error: ''
+  };
+  rows.push(job);
+  await saveStickerOrders(rows);
+  try { await send(ownerId(), `✅ سفارش #${orderId} فعال شد. مدت: ${days} روز · گروه: ${esc(job.group_title || job.group)} · پک: ${esc(job.pack_title)}`); } catch { /* اعلان اختیاری */ }
+  return { ok: true, slot_reserved: true, expires_at: job.expires_at, group_title: job.group_title, pack_title: job.pack_title };
+}
+
+/** در هر نوبت حداکثر یک سفارشِ سررسیدشده ارسال می‌کند؛ خطای یک اکانت سایر سفارش‌ها را متوقف نمی‌کند. */
+async function stickerOrdersTick() {
+  if (!isFactory()) return false;
+  let rows = await expireStickerOrders(await readStickerOrders());
+  const due = rows.find(x => orderActive(x) && !x.disabled && Number(x.next_at || 0) <= now());
+  if (due) {
+    due.next_at = now() + 90;
+    await saveStickerOrders(rows);
+    try {
+      await sendStickerFromSlot(due.slot, due.pack, due.group);
+      due.sent = Number(due.sent || 0) + 1;
+      due.last_error = '';
+      due.next_at = now() + delay();
+    } catch (e) {
+      due.last_error = String(e?.message || e).slice(0, 120);
+      due.disabled = true; // اکانت حذف‌شده/اخراج‌شده فقط همین سفارش را متوقف می‌کند.
+      due.next_at = 0;
+      try { await send(ownerId(), `⚠️ سفارش استیکر #${due.order_id} متوقف شد؛ خطای همان اکانت: ${esc(due.last_error)}`); } catch { /* اعلان اختیاری */ }
+    }
+  }
+  await saveStickerOrders(rows);
+  return true;
 }
