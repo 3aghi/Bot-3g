@@ -114,7 +114,7 @@ const ao = await call(BUYER, 'POST', '/api/mini/react/order', { mode: 'auto', ta
 assert.equal(ao.posts, 2); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, abal - 2);
 const { onChannelPost } = await import('../tgcloud/lib/mini/react_routes.js');
 await onChannelPost({ chat: { id: -1007000000001 }, message_id: 77 });
-assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 77, emoji: '🔥' });
+assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 77, emoji: '🔥', slot: 'main' });
 reactFail = true; await onChannelPost({ chat: { id: -1007000000001 }, message_id: 78 }); reactFail = false;
 assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, abal - 1);
 const done = await get("SELECT status,posts_left,refunded FROM rx_auto"); assert.equal(done.status, 'done'); assert.equal(done.posts_left, 0); assert.equal(done.refunded, 1);
