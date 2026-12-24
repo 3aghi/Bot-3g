@@ -50,7 +50,7 @@ await cb(OWNER, 'admin:user'); await pm(OWNER, String(A)); take(); await cb(OWNE
 assert.equal(await bal(A), 101); await cb(OWNER, `admin:bal:${A}:s`); await pm(OWNER, '500'); c = take(); assert.equal(await bal(A), 101, 'کسر بیش از موجودی رد شد'); ok('تنظیم کانال آگهی‌ها و شارژ/کسر مدیر');
 
 // ۴) ثبت سفارش
-await cb(A, 'order:custom'); take(); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /تعداد ممبر/.test(p.text)));
+await cb(A, 'order:custom'); take(); await cb(A, 'order:member_custom'); take(); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /تعداد ممبر/.test(p.text)));
 await pm(A, '2'); c = take(); assert.ok(has(c, 'sendMessage', p => /تعداد باید/.test(p.text)));
 await pm(A, '5'); await pm(A, '2'); await pm(A, '-'); c = take(); assert.ok(has(c, 'sendMessage', p => /تأیید آگهی/.test(p.text)));
 await cb(A, 'order:ok'); c = take(); const o = await db.get('SELECT * FROM orders'); assert.equal(o.quantity, 5); assert.equal(o.price_per_member, 2); assert.equal(await bal(A), 91);
