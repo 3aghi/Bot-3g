@@ -2,7 +2,7 @@
 import * as C from './mg_core.js';
 // import نام‌دار (نه destructure) تا حلقهٔ import در بستهٔ Serverless مشکلی نسازد
 import { send, answer, esc, money, B, K, P, spend, addBal, getS, kvGet, kvSet, kvDel, F, S, all, run, now } from './mg_core.js';
-const LINK = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/(\d+)(?:\?.*)?$/;
+const LINK = /^(?:https?:\\/\\/)?(?:t\\.me|telegram\\.me)\\/(?:c\\/(\\d+)|([A-Za-z][A-Za-z0-9_]{3,31}))\\/(\\d+)(?:\\?.*)?$/;
 const EMOJI = ['👍', '❤️', '🔥', '🎉', '👏', '😍', '😁', '🤩'];
 const ICON = { running: '⏳', done: '✅', partial: '⚠️', failed: '❌' };
 const st = uid => kvGet(`rx:${uid}`), stSet = (uid, v) => kvSet(`rx:${uid}`, v, 1800), stDel = uid => kvDel(`rx:${uid}`);
@@ -41,17 +41,17 @@ async function rxMenu(c, t) {
 export async function rxText(c, m) {
   const s = await st(c.uid); if (!s) return false; const text = (m.text || '').trim();
   if (s.s === 'link') {
-    const l = text.match(LINK); if (!l) { await send(c.chat, '❌ لینک پست درست نیست. نمونه: t.me/channel/12', back); return true; }
+    const l = text.match(LINK); if (!l) { await send(c.chat, '❌ لینک پست درست نیست. نمونه: t.me/channel/12 یا t.me/c/123456/12', back); return true; }\n    const chat = l[1] ? '-100' + l[1] : l[2], msg = Number(l[3]);
     if (s.t === 'premium') {
-      let probe; try { probe = await rx().probe(l[1], Number(l[2])); } catch (e) { await send(c.chat, `❌ نتوانستم ری‌اکشن‌های پست را بخوانم: ${esc(e?.message || e)}`, back); return true; }
+      let probe; try { probe = await rx().probe(chat, msg); } catch (e) { await send(c.chat, `❌ نتوانستم ری‌اکشن‌های پست را بخوانم: ${esc(e?.message || e)}`, back); return true; }
       const custom = (probe?.custom || []).filter(x => x.id);
       if (!custom.length) { await send(c.chat, '❌ روی این پست ری‌اکشن سفارشی/پرمیومیِ فعالی پیدا نشد؛ برای سفارش پرمیوم باید همان ایموجی از قبل روی پست وجود داشته باشد.', back); return true; }
-      await stSet(c.uid, { s: 'pemoji', t: s.t, chat: l[1], msg: Number(l[2]), custom });
+      await stSet(c.uid, { s: 'pemoji', t: s.t, chat, msg, custom });
       const rows = custom.slice(0, 20).map((x, i) => [B(`👑 ${String(x.alt || 'ایموجی سفارشی').slice(0, 18)} · ${x.count || 0}`, `rx:pc:${i}`)]);
       await send(c.chat, P('👑 انتخاب ری‌اکشن پرمیوم', 'یکی از ایموجی‌های سفارشیِ موجود روی همین پست را انتخاب کن.'), K(...rows, [B('🔙 بازگشت', 'rx:info:premium', 'danger')]));
       return true;
     }
-    await stSet(c.uid, { s: 'qty', t: s.t, chat: l[1], msg: Number(l[2]) }); await send(c.chat, P('🔢 تعداد', `بین <b>۱</b> و <b>${await maxQty()}</b> بفرستید.`), back); return true;
+    await stSet(c.uid, { s: 'qty', t: s.t, chat, msg }); await send(c.chat, P('🔢 تعداد', `بین <b>۱</b> و <b>${await maxQty()}</b> بفرستید.`), back); return true;
   }
   if (s.s === 'qty') {
     const n = /^\\d{1,6}$/.test(text) ? Number(text) : 0, mx = Math.min(await maxQty(), (await poolOf(s.t)).length); if (n < 1 || n > mx) { await send(c.chat, `❌ عدد بین ۱ و ${mx} (به‌اندازهٔ حساب‌های آنلاین).`, back); return true; }
