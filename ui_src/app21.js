@@ -1,5 +1,6 @@
 // تنظیمات مدیریتی: «کمیسیون، گسترده و چک» (تنظیمات درآمد) و «شروط ورود» (سایر)
 LOAD.esettings=()=>ensure("esettings","/api/mini/admin/settings?group=earn");
+LOAD.msettings=()=>ensure("msettings","/api/mini/admin/settings?group=market");
 LOAD.egate=()=>ensure("egate","/api/mini/admin/gate");
 function vAdminEarnSet(){LOAD.esettings();const d=S.esettings;let h=hero("کمیسیون، گسترده و چک","درصد پاداش دعوت، قیمت و نرخ گسترده، محدودیت چک — هر کدام را عوض کن و «ذخیره» بزن",false,"tag");if(!d)return h+skel(4);
 let open=false;d.fields.forEach((f,i)=>{if(f.sec){if(open)h+='</div>';h+=sec(f.sec,"tag")+'<div class="card">';open=true}
@@ -9,6 +10,8 @@ else h+='<input id="'+id+'" dir="ltr" inputmode="decimal" value="'+esc(f.value)+
 if(f.help)h+='<div class="muted" style="font-size:12px;margin-top:4px">'+esc(f.help)+'</div>';
 h+='<button class="btn sm" style="margin-top:6px" data-a="esSave" data-v="'+i+'">ذخیره</button></div>'});
 if(open)h+='</div>';return h}
+
+function vAdminWideSet(){LOAD.msettings();const d=S.msettings;let h=hero("ممبر گسترده و آپلودرها","تنظیم نرخ، مهلت ماندگاری و قیمت بسته‌های شبکهٔ آپلودرها؛ قیمت صفر یعنی آن بسته فروخته نمی‌شود.",false,"users");if(!d)return h+skel(4);let open=false;d.fields.forEach((f,i)=>{if(f.sec){if(open)h+='</div>';h+=sec(f.sec,"tag")+'<div class="card">';open=true}const id="ms_"+i;h+='<div class="field"><label>'+esc(f.label)+(f.unit?' ('+esc(f.unit)+')':'')+'</label>';if(f.type==="bool")h+='<select id="'+id+'"><option value="1"'+(f.value==="1"?" selected":"")+'>روشن</option><option value="0"'+(f.value!=="1"?" selected":"")+'>خاموش</option></select>';else h+='<input id="'+id+'" dir="ltr" inputmode="decimal" value="'+esc(f.value)+'">';if(f.help)h+='<div class="muted" style="font-size:12px;margin-top:4px">'+esc(f.help)+'</div>';h+='<button class="btn sm" style="margin-top:6px" data-a="msSave" data-v="'+i+'">ذخیره</button></div>'});if(open)h+='</div>';return h}
 function vAdminGate(){LOAD.egate();const g=S.egate;let h=hero("شروط ورود","جوین اجباری، تگ در نام، کپچا، شماره و دستگاه — برای هر تب مینی‌اپ و پیوی ربات‌ها",false,"tag");if(!g)return h+skel(4);
 const c=g.cfg;const sw=(k,v,t)=>'<label class="row" style="gap:8px"><input type="checkbox" id="gt_'+k+'"'+(v?" checked":"")+'> <span>'+t+'</span></label>';
 h+=sec("شروط","tag")+'<div class="card">'+sw("on",c.on,"قفل ورود روشن باشد (کلید اصلی)")+sw("join",c.join.on,"جوین اجباری در کانال‌های زیر")+sw("tag",c.tag.on,"تگ در نام کاربر")+
@@ -24,6 +27,7 @@ h+='<div class="row" style="margin-top:8px;gap:8px"><span>جوین کانال‌
 if(g.warn)h+=note(esc(g.warn),1);return h}
 Object.assign(ACT,{
 esSave:(v,b)=>run(b,async()=>{const f=S.esettings.fields[+v],el=document.getElementById("es_"+v);const val=f.type==="bool"?el.value:el.value;await api("/api/mini/admin/settings",{group:"earn",key:f.key,value:val});f.value=String(val);toast("ذخیره شد");render()}),
+msSave:(v,b)=>run(b,async()=>{const f=S.msettings.fields[+v],el=document.getElementById("ms_"+v);const val=el.value;await api("/api/mini/admin/settings",{group:"market",key:f.key,value:val});f.value=String(val);toast("ذخیره شد");render()}),
 gateSave:(v,b)=>run(b,async()=>{const ck=k=>!!document.getElementById("gt_"+k).checked;const cfg={on:ck("on"),tag:{on:ck("tag"),text:fv("gt_tagtext")},join:{on:ck("join")},captcha:{on:ck("captcha")},phone:{on:ck("phone"),ir:ck("ir")},device:{on:ck("device"),max:+fv("gt_devmax")||1},scope:{pm:ck("pm"),child:ck("child"),tabs:{}}};Object.keys(S.egate.tabs).forEach(k=>cfg.scope.tabs[k]=ck("t_"+k));S.egate=await api("/api/mini/admin/gate",{cfg});toast(S.egate.warn||"ذخیره شد",!!S.egate.warn);render()}),
 gateCh:(v,b)=>run(b,async()=>{const i=v.indexOf(":"),act=v.slice(0,i),arg=v.slice(i+1);const body={action:act};if(act==="add")body.ref=fv("gt_newch");else if(act==="del")body.chat_id=arg;else body.on=arg==="1";S.egate=Object.assign({},S.egate,await api("/api/mini/admin/gate/channel",body));toast("انجام شد");render()})
 });
