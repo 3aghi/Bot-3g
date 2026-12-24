@@ -165,7 +165,7 @@ async function expireStickerOrders(rows) {
     job.status = 'expired';
     job.expired_at = now();
     keep.push(job);
-    try { await send(ownerId(), `⏱ سفارش استیکر #${job.order_id} تمام شد؛ خروج اکانت همان سفارش از گروه انجام شد.`); } catch { /* اعلان اختیاری */ }
+    try { await send(ownerId(), `⏱ سفارش استیکر #${job.order_id} تمام شد؛ ${job.leave_result === 'left' ? 'اکانت همان سفارش از گروه خارج شد.' : 'خروج کامل نشد یا اکانت قبلاً از گروه خارج شده بود: ' + esc(job.leave_result)}`); } catch { /* اعلان اختیاری */ }
   }
   return keep;
 }
