@@ -45,10 +45,11 @@ const motherStickerCapacity = async () => {
   try {
     const r = await factoryStickerDeliver({ stickerCapacity: true });
     for (const id of (r.expired_order_ids || [])) await run("UPDATE shop_orders SET status='expired',result='مدت سفارش تمام شد',done_at=:at WHERE id=:id AND status='delivered'", { id: Number(id), at: nowIso() });
-    for (const id of (r.failed_order_ids || [])) await run("UPDATE shop_orders SET status='failed',result='اکانت از گروه خارج شده؛ ارسال متوقف شد',done_at=:at WHERE id=:id AND status='delivered'", { id: Number(id), at: nowIso() });
-    const reserved = await get("SELECT COALESCE(SUM(CASE WHEN json_valid(o.field) THEN COALESCE(CAST(json_extract(o.field,'$.quantity') AS INTEGER),1) ELSE 1 END),0) AS n FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')");
-    const total = Number(r.total) || 0;
-    return { total, active: Number(r.active) || 0, available: Math.min(Number(r.available) || 0, Math.max(0, total - Number(reserved?.n || 0))) };
+    for (const id of (r.failed_order_ids || [])) await run("UPDATE shop_orders SET status='failed',result='تمام حساب‌های سفارش از دسترس خارج شدند',done_at=:at WHERE id=:id AND status='delivered'", { id: Number(id), at: nowIso() });
+    for (const item of (r.active_order_counts || [])) await run("UPDATE shop_orders SET field=json_set(field,'$.active_quantity',:q) WHERE id=:id AND status='delivered'", { id: Number(item.order_id), q: Math.max(0, Number(item.active) || 0) });
+    const pending = await get("SELECT COALESCE(SUM(CASE WHEN json_valid(o.field) THEN COALESCE(CAST(json_extract(o.field,'$.quantity') AS INTEGER),1) ELSE 1 END),0) AS n FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status='paid'");
+    const total = Number(r.total) || 0, active = Number(r.active) || 0, pendingCount = Number(pending?.n || 0);
+    return { total, active, available: Math.max(0, Math.min(Number(r.available) || 0, total - active - pendingCount)) };
   } catch { return { total: 0, active: 0, available: 0 }; }
 };
 const ownerBots = () => all('SELECT id,kind,displayName,botUsername,status,deploymentRef,configJson FROM child_bots WHERE ownerTelegramId=:o ORDER BY id LIMIT 100', { o: String(OWNER) });
@@ -134,7 +135,7 @@ export async function marketBuy(ctx, _q, b) {
   let order;
   try {
     if (stickerOrder) {
-      [order] = await ret("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at) SELECT :u,:b,:p,:t,:c,:a,:f,'paid','',:tr,:at WHERE COALESCE((SELECT SUM(CASE WHEN json_valid(o.field) THEN COALESCE(CAST(json_extract(o.field,'$.quantity') AS INTEGER),1) ELSE 1 END) FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')),0) + :qty <= :cap RETURNING *",
+      [order] = await ret("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at) SELECT :u,:b,:p,:t,:c,:a,:f,'paid','',:tr,:at WHERE COALESCE((SELECT SUM(CASE WHEN json_valid(o.field) THEN CASE WHEN o.status='paid' THEN COALESCE(CAST(json_extract(o.field,'$.quantity') AS INTEGER),1) ELSE COALESCE(CAST(json_extract(o.field,'$.active_quantity') AS INTEGER),CAST(json_extract(o.field,'$.quantity') AS INTEGER),1) END ELSE 1 END FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')),0) + :qty <= :cap RETURNING *",
         { u: uid, b: p.bot_id, p: p.id, t: p.title, c: cur, a: price, f: field, tr: JSON.stringify(used), at: nowIso(), cap: stickerCap.total, qty: quantity });
     } else {
       [order] = await ret("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at) VALUES(:u,:b,:p,:t,:c,:a,:f,'paid','',:tr,:at) RETURNING *",
