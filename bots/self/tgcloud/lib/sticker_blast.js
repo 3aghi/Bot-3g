@@ -143,31 +143,37 @@ export async function stickerTick() {
 }
 
 
-// ───── سفارش‌های مستقل بازار مادر؛ هر سفارش یک حساب رزروشده و محدودهٔ زمانی جدا دارد. ─────
+// ───── سفارش‌های مستقل بازار مادر؛ هر سفارش می‌تواند چند حساب رزرو کند. ─────
 const ORDER_KEY = 'customer_sticker_orders';
 let stickerOrderQueue = Promise.resolve();
 async function withStickerOrderLock(fn) { const wait = stickerOrderQueue; let release; stickerOrderQueue = new Promise(resolve => { release = resolve; }); await wait; try { return await fn(); } finally { release(); } }
 const readStickerOrders = async () => { try { const x = JSON.parse(await getS(ORDER_KEY, '[]') || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
 const saveStickerOrders = async rows => putS(ORDER_KEY, JSON.stringify(rows.slice(-500)));
 const orderActive = x => x && Number(x.expires_at || 0) > now() && x.status === 'active';
+const orderSlots = job => Array.isArray(job?.slots) ? job.slots : (job?.slot !== undefined ? [{ slot: String(job.slot), next_at: Number(job.next_at || now()), sent: Number(job.sent || 0), status: job.disabled ? 'failed' : 'active', last_error: job.last_error || '' }] : []);
+const slotActive = x => x && x.status !== 'failed' && x.status !== 'left';
 
 export async function reservedStickerSlots() {
-  const rows = await readStickerOrders();
-  return new Set(rows.filter(orderActive).map(x => String(x.slot)));
+  const rows = await readStickerOrders(), out = new Set();
+  for (const job of rows.filter(orderActive)) for (const slot of orderSlots(job)) if (slotActive(slot)) out.add(String(slot.slot));
+  return out;
 }
 
 async function expireStickerOrders(rows) {
-  const keep = [];
   for (const job of rows) {
-    if (job.status !== 'active' || Number(job.expires_at || 0) > now()) { keep.push(job); continue; }
-    try { await leaveStickerGroupSlot(job.slot, job.group); job.leave_result = 'left'; }
-    catch (e) { job.leave_result = String(e?.message || e).slice(0, 100); }
+    if (!orderActive(job) || Number(job.expires_at || 0) > now()) continue;
+    const slots = orderSlots(job);
+    for (const item of slots) {
+      if (!slotActive(item)) continue;
+      try { await leaveStickerGroupSlot(item.slot, job.group); item.status = 'left'; item.leave_result = 'left'; }
+      catch (e) { item.leave_result = String(e?.message || e).slice(0, 100); }
+    }
+    job.slots = slots;
     job.status = 'expired';
     job.expired_at = now();
-    keep.push(job);
-    try { await send(ownerId(), `⏱ سفارش استیکر #${job.order_id} تمام شد؛ ${job.leave_result === 'left' ? 'اکانت همان سفارش از گروه خارج شد.' : 'خروج کامل نشد یا اکانت قبلاً از گروه خارج شده بود: ' + esc(job.leave_result)}`); } catch { /* اعلان اختیاری */ }
+    try { await send(ownerId(), '⏱ سفارش استیکر #' + job.order_id + ' تمام شد؛ خروج حساب‌های تخصیص‌یافته از گروه انجام شد.'); } catch { /* اعلان اختیاری */ }
   }
-  return keep;
+  return rows;
 }
 
 async function stickerCapacityLocked() {
@@ -175,44 +181,67 @@ async function stickerCapacityLocked() {
   const pool = await poolReadyInfo();
   const rows = await expireStickerOrders(await readStickerOrders());
   await saveStickerOrders(rows);
-  const reserved = new Set(rows.filter(orderActive).map(x => String(x.slot)));
-  return { total: pool.count, active: reserved.size, available: Math.max(0, pool.count - reserved.size), ready: pool.slots || [], expired_order_ids: rows.filter(x => x.status === 'expired').map(x => Number(x.order_id)), failed_order_ids: rows.filter(x => x.status === 'failed').map(x => Number(x.order_id)) };
+  const reserved = new Set();
+  for (const job of rows.filter(orderActive)) for (const item of orderSlots(job)) if (slotActive(item)) reserved.add(String(item.slot));
+  return {
+    total: pool.count, active: reserved.size, available: Math.max(0, pool.count - reserved.size),
+    ready: pool.slots || [],
+    expired_order_ids: rows.filter(x => x.status === 'expired').map(x => Number(x.order_id)),
+    failed_order_ids: rows.filter(x => x.status === 'failed').map(x => Number(x.order_id))
+  };
 }
 export async function stickerCapacity() { return withStickerOrderLock(stickerCapacityLocked); }
 
 export async function stickerOrderJobs() {
   const rows = await readStickerOrders();
-  return rows.map(x => ({ order_id: x.order_id, status: x.status, expires_at: x.expires_at, sent: x.sent || 0, last_error: x.last_error || '' }));
+  return rows.map(x => ({ order_id: x.order_id, status: x.status, quantity: orderSlots(x).length, active: orderSlots(x).filter(slotActive).length, expires_at: x.expires_at, sent: orderSlots(x).reduce((n, a) => n + Number(a.sent || 0), 0), last_error: x.last_error || '' }));
 }
 
-/** تأیید مالک: پک بررسی می‌شود، سپس فقط یک حساب آزاد برای همین سفارش وارد گروه می‌شود. */
+/** تأیید مالک: تعداد حساب‌ها به‌صورت یک سفارش رزرو و وارد گروه می‌شوند. */
 async function approveStickerOrderLocked(input = {}) {
   if (!isFactory()) throw new Error('FACTORY_SELF_BUILDER_REQUIRED');
   const orderId = Number(input.order_id), uid = Number(input.uid), days = Number(input.days);
+  const quantity = Number(input.quantity || 1);
   const groupLink = String(input.group || '').trim(), packLink = String(input.pack || '').trim();
   if (!Number.isSafeInteger(orderId) || orderId <= 0 || !Number.isSafeInteger(uid) || uid <= 0 ||
-      ![1, 7, 15, 30].includes(days) || !groupLink || !packLink) throw new Error('STICKER_ORDER_INVALID');
+      ![1, 7, 15, 30].includes(days) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100000 ||
+      !groupLink || !packLink) throw new Error('STICKER_ORDER_INVALID');
   const rows = await expireStickerOrders(await readStickerOrders());
   const old = rows.find(x => Number(x.order_id) === orderId);
-  if (old?.status === 'active') return { ok: true, duplicate: true, expires_at: old.expires_at };
+  if (old?.status === 'active') return { ok: true, duplicate: true, quantity: orderSlots(old).length, expires_at: old.expires_at };
   const baseRows = rows.filter(x => Number(x.order_id) !== orderId);
-  const pool = await poolReadyInfo(), reserved = new Set(baseRows.filter(orderActive).map(x => String(x.slot)));
-  const slot = (pool.slots || []).find(x => !reserved.has(String(x)));
-  if (slot === undefined) throw new Error('ظرفیت آزاد برای این سفارش باقی نمانده است.');
+  const pool = await poolReadyInfo(), reserved = new Set();
+  for (const job of baseRows.filter(orderActive)) for (const item of orderSlots(job)) if (slotActive(item)) reserved.add(String(item.slot));
+  const freeSlots = (pool.slots || []).filter(x => !reserved.has(String(x)));
+  if (freeSlots.length < quantity) throw new Error('ظرفیت آزاد برای تعداد درخواستی کافی نیست؛ ظرفیت دوباره بررسی شود.');
   const pack = await stickerPackInfo(packLink);
-  const joined = await joinStickerGroupSlot(slot, groupLink);
+  const selected = freeSlots.slice(0, quantity), joined = [];
+  let groupChat = groupLink, groupTitle = '';
+  try {
+    for (const slot of selected) {
+      const result = await joinStickerGroupSlot(slot, groupLink);
+      if (joined.length === 0) { groupChat = String(result.chat_id || groupLink); groupTitle = String(result.title || ''); }
+      joined.push({ slot: String(slot), next_at: now() + 120 + (joined.length * 20), sent: 0, status: 'active', last_error: '' });
+    }
+  } catch (e) {
+    for (const item of joined) { try { await leaveStickerGroupSlot(item.slot, groupChat); } catch { /* best effort rollback */ } }
+    throw new Error('ورود همهٔ حساب‌های سفارش کامل نشد؛ حساب‌های واردشده جمع‌آوری شدند: ' + String(e?.message || e).slice(0, 120));
+  }
   const job = {
-    order_id: orderId, uid, days, slot: String(slot),
-    group: String(joined.chat_id || groupLink), group_title: String(joined.title || ''),
+    order_id: orderId, uid, days, quantity, slots: joined,
+    group: groupChat, group_title: groupTitle,
     pack: packLink, pack_title: String(pack.title || ''), pack_count: Number(pack.count || 0),
     status: 'active', created_at: now(), expires_at: now() + days * 86400,
-    next_at: now() + 180, sent: 0, last_error: ''
+    last_error: ''
   };
   baseRows.push(job);
   try { await saveStickerOrders(baseRows); }
-  catch (e) { try { await leaveStickerGroupSlot(slot, job.group); } catch { /* خروج best-effort پس از خطای ذخیره */ } throw e; }
-  try { await send(ownerId(), `✅ سفارش #${orderId} فعال شد. مدت: ${days} روز · گروه: ${esc(job.group_title || job.group)} · پک: ${esc(job.pack_title)}`); } catch { /* اعلان اختیاری */ }
-  return { ok: true, slot_reserved: true, expires_at: job.expires_at, group_title: job.group_title, pack_title: job.pack_title };
+  catch (e) {
+    for (const item of joined) { try { await leaveStickerGroupSlot(item.slot, job.group); } catch { /* rollback best effort */ } }
+    throw e;
+  }
+  try { await send(ownerId(), '✅ سفارش #' + orderId + ' فعال شد: ' + quantity + ' حساب · ' + days + ' روز · گروه: ' + esc(job.group_title || job.group) + ' · پک: ' + esc(job.pack_title)); } catch { /* اعلان اختیاری */ }
+  return { ok: true, quantity, active: joined.length, expires_at: job.expires_at, group_title: job.group_title, pack_title: job.pack_title };
 }
 
 export async function approveStickerOrder(input = {}) { return withStickerOrderLock(() => approveStickerOrderLocked(input)); }
@@ -220,40 +249,53 @@ export async function approveStickerOrder(input = {}) { return withStickerOrderL
 /** لغو جبرانی سفارش در صورت شکست ثبت نهایی در بازار مادر. */
 async function cancelStickerOrderLocked(input = {}) {
   if (!isFactory()) throw new Error('FACTORY_SELF_BUILDER_REQUIRED');
-  const id = Number(input.order_id);
-  const rows = await readStickerOrders();
+  const id = Number(input.order_id), rows = await readStickerOrders();
   const job = rows.find(x => Number(x.order_id) === id && x.status === 'active');
   if (!job) return { ok: true, already_inactive: true };
-  try { await leaveStickerGroupSlot(job.slot, job.group); } catch (e) { job.leave_error = String(e?.message || e).slice(0, 100); }
+  for (const item of orderSlots(job)) {
+    if (!slotActive(item)) continue;
+    try { await leaveStickerGroupSlot(item.slot, job.group); item.status = 'left'; }
+    catch (e) { item.leave_error = String(e?.message || e).slice(0, 100); }
+  }
+  job.slots = orderSlots(job);
   job.status = 'cancelled'; job.cancelled_at = now();
   await saveStickerOrders(rows);
-  return { ok: true, cancelled: true };
+  return { ok: true, cancelled: true, quantity: job.slots.length };
 }
 
 export async function cancelStickerOrder(input = {}) { return withStickerOrderLock(() => cancelStickerOrderLocked(input)); }
 
-/** در هر نوبت حداکثر یک سفارشِ سررسیدشده ارسال می‌کند؛ خطای یک اکانت سایر سفارش‌ها را متوقف نمی‌کند. */
+/** در هر نوبت فقط یک حساب سررسیدشده ارسال می‌کند؛ خطای یک حساب روی بقیه اثر ندارد. */
 async function stickerOrdersTickLocked() {
   if (!isFactory()) return false;
-  let rows = await expireStickerOrders(await readStickerOrders());
-  const due = rows.find(x => orderActive(x) && !x.disabled && Number(x.next_at || 0) <= now());
-  if (due) {
-    due.next_at = now() + 90;
+  const rows = await expireStickerOrders(await readStickerOrders());
+  let dueJob = null, dueSlot = null;
+  for (const job of rows) {
+    if (!orderActive(job)) continue;
+    const item = orderSlots(job).find(x => slotActive(x) && Number(x.next_at || 0) <= now());
+    if (item) { dueJob = job; dueSlot = item; break; }
+  }
+  if (dueJob && dueSlot) {
+    dueSlot.next_at = now() + 90;
+    dueJob.slots = orderSlots(dueJob);
     await saveStickerOrders(rows);
     try {
-      await sendStickerFromSlot(due.slot, due.pack, due.group);
-      due.sent = Number(due.sent || 0) + 1;
-      due.last_error = '';
-      due.next_at = now() + delay();
+      await sendStickerFromSlot(dueSlot.slot, dueJob.pack, dueJob.group);
+      dueSlot.sent = Number(dueSlot.sent || 0) + 1;
+      dueSlot.last_error = '';
+      dueSlot.next_at = now() + delay();
     } catch (e) {
-      due.last_error = String(e?.message || e).slice(0, 120);
-      const removed = /USER_NOT_PARTICIPANT|GROUP_NOT_JOINED|GROUP_NOT_IN_ACCOUNT_DIALOGS|CHANNEL_PRIVATE|USER_BANNED_IN_CHANNEL|CHAT_WRITE_FORBIDDEN|ACCOUNT_SLOT_NOT_READY|MAIN_ACCOUNT_NOT_READY|NOT_LOGGED_IN|NO_SESSION/i.test(due.last_error);
-      due.disabled = removed; // حذف/اخراج حساب فقط همین سفارش را متوقف می‌کند.
-      if (removed) due.status = 'failed'; // ظرفیت حساب آزاد می‌شود؛ سفارش‌های دیگر ادامه دارند.
-      due.next_at = removed ? 0 : now() + 180; // خطای موقت با فاصله دوباره امتحان می‌شود.
-      try { await send(ownerId(), `⚠️ سفارش استیکر #${due.order_id} ${removed ? 'متوقف شد' : 'با خطای موقت روبه‌رو شد'}؛ خطای همان اکانت: ${esc(due.last_error)}`); } catch { /* اعلان اختیاری */ }
-      if (removed && due.uid) try { await send(due.uid, '⚠️ ارسال استیکر این سفارش متوقف شد؛ اکانت تخصیص‌یافته دیگر در گروه در دسترس نیست. سفارش‌های دیگر تحت تأثیر قرار نگرفتند.'); } catch { /* کاربر ربات را استارت نکرده */ }
+      dueSlot.last_error = String(e?.message || e).slice(0, 120);
+      const removed = /USER_NOT_PARTICIPANT|GROUP_NOT_JOINED|GROUP_NOT_IN_ACCOUNT_DIALOGS|CHANNEL_PRIVATE|USER_BANNED_IN_CHANNEL|CHAT_WRITE_FORBIDDEN|ACCOUNT_SLOT_NOT_READY|MAIN_ACCOUNT_NOT_READY|NOT_LOGGED_IN|NO_SESSION/i.test(dueSlot.last_error);
+      if (removed) {
+        dueSlot.status = 'failed'; dueSlot.next_at = 0;
+        const allFailed = orderSlots(dueJob).every(x => !slotActive(x));
+        if (allFailed) dueJob.status = 'failed';
+      } else dueSlot.next_at = now() + 180;
+      try { await send(ownerId(), '⚠️ سفارش #' + dueJob.order_id + ' · حساب ' + esc(dueSlot.slot) + ': ' + (removed ? 'از دسترس خارج شد و فقط همین حساب متوقف شد' : 'خطای موقت؛ دوباره امتحان می‌شود') + ' · ' + esc(dueSlot.last_error)); } catch { /* اعلان اختیاری */ }
+      if (removed && dueJob.uid) try { await send(dueJob.uid, '⚠️ یکی از ' + (dueJob.quantity || orderSlots(dueJob).length) + ' حساب سفارش از گروه خارج شده؛ سایر حساب‌های سفارش به کار ادامه می‌دهند.'); } catch { /* اعلان اختیاری */ }
     }
+    dueJob.slots = orderSlots(dueJob);
   }
   await saveStickerOrders(rows);
   return true;
