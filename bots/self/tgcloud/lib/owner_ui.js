@@ -1,7 +1,8 @@
 // پنل مالک سلف‌ساز به سبک نسخهٔ پایتون: منوی اصلی، فهرست اکانت‌ها با وضعیت، کارت هر اکانت (روشن/خاموش، اشتراک ±، پلن، حذف)، جستجو، توضیح پلن‌ها.
 import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, flag, toggle, kvGet, kvSet, kvDel } from './kit.js';
 import { pages } from './help.js';
-import { accsCallback, accsCancel } from './accs.js';
+import { accsCallback, accsCancel, isFactory } from './accs.js';
+import { stickerCallback } from './sticker_blast.js';
 import { setCallback, setMessage, statsView, settingsView } from './owner_set.js';
 
 const TIERS = ['normal', 'pro', 'promax', 'vip'];
@@ -33,7 +34,7 @@ export async function ownerMenu() {
     '🌐 <b>سلف‌ساز عمومی</b> — عمومی/خصوصی، Gram و شارژ TON، قیمت‌ها، کپچا، جوین اجباری',
     '🚀 <b>ابزار و هشدارها</b> — هشدار انقضا، گزارش، CSV، تمدید گروهی، ارسال به کاربران']),
   kb([btn('📱 اکانت‌ها', 's:ol:0'), btn('➕ افزودن اکانت', 's:oa', 'success')], [btn('🔎 جستجوی کاربر', 's:ou'), btn('🏷 پلن‌ها', 's:op')],
-    [btn('🥰 ری‌اکشن همه', 's:rx'), btn('📊 آمار و لاگ', 's:stats')], [btn('⚙️ تنظیمات', 's:set'), btn('🚀 ابزار و هشدارها', 's:otl')], [btn('🌐 سلف‌ساز عمومی', 'p:hub', 'success'), btn(pub ? '🔒 خصوصی کن' : '🌐 عمومی کن', 's:pub')], [btn('🏠 پنل کاربری', 's:home')])];
+    [btn('🥰 ری‌اکشن همه', 's:rx'), btn('📊 آمار و لاگ', 's:stats')], [btn('⚙️ تنظیمات', 's:set'), btn('🚀 ابزار و هشدارها', 's:otl')], [btn('🌐 سلف‌ساز عمومی', 'p:hub', 'success'), btn(pub ? '🔒 خصوصی کن' : '🌐 عمومی کن', 's:pub')], ...(isFactory() ? [[btn('🎨 ارسال استیکر زمان‌بندی‌شده', 's:sticker', 'success')]] : []), [btn('🏠 پنل کاربری', 's:home')])];
 }
 export async function listView(page = 0) {
   const rows = await all('SELECT uid,name,allowed,until,tier FROM users WHERE allowed=1 OR until>0 ORDER BY allowed DESC, until DESC, ts DESC LIMIT :l OFFSET :o', { l: PAGE + 1, o: page * PAGE });
@@ -71,6 +72,7 @@ export const toolsView = async () => {
 
 /** callbackهای پنل مالک؛ true اگر مربوط بود. */
 export async function ownerCallback(q) {
+  if (await stickerCallback(q)) return true;
   if (await setCallback(q)) return true;
   if (await accsCancel(q) || await accsCallback(q)) return true;
   const [, act, a1, a2] = String(q.data || '').split(':');
