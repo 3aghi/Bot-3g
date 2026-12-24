@@ -25,8 +25,9 @@ const productView = p => {
   if (delivery === 'coin') v.coin = Number(parts[1]) || 0;
   return v;
 };
-const orderField = o => { if (o.delivery !== 'sticker_order') return o.field; try { const x = JSON.parse(o.field || '{}'); return 'گروه: ' + String(x.group || '') + '\nپک: ' + String(x.pack || ''); } catch { return o.field; } };
-const orderView = o => ({ id: o.id, user_id: o.user_id, bot_id: o.bot_id, product_id: o.product_id, title: o.title, cur: o.cur, amount: human(o.cur, o.amount), field: orderField(o), delivery: o.delivery || '', status: o.status, result: o.result, created_at: o.created_at });
+const stickerQuantity = field => { try { const x = JSON.parse(field || '{}'); return Math.max(1, Number(x.quantity) || 1); } catch { return 1; } };
+const orderField = o => { if (o.delivery !== 'sticker_order') return o.field; try { const x = JSON.parse(o.field || '{}'); return 'تعداد حساب: ' + stickerQuantity(o.field) + '\nگروه: ' + String(x.group || '') + '\nپک: ' + String(x.pack || ''); } catch { return o.field; } };
+const orderView = o => ({ id: o.id, user_id: o.user_id, bot_id: o.bot_id, product_id: o.product_id, title: o.title, cur: o.cur, amount: human(o.cur, o.amount), quantity: o.delivery === 'sticker_order' ? stickerQuantity(o.field) : 1, field: orderField(o), delivery: o.delivery || '', status: o.status, result: o.result, created_at: o.created_at });
 async function factoryStickerDeliver(payload) {
   const host = F.host(); if (!host) throw new Error('میزبان سلف‌ساز در دسترس نیست.');
   const bots = (await ownerBots()).filter(b => b.kind === 'selfbot' && b.status === 'running' && b.deploymentRef);
@@ -45,7 +46,7 @@ const motherStickerCapacity = async () => {
     const r = await factoryStickerDeliver({ stickerCapacity: true });
     for (const id of (r.expired_order_ids || [])) await run("UPDATE shop_orders SET status='expired',result='مدت سفارش تمام شد',done_at=:at WHERE id=:id AND status='delivered'", { id: Number(id), at: nowIso() });
     for (const id of (r.failed_order_ids || [])) await run("UPDATE shop_orders SET status='failed',result='اکانت از گروه خارج شده؛ ارسال متوقف شد',done_at=:at WHERE id=:id AND status='delivered'", { id: Number(id), at: nowIso() });
-    const reserved = await get("SELECT COUNT(*) AS n FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')");
+    const reserved = await get("SELECT COALESCE(SUM(CASE WHEN json_valid(o.field) THEN COALESCE(CAST(json_extract(o.field,'$.quantity') AS INTEGER),1) ELSE 1 END),0) AS n FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')");
     const total = Number(r.total) || 0;
     return { total, active: Number(r.active) || 0, available: Math.min(Number(r.available) || 0, Math.max(0, total - Number(reserved?.n || 0))) };
   } catch { return { total: 0, active: 0, available: 0 }; }
@@ -69,7 +70,8 @@ export async function marketGet(ctx) {
   const motherBiz = products.filter(p => p.bot_id === 0 && p.delivery === 'mselfbot');
   if (sbOn && motherBiz.length) windows.push({ bot_id: '0m', kind: 'selfbot', model: 'biz', name: 'سلف هوشمند (بدون ورود اکانت)', username: mu, status: 'running', products: motherBiz.map(productView) });
   const stickerProducts = products.filter(p => Number(p.bot_id) === 0 && p.delivery === 'sticker_order');
-  if (stickerProducts.length) windows.push({ bot_id: 'sticker', kind: 'sticker_order', model: 'sticker', name: 'کمپین استیکر گروه', descr: 'ظرفیت آزاد فعلی: ' + stickerCapacity.available + ' حساب', status: stickerCapacity.available > 0 ? 'running' : 'capacity_full', capacity: stickerCapacity.available, products: stickerProducts.map(productView) });
+  let stickerUsd = {}; try { stickerUsd = JSON.parse(await sbGet('sticker_usd_grid', '{}') || '{}') || {}; } catch { stickerUsd = {}; }
+  if (stickerProducts.length) windows.push({ bot_id: 'sticker', kind: 'sticker_order', model: 'sticker', name: 'کمپین استیکر گروه', descr: 'ظرفیت آزاد فعلی: ' + stickerCapacity.available + ' حساب', status: stickerCapacity.available > 0 ? 'running' : 'capacity_full', capacity: stickerCapacity.available, products: stickerProducts.map(p => ({ ...productView(p), usd: Number(stickerUsd[String(Number(String(p.code || '').split(':')[1]))] || 0) })) });
   for (const b of await ownerBots()) {
     const mine = products.filter(p => p.bot_id === b.id);
     windows.push({ ...botView(b), products: mine.filter(p => p.delivery !== 'mselfbot').map(productView),
@@ -188,7 +190,8 @@ async function pushUploaderConfig(cfg) {
 async function adminState() {
   const products = await all('SELECT * FROM shop_products ORDER BY id LIMIT 800');
   const mine0 = products.filter(p => p.bot_id === 0 && p.delivery === 'mselfbot'), grid0 = {}, stickerGrid = {};
-  for (const p of products.filter(x => Number(x.bot_id) === 0 && x.delivery === 'sticker_order')) { const d = Number(String(p.code || '').split(':')[1]); if (d) stickerGrid[d] = { ton: p.ton / W.NANO, stars: p.stars }; }
+  let stickerUsd = {}; try { stickerUsd = JSON.parse(await sbGet('sticker_usd_grid', '{}') || '{}') || {}; } catch { stickerUsd = {}; }
+  for (const p of products.filter(x => Number(x.bot_id) === 0 && x.delivery === 'sticker_order')) { const d = Number(String(p.code || '').split(':')[1]); if (d) stickerGrid[d] = { ton: p.ton / W.NANO, stars: p.stars, usd: Number(stickerUsd[String(d)] || 0) }; }
   for (const p of mine0) { const c = String(p.code || '').split(':'); if (c.length === 3) grid0[c[1] + ':' + c[2]] = { ton: p.ton / W.NANO, stars: p.stars }; }
   const mother = { bot_id: 0, kind: 'selfbot', name: 'سلف هوشمند (ربات مادر)', username: '', status: 'running', products: [], grid: grid0, mgrid: grid0, sticker_grid: stickerGrid, snow: {}, vip_allowed: true, mother: true };
   const owned = await ownerBots();
@@ -390,13 +393,18 @@ export async function adminSelfGrid(ctx, _q, b) {
 /** قیمت چهار مدت کمپین استیکر گروه روی ربات مادر؛ هر سفارش یک حساب از ظرفیت را رزرو می‌کند. */
 export async function adminStickerGrid(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
-  const grid = b.grid || {};
+  const grid = b.grid || {}, usdGrid = {};
   for (const d of [1, 7, 15, 30]) {
-    const [ton, stars] = cell(grid[String(d)] || {});
+    const item = grid[String(d)] || {};
+    const [ton, stars] = cell(item);
+    const usd = String(item.usd ?? '').trim() ? Number(item.usd) : 0;
+    if (!Number.isFinite(usd) || usd < 0 || usd > 1000000) err('قیمت دلاری نامعتبر است.');
+    if (usd) usdGrid[String(d)] = Math.round(usd * 10000) / 10000;
     await upsertCoded(0, 'sticker:' + d, 'sticker_order', 'کمپین استیکر گروه · ' + d + ' روز',
-      'ارسال استیکر از یک اکانت تخصیص‌یافته به گروه؛ این سرویس عضو انسانی واقعی اضافه نمی‌کند. فقط گروهی را ثبت کن که اجازهٔ مدیر برای ارسال در آن داری. پک پیش از شروع توسط مالک بررسی می‌شود.',
+      'قیمت درج‌شده برای هر حساب است. تعداد حساب را خود مشتری انتخاب می‌کند؛ حساب‌های سفارش با هم وارد گروه می‌شوند و پس از پایان مدت خارج می‌شوند. فقط گروهی را ثبت کن که اجازهٔ مدیر برای ارسال در آن داری. پک پیش از شروع توسط مالک بررسی می‌شود.',
       'لینک گروهی که اجازهٔ ارسال در آن داری | لینک پک استیکر (با علامت | جدا کن)', ton, stars);
   }
+  await sbSet('sticker_usd_grid', JSON.stringify(usdGrid));
   await audit(uid, 'shop_sticker_grid', 0, '');
   return { ok: true, state: await adminState() };
 }
