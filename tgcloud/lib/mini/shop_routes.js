@@ -105,7 +105,7 @@ export async function marketBuy(ctx, _q, b) {
   if (stickerOrder) {
     const partsField = field.includes('|') ? field.split('|') : field.split(/\r?\n/);
     const group = clip(partsField[0], 300), pack = clip(partsField[1], 300);
-    if (!group || !pack || (!/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:\+|joinchat\/|[A-Za-z][A-Za-z0-9_]{3,31}\/?)$/i.test(group) && !/^@[A-Za-z][A-Za-z0-9_]{3,31}$/.test(group))) err('لینک گروه معتبر نیست.');
+    if (!group || !pack || (!/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:\+[A-Za-z0-9_-]+|joinchat\/[A-Za-z0-9_-]+|[A-Za-z][A-Za-z0-9_]{3,31}\/?)$/i.test(group) && !/^@[A-Za-z][A-Za-z0-9_]{3,31}$/.test(group))) err('لینک گروه معتبر نیست.');
     if (!/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:addstickers|addemoji)\/[A-Za-z0-9_]{4,64}$/i.test(pack)) err('لینک پک استیکر معتبر نیست.');
     stickerInput = { group, pack }; field = JSON.stringify(stickerInput);
   }
