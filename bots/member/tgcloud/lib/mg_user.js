@@ -201,9 +201,9 @@ async function refBanner(c) {
 async function orderType(c) {
   if (!(await requireGate(c))) return answer(c.q);
   await stClear(c.uid); await answer(c.q);
-  const rxOk = (await rxOn()) || (await F('stars_enabled')), paid = C.plan() !== 'free';
+  const rxOk = await rxOn(), paid = C.plan() !== 'free';
   const lines = ['👥 <b>خرید ممبر</b> — بسته‌های آماده (۱۰ / ۲۵ / ۱۰۰)؛ فقط آیدی کانالت را بده'];
-  if (rxOk) lines.push('❤️ <b>خرید ری‌اکشن</b> — معمولی، پرمیوم یا دونیت استارز');
+  if (rxOk) lines.push('❤️ <b>خرید ری‌اکشن</b> — معمولی یا پرمیوم');
   if (paid) lines.push('✍️ <b>ثبت آگهی دلخواه</b> — تعداد و قیمت را خودت تعیین کن');
   return show(c, P('🚀 سفارش', 'چه چیزی می‌خواهی؟', '', ...lines, { hint: 'بسته‌های آماده کم‌دکمه‌ترین راه‌اند.' }),
     K([B('👥 خرید ممبر', 'qm:menu', 'success'), ...(rxOk ? [B('❤️ خرید ری‌اکشن', 'rx:menu', 'success')] : [])], ...(paid ? [[B('✍️ دلخواه', 'order:custom', 'primary')]] : []), [B('🔙 بازگشت', 'home', 'danger')]));
