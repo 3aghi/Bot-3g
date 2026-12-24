@@ -220,7 +220,6 @@ async function finish(uid, st) {
   await kvDel(`ad:${uid}`);
   await send(uid, `✅ اکانت ${esc(st.phone)} وصل و سلف ${NAME[st.tier]} (${dayTxt(st.days)}) فعال شد${owner ? ' (رایگان، مالک)' : ` — ${cost} ${COIN} کسر شد`}.${row ? `\nشناسه: ${row.aid}` : ''}`, kb([btn('🏠 منو', owner ? 's:own' : 's:home')]));
 }
-\n
 const reactionDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
