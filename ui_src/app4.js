@@ -60,7 +60,7 @@ win:v=>{S.win=/^\d+$/.test(v)?Number(v):String(v);render();window.scrollTo(0,0)}
 prod:v=>{S.prod=v;render();window.scrollTo(0,0)},prodBack:()=>{S.prod=null;render()},
 selAcc:v=>{S.selAcc=v;render()},selTier:v=>{S.selTier=v;render()},
 buy:v=>{const [id,c]=v.split(":");buySheet(id,c)},folder:v=>folderSheet(v),pf:v=>priceSheet(v),
-doBuy:(v,b)=>{const [id,c]=v.split(":");const [p,w]=findProd(id);run(b,async()=>{const f=document.getElementById("f_field");const r=await api("/api/mini/market/buy",{product_id:id,cur:c,field:f?f.value:""});closeSheet();toast(r.order&&r.order.status==="delivered"?"خرید انجام و تحویل شد ✅":"سفارش ثبت شد؛ بعد از تأیید مالک تحویل می‌شود");await afterMoney();S.market=await api("/api/mini/market");render();if(r.order)receiptSheet(r.order)})},
+doBuy:(v,b)=>{const [id,c]=v.split(":");const [p,w]=findProd(id);run(b,async()=>{const f=document.getElementById("f_field"),q=document.getElementById("f_qty");const r=await api("/api/mini/market/buy",{product_id:id,cur:c,field:f?f.value:"",quantity:q?Number(q.value):1});closeSheet();toast(r.order&&r.order.status==="delivered"?"خرید انجام و تحویل شد ✅":"سفارش ثبت شد؛ بعد از تأیید مالک تحویل می‌شود");await afterMoney();S.market=await api("/api/mini/market");render();if(r.order)receiptSheet(r.order)})},
 receipt:v=>{const o=((S.market||{}).orders||[]).find(x=>String(x.id)===String(v));if(o)receiptSheet(o)},
 accAdd:v=>accSheet(v),
 /* ربات‌ها */
@@ -112,7 +112,7 @@ upCfgSave:(v,b)=>run(b,async()=>{const r=await api("/api/mini/admin/market/uploa
 upFjAdd:(v,b)=>run(b,async()=>{const ref=document.getElementById("up_fj_ref")?.value||"";const r=await api("/api/mini/admin/market/uploader-config",{action:"fj_add",ref});S.amarket=r.state;toast("کانال جوین اجباری اضافه شد؛ "+r.applied+" آپلودر به‌روزرسانی شد");render()}),
 upFjDel:(v,b)=>run(b,async()=>{const r=await api("/api/mini/admin/market/uploader-config",{action:"fj_del",chat_id:v});S.amarket=r.state;toast("کانال حذف شد؛ "+r.applied+" آپلودر به‌روزرسانی شد");render()}),
 stickerGridEdit:()=>stickerGridSheet(),
-saveStickerGrid:(v,b)=>run(b,async()=>{const grid={};[1,7,15,30].forEach(d=>grid[String(d)]={ton:fv("sg_"+d+"_t"),stars:fv("sg_"+d+"_s")});const r=await api("/api/mini/admin/market/stickergrid",{grid});S.amarket=r.state;S.market=null;closeSheet();toast("قیمت کمپین استیکر ذخیره شد");render()}),
+saveStickerGrid:(v,b)=>run(b,async()=>{const grid={};[1,7,15,30].forEach(d=>grid[String(d)]={ton:fv("sg_"+d+"_t"),stars:fv("sg_"+d+"_s"),usd:fv("sg_"+d+"_u")});const r=await api("/api/mini/admin/market/stickergrid",{grid});S.amarket=r.state;S.market=null;closeSheet();toast("قیمت کمپین استیکر ذخیره شد");render()}),
 saveGrid:(v,b)=>run(b,async()=>{const A=S.amarket,grid={};A.tiers.forEach(t=>A.days.forEach(d=>{const p="g_"+t+"_"+d;grid[t+":"+d]={ton:fv(p+"_t"),stars:fv(p+"_s"),snow:fv(p+"_n")}}));const r=await api("/api/mini/admin/market/selfgrid",{bot_id:v,grid});S.amarket=r.state;S.market=null;closeSheet();toast("قیمت‌ها ذخیره شد");render()}),
 gmEdit:v=>gmSheet(v),
 seedMarket:(v,b)=>run(b,async()=>{const r=await api("/api/mini/admin/market/seed",{});S.amarket=r.state;S.market=null;toast(r.added?r.added+" محصول به بازار اضافه شد":"چیز تازه‌ای برای افزودن نبود");render()}),
