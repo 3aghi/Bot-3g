@@ -95,6 +95,7 @@ export class Bot extends DurableObject {
     const to = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
     return {
       pool: async () => { const ids = await g().poolList(); const r = await Promise.all(ids.slice(0, 40).map(id => to(ch(id).deliver({ pool: 1 }), 6000).then(x => (x && x.ready && x.share ? { id, premium: !!x.premium } : null)).catch(() => null))); return r.filter(Boolean); },
+      probe: (id, target) => to(ch(id).deliver({ probe: target }), 30000),
       run: (id, reaction) => to(ch(id).deliver({ react: reaction }), 30000),
     };
   }
