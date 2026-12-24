@@ -99,7 +99,15 @@ export class Bot extends DurableObject {
         const r = await Promise.all(ids.slice(0, 40).map(id => to(ch(id).deliver({ pool: 1 }), 6000).then(x => (x && x.ready && x.share ? { id, slots: x.slots || ['main'] } : null)).catch(() => null)));
         return r.filter(Boolean).flatMap(x => x.slots.map(slot => ({ id: x.id, slot })));
       },
-      probe: (id, target) => to(ch(id).deliver({ probe: target }), 30000),
+      probe: async (chat, msg) => {
+        const ids = await g().poolList();
+        let last;
+        for (const id of ids.slice(0, 40)) {
+          try { return await to(ch(id).deliver({ probe: { chat, msg } }), 30000); }
+          catch (e) { last = e; }
+        }
+        throw last || new Error('NO_ACCOUNT_CAN_READ_POST');
+      },
       run: (id, reaction) => to(ch(id).deliver({ react: reaction }), 30000),
     };
   }
