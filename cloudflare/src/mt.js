@@ -61,7 +61,25 @@ async function resolveChannel(tg, chat) {
   if (!ch || !ch.accessHash) throw new Error('CHAT_NOT_FOUND');
   return ch;
 }
-// ثانیه‌های FLOOD_WAIT از خطای mtcute (متن خطا «FLOOD_WAIT_%d» است و ثانیه‌ها در seconds/value)
+
+// Resolve a public or private Telegram post link independently for each connected account.
+// Private /c/ links are resolved against that account's own dialogs so access hashes are never shared.
+async function resolveReactionLink(tg, link) {
+  const s = String(link || '').trim();
+  let m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/c\/(\d+)\/(\d+)(?:\/\d+)?(?:\?.*)?$/i.exec(s);
+  if (m) {
+    const channelId = Number(m[1]), msgId = Number(m[2]);
+    const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 200, hash: 0 });
+    const ch = (d.chats || []).find(x => x._ === 'channel' && num(x.id) === channelId && x.accessHash !== undefined);
+    if (!ch) throw new Error('CHANNEL_NOT_IN_ACCOUNT_DIALOGS');
+    return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, msgId };
+  }
+  m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,})\/(\d+)(?:\?.*)?$/i.exec(s);
+  if (!m) throw new Error('INVALID_TELEGRAM_POST_LINK');
+  const ch = await resolveChannel(tg, m[1]);
+  return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, msgId: Number(m[2]) };
+}
+\n// ثانیه‌های FLOOD_WAIT از خطای mtcute (متن خطا «FLOOD_WAIT_%d» است و ثانیه‌ها در seconds/value)
 const floodSecs = e => { const n = Number(e?.seconds ?? e?.value ?? (/FLOOD_WAIT_?(\d+)/.exec(String(e?.text || e?.message || '')) || [])[1]); return Number.isFinite(n) && n > 0 ? n : (/FLOOD_WAIT/.test(String(e?.text || e?.message || '')) ? 30 : 0); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const L = v => Long.fromString(String(v ?? 0));
@@ -373,6 +391,12 @@ const OPS = {
   async reactIn(tg, a) {
     const peer = await anyPeer(tg, a);
     await tg.call({ _: 'messages.sendReaction', peer, msgId: Number(a.msg), reaction: [{ _: 'reactionEmoji', emoticon: String(a.emoji) }] }); return {};
+  },
+  // ارسال یک ری‌اکشن معمولی روی لینک پست، با resolve مستقل لینک برای همین اکانت.
+  async reactLink(tg, a) {
+    const { peer, msgId } = await resolveReactionLink(tg, a.link);
+    await tg.call({ _: 'messages.sendReaction', peer, msgId, reaction: [{ _: 'reactionEmoji', emoticon: String(a.emoji) }] });
+    return { msgId };
   },
   // حذف پیام‌های خود اکانت (برای دستورها): { k, id, h, ids }
   async del(tg, a) {
