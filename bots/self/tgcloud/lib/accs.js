@@ -227,10 +227,11 @@ const reactionDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
  * Each account resolves the post link with its own session/access hash.
  * Premium/custom and paid Star reactions are deliberately not emulated or bypassed.
  */
-export async function reactAllAccounts(link, emoji) {
+export async function reactAllAccounts(link, reactionInput) {
   const target = String(link || '').trim();
-  const reaction = String(emoji || '').trim();
-  if (!target || !reaction || reaction.length > 16 || /\s/.test(reaction)) {
+  const custom = String(reactionInput?.custom || '').trim();
+  const reaction = String(reactionInput?.emoji ?? reactionInput ?? '').trim();
+  if (!target || (!custom && (!reaction || reaction.length > 16 || /\s/.test(reaction)))) {
     return { total: 0, ok: [], failed: [{ account: '—', error: 'لینک و یک ایموجی معتبر لازم است.' }] };
   }
   const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
@@ -247,7 +248,6 @@ export async function reactAllAccounts(link, emoji) {
     const r = await viaSub(a, 'reactLink', { link: target, ...(custom ? { custom } : { emoji: reaction }) });
     if (r.ok) ok.push({ aid: a.aid, label });
     else failed.push({ aid: a.aid, label, error: String(r.error || 'خطای نامشخص').slice(0, 100) });
-    // Avoid bursts; Telegram may still impose account-specific limits.
     await reactionDelay(1200);
   }
   return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
