@@ -2,7 +2,7 @@
 LOAD.esettings=()=>ensure("esettings","/api/mini/admin/settings?group=earn");
 LOAD.msettings=()=>ensure("msettings","/api/mini/admin/settings?group=market");
 LOAD.egate=()=>ensure("egate","/api/mini/admin/gate");
-function vAdminEarnSet(){LOAD.esettings();const d=S.esettings;let h=hero("کمیسیون، گسترده و چک","درصد پاداش دعوت، قیمت و نرخ گسترده، محدودیت چک — هر کدام را عوض کن و «ذخیره» بزن",false,"tag");if(!d)return h+skel(4);
+function vAdminEarnSet(){LOAD.esettings();const d=S.esettings;let h=hero("کمیسیون و چک","درصد پاداش دعوت و محدودیت‌های ساخت چک — هر کدام را عوض کن و «ذخیره» بزن",false,"tag");if(!d)return h+skel(4);
 let open=false;d.fields.forEach((f,i)=>{if(f.sec){if(open)h+='</div>';h+=sec(f.sec,"tag")+'<div class="card">';open=true}
 const id="es_"+i;h+='<div class="field"><label>'+esc(f.label)+(f.unit?' ('+esc(f.unit)+')':'')+'</label>';
 if(f.type==="bool")h+='<select id="'+id+'"><option value="1"'+(f.value==="1"?" selected":"")+'>روشن</option><option value="0"'+(f.value!=="1"?" selected":"")+'>خاموش</option></select>';
