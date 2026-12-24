@@ -223,9 +223,9 @@ async function finish(uid, st) {
 const reactionDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
- * Apply one standard emoji reaction to a Telegram post from every connected account.
+ * Apply a standard emoji or a custom emoji already present on the post from connected accounts.
  * Each account resolves the post link with its own session/access hash.
- * Premium/custom and paid Star reactions are deliberately not emulated or bypassed.
+ * Paid Star reactions are not supported here.
  */
 export async function reactAllAccounts(link, reactionInput) {
   const target = String(link || '').trim();
