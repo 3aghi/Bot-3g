@@ -14,7 +14,7 @@ export function curText(s, [ic, nm] = CURRENCIES[0]) {
   if (typeof s !== 'string' || !/💎|الماس/.test(s)) return s;
   const label = `${nm} ${ic}`;
   // هر جای متن که ارز با 💎 نوشته شده، نام و ایموجی کنار هم دیده شود؛ نه یک آیکون مبهم.
-  let out = s.replace(/(?:الماس\\s*💎|💎\\s*الماس|💎)/g, label);
+  let out = s.replace(/(?:الماس\s*💎|💎\s*الماس|💎)/g, label);
   if (nm !== 'الماس') out = out.replace(/الماس/g, nm);
   return out;
 }
