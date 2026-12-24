@@ -400,7 +400,7 @@ export async function adminSelfGrid(ctx, _q, b) {
   await audit(uid, 'shop_self_grid', botId, '');
   return { ok: true, state: await adminState() };
 }
-/** قیمت چهار مدت کمپین استیکر گروه روی ربات مادر؛ هر سفارش یک حساب از ظرفیت را رزرو می‌کند. */
+/** قیمت واحد هر حساب در چهار مدت کمپین استیکر گروه روی ربات مادر. */
 export async function adminStickerGrid(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const grid = b.grid || {}, usdGrid = {};
