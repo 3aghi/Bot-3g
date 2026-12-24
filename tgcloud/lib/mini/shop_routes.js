@@ -118,9 +118,10 @@ export async function marketBuy(ctx, _q, b) {
 const uploaderTier = b => { try { return JSON.parse(b.configJson || '{}').tier || 'normal'; } catch { return 'normal'; } };
 async function uploaderConfig() {
   let fj = []; try { fj = JSON.parse(await W.setting('up:fj', '[]')) || []; } catch { fj = []; }
-  return { ad_text: await W.setting('up:ad_text', ''), ad_btn: await W.setting('up:ad_btn', ''), ad_url: await W.setting('up:ad_url', ''), fj: Array.isArray(fj) ? fj : [] };
+  return { managed: (await W.setting('up:managed', '0')) === '1', ad_text: await W.setting('up:ad_text', ''), ad_btn: await W.setting('up:ad_btn', ''), ad_url: await W.setting('up:ad_url', ''), fj: Array.isArray(fj) ? fj : [] };
 }
 async function pushUploaderConfig(cfg) {
+  if (!cfg.managed) return { applied: 0, failed: [] };
   const host = F.host(); if (!host) return { applied: 0, failed: ['HOST_UNAVAILABLE'] };
   const free = (await ownerBots()).filter(b => b.kind === 'uploader' && uploaderTier(b) === 'normal' && b.status === 'running' && b.deploymentRef);
   const results = await Promise.all(free.map(async b => {
@@ -146,6 +147,8 @@ async function adminState() {
     return { ...botView(b), products: mine.filter(p => p.delivery !== 'selfbot' && !String(p.code || '').startsWith('gm:')).map(productView), ...(b.kind === 'selfbot' ? { grid, mgrid, snow: {}, vip_allowed: true } : {}), ...(b.kind === 'groupmgr' ? { gm: gm } : {}) };
   }), mother];
   const host = F.host();
+  const upCfg = await uploaderConfig();
+  const uploaderSync = await pushUploaderConfig(upCfg);
   const uploaders = await Promise.all(owned.filter(b => b.kind === 'uploader').map(async b => {
     let wide_on = false;
     try { if (host && b.deploymentRef && b.status === 'running') wide_on = !!(await host.deliver(b.deploymentRef, { adminWideState: 1 })).wide_on; } catch { /* ربات خاموش یا میزبان در دسترس نیست */ }
@@ -153,7 +156,7 @@ async function adminState() {
   }));
   const orders = await all("SELECT * FROM shop_orders WHERE status='paid' ORDER BY id LIMIT 50");
   for (const b of bots) b.win = await winCfg(b.bot_id);
-  return { sb_on: (await sbGet('sb_on', '1')) === '1', bots, uploaders, upCfg: await uploaderConfig(), orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS };
+  return { sb_on: (await sbGet('sb_on', '1')) === '1', bots, uploaders, upCfg, uploaderSync, orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS };
 }
 export async function adminMarketGet(ctx) { const { uid } = await guard(ctx); ownerOnly(uid); return adminState(); }
 
@@ -180,6 +183,7 @@ export async function adminUploaderConfig(ctx, _q, b) {
     cfg.ad_url = clip(b.ad_url, 300);
     if (!!cfg.ad_btn !== !!cfg.ad_url) err('متن دکمه و لینک باید هر دو وارد شوند یا هر دو خالی باشند.');
     if (cfg.ad_url && !/^https?:\/\//i.test(cfg.ad_url)) err('لینک دکمه باید با http:// یا https:// شروع شود.');
+    await W.setSetting('up:managed', '1');
     await W.setSetting('up:ad_text', cfg.ad_text);
     await W.setSetting('up:ad_btn', cfg.ad_btn);
     await W.setSetting('up:ad_url', cfg.ad_url);
@@ -198,9 +202,11 @@ export async function adminUploaderConfig(ctx, _q, b) {
     } catch (e) { if (e?.status || String(e?.message || '').includes('ادمین')) throw e; err('کانال پیدا نشد یا ربات مادر دسترسی لازم ندارد.'); }
     if (cfg.fj.some(x => String(x.chat_id) === String(info.id))) err('این کانال قبلاً اضافه شده.');
     cfg.fj.push({ chat_id: info.id, title: info.title || String(info.id), url });
+    await W.setSetting('up:managed', '1');
     await W.setSetting('up:fj', JSON.stringify(cfg.fj));
   } else if (action === 'fj_del') {
     cfg.fj = cfg.fj.filter(x => String(x.chat_id) !== String(b.chat_id));
+    await W.setSetting('up:managed', '1');
     await W.setSetting('up:fj', JSON.stringify(cfg.fj));
   } else err('عملیات تنظیمات آپلودر نامعتبر است.');
   cfg = await uploaderConfig();
