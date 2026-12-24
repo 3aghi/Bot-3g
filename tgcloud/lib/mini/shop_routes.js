@@ -318,7 +318,10 @@ export async function adminOrderDecide(ctx, _q, b, params) {
     try {
       started = await factoryStickerDeliver({ stickerApprove: { order_id: id, uid: o.user_id, days, quantity: stickerQuantity(o.field), group: details.group, pack: details.pack } });
       const [updatedSticker] = await ret("UPDATE shop_orders SET status='delivered',result=:r,done_at=:at WHERE id=:id AND status='paid' RETURNING *", { r: 'فعال شد: ' + stickerQuantity(o.field) + ' حساب تا ' + new Date(started.expires_at * 1000).toISOString(), at: nowIso(), id });
-      if (!updatedSticker) throw new Error('ORDER_STATE_CHANGED');
+      if (!updatedSticker) {
+        const current = await get("SELECT status FROM shop_orders WHERE id=:id", { id });
+        if (current?.status !== 'delivered') throw new Error('ORDER_STATE_CHANGED');
+      }
     } catch (e) { startError = e; }
     if (startError) {
       if (started) {
