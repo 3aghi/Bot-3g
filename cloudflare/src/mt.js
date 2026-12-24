@@ -282,19 +282,33 @@ const OPS = {
     const m = (r.messages || [])[0];
     if (!m || m._ === 'messageEmpty') throw new Error('MESSAGE_NOT_FOUND');
     const plainMap = new Map(), customMap = new Map();
+    const keyOf = re => re?._ === 'reactionEmoji' ? 'e:' + String(re.emoticon) : re?._ === 'reactionCustomEmoji' ? 'c:' + String(num(re.documentId)) : '';
     for (const x of (m.reactions && m.reactions.results) || []) {
-      const re = x.reaction || {};
-      if (re._ === 'reactionEmoji') plainMap.set(String(re.emoticon), { e: String(re.emoticon), count: num(x.count) });
-      else if (re._ === 'reactionCustomEmoji') customMap.set(String(num(re.documentId)), { id: String(num(re.documentId)), count: num(x.count), alt: '' });
+      const re = x.reaction || {}, key = keyOf(re);
+      if (re._ === 'reactionEmoji') plainMap.set(key, { e: String(re.emoticon), count: num(x.count) });
+      else if (re._ === 'reactionCustomEmoji') customMap.set(key, { id: String(num(re.documentId)), count: num(x.count), alt: '' });
     }
-    // مثل نسخهٔ پایتون: علاوه بر ری‌اکشن‌های فعلی، گزینه‌های مجاز چت هم نمایش داده می‌شوند.
     const chatInfo = (r.chats || []).find(x => x._ === 'channel' && peer._ === 'inputPeerChannel' && num(x.id) === num(peer.channelId))
       || (r.chats || []).find(x => x._ === 'chat');
-    const av = chatInfo?.availableReactions;
-    for (const x of av?.reactions || []) {
-      const re = x.reaction || {};
-      if (re._ === 'reactionEmoji' && !x.inactive) plainMap.set(String(re.emoticon), plainMap.get(String(re.emoticon)) || { e: String(re.emoticon), count: 0 });
-      else if (re._ === 'reactionCustomEmoji' && !x.inactive) customMap.set(String(num(re.documentId)), customMap.get(String(num(re.documentId))) || { id: String(num(re.documentId)), count: 0, alt: '' });
+    const policy = chatInfo?.availableReactions;
+    const excluded = new Set((policy?.except || []).map(keyOf).filter(Boolean));
+    const restricted = policy?._ === 'chatReactionsSome' ? new Set((policy.reactions || []).map(keyOf).filter(Boolean)) : null;
+    // دریافت فهرست کامل واکنش‌های تلگرام؛ سپس اعمال محدودیت همان گروه/کانال.
+    try {
+      const global = await tg.call({ _: 'messages.getAvailableReactions', hash: 0 });
+      for (const item of global.reactions || []) {
+        const re = item.reaction || {}, key = keyOf(re);
+        if (!key || item.inactive || excluded.has(key) || (restricted && !restricted.has(key))) continue;
+        if (re._ === 'reactionEmoji') plainMap.set(key, plainMap.get(key) || { e: String(re.emoticon), count: 0 });
+        else if (re._ === 'reactionCustomEmoji') customMap.set(key, customMap.get(key) || { id: String(num(re.documentId)), count: 0, alt: '' });
+      }
+    } catch { /* اگر فهرست عمومی در دسترس نبود، واکنش‌های فعلی پیام حفظ می‌شوند */ }
+    if (policy?._ === 'chatReactionsSome') {
+      for (const x of policy.reactions || []) {
+        const re = x.reaction || x, key = keyOf(re);
+        if (re._ === 'reactionEmoji') plainMap.set(key, plainMap.get(key) || { e: String(re.emoticon), count: 0 });
+        else if (re._ === 'reactionCustomEmoji') customMap.set(key, customMap.get(key) || { id: String(num(re.documentId)), count: 0, alt: '' });
+      }
     }
     const plain = [...plainMap.values()], custom = [...customMap.values()];
     if (custom.length) {
