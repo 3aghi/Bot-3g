@@ -296,6 +296,40 @@ export async function joinStickerGroupAll(group) {
   return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
 }
 
+/** ورود یک اکانت مشخص به گروه؛ هویت اکانت به مشتری نمایش داده نمی‌شود. */
+export async function joinStickerGroupSlot(slot, group) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
+  if (String(slot) === 'main') {
+    const primary = await accountRow();
+    if (!primary?.ready) throw new Error('MAIN_ACCOUNT_NOT_READY');
+    const r = await useAccount('stickerJoin', { group });
+    if (!r.ok) throw new Error(r.error || 'STICKER_JOIN_FAILED');
+    return r.r;
+  }
+  const a = await get("SELECT * FROM accs WHERE aid=:i AND ready=1 AND session<>''", { i: Number(slot) });
+  if (!a) throw new Error('ACCOUNT_SLOT_NOT_READY');
+  const r = await viaSub(a, 'stickerJoin', { group });
+  if (!r.ok) throw new Error(r.error || 'STICKER_JOIN_FAILED');
+  return r.r;
+}
+
+/** خروج فقط همان اکانت تخصیص‌یافته از گروه همان سفارش. */
+export async function leaveStickerGroupSlot(slot, group) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
+  if (String(slot) === 'main') {
+    const primary = await accountRow();
+    if (!primary?.ready) throw new Error('MAIN_ACCOUNT_NOT_READY');
+    const r = await useAccount('stickerLeave', { group });
+    if (!r.ok) throw new Error(r.error || 'STICKER_LEAVE_FAILED');
+    return r.r;
+  }
+  const a = await get("SELECT * FROM accs WHERE aid=:i AND ready=1 AND session<>''", { i: Number(slot) });
+  if (!a) throw new Error('ACCOUNT_SLOT_NOT_READY');
+  const r = await viaSub(a, 'stickerLeave', { group });
+  if (!r.ok) throw new Error(r.error || 'STICKER_LEAVE_FAILED');
+  return r.r;
+}
+
 /** ارسال یک استیکر از پک توسط نشست مشخص. */
 export async function sendStickerFromSlot(slot, pack, group) {
   if (String(slot) === 'main') {
