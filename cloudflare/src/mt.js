@@ -80,6 +80,57 @@ async function resolveReactionLink(tg, link) {
   return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, msgId: Number(m[2]) };
 }
 
+// Resolve and join a public group or a private invite link using this account's own session.
+async function resolveStickerGroup(tg, target, join = true) {
+  const s = String(target || '').trim();
+  let m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:\+|joinchat\/)([A-Za-z0-9_-]+)/i.exec(s);
+  if (m) {
+    const checked = await tg.call({ _: 'messages.checkChatInvite', hash: m[1] });
+    let chat;
+    if (checked._ === 'chatInviteAlready') chat = checked.chat;
+    else {
+      if (!join) throw new Error('GROUP_NOT_JOINED');
+      const imported = await tg.call({ _: 'messages.importChatInvite', hash: m[1] });
+      chat = (imported.chats || [])[0];
+    }
+    if (!chat) throw new Error('INVITE_CHAT_NOT_FOUND');
+    if (chat._ === 'chat') return { peer: { _: 'inputPeerChat', chatId: chat.id }, title: chat.title || '' };
+    if (chat._ === 'channel' && chat.accessHash !== undefined) return { peer: { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '' };
+    throw new Error('UNSUPPORTED_GROUP_TYPE');
+  }
+  m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/?(?:\?.*)?$/i.exec(s);
+  if (m) {
+    const ch = await resolveChannel(tg, m[1]);
+    if (join) {
+      try { await tg.call({ _: 'channels.joinChannel', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash } }); }
+      catch (e) { if (!/USER_ALREADY_PARTICIPANT|ALREADY_PARTICIPANT/i.test(String(e?.text || e?.message || e))) throw e; }
+    }
+    return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, title: ch.title || m[1] };
+  }
+  if (/^-100\d+$/.test(s) || /^-\d+$/.test(s)) {
+    const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 200, hash: 0 });
+    const wanted = s;
+    const chat = (d.chats || []).find(x => x._ === 'chat' && `-${x.id}` === wanted || x._ === 'channel' && `-100${x.id}` === wanted && x.accessHash !== undefined);
+    if (!chat) throw new Error('GROUP_NOT_IN_ACCOUNT_DIALOGS');
+    if (chat._ === 'channel' && join) {
+      try { await tg.call({ _: 'channels.joinChannel', channel: { _: 'inputChannel', channelId: chat.id, accessHash: chat.accessHash } }); }
+      catch (e) { if (!/USER_ALREADY_PARTICIPANT|ALREADY_PARTICIPANT/i.test(String(e?.text || e?.message || e))) throw e; }
+    }
+    return { peer: chat._ === 'chat' ? { _: 'inputPeerChat', chatId: chat.id } : { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '' };
+  }
+  throw new Error('INVALID_GROUP_LINK');
+}
+async function readStickerPack(tg, target) {
+  const s = String(target || '').trim();
+  const m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:addstickers|addemoji)\/([A-Za-z0-9_]+)/i.exec(s) || /^([A-Za-z0-9_]{4,64})$/.exec(s);
+  if (!m) throw new Error('INVALID_STICKER_PACK_LINK');
+  const shortName = m[1];
+  const r = await tg.call({ _: 'messages.getStickerSet', stickerset: { _: 'inputStickerSetShortName', shortName }, hash: 0 });
+  const docs = (r.documents || []).filter(d => (d.attributes || []).some(x => x._ === 'documentAttributeSticker'));
+  if (!docs.length) throw new Error('STICKER_PACK_EMPTY');
+  return { title: String(r.set?.title || shortName), shortName, count: docs.length, docs };
+}
+
 // ثانیه‌های FLOOD_WAIT از خطای mtcute (متن خطا «FLOOD_WAIT_%d» است و ثانیه‌ها در seconds/value)
 const floodSecs = e => { const n = Number(e?.seconds ?? e?.value ?? (/FLOOD_WAIT_?(\d+)/.exec(String(e?.text || e?.message || '')) || [])[1]); return Number.isFinite(n) && n > 0 ? n : (/FLOOD_WAIT/.test(String(e?.text || e?.message || '')) ? 30 : 0); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -188,6 +239,23 @@ const OPS = {
     const q = { _: 'account.updateProfile' };
     for (const [k, t] of [['first', 'firstName'], ['last', 'lastName'], ['about', 'about']]) if (a[k] !== undefined) q[t] = String(a[k]);
     await tg.call(q); return {};
+  },
+  async stickerPackInfo(tg, a) {
+    const pack = await readStickerPack(tg, a.pack);
+    return { title: pack.title, shortName: pack.shortName, count: pack.count };
+  },
+  async stickerJoin(tg, a) {
+    const group = await resolveStickerGroup(tg, a.group, true);
+    return { title: group.title, joined: true };
+  },
+  async stickerSend(tg, a) {
+    const group = await resolveStickerGroup(tg, a.group, true);
+    const pack = await readStickerPack(tg, a.pack);
+    const doc = pack.docs[Math.floor(Math.random() * pack.docs.length)];
+    await tg.call({ _: 'messages.sendMedia', peer: group.peer,
+      media: { _: 'inputMediaDocument', id: { _: 'inputDocument', id: doc.id, accessHash: doc.accessHash, fileReference: doc.fileReference } },
+      message: '', randomId: rid() });
+    return { title: group.title, sticker: pack.title, count: pack.count };
   },
   // ری‌اکشن روی یک پست کانال/گروه عمومی: { chat: یوزرنیم بدون @، msg, emoji | custom(شناسهٔ ایموجی پرمیوم) }
   async react(tg, a) {
