@@ -119,7 +119,7 @@ export async function marketBuy(ctx, _q, b) {
   if (stickerOrder && (!Number.isSafeInteger(quantity) || quantity < 1)) err('تعداد باید یک عدد صحیح مثبت باشد.');
   const price = unitPrice * quantity;
   if (!Number.isSafeInteger(price) || price <= 0 || price > 1e15) err('مبلغ کل سفارش از محدودهٔ مجاز خارج است.');
-  let field = clip(b.field, 600);
+  let field = clip(b.field, stickerOrder ? 1000 : 600);
   let stickerInput = null;
   if (stickerOrder) {
     const partsField = field.includes('|') ? field.split('|') : field.split(/\r?\n/);
