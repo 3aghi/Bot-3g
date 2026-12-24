@@ -64,7 +64,7 @@ export async function stickerCallback(q) {
 }
 
 export async function stickerMessage(m) {
-  if (!m?.from || Number(m.from.id) !== Number(ownerId())) return false;
+  if (!m?.from || !allowed(m.from.id)) return false;
   const state = await kvGet(STATE);
   if (!state) return false;
   const text = String(m.text || '').trim();
