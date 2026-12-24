@@ -3,6 +3,7 @@
 import { account } from 'sdk';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, tg, kvGet, kvSet, kvDel, toEn, putS } from './kit.js';
 import { price, bal, debit, COIN, PRICE_DAYS } from './gram.js';
+import { accountRow, useAccount } from './account.js';
 
 export const MAX_ACCS = Infinity; // مالک: بدون سقف
 const TIERS = ['normal', 'pro', 'promax', 'vip'];
@@ -235,6 +236,13 @@ export async function reactAllAccounts(link, emoji) {
   }
   const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
   const ok = [], failed = [];
+  const primary = await accountRow();
+  if (primary?.ready) {
+    const r = await useAccount('reactLink', { link: target, emoji: reaction });
+    if (r.ok) ok.push({ aid: 'main', label: String(primary.phone || 'اکانت اصلی') });
+    else failed.push({ aid: 'main', label: String(primary.phone || 'اکانت اصلی'), error: String(r.error || 'خطای نامشخص').slice(0, 100) });
+    await reactionDelay(1200);
+  }
   for (const a of rows) {
     const label = String(a.phone || a.aid);
     const r = await viaSub(a, 'reactLink', { link: target, emoji: reaction });
