@@ -104,7 +104,7 @@ const pr = await call(BUYER, 'POST', '/api/mini/react/probe', { mode: 'premium',
 assert.equal(pr.custom[0].id, '5368324170671202286'); assert.equal(pr.premium_accounts, 1); assert.equal(pr.plain[0].e, '👍');
 const pbal = (await call(BUYER, 'GET', '/api/mini/market')).wallet.stars;
 const po = await call(BUYER, 'POST', '/api/mini/react/order', { mode: 'premium', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '5368324170671202286' });
-assert.equal(po.done, 1); assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 5, custom: '5368324170671202286' }); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, pbal - 2);
+assert.equal(po.done, 1); assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 5, custom: '5368324170671202286', slot: 'main' }); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, pbal - 2);
 // خودکار: ربات ادمین کانال باشد؛ هر پست جدید ری‌اکشن می‌گیرد؛ پایان ⇒ done
 let adm = false;
 setApi(async (m, p) => { if (m === 'getMe') return { id: 555 }; if (m === 'getChat') return { id: -1007000000001, type: 'channel', username: 'x_chan' }; if (m === 'getChatMember') return { status: adm ? 'administrator' : 'member' }; return {}; });
