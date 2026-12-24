@@ -161,7 +161,7 @@ export async function reservedStickerSlots() {
 
 async function expireStickerOrders(rows) {
   for (const job of rows) {
-    if (!orderActive(job) || Number(job.expires_at || 0) > now()) continue;
+    if (job.status !== 'active' || Number(job.expires_at || 0) > now()) continue;
     const slots = orderSlots(job);
     for (const item of slots) {
       if (!slotActive(item)) continue;
@@ -204,7 +204,7 @@ async function approveStickerOrderLocked(input = {}) {
   const quantity = Number(input.quantity || 1);
   const groupLink = String(input.group || '').trim(), packLink = String(input.pack || '').trim();
   if (!Number.isSafeInteger(orderId) || orderId <= 0 || !Number.isSafeInteger(uid) || uid <= 0 ||
-      ![1, 7, 15, 30].includes(days) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100000 ||
+      ![1, 7, 15, 30].includes(days) || !Number.isSafeInteger(quantity) || quantity < 1 ||
       !groupLink || !packLink) throw new Error('STICKER_ORDER_INVALID');
   const rows = await expireStickerOrders(await readStickerOrders());
   const old = rows.find(x => Number(x.order_id) === orderId);
