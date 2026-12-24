@@ -124,7 +124,7 @@ function linkProblem(lk) {
   if (lk.max_opens && lk.opens >= lk.max_opens) return '🚫 ظرفیت دریافت این لینک تکمیل شده است.';
   return null;
 }
-export async function deliver(uid, chat_id, code) {
+async function deliverLink(uid, chat_id, code) {
   const lk = await get('SELECT * FROM links WHERE code=:c', { c: code });
   const items = lk ? await all('SELECT kind,file_id,body,ents FROM items WHERE code=:c ORDER BY pos', { c: code }) : [];
   if (!items.length) return send(chat_id, '❌ این لینک معتبر نیست یا حذف شده است.');
@@ -185,7 +185,7 @@ export async function linkDetail(code) {
 }
 export async function openLink(uid, chat_id, code, editQ = null) {
   const g = await gate(uid);
-  if (g === null) return deliver(uid, chat_id, code);
+  if (g === null) return deliverLink(uid, chat_id, code);
   const [text, markup] = g[0] === 'join' ? joinView(g[1], code) : await captchaView(uid, code);
   if (editQ) { const r = await edit(editQ, text, markup); if (r.ok) return r; }
   return send(chat_id, text, markup);
@@ -377,7 +377,7 @@ export async function onCallback(c) {
     const code = d.slice(4);
     if (await gate(uid)) return openLink(uid, chat, code, c);
     await tg('deleteMessage', { chat_id: chat, message_id: c.message.message_id });
-    return deliver(uid, chat, code);
+    return deliverLink(uid, chat, code);
   }
   if (d.startsWith('cap:')) {
     const [, code, val] = d.split(':');
