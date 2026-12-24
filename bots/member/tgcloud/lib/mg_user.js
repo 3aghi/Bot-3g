@@ -210,11 +210,21 @@ async function orderType(c) {
 }
 async function orderStart(c) {
   if (!(await requireGate(c))) return;
-  await stSet(c.uid, 'order_target'); const un = (await C.me()).username;
   await answer(c.q);
-  return show(c, P('👥 خرید ممبر', 'کانال یا گروهی که می‌خواهید ممبر بگیرد را بفرستید:', '• <code>@username</code> یا لینک عمومی', '• آیدی عددی (مثل <code>-1001234567890</code>)', '• یا یک پیام از کانالتان را همین‌جا <b>فوروارد</b> کنید', '',
+  const rxOk = await rxOn();
+  return show(c, P('✍️ خرید دلخواه', 'چه خدمتی می‌خواهی سفارش بدهی؟', '',
+    '👥 <b>ممبر دلخواه</b> — تعداد و پاداش هر عضو را خودت تعیین می‌کنی.',
+    ...(rxOk ? ['❤️ <b>ری‌اکشن</b> — معمولی یا پرمیوم؛ از اکانت‌های متصل به سلف‌سازها.'] : [])),
+    K([B('👥 ممبر دلخواه', 'order:member_custom', 'success'), ...(rxOk ? [B('❤️ خرید ری‌اکشن', 'rx:menu', 'success')] : [])],
+      [B('🔙 بازگشت', 'order:new', 'danger')]));
+}
+async function memberCustomStart(c) {
+  if (!(await requireGate(c))) return;
+  await stSet(c.uid, 'order_target');
+  await answer(c.q);
+  return show(c, P('👥 ممبر دلخواه', 'کانال یا گروهی که می‌خواهید ممبر بگیرد را بفرستید:', '• <code>@username</code> یا لینک عمومی', '• آیدی عددی (مثل <code>-1001234567890</code>)', '• یا یک پیام از کانالتان را همین‌جا <b>فوروارد</b> کنید', '',
     '<b>📋 سیستم چطور کار می‌کند؟</b>', '1️⃣ ربات باید <b>ادمین</b> آن کانال/گروه باشد (دسترسی «دعوت کاربران») و شما هم ادمین آن باشید.', '2️⃣ تعداد ممبر و پاداش هر عضو را تعیین می‌کنید؛ هزینهٔ کل همان لحظه کم می‌شود.', '3️⃣ آگهی با لینک اختصاصی در کانال آگهی‌ها و ربات نمایش داده می‌شود.', '4️⃣ با تکمیل ظرفیت، آگهی و لینکش بسته می‌شود.'),
-    K([B('➕ افزودن به کانال', null, 'success', `https://t.me/${un}?startchannel=true&admin=invite_users+post_messages`), B('➕ افزودن به گروه', null, 'success', `https://t.me/${un}?startgroup=true&admin=invite_users`)], [B('⚡ سفارش سریع با بستهٔ آماده', 'qm:menu', 'success')], ...((await F('stars_enabled')) ? [[B('⭐ ثبت آگهی دونیت استارز', 'star:info', 'primary')]] : []), [B('🔙 بازگشت', 'order:new', 'danger')]));
+    K([B('⚡ سفارش سریع با بستهٔ آماده', 'qm:menu', 'success')], ...((await F('stars_enabled')) ? [[B('⭐ ثبت آگهی دونیت استارز', 'star:info', 'primary')]] : []), [B('🔙 بازگشت', 'order:custom', 'danger')]));
 }
 // ── سفارش سریع ممبر (بستهٔ آماده) ──
 async function quickMenu(c) {
@@ -437,7 +447,7 @@ export async function onCb(c) {
   if (d === 'qm:menu') { await quickMenu(c); return true; } if (a[0] === 'qm' && a[1] === 'p') { await quickPick(c, Number(a[2])); return true; }
   if (d === 'ref:banner') { await refBanner(c); return true; }
   if (d === 'fr:top') { await topInviters(c); return true; } if (a[0] === 'fr' && /^\d+$/.test(a[1] || '')) { await friends(c, Number(a[1])); return true; }
-  if (d === 'order:new') { await orderType(c); return true; } if (d === 'order:custom') { await orderStart(c); return true; } if (d === 'order:recheck') { await orderRecheck(c); return true; } if (d === 'order:ok') { await orderConfirm(c); return true; }
+  if (d === 'order:new') { await orderType(c); return true; } if (d === 'order:custom') { await orderStart(c); return true; } if (d === 'order:member_custom') { await memberCustomStart(c); return true; } if (d === 'order:recheck') { await orderRecheck(c); return true; } if (d === 'order:ok') { await orderConfirm(c); return true; }
   if (d === 'order:mine') { await orderMine(c); return true; } if (d.startsWith('order:view:')) { await orderView(c); return true; } if (d.startsWith('order:cancel:')) { await orderCancelAsk(c); return true; } if (d.startsWith('order:cancelok:')) { await orderCancel(c); return true; }
   if (d === 'xfer:new') { await xferNew(c); return true; } if (d === 'xfer:ok') { await xferOk(c); return true; }
   if (d === 'ton:info') { await tonInfo(c); return true; } if (d === 'ton:check') { await tonCheck(c); return true; } if (d === 'dep:hist') { await depHist(c); return true; }
