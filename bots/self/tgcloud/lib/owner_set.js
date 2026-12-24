@@ -6,6 +6,23 @@ const isOwner = uid => uid === ownerId();
 const ADM = async () => String(await getS('admins', '')).split(',').map(Number).filter(Boolean);
 export const isAdminUid = async uid => isOwner(uid) || (await ADM()).includes(uid);
 const EMOJI = ['👍', '❤️', '🔥', '🎉'];
+const NO_ACC = '⚠️ اکانتی به این ربات وصل نیست؛ اول از «اکانت» وارد شو.';
+const RX_ERR = { NOT_LOGGED_IN: NO_ACC, PREMIUM_ACCOUNT_REQUIRED: '❌ برای ری‌اکشن پرمیوم، اکانت وصل‌شده باید تلگرام پرمیوم داشته باشد.', REACTION_INVALID: '❌ این ری‌اکشن روی آن پست مجاز نیست.', MESSAGE_NOT_FOUND: '❌ پست پیدا نشد.' };
+const rxErr = e => RX_ERR[Object.keys(RX_ERR).find(k => String(e).includes(k))] || `❌ ${esc(String(e || 'ناموفق').slice(0, 80))}`;
+
+/** انتخاب ری‌اکشن: معمولی‌ها به‌اضافهٔ ری‌اکشن‌های پرمیومی که همین حالا روی پست هست. */
+async function rxChoose(chatId, uid, chat, msg) {
+  const out = await useAccount('reactions', { chat, msg }).catch(x => ({ ok: false, error: String(x?.message || x) }));
+  if (!out.ok && /NOT_LOGGED_IN|MESSAGE_NOT_FOUND/.test(String(out.error))) return void await send(chatId, rxErr(out.error));
+  const custom = (out.ok ? out.r.custom || [] : []).slice(0, 12).map(c => String(c.id));
+  await kvSet(`st:${uid}`, { a: 'rx_go', chat, msg, custom });
+  const plain = [EMOJI.map((e, i) => btn(e, `s:rxe:${i}`))];
+  const rows = icons => custom.reduce((r, id, i) => { if (i % 3 === 0) r.push([]); r[r.length - 1].push({ ...btn(`پرمیوم ${i + 1}`, `s:rxc:${i}`), ...(icons ? { icon_custom_emoji_id: id } : {}) }); return r; }, []);
+  const list = custom.length ? '\n\nپرمیوم‌های روی پست: ' + custom.map((id, i) => `${i + 1}) <tg-emoji emoji-id="${esc(id)}">⭐</tg-emoji>`).join('  ') : '';
+  const sent = await send(chatId, 'ری‌اکشن را انتخاب کن:' + list, kb(...plain, ...rows(true)));
+  // اگر ربات اجازهٔ ایموجی پرمیوم نداشت، همان فهرست بدون آیکون فرستاده می‌شود
+  if (!sent.ok && custom.length) await send(chatId, 'ری‌اکشن را انتخاب کن (پرمیوم‌ها به ترتیبِ روی پست‌اند):', kb(...plain, ...rows(false)));
+}
 
 export async function settingsView() {
   const gs = await flag('gift_scout', '1'), sup = await getS('support', ''), adm = await ADM();
@@ -35,11 +52,11 @@ export async function statsView() {
     kb([btn('🔄 تازه‌سازی', 's:stats')], [btn('🔙 پنل', 's:own')])];
 }
 export async function rxCard() {
-  return [panel('🥰 ری‌اکشن', ['لینک پست کانال عمومی را بفرست (مثل t.me/channel/12)؛ اکانت واردشده روی آن ری‌اکشن می‌زند.', (await loggedIn()) ? '✅ اکانت متصل است.' : '⚠️ اول در «اکانت» وارد شو.']),
+  return [panel('🥰 ری‌اکشن', ['لینک پست کانال عمومی را بفرست (مثل t.me/channel/12)؛ اکانت واردشده روی آن ری‌اکشن می‌زند. ری‌اکشن‌های پرمیومِ روی پست هم نمایش داده می‌شود (زدنشان اکانت پرمیوم می‌خواهد).', (await loggedIn()) ? '✅ اکانت متصل است.' : NO_ACC]),
     kb([btn('✏️ ارسال لینک', 's:rxl')], [btn('🔙 پنل', 's:own')])];
 }
 
-const ACTS = ['set', 'adm', 'admadd', 'admdel', 'sup', 'supset', 'supdel', 'gsc', 'stats', 'rx', 'rxl', 'rxe'];
+const ACTS = ['set', 'adm', 'admadd', 'admdel', 'sup', 'supset', 'supdel', 'gsc', 'stats', 'rx', 'rxl', 'rxe', 'rxc'];
 export async function setCallback(q) {
   const [, act, a1, a2] = String(q.data || '').split(':');
   if (!ACTS.includes(act) || String(q.data).split(':')[0] !== 's') return false;
@@ -56,11 +73,11 @@ export async function setCallback(q) {
   else if (act === 'stats') await show(statsView());
   else if (act === 'rx') await show(rxCard());
   else if (act === 'rxl') { await kvSet(`st:${uid}`, { a: 'rx_link' }); await send(q.message.chat.id, 'لینک پست را بفرست (t.me/channel/12):'); }
-  else if (act === 'rxe') {
-    const s = await kvGet(`st:${uid}`); const e = EMOJI[Number(a1)];
+  else if (act === 'rxe' || act === 'rxc') {
+    const s = await kvGet(`st:${uid}`); const e = act === 'rxe' ? EMOJI[Number(a1)] : s?.custom?.[Number(a1)];
     if (s?.a !== 'rx_go' || !e) return true; await kvDel(`st:${uid}`);
-    const out = await useAccount('react', { chat: s.chat, msg: s.msg, emoji: e }).catch(x => ({ ok: false, error: String(x?.message || x) }));
-    await send(q.message.chat.id, out.ok ? `✅ ${e} زده شد.` : `❌ ${esc(out.error || 'ناموفق')}`);
+    const out = await useAccount('react', { chat: s.chat, msg: s.msg, ...(act === 'rxe' ? { emoji: e } : { custom: e }) }).catch(x => ({ ok: false, error: String(x?.message || x) }));
+    await send(q.message.chat.id, out.ok ? (act === 'rxe' ? `✅ ${e} زده شد.` : '✅ ری‌اکشن پرمیوم زده شد.') : rxErr(out.error));
   }
   return true;
 }
@@ -78,6 +95,5 @@ export async function setMessage(m, state) {
   }
   const l = t.match(/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/(\d+)/);
   if (!l) { await send(m.chat.id, '❌ لینک پست درست نیست. نمونه: t.me/channel/12'); return true; }
-  await kvSet(`st:${uid}`, { a: 'rx_go', chat: l[1], msg: Number(l[2]) });
-  await send(m.chat.id, 'ری‌اکشن را انتخاب کن:', kb(EMOJI.map((e, i) => btn(e, `s:rxe:${i}`)))); return true;
+  await rxChoose(m.chat.id, uid, l[1], Number(l[2])); return true;
 }
