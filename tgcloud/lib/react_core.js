@@ -31,13 +31,18 @@ export async function pool() {
 
 /** reaction: { chat, msg, emoji|custom }؛ هر نشست فقط یک بار فراخوانی می‌شود. */
 export async function runReact(accs, count, reaction) {
-  let ok = 0;
-  let lastErr = '';
-  await Promise.all(accs.slice(0, count).map(a => timeout(
-    F.host().deliver(a.deploymentRef, { react: { ...reaction, slot: a.slot } }), 30000
-  ).then(r => { if (r?.ok === false) throw new Error(r.error || 'REACTION_FAILED'); ok++; })
-    .catch(e => { lastErr = String(e?.message || e).slice(0, 120); })));
-  const want = Math.min(count, accs.length);
+  let ok = 0, lastErr = '';
+  const selected = accs.slice(0, count);
+  for (let i = 0; i < selected.length; i++) {
+    const a = selected[i];
+    try {
+      const r = await timeout(F.host().deliver(a.deploymentRef, { react: { ...reaction, slot: a.slot } }), 30000);
+      if (r?.ok === false) throw new Error(r.error || 'REACTION_FAILED');
+      ok++;
+    } catch (e) { lastErr = String(e?.message || e).slice(0, 120); }
+    if (i + 1 < selected.length) await new Promise(resolve => setTimeout(resolve, 1200));
+  }
+  const want = selected.length;
   if (ok < want) await notice('warn', 'ری‌اکشن', `${ok} از ${want} ری‌اکشن زده شد${lastErr ? ': ' + lastErr : ''}`);
   return ok;
 }
