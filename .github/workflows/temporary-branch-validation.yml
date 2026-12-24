@@ -1,0 +1,22 @@
+name: Temporary branch validation
+on:
+  push:
+    branches:
+      - feature/js-multi-account-reactions
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: |
+          node --no-warnings --import ./tests/register.mjs tests/test_accs.mjs
+          node --no-warnings --import ./tests/register.mjs tests/test_shop.mjs
+          node --no-warnings --import ./tests/register.mjs tests/test_shop_auto.mjs
+          node --no-warnings --import ./tests/register.mjs tests/test_sb.mjs
+          node --no-warnings --import ./tests/register.mjs tests/test_tg_bundle.mjs
