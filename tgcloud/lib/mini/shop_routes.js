@@ -16,7 +16,7 @@ export const TIER_FA = { normal: 'معمولی', pro: 'پرو', promax: 'پرو 
 export const DAYS = [1, 3, 7, 15, 30, 90];
 export const GM_DAYS = [10, 30, 60, 120, 365];
 const clip = (x, n) => String(x ?? '').trim().slice(0, n);
-const human = (cur, units) => cur === 'ton' ? units / W.NANO : cur === 'usd' ? units / 1000000 : units;
+const human = (cur, units) => (cur === 'ton' ? units / W.NANO : units);
 const productView = p => {
   const delivery = p.delivery || 'manual', code = p.code || '', parts = code.split(':');
   const v = { id: p.id, bot_id: p.bot_id, title: p.title, descr: p.descr, prompt: p.prompt, active: p.active, ton: p.ton / W.NANO, stars: p.stars, delivery, code };
@@ -72,7 +72,7 @@ export async function marketGet(ctx) {
   if (sbOn && motherBiz.length) windows.push({ bot_id: '0m', kind: 'selfbot', model: 'biz', name: 'سلف هوشمند (بدون ورود اکانت)', username: mu, status: 'running', products: motherBiz.map(productView) });
   const stickerProducts = products.filter(p => Number(p.bot_id) === 0 && p.delivery === 'sticker_order');
   let stickerUsd = {}; try { stickerUsd = JSON.parse(await sbGet('sticker_usd_grid', '{}') || '{}') || {}; } catch { stickerUsd = {}; }
-  if (stickerProducts.length) windows.push({ bot_id: 'sticker', kind: 'sticker_order', model: 'sticker', name: 'کمپین استیکر گروه', descr: 'ظرفیت آزاد فعلی: ' + stickerCapacity.available + ' حساب', status: stickerCapacity.available > 0 ? 'running' : 'capacity_full', capacity: stickerCapacity.available, products: stickerProducts.map(p => ({ ...productView(p), usd: Number(stickerUsd[String(Number(String(p.code || '').split(':')[1]))] || 0) })) });
+  if (stickerProducts.length) windows.push({ bot_id: 'sticker', kind: 'sticker_order', model: 'sticker', name: 'کمپین استیکر گروه', descr: 'ظرفیت آزاد فعلی: ' + stickerCapacity.available + ' حساب', status: stickerCapacity.available > 0 ? 'running' : 'capacity_full', capacity: stickerCapacity.available, products: stickerProducts.map(p => ({ ...productView(p), usd: Math.round(Number(stickerUsd[String(Number(String(p.code || '').split(':')[1]))] || 0) * 1000000) })) });
   for (const b of await ownerBots()) {
     const mine = products.filter(p => p.bot_id === b.id);
     windows.push({ ...botView(b), products: mine.filter(p => p.delivery !== 'mselfbot').map(productView),
@@ -85,7 +85,7 @@ export async function marketGet(ctx) {
   for (const w of windows) { const cfgId = w.bot_id === 'sticker' ? -1 : (parseInt(w.bot_id, 10) || 0); const c = await winCfg(cfgId); if (c.hide) continue; if (c.title) w.name = c.title; if (c.descr) w.descr = c.descr; shown.push(w); }
   const orders = await all('SELECT shop_orders.*,shop_products.delivery AS delivery FROM shop_orders LEFT JOIN shop_products ON shop_products.id=shop_orders.product_id WHERE shop_orders.user_id=:u ORDER BY shop_orders.id DESC LIMIT 30', { u: uid });
   const bal = await W.balances(uid);
-  return { windows: shown, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars, usd: bal.usd / 1000000 }, tiers: { order: TIERS, fa: TIER_FA }, days: DAYS, sticker_capacity: stickerCapacity };
+  return { windows: shown, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars, usd: bal.usd }, tiers: { order: TIERS, fa: TIER_FA }, days: DAYS, sticker_capacity: stickerCapacity };
 }
 
 const daysFromStickerCode = code => Number(String(code || '').split(':')[1]) || 1;
