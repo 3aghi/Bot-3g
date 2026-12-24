@@ -10,7 +10,7 @@ export const hasCreds = async () => { const r = await accountRow(); return !!(r 
 const RESET = "UPDATE account SET session='',phone='',ready=0 WHERE id=1";
 const creds = r => ({ apiId: r.api_id, apiHash: r.api_hash, session: r.session ? JSON.parse(r.session) : '' });
 const save = (r, session) => run('UPDATE account SET session=:s WHERE id=1', { s: session ? JSON.stringify(session) : '' });
-const DEAD = /AUTH_KEY_UNREGISTERED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
+const DEAD = /NOT_LOGGED_IN|NO_SESSION|AUTH_KEY_UNREGISTERED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
 
 /** اجرای یک عملیات با اکانت واردشده. اگر نشست باطل شده باشد، خروج ثبت و به مالک خبر داده می‌شود. */
 export async function useAccount(op, args = {}) {
