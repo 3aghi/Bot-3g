@@ -98,7 +98,7 @@ async function resolveStickerGroup(tg, target, join = true) {
     if (chat._ === 'channel' && chat.accessHash !== undefined && chat.megagroup) return { peer: { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '' };
     throw new Error('UNSUPPORTED_GROUP_TYPE');
   }
-  m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/?(?:\?.*)?$/i.exec(s);
+  m = /^(?:@([A-Za-z][A-Za-z0-9_]{3,31})|(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/?(?:\?.*)?)$/i.exec(s);
   if (m) {
     const username = m[1] || m[2];
     const ch = await resolveChannel(tg, username);
