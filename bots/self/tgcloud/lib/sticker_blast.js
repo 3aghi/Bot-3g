@@ -205,7 +205,7 @@ export async function stickerOrderJobs() {
 async function approveStickerOrderLocked(input = {}) {
   if (!isFactory()) throw new Error('FACTORY_SELF_BUILDER_REQUIRED');
   const orderId = Number(input.order_id), uid = Number(input.uid), days = Number(input.days);
-  const quantity = Number(input.quantity || 1);
+  const quantity = input.quantity === undefined || input.quantity === null || input.quantity === '' ? 1 : Number(input.quantity);
   const groupLink = String(input.group || '').trim(), packLink = String(input.pack || '').trim();
   if (!Number.isSafeInteger(orderId) || orderId <= 0 || !Number.isSafeInteger(uid) || uid <= 0 ||
       ![1, 7, 15, 30].includes(days) || !Number.isSafeInteger(quantity) || quantity < 1 ||
