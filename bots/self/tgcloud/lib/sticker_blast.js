@@ -181,11 +181,15 @@ async function stickerCapacityLocked() {
   const pool = await poolReadyInfo();
   const rows = await expireStickerOrders(await readStickerOrders());
   await saveStickerOrders(rows);
-  const reserved = new Set();
-  for (const job of rows.filter(orderActive)) for (const item of orderSlots(job)) if (slotActive(item)) reserved.add(String(item.slot));
+  const reserved = new Set(), active_order_counts = [];
+  for (const job of rows.filter(orderActive)) {
+    const activeCount = orderSlots(job).filter(slotActive).length;
+    active_order_counts.push({ order_id: Number(job.order_id), active: activeCount });
+    for (const item of orderSlots(job)) if (slotActive(item)) reserved.add(String(item.slot));
+  }
   return {
     total: pool.count, active: reserved.size, available: Math.max(0, pool.count - reserved.size),
-    ready: pool.slots || [],
+    ready: pool.slots || [], active_order_counts,
     expired_order_ids: rows.filter(x => x.status === 'expired').map(x => Number(x.order_id)),
     failed_order_ids: rows.filter(x => x.status === 'failed').map(x => Number(x.order_id))
   };
