@@ -115,7 +115,7 @@ export async function marketBuy(ctx, _q, b) {
     unitPrice = Math.round(Number(usdGrid[String(daysFromStickerCode(p.code))] || 0) * 1000000);
   }
   if (!(unitPrice > 0)) err('این محصول با این ارز فروخته نمی‌شود یا قیمت آن ثبت نشده است.');
-  const quantity = stickerOrder ? Number(b.quantity || 1) : 1;
+  const quantity = stickerOrder ? (b.quantity === undefined || b.quantity === null || b.quantity === '' ? 1 : Number(b.quantity)) : 1;
   if (stickerOrder && (!Number.isSafeInteger(quantity) || quantity < 1)) err('تعداد باید یک عدد صحیح مثبت باشد.');
   const price = unitPrice * quantity;
   if (!Number.isSafeInteger(price) || price <= 0 || price > 1e15) err('مبلغ کل سفارش از محدودهٔ مجاز خارج است.');
