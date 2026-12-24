@@ -119,7 +119,8 @@ async function adminState() {
   const mine0 = products.filter(p => p.bot_id === 0 && p.delivery === 'mselfbot'), grid0 = {};
   for (const p of mine0) { const c = String(p.code || '').split(':'); if (c.length === 3) grid0[c[1] + ':' + c[2]] = { ton: p.ton / W.NANO, stars: p.stars }; }
   const mother = { bot_id: 0, kind: 'selfbot', name: 'سلف هوشمند (ربات مادر)', username: '', status: 'running', products: [], grid: grid0, mgrid: grid0, snow: {}, vip_allowed: true, mother: true };
-  const bots = [...(await ownerBots()).map(b => {
+  const owned = await ownerBots();
+  const bots = [...owned.map(b => {
     const mine = products.filter(p => p.bot_id === b.id), grid = {}, mgrid = {}, gm = {};
     for (const p of mine) {
       const c = String(p.code || '').split(':');
@@ -129,11 +130,29 @@ async function adminState() {
     }
     return { ...botView(b), products: mine.filter(p => p.delivery !== 'selfbot' && !String(p.code || '').startsWith('gm:')).map(productView), ...(b.kind === 'selfbot' ? { grid, mgrid, snow: {}, vip_allowed: true } : {}), ...(b.kind === 'groupmgr' ? { gm: gm } : {}) };
   }), mother];
+  const host = F.host();
+  const uploaders = await Promise.all(owned.filter(b => b.kind === 'uploader').map(async b => {
+    let wide_on = false;
+    try { if (host && b.deploymentRef) wide_on = !!(await host.deliver(b.deploymentRef, { adminWideState: 1 })).wide_on; } catch { /* ربات خاموش یا میزبان در دسترس نیست */ }
+    return { bot_id: b.id, name: b.displayName || 'آپلودر', username: b.botUsername || '', status: b.status, wide_on };
+  }));
   const orders = await all("SELECT * FROM shop_orders WHERE status='paid' ORDER BY id LIMIT 50");
   for (const b of bots) b.win = await winCfg(b.bot_id);
-  return { sb_on: (await sbGet('sb_on', '1')) === '1', bots, orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS };
+  return { sb_on: (await sbGet('sb_on', '1')) === '1', bots, uploaders, orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS };
 }
 export async function adminMarketGet(ctx) { const { uid } = await guard(ctx); ownerOnly(uid); return adminState(); }
+
+export async function adminUploaderWide(ctx, _q, b) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const bot = await get("SELECT id,deploymentRef,status FROM child_bots WHERE id=:id AND ownerTelegramId=:o AND kind='uploader'", { id: Number(b.bot_id) || 0, o: String(OWNER) });
+  if (!bot) err('آپلودر متعلق به مالک پیدا نشد.');
+  if (!bot.deploymentRef || !F.host()) err('میزبان آپلودر در دسترس نیست.');
+  if (bot.status !== 'running') err('اول آپلودر را روشن کن.');
+  try { await F.host().deliver(bot.deploymentRef, { adminWideSet: b.on === true }); }
+  catch (e) { err('تنظیم آپلودر ذخیره نشد: ' + String(e?.message || e).slice(0, 100)); }
+  await audit(uid, 'market_uploader_wide', bot.id, b.on ? 'on' : 'off');
+  return { state: await adminState() };
+}
 
 export async function adminProduct(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
