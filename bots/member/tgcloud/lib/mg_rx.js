@@ -2,7 +2,7 @@
 import * as C from './mg_core.js';
 // import نام‌دار (نه destructure) تا حلقهٔ import در بستهٔ Serverless مشکلی نسازد
 import { send, answer, esc, money, B, K, P, spend, addBal, getS, kvGet, kvSet, kvDel, F, S, all, run, now } from './mg_core.js';
-const LINK = /^(?:https?:\\/\\/)?(?:t\\.me|telegram\\.me)\\/(?:c\\/(\\d+)|([A-Za-z][A-Za-z0-9_]{3,31}))\\/(\\d+)(?:\\?.*)?$/;
+const LINK = /^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:c\/(\d+)|([A-Za-z][A-Za-z0-9_]{3,31}))\/(\d+)(?:\?.*)?$/;
 const EMOJI = ['👍', '❤️', '🔥', '🎉', '👏', '😍', '😁', '🤩'];
 const ICON = { running: '⏳', done: '✅', partial: '⚠️', failed: '❌' };
 const st = uid => kvGet(`rx:${uid}`), stSet = (uid, v) => kvSet(`rx:${uid}`, v, 1800), stDel = uid => kvDel(`rx:${uid}`);
@@ -41,7 +41,8 @@ async function rxMenu(c, t) {
 export async function rxText(c, m) {
   const s = await st(c.uid); if (!s) return false; const text = (m.text || '').trim();
   if (s.s === 'link') {
-    const l = text.match(LINK); if (!l) { await send(c.chat, '❌ لینک پست درست نیست. نمونه: t.me/channel/12 یا t.me/c/123456/12', back); return true; }\n    const chat = l[1] ? '-100' + l[1] : l[2], msg = Number(l[3]);
+    const l = text.match(LINK); if (!l) { await send(c.chat, '❌ لینک پست درست نیست. نمونه: t.me/channel/12 یا t.me/c/123456/12', back); return true; }
+    const chat = l[1] ? '-100' + l[1] : l[2], msg = Number(l[3]);
     if (s.t === 'premium') {
       let probe; try { probe = await rx().probe(chat, msg); } catch (e) { await send(c.chat, `❌ نتوانستم ری‌اکشن‌های پست را بخوانم: ${esc(e?.message || e)}`, back); return true; }
       const custom = (probe?.custom || []).filter(x => x.id);
