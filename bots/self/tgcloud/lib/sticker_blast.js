@@ -102,30 +102,40 @@ export async function stickerMessage(m) {
   return false;
 }
 
+let tickBusy = false;
 export async function stickerTick() {
   if (!isFactory()) return false;
-  const job = await readJob();
-  if (!job?.enabled || !job.pack || !job.group) return false;
-  if (Number(job.next_at || 0) > now()) return true; // زمان‌بندی باید با tick دقیقه‌ای زنده بماند
-  const pool = await poolReadyInfo(), slots = pool.slots || [];
-  if (!slots.length) {
-    job.next_at = now() + 180; job.last_error = 'NO_READY_ACCOUNTS'; await saveJob(job); return true;
-  }
-  const choices = slots.filter(x => String(x) !== String(job.last_slot));
-  const slot = (choices.length ? choices : slots)[Math.floor(Math.random() * (choices.length || slots.length))];
+  if (tickBusy) return true;
+  tickBusy = true;
   try {
-    await sendStickerFromSlot(slot, job.pack, job.group);
-    job.last_slot = String(slot); job.sent = Number(job.sent || 0) + 1;
-    job.last_error = ''; job.next_at = now() + delay();
-  } catch (e) {
-    job.last_error = String(e?.message || e).slice(0, 120);
-    job.last_slot = String(slot);
-    job.next_at = now() + 180;
-    if (now() - Number(job.last_notice || 0) > 900) {
-      job.last_notice = now();
-      try { await send(ownerId(), `⚠️ ارسال استیکر زمان‌بندی‌شده ناموفق بود.\n${esc(job.last_error)}\nزمان‌بندی پس از ۳ دقیقه دوباره امتحان می‌کند.`); } catch { /* ربات را استارت نکرده */ }
+    const job = await readJob();
+    if (!job?.enabled || !job.pack || !job.group) return false;
+    if (Number(job.next_at || 0) > now()) return true;
+    const pool = await poolReadyInfo(), slots = pool.slots || [];
+    if (!slots.length) {
+      job.next_at = now() + 180; job.last_error = 'NO_READY_ACCOUNTS'; await saveJob(job); return true;
     }
+    const choices = slots.filter(x => String(x) !== String(job.last_slot));
+    const slot = (choices.length ? choices : slots)[Math.floor(Math.random() * (choices.length || slots.length))];
+    // ابتدا نوبت را رزرو می‌کنیم تا اجرای هم‌زمان یا توقف ناگهانی، ارسال تکراری فوری نسازد.
+    job.next_at = now() + 90;
+    await saveJob(job);
+    try {
+      await sendStickerFromSlot(slot, job.pack, job.group);
+      job.last_slot = String(slot); job.sent = Number(job.sent || 0) + 1;
+      job.last_error = ''; job.next_at = now() + delay();
+    } catch (e) {
+      job.last_error = String(e?.message || e).slice(0, 120);
+      job.last_slot = String(slot);
+      job.next_at = now() + 180;
+      if (now() - Number(job.last_notice || 0) > 900) {
+        job.last_notice = now();
+        try { await send(ownerId(), `⚠️ ارسال استیکر زمان‌بندی‌شده ناموفق بود.\\n${esc(job.last_error)}\\nزمان‌بندی پس از ۳ دقیقه دوباره امتحان می‌کند.`); } catch { /* ربات را استارت نکرده */ }
+      }
+    }
+    await saveJob(job);
+    return true;
+  } finally {
+    tickBusy = false;
   }
-  await saveJob(job);
-  return true;
 }
