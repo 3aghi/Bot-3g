@@ -14,7 +14,7 @@ import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
 import { accsMessage, ensureSubs, poolReadyInfo, probePoolAccounts, reactPoolAccounts } from './accs.js';
-import { stickerMessage, stickerTick, stickerCapacity, approveStickerOrder, stickerOrderJobs } from './sticker_blast.js';
+import { stickerMessage, stickerTick, stickerCapacity, approveStickerOrder, cancelStickerOrder, stickerOrderJobs } from './sticker_blast.js';
 import { pyHome, pyCallback, initPy } from './py_panel.js';
 import { userHome, userCallback, bizPlans, BIZ_MIN } from './user_ui.js';
 import { REL_TEXTS } from './rel_texts.js';
@@ -606,6 +606,7 @@ export async function deliver(p) {
   if (p.acct) { const out = await useAccount(String(p.acct.op), p.acct.args || {}); return out.ok ? { ok: true, r: out.r } : { ok: false, error: out.error }; }
   if (p.stickerCapacity) return stickerCapacity();
   if (p.stickerApprove) return approveStickerOrder(p.stickerApprove);
+  if (p.stickerCancel) return cancelStickerOrder(p.stickerCancel);
   if (p.stickerOrders) return { orders: await stickerOrderJobs() };
   if (p.pool) {
     const pool = await poolReadyInfo();
