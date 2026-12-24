@@ -95,23 +95,26 @@ async function resolveStickerGroup(tg, target, join = true) {
     }
     if (!chat) throw new Error('INVITE_CHAT_NOT_FOUND');
     if (chat._ === 'chat') return { peer: { _: 'inputPeerChat', chatId: chat.id }, title: chat.title || '' };
-    if (chat._ === 'channel' && chat.accessHash !== undefined) return { peer: { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '' };
+    if (chat._ === 'channel' && chat.accessHash !== undefined && chat.megagroup) return { peer: { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '' };
     throw new Error('UNSUPPORTED_GROUP_TYPE');
   }
   m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/?(?:\?.*)?$/i.exec(s);
   if (m) {
-    const ch = await resolveChannel(tg, m[1]);
+    const username = m[1] || m[2];
+    const ch = await resolveChannel(tg, username);
+    if (!ch.megagroup) throw new Error('TARGET_IS_CHANNEL_NOT_GROUP');
     if (join) {
       try { await tg.call({ _: 'channels.joinChannel', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash } }); }
       catch (e) { if (!/USER_ALREADY_PARTICIPANT|ALREADY_PARTICIPANT/i.test(String(e?.text || e?.message || e))) throw e; }
     }
-    return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, title: ch.title || m[1] };
+    return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, title: ch.title || username };
   }
   if (/^-100\d+$/.test(s) || /^-\d+$/.test(s)) {
     const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 200, hash: 0 });
     const wanted = s;
     const chat = (d.chats || []).find(x => x._ === 'chat' && `-${x.id}` === wanted || x._ === 'channel' && `-100${x.id}` === wanted && x.accessHash !== undefined);
     if (!chat) throw new Error('GROUP_NOT_IN_ACCOUNT_DIALOGS');
+    if (chat._ === 'channel' && !chat.megagroup) throw new Error('TARGET_IS_CHANNEL_NOT_GROUP');
     if (chat._ === 'channel' && join) {
       try { await tg.call({ _: 'channels.joinChannel', channel: { _: 'inputChannel', channelId: chat.id, accessHash: chat.accessHash } }); }
       catch (e) { if (!/USER_ALREADY_PARTICIPANT|ALREADY_PARTICIPANT/i.test(String(e?.text || e?.message || e))) throw e; }
