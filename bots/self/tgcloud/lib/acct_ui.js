@@ -4,6 +4,7 @@ import { meId } from './acct.js';
 import { useAccount } from './account.js';
 import { ownerId, btn, kb, panel, send, edit, answer, kvSet, kvGet, kvDel, getS, putS, esc, get, run } from './kit.js';
 import { dialogs, resolveInput } from './tabchi.js';
+import { reactAllAccounts } from './accs.js';
 
 /** خطای عملیات اکانت ← متن فارسی قابل‌فهم */
 export function humanErr(e) {
@@ -174,6 +175,12 @@ export async function acctCallback(q, deps) {
       if (!r.ok) { await send(q.message.chat.id, `تشخیص ناموفق: ${esc(humanErr(r.error))}`); return true; }
       await kvSet(SCAN_KEY, r.r, 3600); const [t,k] = await scanResult(); await edit(q,t,k); return true;
     }
+    if (act === 'rxall') {
+      await kvSet(`st:${q.from.id}`, { a: 'ac_rxlink' }, 300);
+      await answer(q);
+      await send(q.message.chat.id, '💟 لینک پست کانال یا گروه را بفرست.\nبعد از آن یک ایموجی معمولی انتخاب می‌کنی و همان واکنش از همهٔ اکانت‌های متصل ارسال می‌شود.\n«لغو» = انصراف.');
+      return true;
+    }
     if (act === 'anres') { await answer(q); const [t,k] = await analysisResult(0); await edit(q,t,k); return true; }
     if (act === 'bcx') { await kvDel('bcw'); await answer(q, 'لغو شد.'); const [t, k] = await analysisResult(0); await edit(q, t, k); return true; }
     if (act === 'bcast') { const ids = await analysisTargets(); return startBroadcast(q, arg === 'fwd' ? 'fwd' : 'send', ids, false, deps.tierOf); }
@@ -233,8 +240,32 @@ export async function acctCallback(q, deps) {
   return true;
 }
 export async function acctMessage(m, state) {
-  if (!state?.a || !['pvchan', 'pvtext', 'ac_bcast', 'ac_anref'].includes(state.a) || m.from.id !== ownerId()) return false;
+  if (!state?.a || !['pvchan', 'pvtext', 'ac_bcast', 'ac_anref', 'ac_rxlink', 'ac_rxemoji'].includes(state.a) || m.from.id !== ownerId()) return false;
   const text = String(m.text || '').trim();
+  if (state.a === 'ac_rxlink') {
+    if (/^(لغو|cancel)$/i.test(text)) { await kvDel(`st:${m.from.id}`); await send(m.chat.id, 'عملیات ری‌اکشن لغو شد.'); return true; }
+    if (!/(?:t\.me|telegram\.me)\/(?:c\/\d+\/\d+|[A-Za-z][A-Za-z0-9_]{3,}\/\d+)/i.test(text)) {
+      await send(m.chat.id, 'لینک معتبر یک پست تلگرام بفرست؛ مثل https://t.me/channel/123 یا https://t.me/c/123456/789.');
+      return true;
+    }
+    await kvSet(`st:${m.from.id}`, { a: 'ac_rxemoji', link: text }, 300);
+    await send(m.chat.id, 'حالا فقط یک ایموجی معمولی بفرست؛ مثل 👍 یا 🌺. برای لغو بنویس «لغو».');
+    return true;
+  }
+  if (state.a === 'ac_rxemoji') {
+    if (/^(لغو|cancel)$/i.test(text)) { await kvDel(`st:${m.from.id}`); await send(m.chat.id, 'عملیات ری‌اکشن لغو شد.'); return true; }
+    await kvDel(`st:${m.from.id}`);
+    await send(m.chat.id, '⏳ در حال ارسال واکنش از اکانت‌های متصل…');
+    const r = await reactAllAccounts(state.link, text);
+    const lines = [`اکانت‌های بررسی‌شده: ${r.total}`, `✅ موفق: ${r.ok.length}`];
+    for (const a of r.ok) lines.push(`• ${esc(a.label)}`);
+    lines.push(`❌ ناموفق: ${r.failed.length}`);
+    for (const a of r.failed) lines.push(`• ${esc(a.label)} — ${esc(a.error)}`);
+    if (!r.total) lines.push('هیچ اکانت متصل و آماده‌ای پیدا نشد.');
+    lines.push('', 'نکته: این بخش فقط ایموجی‌های معمولی را می‌فرستد. واکنش سفارشیِ محدود به Premium یا واکنش پولی Stars را دور نمی‌زند.');
+    await send(m.chat.id, lines.join('\n'));
+    return true;
+  }
   if (state.a === 'ac_anref') {
     if (/^(لغو|cancel)$/i.test(text)) { await kvDel(`st:${m.from.id}`); const [t, k] = await analysisHome(); await send(m.chat.id, t, k); return true; }
     const c = await resolveInput(m); if (c.err) { await send(m.chat.id, '⚠️ ' + c.err); return true; }
