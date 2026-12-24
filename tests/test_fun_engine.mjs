@@ -78,7 +78,7 @@ await reject(()=>F.funCashout(USER,cashAt),/fun save failure/);
 st=await F.funState(USER,cashAt);assert.equal(st.coins,900);assert.equal(st.my.cash,null);
 await run('DROP TRIGGER fail_fun_save');
 const paid=await F.funCashout(USER,cashAt);assert.ok(paid.mult>=1.49&&paid.mult<=1.5);
-assert.equal(paid.state.coins,900+Math.floor(100*paid.mult));
+assert.equal(paid.state.coins,900+Math.floor(100*paid.mult*100)/100);
 assert.equal(paid.state.bets.find(x=>x.me).status,'won');
 await reject(()=>F.funCashout(USER,cashAt),/شرط فعالی/);
 
