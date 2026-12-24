@@ -11,7 +11,7 @@ const ins = (kind, un, ref) => run('INSERT INTO child_bots(ownerTelegramId,kind,
 await ins('selfbot', 'self_t_bot', '800000001'); await ins('anonbot', 'anon_t_bot', '800000002'); await ins('groupmgr', 'gm_t_bot', '800000003');
 const self = await get("SELECT id FROM child_bots WHERE kind='selfbot'"), anon = await get("SELECT id FROM child_bots WHERE kind='anonbot'"), gm = await get("SELECT id FROM child_bots WHERE kind='groupmgr'");
 const delivered = []; let fail = null; let poolState = {}, reactFail = false; const reacted = [];
-globalThis.__saghiHost = () => ({ apiBase: 'https://api.telegram.org', lock: (k, f) => f(), deliver: async (id, payload) => { if (payload.pool) return poolState; if (payload.probe) return { plain: [{ e: '👍', count: 3 }], custom: [{ id: '5368324170671202286', count: 2 }] }; if (payload.react) { if (reactFail) throw new Error('x'); reacted.push(payload.react); return { ok: true }; } if (fail) throw new Error(fail); delivered.push([id, payload]); return {}; } });
+globalThis.__saghiHost = () => ({ apiBase: 'https://api.telegram.org', lock: (k, f) => f(), deliver: async (id, payload) => { if (payload.pool) return poolState; if (payload.probe) return { plain: [{ e: '👍', count: 3 }, { e: '🔥', count: 1 }], custom: [{ id: '5368324170671202286', count: 2 }] }; if (payload.react) { if (reactFail) throw new Error('x'); reacted.push(payload.react); return { ok: true }; } if (fail) throw new Error(fail); delivered.push([id, payload]); return {}; } });
 await W.deposit(BUYER, 'stars', 500, 'seed-s'); await W.deposit(BUYER, 'ton', 5 * W.NANO, 'seed-t');
 // مالک جدول سلف را می‌گذارد
 const grid = {}; grid['pro:30'] = { ton: '1.5', stars: '300' }; grid['normal:7'] = { stars: '50' };
