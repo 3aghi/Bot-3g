@@ -9,7 +9,7 @@ export const MAX_ACCS = Infinity; // مالک: بدون سقف
 const TIERS = ['normal', 'pro', 'promax', 'vip'];
 const NAME = { normal: '🥉 Normal', pro: '🥈 Pro', promax: '🥇 Pro Max', vip: '👑 VIP' };
 const DAY = 86400, TTL = 900;
-const DEAD = /AUTH_KEY_UNREGISTERED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
+const DEAD = /NOT_LOGGED_IN|NO_SESSION|AUTH_KEY_UNREGISTERED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
 export const isFactory = () => !!globalThis.__saghiFactory?.();
 const isOwner = uid => uid === ownerId();
 
@@ -71,10 +71,18 @@ export async function ensureSubs() {
 async function viaSub(a, op, args = {}) {
   const api = globalThis.__saghiSubApi?.();
   if (api && await kvGet(`subon:${a.aid}`)) {
-    try { const r = await api.deliver(a.aid, { acct: { op, args } }); return r.ok ? { ok: true, r: r.r } : { ok: false, error: String(r.error || 'ERR') }; }
-    catch { /* موتور در دسترس نیست ← نشست ذخیره‌شده */ }
+    try {
+      const r = await api.deliver(a.aid, { acct: { op, args } });
+      if (r?.ok) return { ok: true, r: r.r };
+      const error = String(r?.error || 'ERR');
+      // موتور فرعی ممکن است روشن باشد ولی نشست داخل آن هنوز وارد نشده باشد؛ از نشست ذخیره‌شده استفاده کن.
+      if (!/NOT_LOGGED_IN|NO_SESSION|AUTH_KEY_UNREGISTERED|SESSION_REVOKED|SESSION_EXPIRED/i.test(error)) return { ok: false, error };
+      await kvDel(`subon:${a.aid}`);
+    } catch { await kvDel(`subon:${a.aid}`); }
   }
-  return useAcc(a, op, args);
+  const fallback = await useAcc(a, op, args);
+  if (fallback.ok && api) { try { await startSub(a); } catch { /* عملیات از نشست ذخیره‌شده انجام شد */ } }
+  return fallback;
 }
 // فراخوان عملیات روی یک اکانت ذخیره‌شده
 async function useAcc(a, op, args = {}) {
