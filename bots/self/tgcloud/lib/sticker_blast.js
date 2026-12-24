@@ -150,7 +150,7 @@ async function withStickerOrderLock(fn) { const wait = stickerOrderQueue; let re
 const readStickerOrders = async () => { try { const x = JSON.parse(await getS(ORDER_KEY, '[]') || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
 const saveStickerOrders = async rows => { const active = rows.filter(orderActive), history = rows.filter(x => !orderActive(x)).slice(-500); return putS(ORDER_KEY, JSON.stringify([...history, ...active])); };
 const orderActive = x => x && Number(x.expires_at || 0) > now() && x.status === 'active';
-const orderSlots = job => Array.isArray(job?.slots) ? job.slots : (job?.slot !== undefined ? [{ slot: String(job.slot), next_at: Number(job.next_at || now()), sent: Number(job.sent || 0), status: job.disabled ? 'failed' : 'active', last_error: job.last_error || '' }] : []);
+const orderSlots = job => { if (Array.isArray(job?.slots)) return job.slots; const slots = job?.slot !== undefined ? [{ slot: String(job.slot), next_at: Number(job.next_at || now()), sent: Number(job.sent || 0), status: job.disabled ? 'failed' : 'active', last_error: job.last_error || '' }] : []; if (job) job.slots = slots; return slots; };
 const slotActive = x => x && x.status !== 'failed' && x.status !== 'left';
 
 export async function reservedStickerSlots() {
