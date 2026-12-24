@@ -17,7 +17,7 @@ import { tick as memberTick } from '../../bots/member/tgcloud/lib/mg_main.js';
 import * as uploaderSchema from '../../bots/uploader/tgcloud/schema.js';
 import uploaderMessage from '../../bots/uploader/tgcloud/handlers/message.js';
 import uploaderEdited from '../../bots/uploader/tgcloud/handlers/edited_message.js';
-import { tick as uploaderTick } from '../../bots/uploader/tgcloud/lib/up.js';
+import { tick as uploaderTick, deliver as uploaderDeliver } from '../../bots/uploader/tgcloud/lib/up.js';
 import uploaderCallback from '../../bots/uploader/tgcloud/handlers/callback_query.js';
 import * as anonSchema from '../../bots/anon/tgcloud/schema.js';
 import anonMessage from '../../bots/anon/tgcloud/handlers/message.js';
@@ -92,7 +92,7 @@ export const MOTHER = { schema: motherSchema, handlers: { message: mMessage, cal
 const start = { command: 'start', description: 'شروع / منوی اصلی' };
 export const KINDS = {
   member: { schema: memberSchema, commands: [start, { command: 'menu', description: 'منو' }], handlers: { message: memberMessage, callback_query: memberCallback, chat_member: memberChatMember, my_chat_member: memberMyChatMember }, tick: memberTick },
-  uploader: { schema: uploaderSchema, commands: [start], handlers: { message: uploaderMessage, callback_query: uploaderCallback, edited_message: uploaderEdited }, tick: uploaderTick },
+  uploader: { schema: uploaderSchema, commands: [start], handlers: { message: uploaderMessage, callback_query: uploaderCallback, edited_message: uploaderEdited }, tick: uploaderTick, deliver: uploaderDeliver },
   anon: { schema: anonSchema, commands: [start], handlers: { message: anonMessage, callback_query: anonCallback, inline_query: anonInline, chosen_inline_result: anonChosen, pre_checkout_query: anonPre }, deliver: anonDeliver, tick: anonTick },
   groupmgr: { schema: groupSchema, commands: [start], handlers: { message: groupMessage, callback_query: groupCallback }, deliver: groupDeliver },
   contest: { schema: contestSchema, commands: [start], handlers: { message: contestMessage, callback_query: contestCallback, my_chat_member: contestMember } },

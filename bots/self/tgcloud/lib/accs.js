@@ -3,12 +3,13 @@
 import { account } from 'sdk';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, tg, kvGet, kvSet, kvDel, toEn, putS } from './kit.js';
 import { price, bal, debit, COIN, PRICE_DAYS } from './gram.js';
+import { accountRow, useAccount } from './account.js';
 
 export const MAX_ACCS = Infinity; // مالک: بدون سقف
 const TIERS = ['normal', 'pro', 'promax', 'vip'];
 const NAME = { normal: '🥉 Normal', pro: '🥈 Pro', promax: '🥇 Pro Max', vip: '👑 VIP' };
 const DAY = 86400, TTL = 900;
-const DEAD = /AUTH_KEY_UNREGISTERED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
+const DEAD = /NOT_LOGGED_IN|NO_SESSION|AUTH_KEY_UNREGISTERED|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
 export const isFactory = () => !!globalThis.__saghiFactory?.();
 const isOwner = uid => uid === ownerId();
 
@@ -70,10 +71,18 @@ export async function ensureSubs() {
 async function viaSub(a, op, args = {}) {
   const api = globalThis.__saghiSubApi?.();
   if (api && await kvGet(`subon:${a.aid}`)) {
-    try { const r = await api.deliver(a.aid, { acct: { op, args } }); return r.ok ? { ok: true, r: r.r } : { ok: false, error: String(r.error || 'ERR') }; }
-    catch { /* موتور در دسترس نیست ← نشست ذخیره‌شده */ }
+    try {
+      const r = await api.deliver(a.aid, { acct: { op, args } });
+      if (r?.ok) return { ok: true, r: r.r };
+      const error = String(r?.error || 'ERR');
+      // موتور فرعی ممکن است روشن باشد ولی نشست داخل آن هنوز وارد نشده باشد؛ از نشست ذخیره‌شده استفاده کن.
+      if (!/NOT_LOGGED_IN|NO_SESSION|AUTH_KEY_UNREGISTERED|SESSION_REVOKED|SESSION_EXPIRED/i.test(error)) return { ok: false, error };
+      await kvDel(`subon:${a.aid}`);
+    } catch { await kvDel(`subon:${a.aid}`); }
   }
-  return useAcc(a, op, args);
+  const fallback = await useAcc(a, op, args);
+  if (fallback.ok && api) { try { await startSub(a); } catch { /* عملیات از نشست ذخیره‌شده انجام شد */ } }
+  return fallback;
 }
 // فراخوان عملیات روی یک اکانت ذخیره‌شده
 async function useAcc(a, op, args = {}) {
@@ -218,4 +227,162 @@ async function finish(uid, st) {
   if (row) { const na = await get('SELECT * FROM accs WHERE aid=:i', { i: row.aid }); if (na) await startSub(na); }
   await kvDel(`ad:${uid}`);
   await send(uid, `✅ اکانت ${esc(st.phone)} وصل و سلف ${NAME[st.tier]} (${dayTxt(st.days)}) فعال شد${owner ? ' (رایگان، مالک)' : ` — ${cost} ${COIN} کسر شد`}.${row ? `\nشناسه: ${row.aid}` : ''}`, kb([btn('🏠 منو', owner ? 's:own' : 's:home')]));
+}
+const reactionDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Apply a standard emoji or a custom emoji already present on the post from connected accounts.
+ * Each account resolves the post link with its own session/access hash.
+ * Paid Star reactions are not supported here.
+ */
+export async function reactAllAccounts(link, reactionInput) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
+  const target = String(link || '').trim();
+  const custom = String(reactionInput?.custom || '').trim();
+  const reaction = String(reactionInput?.emoji ?? reactionInput ?? '').trim();
+  if (!target || (!custom && (!reaction || reaction.length > 16 || /\s/.test(reaction)))) {
+    return { total: 0, ok: [], failed: [{ account: '—', error: 'لینک و یک ایموجی معتبر لازم است.' }] };
+  }
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
+  const ok = [], failed = [];
+  const primary = await accountRow();
+  if (primary?.ready) {
+    const r = await useAccount('reactLink', { link: target, ...(custom ? { custom } : { emoji: reaction }) });
+    if (r.ok) ok.push({ aid: 'main', label: String(primary.phone || 'اکانت اصلی') });
+    else failed.push({ aid: 'main', label: String(primary.phone || 'اکانت اصلی'), error: String(r.error || 'خطای نامشخص').slice(0, 100) });
+    await reactionDelay(1200);
+  }
+  for (const a of rows) {
+    const label = String(a.phone || a.aid);
+    const r = await viaSub(a, 'reactLink', { link: target, ...(custom ? { custom } : { emoji: reaction }) });
+    if (r.ok) ok.push({ aid: a.aid, label });
+    else failed.push({ aid: a.aid, label, error: String(r.error || 'خطای نامشخص').slice(0, 100) });
+    await reactionDelay(1200);
+  }
+  return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
+}
+
+/** خواندن اطلاعات پک با اولین نشست سالم. */
+export async function stickerPackInfo(pack) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
+  const primary = await accountRow();
+  if (primary?.ready) {
+    const r = await useAccount('stickerPackInfo', { pack });
+    if (r.ok) return r.r;
+  }
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
+  for (const a of rows) {
+    const r = await viaSub(a, 'stickerPackInfo', { pack });
+    if (r.ok) return r.r;
+  }
+  throw new Error('NO_ACCOUNT_CAN_READ_STICKER_PACK');
+}
+
+/** همهٔ نشست‌های متصل را به گروه اضافه می‌کند؛ خطای هر حساب جداگانه ثبت می‌شود. */
+export async function joinStickerGroupAll(group) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
+  const primary = await accountRow(), rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
+  const ok = [], failed = [];
+  if (primary?.ready) {
+    const r = await useAccount('stickerJoin', { group });
+    (r.ok ? ok : failed).push({ slot: 'main', label: String(primary.phone || 'اکانت اصلی'), title: r.ok ? String(r.r?.title || '') : '', chat_id: r.ok ? String(r.r?.chat_id || '') : '', error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
+    await reactionDelay(1200);
+  }
+  for (const a of rows) {
+    const r = await viaSub(a, 'stickerJoin', { group });
+    (r.ok ? ok : failed).push({ slot: String(a.aid), label: String(a.phone || a.aid), title: r.ok ? String(r.r?.title || '') : '', chat_id: r.ok ? String(r.r?.chat_id || '') : '', error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
+    await reactionDelay(1200);
+  }
+  return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
+}
+
+/** ورود یک اکانت مشخص به گروه؛ هویت اکانت به مشتری نمایش داده نمی‌شود. */
+export async function joinStickerGroupSlot(slot, group) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
+  if (String(slot) === 'main') {
+    const primary = await accountRow();
+    if (!primary?.ready) throw new Error('MAIN_ACCOUNT_NOT_READY');
+    const r = await useAccount('stickerJoin', { group });
+    if (!r.ok) throw new Error(r.error || 'STICKER_JOIN_FAILED');
+    return r.r;
+  }
+  const a = await get("SELECT * FROM accs WHERE aid=:i AND ready=1 AND session<>''", { i: Number(slot) });
+  if (!a) throw new Error('ACCOUNT_SLOT_NOT_READY');
+  const r = await viaSub(a, 'stickerJoin', { group });
+  if (!r.ok) throw new Error(r.error || 'STICKER_JOIN_FAILED');
+  return r.r;
+}
+
+/** خروج فقط همان اکانت تخصیص‌یافته از گروه همان سفارش. */
+export async function leaveStickerGroupSlot(slot, group) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
+  if (String(slot) === 'main') {
+    const primary = await accountRow();
+    if (!primary?.ready) throw new Error('MAIN_ACCOUNT_NOT_READY');
+    const r = await useAccount('stickerLeave', { group });
+    if (!r.ok) throw new Error(r.error || 'STICKER_LEAVE_FAILED');
+    return r.r;
+  }
+  const a = await get("SELECT * FROM accs WHERE aid=:i AND ready=1 AND session<>''", { i: Number(slot) });
+  if (!a) throw new Error('ACCOUNT_SLOT_NOT_READY');
+  const r = await viaSub(a, 'stickerLeave', { group });
+  if (!r.ok) throw new Error(r.error || 'STICKER_LEAVE_FAILED');
+  return r.r;
+}
+
+/** ارسال یک استیکر از پک توسط نشست مشخص. */
+export async function sendStickerFromSlot(slot, pack, group) {
+  if (String(slot) === 'main') {
+    const primary = await accountRow();
+    if (!primary?.ready) throw new Error('MAIN_ACCOUNT_NOT_READY');
+    const r = await useAccount('stickerSend', { pack, group });
+    if (!r.ok) throw new Error(r.error || 'STICKER_SEND_FAILED');
+    return r.r;
+  }
+  const a = await get('SELECT * FROM accs WHERE aid=:i AND ready=1 AND session<>\'\'', { i: Number(slot) });
+  if (!a) throw new Error('ACCOUNT_SLOT_NOT_READY');
+  const r = await viaSub(a, 'stickerSend', { pack, group });
+  if (!r.ok) throw new Error(r.error || 'STICKER_SEND_FAILED');
+  return r.r;
+}
+
+/** تعداد و وضعیت حساب‌های آمادهٔ استخر؛ حساب اصلی و همهٔ اکانت‌های فرعی مالک. */
+export async function poolReadyInfo() {
+  const primary = await accountRow();
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
+  return { ready: !!primary?.ready || rows.length > 0, count: rows.length + (primary?.ready ? 1 : 0), slots: [...(primary?.ready ? ['main'] : []), ...rows.map(a => String(a.aid))] };
+}
+
+/** خواندن واکنش‌های موجود پست از هر نشست در دسترس؛ نتیجهٔ اولین نشست موفق کافی است. */
+export async function probePoolAccounts(chat, msg) {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
+  const primary = await accountRow();
+  if (primary?.ready) {
+    const r = await useAccount('reactions', { chat: String(chat), msg: Number(msg) });
+    if (r.ok) return { ...r.r, via: 'main' };
+  }
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
+  for (const a of rows) {
+    const r = await viaSub(a, 'reactions', { chat: String(chat), msg: Number(msg) });
+    if (r.ok) return { ...r.r, via: a.aid };
+  }
+  throw new Error('NO_ACCOUNT_CAN_READ_POST');
+}
+
+/** اجرای یک واکنش از حساب اصلی و تمام اکانت‌های متصل؛ custom فقط شناسهٔ ایموجی موجود روی پست است. */
+export async function reactPoolAccounts(chat, msg, reaction, slot = '') {
+  if (!globalThis.__saghiSub?.()) await ensureSubs().catch(() => {});
+  const args = { chat: String(chat), msg: Number(msg), ...(reaction?.custom ? { custom: String(reaction.custom) } : { emoji: String(reaction?.emoji || '') }) };
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
+  const primary = await accountRow(), ok = [], failed = [];
+  if ((!slot || slot === 'main') && primary?.ready) {
+    const r = await useAccount('react', args);
+    (r.ok ? ok : failed).push({ aid: 'main', error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
+  }
+  for (const a of rows) {
+    if (slot && slot !== String(a.aid)) continue;
+    const r = await viaSub(a, 'react', args);
+    (r.ok ? ok : failed).push({ aid: a.aid, error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
+  }
+  return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
 }

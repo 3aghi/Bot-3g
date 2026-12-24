@@ -11,7 +11,7 @@ const ins = (kind, un, ref) => run('INSERT INTO child_bots(ownerTelegramId,kind,
 await ins('selfbot', 'self_t_bot', '800000001'); await ins('anonbot', 'anon_t_bot', '800000002'); await ins('groupmgr', 'gm_t_bot', '800000003');
 const self = await get("SELECT id FROM child_bots WHERE kind='selfbot'"), anon = await get("SELECT id FROM child_bots WHERE kind='anonbot'"), gm = await get("SELECT id FROM child_bots WHERE kind='groupmgr'");
 const delivered = []; let fail = null; let poolState = {}, reactFail = false; const reacted = [];
-globalThis.__saghiHost = () => ({ apiBase: 'https://api.telegram.org', lock: (k, f) => f(), deliver: async (id, payload) => { if (payload.pool) return poolState; if (payload.probe) return { plain: [{ e: '👍', count: 3 }], custom: [{ id: '5368324170671202286', count: 2 }] }; if (payload.react) { if (reactFail) throw new Error('x'); reacted.push(payload.react); return { ok: true }; } if (fail) throw new Error(fail); delivered.push([id, payload]); return {}; } });
+globalThis.__saghiHost = () => ({ apiBase: 'https://api.telegram.org', lock: (k, f) => f(), deliver: async (id, payload) => { if (payload.pool) return poolState; if (payload.probe) return { plain: [{ e: '👍', count: 3 }, { e: '🔥', count: 1 }], custom: [{ id: '5368324170671202286', count: 2 }] }; if (payload.react) { if (reactFail) throw new Error('x'); reacted.push(payload.react); return { ok: true }; } if (fail) throw new Error(fail); delivered.push([id, payload]); return {}; } });
 await W.deposit(BUYER, 'stars', 500, 'seed-s'); await W.deposit(BUYER, 'ton', 5 * W.NANO, 'seed-t');
 // مالک جدول سلف را می‌گذارد
 const grid = {}; grid['pro:30'] = { ton: '1.5', stars: '300' }; grid['normal:7'] = { stars: '50' };
@@ -93,8 +93,8 @@ const rbal = (await call(BUYER, 'GET', '/api/mini/market')).wallet.stars;
 await assert.rejects(() => call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 2, cur: 'stars', emoji: '👍' }), /حداکثر 1/);
 reactFail = true; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '👍' }), /برگشت/); reactFail = false;
 assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, rbal);
-const ro = await call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '🔥' });
-assert.equal(ro.done, 1); assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 5, emoji: '🔥' }); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, rbal - 1);
+const ro = await call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '👍' });
+assert.equal(ro.done, 1); assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 5, emoji: '👍', slot: 'main' }); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, rbal - 1);
 console.log('React pool order OK');
 
 // پرمیوم: probe و سفارش؛ فقط با اکانت پرمیوم
@@ -104,7 +104,7 @@ const pr = await call(BUYER, 'POST', '/api/mini/react/probe', { mode: 'premium',
 assert.equal(pr.custom[0].id, '5368324170671202286'); assert.equal(pr.premium_accounts, 1); assert.equal(pr.plain[0].e, '👍');
 const pbal = (await call(BUYER, 'GET', '/api/mini/market')).wallet.stars;
 const po = await call(BUYER, 'POST', '/api/mini/react/order', { mode: 'premium', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '5368324170671202286' });
-assert.equal(po.done, 1); assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 5, custom: '5368324170671202286' }); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, pbal - 2);
+assert.equal(po.done, 1); assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 5, custom: '5368324170671202286', slot: 'main' }); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, pbal - 2);
 // خودکار: ربات ادمین کانال باشد؛ هر پست جدید ری‌اکشن می‌گیرد؛ پایان ⇒ done
 let adm = false;
 setApi(async (m, p) => { if (m === 'getMe') return { id: 555 }; if (m === 'getChat') return { id: -1007000000001, type: 'channel', username: 'x_chan' }; if (m === 'getChatMember') return { status: adm ? 'administrator' : 'member' }; return {}; });
@@ -114,7 +114,7 @@ const ao = await call(BUYER, 'POST', '/api/mini/react/order', { mode: 'auto', ta
 assert.equal(ao.posts, 2); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, abal - 2);
 const { onChannelPost } = await import('../tgcloud/lib/mini/react_routes.js');
 await onChannelPost({ chat: { id: -1007000000001 }, message_id: 77 });
-assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 77, emoji: '🔥' });
+assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 77, emoji: '🔥', slot: 'main' });
 reactFail = true; await onChannelPost({ chat: { id: -1007000000001 }, message_id: 78 }); reactFail = false;
 assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, abal - 1);
 const done = await get("SELECT status,posts_left,refunded FROM rx_auto"); assert.equal(done.status, 'done'); assert.equal(done.posts_left, 0); assert.equal(done.refunded, 1);

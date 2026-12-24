@@ -31,15 +31,13 @@ export async function reactProbe(ctx, _q, b) {
   await guard(ctx, true);
   const mode = String(b.mode || '');
   if (mode !== 'normal' && mode !== 'premium') err('این حالت نیاز به بررسی پست ندارد.');
-  const m = R.LINK.exec(String(b.target || '').trim());
-  if (!m) err('لینک پست درست نیست (مثل https://t.me/mychannel/123).');
+  const target = R.parseLink(b.target);
+  if (!target) err('لینک پست درست نیست (مثل t.me/mychannel/123 یا t.me/c/123456/789).');
   const accs = await R.pool();
   if (!accs.length) err('ظرفیت ری‌اکشن فعلاً صفر است (هنوز اکانتی از سلف‌سازها وصل نشده).');
   let out = null;
-  for (const a of accs.slice(0, 3)) {
-    try { out = await R.timeout(F.host().deliver(a.deploymentRef, { probe: { chat: m[1], msg: Number(m[2]) } }), 25000); break; } catch { /* اکانت بعدی */ }
-  }
-  if (!out) err('پست خوانده نشد؛ کانال باید عمومی و لینک پست درست باشد.');
+  try { out = await R.probePost(target.chat, target.msg, accs); }
+  catch { err('پست خوانده نشد؛ دست‌کم یکی از اکانت‌های سلف باید به آن چت دسترسی داشته باشد.'); }
   const alt = await R.altOf((out.custom || []).map(x => x.id));
   return { plain: (out.plain || []).map(x => ({ e: x.e, count: x.count })), custom: (out.custom || []).map(x => ({ id: x.id, alt: alt[x.id] || '★', count: x.count })), accounts: accs.length, premium_accounts: accs.length };
 }
@@ -64,12 +62,20 @@ export async function reactOrder(ctx, _q, b) {
 
   if (mode === 'auto') return autoOrder(uid, b, cur, base, count);
 
-  const m = R.LINK.exec(String(b.target || '').trim());
-  if (!m) err('لینک پست درست نیست (مثل https://t.me/mychannel/123).');
-  const reaction = { chat: m[1], msg: Number(m[2]) };
-  let label;
-  if (mode === 'premium') { if (!/^\d{5,25}$/.test(String(b.emoji || ''))) err('اول ری‌اکشن پرمیوم را انتخاب کن.'); reaction.custom = String(b.emoji); label = '★'; }
-  else { if (!R.BASIC.includes(b.emoji)) err('اول ری‌اکشن را انتخاب کن.'); reaction.emoji = b.emoji; label = b.emoji; }
+  const target = R.parseLink(b.target);
+  if (!target) err('لینک پست درست نیست (مثل t.me/mychannel/123 یا t.me/c/123456/789).');
+  const reaction = { chat: target.chat, msg: target.msg };
+  let label, postInfo;
+  try { postInfo = await R.probePost(target.chat, target.msg, accs); } catch { err('پست با هیچ‌یک از اکانت‌های سلف خوانده نشد.'); }
+  if (mode === 'premium') {
+    const id = String(b.emoji || '');
+    if (!/^\d{5,25}$/.test(id) || !(postInfo.custom || []).some(x => String(x.id) === id)) err('این ایموجی سفارشی روی پست موجود/مجاز نیست؛ دوباره پست را بررسی کن.');
+    reaction.custom = id; label = (postInfo.custom || []).find(x => String(x.id) === id)?.alt || '★';
+  } else {
+    const emoji = String(b.emoji || '');
+    if (!emoji || emoji.length > 16 || !(postInfo.plain || []).some(x => x.e === emoji)) err('این ری‌اکشن در گزینه‌های مجاز همین پست نیست؛ دوباره پست را بررسی کن.');
+    reaction.emoji = emoji; label = emoji;
+  }
   const price = Math.ceil(base * count / 100); if (!(price > 0)) err('مبلغ نامعتبر است.');
   const used = await W.spend(uid, cur, price, `ری‌اکشن ${count}`, 'react');
   if (!used) err(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`);
@@ -77,10 +83,10 @@ export async function reactOrder(ctx, _q, b) {
   const back = ok >= count ? 0 : Math.floor(price * (count - ok) / count);
   await refundPart(uid, cur, used, back);
   const paid = price - back;
-  const [order] = await logOrder(uid, `ری‌اکشن ${label} × ${ok}`, cur, paid, `${m[1]}/${m[2]}`, ok === 0 ? 'refunded' : 'delivered', `${ok} از ${count} ری‌اکشن زده شد`);
-  await audit(uid, 'mini_react_order', 0, `${mode} ${m[1]}/${m[2]} ${ok}/${count} ${cur} ${paid}`);
+  const [order] = await logOrder(uid, `ری‌اکشن ${label} × ${ok}`, cur, paid, `${target.chat}/${target.msg}`, ok === 0 ? 'refunded' : 'delivered', `${ok} از ${count} ری‌اکشن زده شد`);
+  await audit(uid, 'mini_react_order', 0, `${mode} ${target.chat}/${target.msg} ${ok}/${count} ${cur} ${paid}`);
   if (ok === 0) err('هیچ ری‌اکشنی زده نشد (پست پیدا نشد یا اکانت‌ها محدودند)؛ کل هزینه برگشت.');
-  await tell(OWNER, `❤️ ری‌اکشن: ${ok}/${count} روی ${esc(m[1])}/${m[2]} · ${W.human(cur, paid)}`);
+  await tell(OWNER, `❤️ ری‌اکشن: ${ok}/${count} روی ${esc(target.chat)}/${target.msg} · ${W.human(cur, paid)}`);
   return { id: order.id, done: ok, count };
 }
 

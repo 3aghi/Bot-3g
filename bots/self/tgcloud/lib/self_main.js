@@ -13,7 +13,8 @@ import { pubMessage, pubCallback } from './pubhub.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
-import { accsMessage, ensureSubs } from './accs.js';
+import { accsMessage, ensureSubs, poolReadyInfo, probePoolAccounts, reactPoolAccounts } from './accs.js';
+import { stickerMessage, stickerTick, stickerCapacity, approveStickerOrder, cancelStickerOrder, stickerOrderJobs } from './sticker_blast.js';
 import { pyHome, pyCallback, initPy } from './py_panel.js';
 import { userHome, userCallback, bizPlans, BIZ_MIN } from './user_ui.js';
 import { REL_TEXTS } from './rel_texts.js';
@@ -287,6 +288,7 @@ async function accountPanelLegacy() {
     [btn('🃏 تبچی و فوروارد' + lock('promax'), 's:tb', ''), btn('📊 آنالیز گروه' + lock('pro'), 's:an:0', '')],
     [btn('🎁 خرید خودکار گیفت' + lock('vip'), 's:gf', ''), btn('📖 راهنما و پلن‌ها', 's:help', '')],
     [btn('🤖 هوش مصنوعی', 's:ai', ''), btn('👤 اکانت و خروج', 's:aci', '')],
+    [btn('💟 ری‌اکشن روی پست با همهٔ اکانت‌ها', 's:rxall', 'success')],
     [btn('🔗 Business', 's:biz', '')],
     [btn('💎 کیف پول Gram', 'g:w', ''), btn('🛒 تمدید پلن', 'g:sh', '')],
     [btn('👑 مدیریت مالک', 's:own', 'success')]];
@@ -369,7 +371,7 @@ export async function tick() {
   // بعد از هر آپدیت (نسخهٔ تازه): وضعیت پایش پاک می‌شود تا اکانت بدون هیچ کاری از نو شروع کند
   const ver = String(globalThis.__saghiSubApi?.()?.ver || '');
   if (ver && (await getS('eng_ver', '')) !== ver) { await putS('eng_ver', ver); await putS('acl_state', ''); await kvDel('acl_wait'); await kvDel('acl_errnote'); }
-  const acc = await safe('fx', fxTick), acl = await safe('acl', aclTick), tb = await safe('tb', tbTick), gf = await safe('gf', gfTick);
+  const acc = await safe('fx', fxTick), acl = await safe('acl', aclTick), tb = await safe('tb', tbTick), gf = await safe('gf', gfTick), stickers = await safe('stickers', stickerTick);
   if (!globalThis.__saghiSub?.()) await safe('subs', ensureSubs); // موتور اکانت‌های دیگر؛ هرگز پایش اکانت اصلی را معطل/قطع نکند
   const subs = (await jobs()) | 0, bcAgain = await bcStep();
   const rows = await all("SELECT * FROM selfs WHERE clock_on=1 AND conn<>'' ORDER BY clock_last LIMIT :n", { n: CLOCK_BATCH });
@@ -383,8 +385,8 @@ export async function tick() {
   if (acl === 'turbo') return 'turbo';
   if (acl === 'relax' && !(acc === 'fast' || tb === 'fast' || gf === 'fast')) return 'relax';
   if (acl === 'fast' || tb === 'fast' || gf === 'fast') return 'fast';
-  if (acl === 'idle') return 'idle';
-  return acc || bcAgain || !!subs || !!(await get("SELECT uid FROM selfs WHERE clock_on=1 AND conn<>'' LIMIT 1"));
+  if (acl === 'idle' && !stickers) return 'idle';
+  return acc || bcAgain || stickers || !!subs || !!(await get("SELECT uid FROM selfs WHERE clock_on=1 AND conn<>'' LIMIT 1"));
 }
 async function restore(s) { if (s.conn && s.clock_last) await setName(s, ''); await upd(s.uid, 'clock_last', ''); }
 export async function purge() { await accountPurge(); }
@@ -453,6 +455,7 @@ export async function onMessage(m) {
   if (await pubMessage(m, state)) return;
   if (await gramMessage(m, state)) return;
   if (await ownerMessage(m, state)) return;
+  if (await stickerMessage(m)) return;
   if (await accsMessage(m)) return;
   if (!text.startsWith('/') && !state && !globalThis.__saghiSub?.()) { // متنِ ادامهٔ یک پنلِ اکانت (مثلاً کلمهٔ پاسخ خودکار) به موتور همان اکانت می‌رود
     const sid = Number(await kvGet(`ssub:${uid}`) || 0), api = globalThis.__saghiSubApi?.();
@@ -601,18 +604,24 @@ export async function deliver(p) {
   if (p.msg) { const f = p.msg.from; if (f) f.id = ownerId(); await onMessage(p.msg); return { ok: true }; }
   if (p.panel) { initPy({ tierOf, fx, fxToggle, fonts: FONTS }); const [t, k] = await pyHome(); await send(Number(p.panel), t, k); return { ok: true }; }
   if (p.acct) { const out = await useAccount(String(p.acct.op), p.acct.args || {}); return out.ok ? { ok: true, r: out.r } : { ok: false, error: out.error }; }
-  if (p.pool) return { ready: await loggedIn(), share: (await getS('rx_pool', '1')) !== '0' };
+  if (p.stickerCapacity) return stickerCapacity();
+  if (p.stickerApprove) return approveStickerOrder(p.stickerApprove);
+  if (p.stickerCancel) return cancelStickerOrder(p.stickerCancel);
+  if (p.stickerOrders) return { orders: await stickerOrderJobs() };
+  if (p.pool) {
+    const pool = await poolReadyInfo();
+    return { ready: pool.ready, count: pool.count, slots: pool.slots, share: (await getS('rx_pool', '1')) !== '0' };
+  }
   if (p.probe) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
-    const out = await useAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });
-    if (!out.ok) throw new Error(out.error);
-    return { plain: out.r.plain || [], custom: out.r.custom || [] };
+    const out = await probePoolAccounts(String(p.probe.chat), Number(p.probe.msg));
+    return { plain: out.plain || [], custom: out.custom || [] };
   }
   if (p.react) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
-    const out = await useAccount('react', { chat: String(p.react.chat), msg: Number(p.react.msg), ...(p.react.custom ? { custom: String(p.react.custom) } : { emoji: String(p.react.emoji) }) });
-    if (!out.ok) throw new Error(out.error);
-    return { ok: true };
+    const out = await reactPoolAccounts(String(p.react.chat), Number(p.react.msg), p.react, String(p.react.slot || ''));
+    if (!out.ok.length) throw new Error(out.failed?.[0]?.error || 'REACTION_FAILED');
+    return { ok: true, success: out.ok.length, failed: out.failed.length };
   }
   const uid = Number(p.uid), days = Number(p.days), tier = String(p.tier || 'normal');
   if (!Number.isSafeInteger(uid) || uid <= 0 || !Number.isInteger(days) || days < 1 || days > 3650 || !TIERS.includes(tier)) throw new Error('درخواست تحویل نامعتبر است.');

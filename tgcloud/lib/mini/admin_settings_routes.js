@@ -10,19 +10,21 @@ import { saveGj, pushChildGate } from '../owner_gj.js';
 export const FIELDS = {
   earn: [
     { sec: 'کمیسیون زیرمجموعه‌گیری', key: 'ref_pct', label: 'درصد پاداش دعوت‌کننده از هر شارژ زیرمجموعه', type: 'pct', unit: '٪', help: 'هر بار زیرمجموعه شارژ کند، این درصد به دعوت‌کننده می‌رسد (۰ = خاموش).' },
-    { sec: 'درآمد گسترده', key: 'wd:on', label: 'گسترده روشن باشد', type: 'bool', help: 'برای ثبت کانال اصلی از ربات مادر ← گسترده استفاده کن.' },
-    { key: 'wd:rate', label: 'نرخ هر ۱۰۰۰ ممبر ماندگار', type: 'num', unit: 'گرام', min: 0, max: 1000 },
-    { key: 'wd:hold', label: 'مهلت ماندگاری ممبر', type: 'num', unit: 'ساعت', min: 0, max: 8760 },
-    { key: 'wd:min_claim', label: 'حداقل ممبر برای برداشت', type: 'int', min: 1, max: 100000 },
-    { key: 'wd:ord:ton:100', label: 'قیمت سفارش ۱۰۰ ممبر', type: 'num', unit: 'گرام', min: 0, max: 100000 },
-    { key: 'wd:ord:ton:500', label: 'قیمت سفارش ۵۰۰ ممبر', type: 'num', unit: 'گرام', min: 0, max: 100000 },
-    { key: 'wd:ord:ton:1000', label: 'قیمت سفارش ۱۰۰۰ ممبر', type: 'num', unit: 'گرام', min: 0, max: 100000 },
-    { key: 'wd:ord:stars:100', label: 'قیمت سفارش ۱۰۰ ممبر', type: 'int', unit: 'استارز', min: 0, max: 10000000 },
-    { key: 'wd:ord:stars:500', label: 'قیمت سفارش ۵۰۰ ممبر', type: 'int', unit: 'استارز', min: 0, max: 10000000 },
-    { key: 'wd:ord:stars:1000', label: 'قیمت سفارش ۱۰۰۰ ممبر', type: 'int', unit: 'استارز', min: 0, max: 10000000 },
     { sec: 'چک (جایزهٔ فعال‌سازی/دعوت)', key: 'ck:on', label: 'کاربران بتوانند چک بسازند', type: 'bool', def: '1', help: 'مالک همیشه می‌تواند بسازد.' },
     { key: 'ck:max_ch', label: 'حداکثر کانال شرط در هر چک', type: 'int', min: 1, max: 10, def: '10' },
     { key: 'ck:max_n', label: 'حداکثر نفرات هر چک', type: 'int', min: 1, max: 100000, def: '100000' }
+  ],
+  market: [
+    { sec: 'ممبر گسترده و شبکهٔ آپلودرها', key: 'wd:on', label: 'فعال بودن سرویس ممبر گسترده', type: 'bool', help: 'با خاموش کردن، سفارش‌های جدید گسترده بسته می‌شوند.' },
+    { key: 'wd:rate', label: 'نرخ هر ۱۰۰۰ ممبر ماندگار', type: 'num', unit: 'گرام', min: 0, max: 1000 },
+    { key: 'wd:hold', label: 'مهلت ماندگاری ممبر', type: 'num', unit: 'ساعت', min: 0, max: 8760 },
+    { key: 'wd:min_claim', label: 'حداقل ممبر برای برداشت', type: 'int', min: 1, max: 100000 },
+    { sec: 'قیمت بسته‌های ممبر گسترده', key: 'wd:ord:ton:100', label: 'قیمت سفارش ۱۰۰ ممبر', type: 'num', unit: 'گرام', min: 0, max: 100000 },
+    { key: 'wd:ord:ton:500', label: 'قیمت سفارش ۵۰۰ ممبر', type: 'num', unit: 'گرام', min: 0, max: 100000 },
+    { key: 'wd:ord:ton:1000', label: 'قیمت سفارش ۱۰۰۰ ممبر', type: 'num', unit: 'گرام', min: 0, max: 100000 },
+    { key: 'wd:ord:stars:100', label: 'قیمت استارز سفارش ۱۰۰ ممبر', type: 'int', unit: 'استارز', min: 0, max: 10000000 },
+    { key: 'wd:ord:stars:500', label: 'قیمت استارز سفارش ۵۰۰ ممبر', type: 'int', unit: 'استارز', min: 0, max: 10000000 },
+    { key: 'wd:ord:stars:1000', label: 'قیمت استارز سفارش ۱۰۰۰ ممبر', type: 'int', unit: 'استارز', min: 0, max: 10000000 }
   ]
 };
 const DEF = { 'wd:on': '0', 'wd:rate': '0.5', 'wd:hold': '24', 'wd:min_claim': '100' };

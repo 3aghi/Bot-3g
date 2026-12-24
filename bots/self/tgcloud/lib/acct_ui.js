@@ -4,6 +4,7 @@ import { meId } from './acct.js';
 import { useAccount } from './account.js';
 import { ownerId, btn, kb, panel, send, edit, answer, kvSet, kvGet, kvDel, getS, putS, esc, get, run } from './kit.js';
 import { dialogs, resolveInput } from './tabchi.js';
+import { reactAllAccounts, probePoolAccounts } from './accs.js';
 
 /** خطای عملیات اکانت ← متن فارسی قابل‌فهم */
 export function humanErr(e) {
@@ -160,7 +161,7 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
 }
 export async function acctCallback(q, deps) {
   const [, act, arg, arg2] = String(q.data || '').split(':');
-  if (['an', 'anl', 'anask', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'bcx', 'sbc'].includes(act)) {
+  if (['an', 'anl', 'anask', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'bcx', 'sbc', 'rxall'].includes(act)) {
     if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
     if (['an','anl','anask','anx','anp','ann','anres'].includes(act) && !hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'آنالیز گروه از پلن Pro به بالاست.', true); return true; }
         if (act === 'scanrun') {
@@ -173,6 +174,12 @@ export async function acctCallback(q, deps) {
       const r = await useAccount('scanUsers', { rows, uids: ids, users });
       if (!r.ok) { await send(q.message.chat.id, `تشخیص ناموفق: ${esc(humanErr(r.error))}`); return true; }
       await kvSet(SCAN_KEY, r.r, 3600); const [t,k] = await scanResult(); await edit(q,t,k); return true;
+    }
+    if (act === 'rxall') {
+      await kvSet(`st:${q.from.id}`, { a: 'ac_rxlink' }, 300);
+      await answer(q);
+      await send(q.message.chat.id, '💟 لینک پست کانال یا گروه را بفرست.\nبعد از آن یک ایموجی معمولی انتخاب می‌کنی و همان واکنش از همهٔ اکانت‌های متصل ارسال می‌شود.\n«لغو» = انصراف.');
+      return true;
     }
     if (act === 'anres') { await answer(q); const [t,k] = await analysisResult(0); await edit(q,t,k); return true; }
     if (act === 'bcx') { await kvDel('bcw'); await answer(q, 'لغو شد.'); const [t, k] = await analysisResult(0); await edit(q, t, k); return true; }
@@ -233,8 +240,40 @@ export async function acctCallback(q, deps) {
   return true;
 }
 export async function acctMessage(m, state) {
-  if (!state?.a || !['pvchan', 'pvtext', 'ac_bcast', 'ac_anref'].includes(state.a) || m.from.id !== ownerId()) return false;
+  if (!state?.a || !['pvchan', 'pvtext', 'ac_bcast', 'ac_anref', 'ac_rxlink', 'ac_rxemoji'].includes(state.a) || m.from.id !== ownerId()) return false;
   const text = String(m.text || '').trim();
+  if (state.a === 'ac_rxlink') {
+    if (/^(لغو|cancel)$/i.test(text)) { await kvDel(`st:${m.from.id}`); await send(m.chat.id, 'عملیات ری‌اکشن لغو شد.'); return true; }
+    if (!/(?:t\.me|telegram\.me)\/(?:c\/\d+\/\d+|[A-Za-z][A-Za-z0-9_]{3,}\/\d+)/i.test(text)) {
+      await send(m.chat.id, 'لینک معتبر یک پست تلگرام بفرست؛ مثل https://t.me/channel/123 یا https://t.me/c/123456/789.');
+      return true;
+    }
+    const mt = /(?:t\.me|telegram\.me)\/(?:c\/(\d+)|([A-Za-z][A-Za-z0-9_]{3,31}))\/(\d+)/i.exec(text);
+    const chat = mt?.[1] ? '-100' + mt[1] : mt?.[2], msg = Number(mt?.[3]);
+    let custom = [];
+    if (chat && msg) { try { custom = (await probePoolAccounts(chat, msg)).custom || []; } catch { /* ایموجی معمولی همچنان قابل انتخاب است */ } }
+    await kvSet(`st:${m.from.id}`, { a: 'ac_rxemoji', link: text, custom }, 300);
+    const choices = custom.slice(0, 20).map((x, i) => `${i + 1}) 👑 ${String(x.alt || 'ایموجی سفارشی').slice(0, 18)} · ${x.count || 0}`);
+    await send(m.chat.id, ['حالا ایموجی معمولی بفرست؛ یا شمارهٔ یکی از ری‌اکشن‌های سفارشیِ از قبل موجود روی پست را بفرست:', ...choices, 'برای لغو بنویس «لغو».'].join('\n'));
+    return true;
+  }
+  if (state.a === 'ac_rxemoji') {
+    if (/^(لغو|cancel)$/i.test(text)) { await kvDel(`st:${m.from.id}`); await send(m.chat.id, 'عملیات ری‌اکشن لغو شد.'); return true; }
+    const pick = /^(?:پرمیوم\s*)?(\d{1,2})$/i.exec(text);
+    const chosen = pick ? state.custom?.[Number(pick[1]) - 1] : null;
+    if (pick && !chosen?.id) { await send(m.chat.id, 'شمارهٔ ری‌اکشن پرمیوم معتبر نیست؛ یکی از شماره‌های فهرست را بفرست یا یک ایموجی معمولی انتخاب کن.'); return true; }
+    await kvDel(`st:${m.from.id}`);
+    await send(m.chat.id, '⏳ در حال ارسال واکنش از اکانت‌های متصل…');
+    const r = await reactAllAccounts(state.link, chosen ? { custom: String(chosen.id) } : text);
+    const lines = [`اکانت‌های بررسی‌شده: ${r.total}`, `✅ موفق: ${r.ok.length}`];
+    for (const a of r.ok) lines.push(`• ${esc(a.label)}`);
+    lines.push(`❌ ناموفق: ${r.failed.length}`);
+    for (const a of r.failed) lines.push(`• ${esc(a.label)} — ${esc(a.error)}`);
+    if (!r.total) lines.push('هیچ اکانت متصل و آماده‌ای پیدا نشد.');
+    lines.push('', chosen ? 'ری‌اکشن سفارشیِ موجود روی پست امتحان شد؛ نتیجهٔ هر اکانت جداگانه گزارش شده.' : 'این عملیات فقط ایموجی معمولی فرستاد. واکنش پولی Stars در این بخش پشتیبانی نمی‌شود.');
+    await send(m.chat.id, lines.join('\n'));
+    return true;
+  }
   if (state.a === 'ac_anref') {
     if (/^(لغو|cancel)$/i.test(text)) { await kvDel(`st:${m.from.id}`); const [t, k] = await analysisHome(); await send(m.chat.id, t, k); return true; }
     const c = await resolveInput(m); if (c.err) { await send(m.chat.id, '⚠️ ' + c.err); return true; }

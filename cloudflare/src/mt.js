@@ -61,6 +61,79 @@ async function resolveChannel(tg, chat) {
   if (!ch || !ch.accessHash) throw new Error('CHAT_NOT_FOUND');
   return ch;
 }
+
+// Resolve a public or private Telegram post link independently for each connected account.
+// Private /c/ links are resolved against that account's own dialogs so access hashes are never shared.
+async function resolveReactionLink(tg, link) {
+  const s = String(link || '').trim();
+  let m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/c\/(\d+)\/(\d+)(?:\/(\d+))?(?:\?.*)?$/i.exec(s);
+  if (m) {
+    const channelId = Number(m[1]), msgId = Number(m[3] || m[2]);
+    const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 200, hash: 0 });
+    const ch = (d.chats || []).find(x => x._ === 'channel' && num(x.id) === channelId && x.accessHash !== undefined);
+    if (!ch) throw new Error('CHANNEL_NOT_IN_ACCOUNT_DIALOGS');
+    return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, msgId };
+  }
+  m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,})\/(\d+)(?:\?.*)?$/i.exec(s);
+  if (!m) throw new Error('INVALID_TELEGRAM_POST_LINK');
+  const ch = await resolveChannel(tg, m[1]);
+  return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, msgId: Number(m[2]) };
+}
+
+// Resolve and join a public group or a private invite link using this account's own session.
+async function resolveStickerGroup(tg, target, join = true) {
+  const s = String(target || '').trim();
+  let m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:\+|joinchat\/)([A-Za-z0-9_-]+)/i.exec(s);
+  if (m) {
+    const checked = await tg.call({ _: 'messages.checkChatInvite', hash: m[1] });
+    let chat;
+    if (checked._ === 'chatInviteAlready') chat = checked.chat;
+    else {
+      if (!join) throw new Error('GROUP_NOT_JOINED');
+      const imported = await tg.call({ _: 'messages.importChatInvite', hash: m[1] });
+      chat = (imported.chats || [])[0];
+    }
+    if (!chat) throw new Error('INVITE_CHAT_NOT_FOUND');
+    if (chat._ === 'chat') return { peer: { _: 'inputPeerChat', chatId: chat.id }, title: chat.title || '', chatId: `-${chat.id}` };
+    if (chat._ === 'channel' && chat.accessHash !== undefined && chat.megagroup) return { peer: { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '', chatId: `-100${chat.id}` };
+    throw new Error('UNSUPPORTED_GROUP_TYPE');
+  }
+  m = /^(?:@([A-Za-z][A-Za-z0-9_]{3,31})|(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/?(?:\?.*)?)$/i.exec(s);
+  if (m) {
+    const username = m[1] || m[2];
+    const ch = await resolveChannel(tg, username);
+    if (!ch.megagroup) throw new Error('TARGET_IS_CHANNEL_NOT_GROUP');
+    if (join) {
+      try { await tg.call({ _: 'channels.joinChannel', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash } }); }
+      catch (e) { if (!/USER_ALREADY_PARTICIPANT|ALREADY_PARTICIPANT/i.test(String(e?.text || e?.message || e))) throw e; }
+    }
+    return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, title: ch.title || username, chatId: `-100${ch.id}` };
+  }
+  if (/^-100\d+$/.test(s) || /^-\d+$/.test(s)) {
+    const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 200, hash: 0 });
+    const wanted = s;
+    const chat = (d.chats || []).find(x => x._ === 'chat' && `-${x.id}` === wanted || x._ === 'channel' && `-100${x.id}` === wanted && x.accessHash !== undefined);
+    if (!chat) throw new Error('GROUP_NOT_IN_ACCOUNT_DIALOGS');
+    if (chat._ === 'channel' && !chat.megagroup) throw new Error('TARGET_IS_CHANNEL_NOT_GROUP');
+    if (chat._ === 'channel' && join) {
+      try { await tg.call({ _: 'channels.joinChannel', channel: { _: 'inputChannel', channelId: chat.id, accessHash: chat.accessHash } }); }
+      catch (e) { if (!/USER_ALREADY_PARTICIPANT|ALREADY_PARTICIPANT/i.test(String(e?.text || e?.message || e))) throw e; }
+    }
+    return { peer: chat._ === 'chat' ? { _: 'inputPeerChat', chatId: chat.id } : { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '', chatId: wanted };
+  }
+  throw new Error('INVALID_GROUP_LINK');
+}
+async function readStickerPack(tg, target) {
+  const s = String(target || '').trim();
+  const m = /(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:addstickers|addemoji)\/([A-Za-z0-9_]+)/i.exec(s) || /^([A-Za-z0-9_]{4,64})$/.exec(s);
+  if (!m) throw new Error('INVALID_STICKER_PACK_LINK');
+  const shortName = m[1];
+  const r = await tg.call({ _: 'messages.getStickerSet', stickerset: { _: 'inputStickerSetShortName', shortName }, hash: 0 });
+  const docs = (r.documents || []).filter(d => (d.attributes || []).some(x => x._ === 'documentAttributeSticker'));
+  if (!docs.length) throw new Error('STICKER_PACK_EMPTY');
+  return { title: String(r.set?.title || shortName), shortName, count: docs.length, docs };
+}
+
 // ثانیه‌های FLOOD_WAIT از خطای mtcute (متن خطا «FLOOD_WAIT_%d» است و ثانیه‌ها در seconds/value)
 const floodSecs = e => { const n = Number(e?.seconds ?? e?.value ?? (/FLOOD_WAIT_?(\d+)/.exec(String(e?.text || e?.message || '')) || [])[1]); return Number.isFinite(n) && n > 0 ? n : (/FLOOD_WAIT/.test(String(e?.text || e?.message || '')) ? 30 : 0); };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -88,6 +161,12 @@ async function resolveSourcePeer(tg, chatId) {
 const peerOf = (k, id, h) => (k === 'me' ? { _: 'inputPeerSelf' } : k === 'u' ? { _: 'inputPeerUser', userId: Number(String(id)), accessHash: L(String(h)) } : k === 'c' ? { _: 'inputPeerChat', chatId: Number(String(id)) } : { _: 'inputPeerChannel', channelId: Number(String(id)), accessHash: L(String(h)) });
 // چت خصوصی: اگر هش نداریم و آیدی خود اکانت است (پیام‌های ذخیره‌شده) از inputPeerSelf استفاده می‌شود
 async function anyPeer(tg, a) {
+  if (a.k === 'g' && (!a.h || String(a.h) === '0')) {
+    const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 200, hash: 0 });
+    const ch = (d.chats || []).find(x => x._ === 'channel' && num(x.id) === Number(a.id) && x.accessHash !== undefined);
+    if (!ch) throw new Error('GROUP_NOT_IN_ACCOUNT_DIALOGS');
+    return { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash };
+  }
   if (a.k !== 'u') return peerOf(a.k, a.id, a.h);
   if (!a.h || String(a.h) === '0') {
     try { const r = await tg.call({ _: 'users.getUsers', id: [{ _: 'inputUserSelf' }] }); if (r && r[0] && String(num(r[0].id)) === String(a.id)) return { _: 'inputPeerSelf' }; } catch { /* ادامه */ }
@@ -164,26 +243,95 @@ const OPS = {
     for (const [k, t] of [['first', 'firstName'], ['last', 'lastName'], ['about', 'about']]) if (a[k] !== undefined) q[t] = String(a[k]);
     await tg.call(q); return {};
   },
+  async stickerPackInfo(tg, a) {
+    const pack = await readStickerPack(tg, a.pack);
+    return { title: pack.title, shortName: pack.shortName, count: pack.count };
+  },
+  async stickerJoin(tg, a) {
+    const group = await resolveStickerGroup(tg, a.group, true);
+    return { title: group.title, joined: true, chat_id: group.chatId };
+  },
+  async stickerSend(tg, a) {
+    const group = await resolveStickerGroup(tg, a.group, false);
+    const pack = await readStickerPack(tg, a.pack);
+    const doc = pack.docs[Math.floor(Math.random() * pack.docs.length)];
+    await tg.call({ _: 'messages.sendMedia', peer: group.peer,
+      media: { _: 'inputMediaDocument', id: { _: 'inputDocument', id: doc.id, accessHash: doc.accessHash, fileReference: doc.fileReference } },
+      message: '', randomId: rid() });
+    return { title: group.title, sticker: pack.title, count: pack.count };
+  },
+  async stickerLeave(tg, a) {
+    const group = await resolveStickerGroup(tg, a.group, false);
+    if (group.peer._ === 'inputPeerChannel') {
+      await tg.call({ _: 'channels.leaveChannel', channel: { _: 'inputChannel', channelId: group.peer.channelId, accessHash: group.peer.accessHash } });
+    } else {
+      await tg.call({ _: 'messages.deleteChatUser', chatId: group.peer.chatId, userId: { _: 'inputUserSelf' } });
+    }
+    return { title: group.title, left: true, chat_id: group.chatId };
+  },
   // ری‌اکشن روی یک پست کانال/گروه عمومی: { chat: یوزرنیم بدون @، msg, emoji | custom(شناسهٔ ایموجی پرمیوم) }
   async react(tg, a) {
-    const ch = await resolveChannel(tg, a.chat);
+    const link = String(a.chat).startsWith('-100')
+      ? `https://t.me/c/${String(a.chat).slice(4)}/${Number(a.msg)}`
+      : `https://t.me/${String(a.chat).replace(/^@/, '')}/${Number(a.msg)}`;
+    const { peer, msgId } = await resolveReactionLink(tg, link);
     const reaction = a.custom ? { _: 'reactionCustomEmoji', documentId: L(a.custom) } : { _: 'reactionEmoji', emoticon: String(a.emoji) };
-    await tg.call({ _: 'messages.sendReaction', peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, msgId: Number(a.msg), reaction: [reaction] });
+    await tg.call({ _: 'messages.sendReaction', peer, msgId, reaction: [reaction] });
     return {};
   },
   // ری‌اکشن‌های موجود روی یک پست: { plain: [{e,count}], custom: [{id,count}] }
   async reactions(tg, a) {
-    const ch = await resolveChannel(tg, a.chat);
-    const r = await tg.call({ _: 'channels.getMessages', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash }, id: [{ _: 'inputMessageID', id: Number(a.msg) }] });
+    const link = String(a.chat).startsWith('-100')
+      ? `https://t.me/c/${String(a.chat).slice(4)}/${Number(a.msg)}`
+      : `https://t.me/${String(a.chat).replace(/^@/, '')}/${Number(a.msg)}`;
+    const { peer, msgId } = await resolveReactionLink(tg, link);
+    const r = peer._ === 'inputPeerChannel'
+      ? await tg.call({ _: 'channels.getMessages', channel: { _: 'inputChannel', channelId: peer.channelId, accessHash: peer.accessHash }, id: [{ _: 'inputMessageID', id: msgId }] })
+      : await tg.call({ _: 'messages.getMessages', id: [{ _: 'inputMessageID', id: msgId }] });
     const m = (r.messages || [])[0];
     if (!m || m._ === 'messageEmpty') throw new Error('MESSAGE_NOT_FOUND');
-    const plain = [], custom = [];
+    const plainMap = new Map(), customMap = new Map();
+    const keyOf = re => re?._ === 'reactionEmoji' ? 'e:' + String(re.emoticon) : re?._ === 'reactionCustomEmoji' ? 'c:' + String(num(re.documentId)) : '';
     for (const x of (m.reactions && m.reactions.results) || []) {
-      const re = x.reaction || {};
-      if (re._ === 'reactionEmoji') plain.push({ e: re.emoticon, count: num(x.count) });
-      else if (re._ === 'reactionCustomEmoji') custom.push({ id: String(re.documentId), count: num(x.count) });
+      const re = x.reaction || {}, key = keyOf(re);
+      if (re._ === 'reactionEmoji') plainMap.set(key, { e: String(re.emoticon), count: num(x.count) });
+      else if (re._ === 'reactionCustomEmoji') customMap.set(key, { id: String(num(re.documentId)), count: num(x.count), alt: '' });
     }
-    return { plain, custom };
+    const chatInfo = (r.chats || []).find(x => x._ === 'channel' && peer._ === 'inputPeerChannel' && num(x.id) === num(peer.channelId))
+      || (r.chats || []).find(x => x._ === 'chat');
+    const policy = chatInfo?.availableReactions;
+    const excluded = new Set((policy?.except || []).map(keyOf).filter(Boolean));
+    const restricted = policy?._ === 'chatReactionsSome' ? new Set((policy.reactions || []).map(keyOf).filter(Boolean)) : null;
+    // دریافت فهرست کامل واکنش‌های تلگرام؛ سپس اعمال محدودیت همان گروه/کانال.
+    try {
+      const global = await tg.call({ _: 'messages.getAvailableReactions', hash: 0 });
+      for (const item of global.reactions || []) {
+        const re = item.reaction || {}, key = keyOf(re);
+        if (!key || item.inactive || excluded.has(key) || (restricted && !restricted.has(key))) continue;
+        if (re._ === 'reactionEmoji') plainMap.set(key, plainMap.get(key) || { e: String(re.emoticon), count: 0 });
+        else if (re._ === 'reactionCustomEmoji') customMap.set(key, customMap.get(key) || { id: String(num(re.documentId)), count: 0, alt: '' });
+      }
+    } catch { /* اگر فهرست عمومی در دسترس نبود، واکنش‌های فعلی پیام حفظ می‌شوند */ }
+    if (policy?._ === 'chatReactionsSome') {
+      for (const x of policy.reactions || []) {
+        const re = x.reaction || x, key = keyOf(re);
+        if (re._ === 'reactionEmoji') plainMap.set(key, plainMap.get(key) || { e: String(re.emoticon), count: 0 });
+        else if (re._ === 'reactionCustomEmoji') customMap.set(key, customMap.get(key) || { id: String(num(re.documentId)), count: 0, alt: '' });
+      }
+    }
+    const plain = [...plainMap.values()], custom = [...customMap.values()];
+    if (custom.length) {
+      try {
+        const docs = await tg.call({ _: 'messages.getCustomEmojiDocuments', documentId: custom.map(x => L(x.id)) });
+        const alt = new Map();
+        for (const d of docs || []) {
+          const attr = (d.attributes || []).find(x => x._ === 'documentAttributeSticker' || x._ === 'documentAttributeCustomEmoji');
+          if (attr?.alt) alt.set(String(num(d.id)), String(attr.alt));
+        }
+        for (const x of custom) x.alt = alt.get(x.id) || '';
+      } catch { /* alt فقط برای نمایش است؛ شناسهٔ واکنش حفظ می‌شود */ }
+    }
+    return { plain, custom, allowed: plain.map(x => x.e) };
   },
   // دونیت‌کننده‌های استارز یک پست کانال (فقط کاربرانی که نامشان مخفی نیست): { total, users:{id:⭐}, anonymous }
   async paidReactors(tg, a) {
@@ -373,6 +521,15 @@ const OPS = {
   async reactIn(tg, a) {
     const peer = await anyPeer(tg, a);
     await tg.call({ _: 'messages.sendReaction', peer, msgId: Number(a.msg), reaction: [{ _: 'reactionEmoji', emoticon: String(a.emoji) }] }); return {};
+  },
+  // ارسال یک ری‌اکشن معمولی روی لینک پست، با resolve مستقل لینک برای همین اکانت.
+  async reactLink(tg, a) {
+    const { peer, msgId } = await resolveReactionLink(tg, a.link);
+    const reaction = a.custom
+      ? { _: 'reactionCustomEmoji', documentId: L(String(a.custom)) }
+      : { _: 'reactionEmoji', emoticon: String(a.emoji) };
+    await tg.call({ _: 'messages.sendReaction', peer, msgId, reaction: [reaction] });
+    return { msgId };
   },
   // حذف پیام‌های خود اکانت (برای دستورها): { k, id, h, ids }
   async del(tg, a) {
