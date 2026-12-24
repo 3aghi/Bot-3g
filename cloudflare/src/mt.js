@@ -260,6 +260,15 @@ const OPS = {
       message: '', randomId: rid() });
     return { title: group.title, sticker: pack.title, count: pack.count };
   },
+  async stickerLeave(tg, a) {
+    const group = await resolveStickerGroup(tg, a.group, false);
+    if (group.peer._ === 'inputPeerChannel') {
+      await tg.call({ _: 'channels.leaveChannel', channel: { _: 'inputChannel', channelId: group.peer.channelId, accessHash: group.peer.accessHash } });
+    } else {
+      await tg.call({ _: 'messages.deleteChatUser', chatId: group.peer.chatId, userId: { _: 'inputUserSelf' } });
+    }
+    return { title: group.title, left: true, chat_id: group.chatId };
+  },
   // ری‌اکشن روی یک پست کانال/گروه عمومی: { chat: یوزرنیم بدون @، msg, emoji | custom(شناسهٔ ایموجی پرمیوم) }
   async react(tg, a) {
     const link = String(a.chat).startsWith('-100')
