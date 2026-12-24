@@ -94,8 +94,8 @@ async function resolveStickerGroup(tg, target, join = true) {
       chat = (imported.chats || [])[0];
     }
     if (!chat) throw new Error('INVITE_CHAT_NOT_FOUND');
-    if (chat._ === 'chat') return { peer: { _: 'inputPeerChat', chatId: chat.id }, title: chat.title || '' };
-    if (chat._ === 'channel' && chat.accessHash !== undefined && chat.megagroup) return { peer: { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '' };
+    if (chat._ === 'chat') return { peer: { _: 'inputPeerChat', chatId: chat.id }, title: chat.title || '', chatId: `-${chat.id}` };
+    if (chat._ === 'channel' && chat.accessHash !== undefined && chat.megagroup) return { peer: { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '', chatId: `-100${chat.id}` };
     throw new Error('UNSUPPORTED_GROUP_TYPE');
   }
   m = /^(?:@([A-Za-z][A-Za-z0-9_]{3,31})|(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z][A-Za-z0-9_]{3,31})\/?(?:\?.*)?)$/i.exec(s);
@@ -107,7 +107,7 @@ async function resolveStickerGroup(tg, target, join = true) {
       try { await tg.call({ _: 'channels.joinChannel', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash } }); }
       catch (e) { if (!/USER_ALREADY_PARTICIPANT|ALREADY_PARTICIPANT/i.test(String(e?.text || e?.message || e))) throw e; }
     }
-    return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, title: ch.title || username };
+    return { peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, title: ch.title || username, chatId: `-100${ch.id}` };
   }
   if (/^-100\d+$/.test(s) || /^-\d+$/.test(s)) {
     const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 200, hash: 0 });
@@ -119,7 +119,7 @@ async function resolveStickerGroup(tg, target, join = true) {
       try { await tg.call({ _: 'channels.joinChannel', channel: { _: 'inputChannel', channelId: chat.id, accessHash: chat.accessHash } }); }
       catch (e) { if (!/USER_ALREADY_PARTICIPANT|ALREADY_PARTICIPANT/i.test(String(e?.text || e?.message || e))) throw e; }
     }
-    return { peer: chat._ === 'chat' ? { _: 'inputPeerChat', chatId: chat.id } : { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '' };
+    return { peer: chat._ === 'chat' ? { _: 'inputPeerChat', chatId: chat.id } : { _: 'inputPeerChannel', channelId: chat.id, accessHash: chat.accessHash }, title: chat.title || '', chatId: wanted };
   }
   throw new Error('INVALID_GROUP_LINK');
 }
@@ -249,10 +249,10 @@ const OPS = {
   },
   async stickerJoin(tg, a) {
     const group = await resolveStickerGroup(tg, a.group, true);
-    return { title: group.title, joined: true };
+    return { title: group.title, joined: true, chat_id: group.chatId };
   },
   async stickerSend(tg, a) {
-    const group = await resolveStickerGroup(tg, a.group, true);
+    const group = await resolveStickerGroup(tg, a.group, false);
     const pack = await readStickerPack(tg, a.pack);
     const doc = pack.docs[Math.floor(Math.random() * pack.docs.length)];
     await tg.call({ _: 'messages.sendMedia', peer: group.peer,
