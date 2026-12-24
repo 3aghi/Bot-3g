@@ -13,7 +13,7 @@ import { pubMessage, pubCallback } from './pubhub.js';
 import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
-import { accsMessage, ensureSubs } from './accs.js';
+import { accsMessage, ensureSubs, poolReadyInfo, probePoolAccounts, reactPoolAccounts } from './accs.js';
 import { pyHome, pyCallback, initPy } from './py_panel.js';
 import { userHome, userCallback, bizPlans, BIZ_MIN } from './user_ui.js';
 import { REL_TEXTS } from './rel_texts.js';
@@ -602,18 +602,20 @@ export async function deliver(p) {
   if (p.msg) { const f = p.msg.from; if (f) f.id = ownerId(); await onMessage(p.msg); return { ok: true }; }
   if (p.panel) { initPy({ tierOf, fx, fxToggle, fonts: FONTS }); const [t, k] = await pyHome(); await send(Number(p.panel), t, k); return { ok: true }; }
   if (p.acct) { const out = await useAccount(String(p.acct.op), p.acct.args || {}); return out.ok ? { ok: true, r: out.r } : { ok: false, error: out.error }; }
-  if (p.pool) return { ready: await loggedIn(), share: (await getS('rx_pool', '1')) !== '0' };
+  if (p.pool) {
+    const pool = await poolReadyInfo();
+    return { ready: pool.ready, count: pool.count, share: (await getS('rx_pool', '1')) !== '0' };
+  }
   if (p.probe) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
-    const out = await useAccount('reactions', { chat: String(p.probe.chat), msg: Number(p.probe.msg) });
-    if (!out.ok) throw new Error(out.error);
-    return { plain: out.r.plain || [], custom: out.r.custom || [] };
+    const out = await probePoolAccounts(String(p.probe.chat), Number(p.probe.msg));
+    return { plain: out.plain || [], custom: out.custom || [] };
   }
   if (p.react) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
-    const out = await useAccount('react', { chat: String(p.react.chat), msg: Number(p.react.msg), ...(p.react.custom ? { custom: String(p.react.custom) } : { emoji: String(p.react.emoji) }) });
-    if (!out.ok) throw new Error(out.error);
-    return { ok: true };
+    const out = await reactPoolAccounts(String(p.react.chat), Number(p.react.msg), p.react);
+    if (!out.ok.length) throw new Error(out.failed?.[0]?.error || 'REACTION_FAILED');
+    return { ok: true, success: out.ok.length, failed: out.failed.length };
   }
   const uid = Number(p.uid), days = Number(p.days), tier = String(p.tier || 'normal');
   if (!Number.isSafeInteger(uid) || uid <= 0 || !Number.isInteger(days) || days < 1 || days > 3650 || !TIERS.includes(tier)) throw new Error('درخواست تحویل نامعتبر است.');
