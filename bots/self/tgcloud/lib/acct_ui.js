@@ -4,7 +4,7 @@ import { meId } from './acct.js';
 import { useAccount } from './account.js';
 import { ownerId, btn, kb, panel, send, edit, answer, kvSet, kvGet, kvDel, getS, putS, esc, get, run } from './kit.js';
 import { dialogs, resolveInput } from './tabchi.js';
-import { reactAllAccounts } from './accs.js';
+import { reactAllAccounts, probePoolAccounts } from './accs.js';
 
 /** خطای عملیات اکانت ← متن فارسی قابل‌فهم */
 export function humanErr(e) {
@@ -248,21 +248,29 @@ export async function acctMessage(m, state) {
       await send(m.chat.id, 'لینک معتبر یک پست تلگرام بفرست؛ مثل https://t.me/channel/123 یا https://t.me/c/123456/789.');
       return true;
     }
-    await kvSet(`st:${m.from.id}`, { a: 'ac_rxemoji', link: text }, 300);
-    await send(m.chat.id, 'حالا فقط یک ایموجی معمولی بفرست؛ مثل 👍 یا 🌺. برای لغو بنویس «لغو».');
+    const mt = /(?:t\\.me|telegram\\.me)\\/(?:c\\/(\\d+)|([A-Za-z][A-Za-z0-9_]{3,31}))\\/(\\d+)/i.exec(text);
+    const chat = mt?.[1] ? '-100' + mt[1] : mt?.[2], msg = Number(mt?.[3]);
+    let custom = [];
+    if (chat && msg) { try { custom = (await probePoolAccounts(chat, msg)).custom || []; } catch { /* ایموجی معمولی همچنان قابل انتخاب است */ } }
+    await kvSet(`st:${m.from.id}`, { a: 'ac_rxemoji', link: text, custom }, 300);
+    const choices = custom.slice(0, 20).map((x, i) => `${i + 1}) 👑 ${String(x.alt || 'ایموجی سفارشی').slice(0, 18)} · ${x.count || 0}`);
+    await send(m.chat.id, ['حالا ایموجی معمولی بفرست؛ یا شمارهٔ یکی از ری‌اکشن‌های سفارشیِ از قبل موجود روی پست را بفرست:', ...choices, 'برای لغو بنویس «لغو».'].join('\\n'));
     return true;
   }
   if (state.a === 'ac_rxemoji') {
     if (/^(لغو|cancel)$/i.test(text)) { await kvDel(`st:${m.from.id}`); await send(m.chat.id, 'عملیات ری‌اکشن لغو شد.'); return true; }
+    const pick = /^(?:پرمیوم\\s*)?(\\d{1,2})$/i.exec(text);
+    const chosen = pick ? state.custom?.[Number(pick[1]) - 1] : null;
+    if (pick && !chosen?.id) { await send(m.chat.id, 'شمارهٔ ری‌اکشن پرمیوم معتبر نیست؛ یکی از شماره‌های فهرست را بفرست یا یک ایموجی معمولی انتخاب کن.'); return true; }
     await kvDel(`st:${m.from.id}`);
     await send(m.chat.id, '⏳ در حال ارسال واکنش از اکانت‌های متصل…');
-    const r = await reactAllAccounts(state.link, text);
+    const r = await reactAllAccounts(state.link, chosen ? { custom: String(chosen.id) } : text);
     const lines = [`اکانت‌های بررسی‌شده: ${r.total}`, `✅ موفق: ${r.ok.length}`];
     for (const a of r.ok) lines.push(`• ${esc(a.label)}`);
     lines.push(`❌ ناموفق: ${r.failed.length}`);
     for (const a of r.failed) lines.push(`• ${esc(a.label)} — ${esc(a.error)}`);
     if (!r.total) lines.push('هیچ اکانت متصل و آماده‌ای پیدا نشد.');
-    lines.push('', 'نکته: این بخش فقط ایموجی‌های معمولی را می‌فرستد. واکنش سفارشیِ محدود به Premium یا واکنش پولی Stars را دور نمی‌زند.');
+    lines.push('', chosen ? 'ری‌اکشن سفارشیِ موجود روی پست امتحان شد؛ نتیجهٔ هر اکانت جداگانه گزارش شده.' : 'این عملیات فقط ایموجی معمولی فرستاد. واکنش پولی Stars در این بخش پشتیبانی نمی‌شود.');
     await send(m.chat.id, lines.join('\n'));
     return true;
   }
