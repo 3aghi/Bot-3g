@@ -219,3 +219,29 @@ async function finish(uid, st) {
   await kvDel(`ad:${uid}`);
   await send(uid, `✅ اکانت ${esc(st.phone)} وصل و سلف ${NAME[st.tier]} (${dayTxt(st.days)}) فعال شد${owner ? ' (رایگان، مالک)' : ` — ${cost} ${COIN} کسر شد`}.${row ? `\nشناسه: ${row.aid}` : ''}`, kb([btn('🏠 منو', owner ? 's:own' : 's:home')]));
 }
+\n
+const reactionDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Apply one standard emoji reaction to a Telegram post from every connected account.
+ * Each account resolves the post link with its own session/access hash.
+ * Premium/custom and paid Star reactions are deliberately not emulated or bypassed.
+ */
+export async function reactAllAccounts(link, emoji) {
+  const target = String(link || '').trim();
+  const reaction = String(emoji || '').trim();
+  if (!target || !reaction || reaction.length > 16 || /\s/.test(reaction)) {
+    return { total: 0, ok: [], failed: [{ account: '—', error: 'لینک و یک ایموجی معتبر لازم است.' }] };
+  }
+  const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
+  const ok = [], failed = [];
+  for (const a of rows) {
+    const label = String(a.phone || a.aid);
+    const r = await viaSub(a, 'reactLink', { link: target, emoji: reaction });
+    if (r.ok) ok.push({ aid: a.aid, label });
+    else failed.push({ aid: a.aid, label, error: String(r.error || 'خطای نامشخص').slice(0, 100) });
+    // Avoid bursts; Telegram may still impose account-specific limits.
+    await reactionDelay(1200);
+  }
+  return { total: rows.length, ok, failed };
+}
