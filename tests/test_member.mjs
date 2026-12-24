@@ -55,7 +55,7 @@ await pm(A, '2'); c = take(); assert.ok(has(c, 'sendMessage', p => /تعداد �
 await pm(A, '5'); await pm(A, '2'); await pm(A, '-'); c = take(); assert.ok(has(c, 'sendMessage', p => /تأیید آگهی/.test(p.text)));
 await cb(A, 'order:ok'); c = take(); const o = await db.get('SELECT * FROM orders'); assert.equal(o.quantity, 5); assert.equal(o.price_per_member, 2); assert.equal(await bal(A), 91);
 assert.ok(o.invite_link.startsWith('https://t.me/+AAA') && o.receipt_msg > 0); assert.ok(has(c, 'sendMessage', p => String(p.chat_id) === o.receipt_chat)); ok('ثبت سفارش، کسر هزینه، لینک و کارت');
-admin = false; await cb(A, 'order:custom'); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /ادمین نیست/.test(p.text))); admin = true;
+admin = false; await cb(A, 'order:custom'); await cb(A, 'order:member_custom'); await pm(A, '@mychan'); c = take(); assert.ok(has(c, 'sendMessage', p => /ادمین نیست/.test(p.text))); admin = true;
 
 // ۵) دریافت پاداش
 await cb(W1, `claim:${o.id}`); c = take(); assert.match(lastAlert(c), /عضو نشده/); assert.ok(Math.abs(await bal(W1) - 0.1) < 1e-9);
@@ -73,11 +73,11 @@ const paid = Number((await db.get("SELECT COUNT(*) AS n FROM transactions WHERE 
 
 // ۷) لغو و بازگشت وجه
 await pb(); async function pb() { await db.run("UPDATE users SET balance=50 WHERE id=:i", { ':i': A }); }
-await cb(A, 'order:custom'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take(); assert.equal(await bal(A), 40);
+await cb(A, 'order:custom'); await cb(A, 'order:member_custom'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take(); assert.equal(await bal(A), 40);
 const o3 = await db.get("SELECT * FROM orders WHERE status='open'");
 await cb(A, `order:cancelok:${o3.id}`); c = take(); assert.equal(await bal(A), 40, 'پیش‌فرض: لغو توسط خود کاربر بازگشت ندارد (سوخت)');
 await C.putS('user_cancel_refund', '1'); await db.run("UPDATE users SET balance=50 WHERE id=:i", { ':i': A });
-await cb(A, 'order:custom'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take();
+await cb(A, 'order:custom'); await cb(A, 'order:member_custom'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take();
 const o4 = await db.get("SELECT * FROM orders WHERE status='open'"); await cb(A, `order:cancelok:${o4.id}`); take(); assert.equal(await bal(A), 50); ok('لغو آگهی با/بدون بازگشت طبق تنظیم');
 
 // ۸) انتقال
@@ -113,7 +113,7 @@ await cb(OWNER, `admin:ban:310`); take(); await pm(310, '/start'); c = take(); a
 
 // ۱۲) انقضای آگهی (janitor) و پیام همگانی
 await db.run("UPDATE users SET balance=30 WHERE id=:i", { ':i': A }); await C.putS('order_expiry_minutes', '1'); await C.putS('order_expire_refund', '1');
-await cb(A, 'order:custom'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take();
+await cb(A, 'order:custom'); await cb(A, 'order:member_custom'); await pm(A, '@mychan'); await pm(A, '10'); await pm(A, '1'); await pm(A, '-'); await cb(A, 'order:ok'); take();
 await db.run("UPDATE orders SET expires_at=1 WHERE status='open'"); await db.run("DELETE FROM settings WHERE key='_jan_at'"); await pm(W4, 'سلام'); take();
 assert.equal((await db.get("SELECT status FROM orders ORDER BY id DESC LIMIT 1")).status, 'cancelled'); assert.equal(await bal(A), 30 + 0, 'بازگشت وجه آگهی منقضی');
 await cb(OWNER, 'admin:bc'); await pm(OWNER, 'اعلان'); take(); await cb(OWNER, 'admin:bcgo'); c = take(); assert.ok(c.filter(x => x.m === 'copyMessage').length >= 5); ok('انقضای آگهی و پیام همگانی');
@@ -151,12 +151,12 @@ delete globalThis.__saghiTier; ok('قفل پلن رایگان/پولی/حرفه�
 {
   const done = []; let ready = 3;
   globalThis.__saghiTier = () => 'pro';
-  globalThis.__saghiRx = () => ({ pool: async () => Array.from({ length: ready }, (_, i) => ({ id: 's' + i })), run: async (id, r) => { if (id === 's2') throw new Error('x'); done.push([id, r]); } });
+  globalThis.__saghiRx = () => ({ probe: async () => ({ plain: [{ e: '👍' }, { e: '❤️' }], custom: [] }), pool: async () => Array.from({ length: ready }, (_, i) => ({ id: 's' + i })), run: async (id, r) => { if (id === 's2') throw new Error('x'); done.push([id, r]); } });
   await pm(W6, '/start'); take(); await C.addBal(W6, 5, 'test');
   await cb(W6, 'rx:start:normal'); take(); await pm(W6, 't.me/chan_x/12'); await pm(W6, '3'); take();
   await cb(W6, 'rx:e:1'); c = take(); assert.ok(has(c, 'editMessageText', p => /تأیید/.test(p.text)));
   const before = await C.bal(W6); await cb(W6, 'rx:go'); c = take();
-  assert.equal(done.length, 2); assert.deepEqual(done[0][1], { chat: 'chan_x', msg: 12, emoji: '❤️' });
+  assert.equal(done.length, 2); assert.deepEqual(done[0][1], { chat: 'chan_x', msg: 12, slot: undefined, emoji: '❤️' });
   const after = await C.bal(W6); assert.ok(Math.abs(before - after - 0.2) < 1e-6, 'spent 0.3, refund 0.1 → net 0.2: ' + (before - after));
   globalThis.__saghiTier = () => 'silver'; await cb(W6, 'rx:menu'); c = take(); assert.ok(has(c, 'answerCallbackQuery', p => /حرفه‌ای/.test(p.text || '')));
   delete globalThis.__saghiTier; delete globalThis.__saghiRx; ok('پل ری‌اکشن حرفه‌ای: اجرا/بازگشت پول/قفل');
