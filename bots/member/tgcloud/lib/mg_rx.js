@@ -55,7 +55,7 @@ export async function rxText(c, m) {
     await stSet(c.uid, { s: 'qty', t: s.t, chat, msg }); await send(c.chat, P('🔢 تعداد', `بین <b>۱</b> و <b>${await maxQty()}</b> بفرستید.`), back); return true;
   }
   if (s.s === 'qty') {
-    const n = /^\\d{1,6}$/.test(text) ? Number(text) : 0, mx = Math.min(await maxQty(), (await poolOf(s.t)).length); if (n < 1 || n > mx) { await send(c.chat, `❌ عدد بین ۱ و ${mx} (به‌اندازهٔ حساب‌های آنلاین).`, back); return true; }
+    const n = /^\d{1,6}$/.test(text) ? Number(text) : 0, mx = Math.min(await maxQty(), (await poolOf(s.t)).length); if (n < 1 || n > mx) { await send(c.chat, `❌ عدد بین ۱ و ${mx} (به‌اندازهٔ حساب‌های آنلاین).`, back); return true; }
     const cost = await costOf(n, s.t);
     if (s.t === 'premium') {
       await stSet(c.uid, { ...s, s: 'ok', qty: n, cost });
