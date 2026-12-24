@@ -130,7 +130,7 @@ export async function stickerTick() {
       job.next_at = now() + 180;
       if (now() - Number(job.last_notice || 0) > 900) {
         job.last_notice = now();
-        try { await send(ownerId(), `⚠️ ارسال استیکر زمان‌بندی‌شده ناموفق بود.\\n${esc(job.last_error)}\\nزمان‌بندی پس از ۳ دقیقه دوباره امتحان می‌کند.`); } catch { /* ربات را استارت نکرده */ }
+        try { await send(ownerId(), `⚠️ ارسال استیکر زمان‌بندی‌شده ناموفق بود.\n${esc(job.last_error)}\nزمان‌بندی پس از ۳ دقیقه دوباره امتحان می‌کند.`); } catch { /* ربات را استارت نکرده */ }
       }
     }
     await saveJob(job);
