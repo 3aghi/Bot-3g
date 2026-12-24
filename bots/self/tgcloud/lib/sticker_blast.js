@@ -162,6 +162,7 @@ async function expireStickerOrders(rows) {
     catch (e) { job.leave_result = String(e?.message || e).slice(0, 100); }
     job.status = 'expired';
     job.expired_at = now();
+    keep.push(job);
     try { await send(ownerId(), `⏱ سفارش استیکر #${job.order_id} تمام شد؛ خروج اکانت همان سفارش از گروه انجام شد.`); } catch { /* اعلان اختیاری */ }
   }
   return keep;
@@ -173,7 +174,7 @@ export async function stickerCapacity() {
   const rows = await expireStickerOrders(await readStickerOrders());
   await saveStickerOrders(rows);
   const reserved = new Set(rows.filter(orderActive).map(x => String(x.slot)));
-  return { total: pool.count, active: reserved.size, available: Math.max(0, pool.count - reserved.size), ready: pool.slots || [] };
+  return { total: pool.count, active: reserved.size, available: Math.max(0, pool.count - reserved.size), ready: pool.slots || [], expired_order_ids: rows.filter(x => x.status === 'expired').map(x => Number(x.order_id)) };
 }
 
 export async function stickerOrderJobs() {
@@ -191,7 +192,8 @@ export async function approveStickerOrder(input = {}) {
   const rows = await expireStickerOrders(await readStickerOrders());
   const old = rows.find(x => Number(x.order_id) === orderId);
   if (old?.status === 'active') return { ok: true, duplicate: true, expires_at: old.expires_at };
-  const pool = await poolReadyInfo(), reserved = new Set(rows.filter(orderActive).map(x => String(x.slot)));
+  const baseRows = rows.filter(x => Number(x.order_id) !== orderId);
+  const pool = await poolReadyInfo(), reserved = new Set(baseRows.filter(orderActive).map(x => String(x.slot)));
   const slot = (pool.slots || []).find(x => !reserved.has(String(x)));
   if (slot === undefined) throw new Error('ظرفیت آزاد برای این سفارش باقی نمانده است.');
   const pack = await stickerPackInfo(packLink);
@@ -203,10 +205,24 @@ export async function approveStickerOrder(input = {}) {
     status: 'active', created_at: now(), expires_at: now() + days * 86400,
     next_at: now() + 180, sent: 0, last_error: ''
   };
-  rows.push(job);
-  await saveStickerOrders(rows);
+  baseRows.push(job);
+  try { await saveStickerOrders(baseRows); }
+  catch (e) { try { await leaveStickerGroupSlot(slot, job.group); } catch { /* خروج best-effort پس از خطای ذخیره */ } throw e; }
   try { await send(ownerId(), `✅ سفارش #${orderId} فعال شد. مدت: ${days} روز · گروه: ${esc(job.group_title || job.group)} · پک: ${esc(job.pack_title)}`); } catch { /* اعلان اختیاری */ }
   return { ok: true, slot_reserved: true, expires_at: job.expires_at, group_title: job.group_title, pack_title: job.pack_title };
+}
+
+/** لغو جبرانی سفارش در صورت شکست ثبت نهایی در بازار مادر. */
+export async function cancelStickerOrder(input = {}) {
+  if (!isFactory()) throw new Error('FACTORY_SELF_BUILDER_REQUIRED');
+  const id = Number(input.order_id);
+  const rows = await readStickerOrders();
+  const job = rows.find(x => Number(x.order_id) === id && x.status === 'active');
+  if (!job) return { ok: true, already_inactive: true };
+  try { await leaveStickerGroupSlot(job.slot, job.group); } catch (e) { job.leave_error = String(e?.message || e).slice(0, 100); }
+  job.status = 'cancelled'; job.cancelled_at = now();
+  await saveStickerOrders(rows);
+  return { ok: true, cancelled: true };
 }
 
 /** در هر نوبت حداکثر یک سفارشِ سررسیدشده ارسال می‌کند؛ خطای یک اکانت سایر سفارش‌ها را متوقف نمی‌کند. */
