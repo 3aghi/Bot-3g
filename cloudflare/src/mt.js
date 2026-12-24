@@ -107,6 +107,12 @@ async function resolveSourcePeer(tg, chatId) {
 const peerOf = (k, id, h) => (k === 'me' ? { _: 'inputPeerSelf' } : k === 'u' ? { _: 'inputPeerUser', userId: Number(String(id)), accessHash: L(String(h)) } : k === 'c' ? { _: 'inputPeerChat', chatId: Number(String(id)) } : { _: 'inputPeerChannel', channelId: Number(String(id)), accessHash: L(String(h)) });
 // چت خصوصی: اگر هش نداریم و آیدی خود اکانت است (پیام‌های ذخیره‌شده) از inputPeerSelf استفاده می‌شود
 async function anyPeer(tg, a) {
+  if (a.k === 'g' && (!a.h || String(a.h) === '0')) {
+    const d = await tg.call({ _: 'messages.getDialogs', offsetDate: 0, offsetId: 0, offsetPeer: { _: 'inputPeerEmpty' }, limit: 200, hash: 0 });
+    const ch = (d.chats || []).find(x => x._ === 'channel' && num(x.id) === Number(a.id) && x.accessHash !== undefined);
+    if (!ch) throw new Error('GROUP_NOT_IN_ACCOUNT_DIALOGS');
+    return { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash };
+  }
   if (a.k !== 'u') return peerOf(a.k, a.id, a.h);
   if (!a.h || String(a.h) === '0') {
     try { const r = await tg.call({ _: 'users.getUsers', id: [{ _: 'inputUserSelf' }] }); if (r && r[0] && String(num(r[0].id)) === String(a.id)) return { _: 'inputPeerSelf' }; } catch { /* ادامه */ }
@@ -204,12 +210,22 @@ const OPS = {
       : await tg.call({ _: 'messages.getMessages', id: [{ _: 'inputMessageID', id: msgId }] });
     const m = (r.messages || [])[0];
     if (!m || m._ === 'messageEmpty') throw new Error('MESSAGE_NOT_FOUND');
-    const plain = [], custom = [];
+    const plainMap = new Map(), customMap = new Map();
     for (const x of (m.reactions && m.reactions.results) || []) {
       const re = x.reaction || {};
-      if (re._ === 'reactionEmoji') plain.push({ e: re.emoticon, count: num(x.count) });
-      else if (re._ === 'reactionCustomEmoji') custom.push({ id: String(re.documentId), count: num(x.count), alt: '' });
+      if (re._ === 'reactionEmoji') plainMap.set(String(re.emoticon), { e: String(re.emoticon), count: num(x.count) });
+      else if (re._ === 'reactionCustomEmoji') customMap.set(String(num(re.documentId)), { id: String(num(re.documentId)), count: num(x.count), alt: '' });
     }
+    // مثل نسخهٔ پایتون: علاوه بر ری‌اکشن‌های فعلی، گزینه‌های مجاز چت هم نمایش داده می‌شوند.
+    const chatInfo = (r.chats || []).find(x => x._ === 'channel' && peer._ === 'inputPeerChannel' && num(x.id) === num(peer.channelId))
+      || (r.chats || []).find(x => x._ === 'chat');
+    const av = chatInfo?.availableReactions;
+    for (const x of av?.reactions || []) {
+      const re = x.reaction || {};
+      if (re._ === 'reactionEmoji' && !x.inactive) plainMap.set(String(re.emoticon), plainMap.get(String(re.emoticon)) || { e: String(re.emoticon), count: 0 });
+      else if (re._ === 'reactionCustomEmoji' && !x.inactive) customMap.set(String(num(re.documentId)), customMap.get(String(num(re.documentId))) || { id: String(num(re.documentId)), count: 0, alt: '' });
+    }
+    const plain = [...plainMap.values()], custom = [...customMap.values()];
     if (custom.length) {
       try {
         const docs = await tg.call({ _: 'messages.getCustomEmojiDocuments', documentId: custom.map(x => L(x.id)) });
@@ -221,7 +237,7 @@ const OPS = {
         for (const x of custom) x.alt = alt.get(x.id) || '';
       } catch { /* alt فقط برای نمایش است؛ شناسهٔ واکنش حفظ می‌شود */ }
     }
-    return { plain, custom };
+    return { plain, custom, allowed: plain.map(x => x.e) };
   },
   // دونیت‌کننده‌های استارز یک پست کانال (فقط کاربرانی که نامشان مخفی نیست): { total, users:{id:⭐}, anonymous }
   async paidReactors(tg, a) {
