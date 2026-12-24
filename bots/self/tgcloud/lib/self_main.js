@@ -287,6 +287,7 @@ async function accountPanelLegacy() {
     [btn('🃏 تبچی و فوروارد' + lock('promax'), 's:tb', ''), btn('📊 آنالیز گروه' + lock('pro'), 's:an:0', '')],
     [btn('🎁 خرید خودکار گیفت' + lock('vip'), 's:gf', ''), btn('📖 راهنما و پلن‌ها', 's:help', '')],
     [btn('🤖 هوش مصنوعی', 's:ai', ''), btn('👤 اکانت و خروج', 's:aci', '')],
+    [btn('💟 ری‌اکشن روی پست با همهٔ اکانت‌ها', 's:rxall', 'success')],
     [btn('🔗 Business', 's:biz', '')],
     [btn('💎 کیف پول Gram', 'g:w', ''), btn('🛒 تمدید پلن', 'g:sh', '')],
     [btn('👑 مدیریت مالک', 's:own', 'success')]];
