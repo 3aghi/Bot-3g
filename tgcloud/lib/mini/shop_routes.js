@@ -25,7 +25,8 @@ const productView = p => {
   if (delivery === 'coin') v.coin = Number(parts[1]) || 0;
   return v;
 };
-const orderField = o => { if (o.delivery !== 'sticker_order') return o.field; try { const x = JSON.parse(o.field || '{}'); return 'گروه: ' + String(x.group || '') + '\\nپک: ' + String(x.pack || ''); } catch { return o.field; } };\nconst orderView = o => ({ id: o.id, user_id: o.user_id, bot_id: o.bot_id, product_id: o.product_id, title: o.title, cur: o.cur, amount: human(o.cur, o.amount), field: orderField(o), delivery: o.delivery || '', status: o.status, result: o.result, created_at: o.created_at });
+const orderField = o => { if (o.delivery !== 'sticker_order') return o.field; try { const x = JSON.parse(o.field || '{}'); return 'گروه: ' + String(x.group || '') + '\\nپک: ' + String(x.pack || ''); } catch { return o.field; } };
+const orderView = o => ({ id: o.id, user_id: o.user_id, bot_id: o.bot_id, product_id: o.product_id, title: o.title, cur: o.cur, amount: human(o.cur, o.amount), field: orderField(o), delivery: o.delivery || '', status: o.status, result: o.result, created_at: o.created_at });
 async function factoryStickerDeliver(payload) {
   const host = F.host(); if (!host) throw new Error('میزبان سلف‌ساز در دسترس نیست.');
   const bots = (await ownerBots()).filter(b => b.kind === 'selfbot' && b.status === 'running' && b.deploymentRef);
