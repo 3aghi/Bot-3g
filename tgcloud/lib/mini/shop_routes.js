@@ -30,7 +30,13 @@ async function factoryStickerDeliver(payload) {
   const host = F.host(); if (!host) throw new Error('میزبان سلف‌ساز در دسترس نیست.');
   const bots = (await ownerBots()).filter(b => b.kind === 'selfbot' && b.status === 'running' && b.deploymentRef);
   let last = null;
-  for (const bot of bots) { try { return await host.deliver(bot.deploymentRef, payload); } catch (e) { last = e; } }
+  for (const bot of bots) {
+    try {
+      const result = await host.deliver(bot.deploymentRef, payload);
+      if (result && result.error) throw new Error(String(result.error));
+      return result;
+    } catch (e) { last = e; }
+  }
   throw last || new Error('سلف‌ساز مالک روشن یا در دسترس نیست.');
 }
 const motherStickerCapacity = async () => {
