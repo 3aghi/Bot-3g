@@ -12,11 +12,18 @@ export const CURRENCIES = [['💎', 'الماس'], ['🦄', 'یونی'], ['🪙'
 export const currency = async () => { const v = await getS('currency', '💎'); return CURRENCIES.find(c => c[0] === v) || CURRENCIES[0]; };
 export function curText(s, [ic, nm] = CURRENCIES[0]) {
   if (typeof s !== 'string' || !/💎|الماس/.test(s)) return s;
-  const label = `${nm} ${ic}`;
-  // هر جای متن که ارز با 💎 نوشته شده، نام و ایموجی کنار هم دیده شود؛ نه یک آیکون مبهم.
-  let out = s.replace(/(?:الماس\s*💎|💎\s*الماس|💎)/g, label);
+  const I = '\u0001'; // جای ایموجی تا دوباره پردازش نشود
+  let out = s
+    // «💎 موجودی: <b>۵</b>» ← نام ارز بعد از عدد
+    .replace(/^((?:<b>)?)💎 ((?:(?!الماس)[^\n<\d]){0,30}<b>[+\-]?\d[\d.,]*)(<\/b>)(?!\s*(?:💎|الماس))/gm, (_, b, mid, end) => `${b}${I} ${mid}${end} ${nm}`)
+    .replace(/(?:الماس[ \u00a0]*)?💎(?:[ \u00a0]*الماس)?/g, (m, at, all) => {
+      const before = all.slice(0, at), after = all.slice(at + m.length);
+      // ایموجیِ سرِ تیتر یا دکمه فقط آیکون می‌ماند
+      if (m === '💎' && /(^|\n)(<b>)?$/.test(before) && /^ (?!<b>[+\-]?\d|\d|چیست|پول )/.test(after)) return I;
+      return `${/[\d>)]$/.test(before) && !/(^|\n)<b>$/.test(before) ? ' ' : ''}${nm} ${I}`;
+    });
   if (nm !== 'الماس') out = out.replace(/الماس/g, nm);
-  return out;
+  return out.replaceAll(I, ic);
 }
 setTextFix(async p => {
   const texts = [p.text, p.caption, ...(p.reply_markup?.inline_keyboard || []).flat().map(b => b.text)];
