@@ -104,7 +104,7 @@ lgCancel:async()=>{const L=S.lg;if(L&&L.login_id){try{await api("/api/mini/login
 /* مدیریت */
 wdok:(v,b)=>ask("پرداخت این برداشت را تأیید می‌کنی؟ (فقط بعد از ارسال واقعی)",()=>run(b,async()=>{await api("/api/mini/admin/withdraw/"+v,{approve:true});toast("ثبت شد");S.admin=null;LOAD.admin()})),
 wdno:(v,b)=>ask("رد شود و مبلغ به کاربر برگردد؟",()=>run(b,async()=>{await api("/api/mini/admin/withdraw/"+v,{approve:false});toast("رد شد");S.admin=null;LOAD.admin()})),
-ordok:(v,b)=>ask("سفارش تحویل داده شد؟ (خریدار پیام می‌گیرد)",()=>run(b,async()=>{const r=await api("/api/mini/admin/market/order/"+v,{done:true});S.amarket=r.state;S.aorders=null;toast("ثبت شد");render()})),
+ordok:(v,b)=>{const o=(S.amarket?.orders||[]).find(x=>String(x.id)===String(v));const q=o?.delivery==="sticker_order"?"پک بررسی شده و کمپین استیکر شروع شود؟":"سفارش تحویل داده شد؟ (خریدار پیام می‌گیرد)";ask(q,()=>run(b,async()=>{const r=await api("/api/mini/admin/market/order/"+v,{done:true});S.amarket=r.state;S.aorders=null;toast("ثبت شد");render()}))},
 ordno:(v,b)=>ask("سفارش رد شود و پول به خریدار برگردد؟",()=>run(b,async()=>{const r=await api("/api/mini/admin/market/order/"+v,{done:false});S.amarket=r.state;S.aorders=null;toast("برگشت خورد");render()})),
 gridEdit:v=>gridSheet(v),selfOn:(v,b)=>run(b,async()=>{const r=await api('/api/mini/admin/market/selfon',{on:v==='1'});S.amarket=r.state;S.market=null;toast(v==='1'?'سلف هوشمند در بازار فعال شد':'سلف هوشمند خاموش شد');render()}),
 uploaderWide:(v,b)=>{const [id,on]=String(v).split(":");run(b,async()=>{const r=await api("/api/mini/admin/market/uploader-wide",{bot_id:id,on:on==="1"});S.amarket=r.state;toast(on==="1"?"آپلودر به شبکهٔ گسترده اضافه شد":"آپلودر از شبکهٔ گسترده خارج شد");render()})},
