@@ -161,7 +161,7 @@ async function startBroadcast(q, mode, ids, scan = false, tierOf = async () => '
 }
 export async function acctCallback(q, deps) {
   const [, act, arg, arg2] = String(q.data || '').split(':');
-  if (['an', 'anl', 'anask', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'bcx', 'sbc'].includes(act)) {
+  if (['an', 'anl', 'anask', 'anx', 'anp', 'ann', 'anres', 'scanrun', 'scan', 'bcast', 'bcx', 'sbc', 'rxall'].includes(act)) {
     if (q.from.id !== ownerId()) { await answer(q, 'فقط سازندهٔ ربات.', true); return true; }
     if (['an','anl','anask','anx','anp','ann','anres'].includes(act) && !hasTier(await deps.tierOf(q.from.id), 'pro')) { await answer(q, 'آنالیز گروه از پلن Pro به بالاست.', true); return true; }
         if (act === 'scanrun') {
