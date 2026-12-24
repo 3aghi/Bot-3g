@@ -17,13 +17,14 @@ const back = K([B('🔙 بازگشت', 'home', 'danger')]);
 
 /** «خرید ری‌اکشن»: انتخاب نوع (معمولی / پرمیوم / استارز)؛ هر کدام صفحهٔ شرایط خودش را دارد. */
 export async function rxTypeMenu(c) {
-  await answer(c.q); const on = await rxOn(), stars = await F('stars_enabled');
-  if (!on && !stars) return answer(c.q, 'خرید ری‌اکشن فعلاً غیرفعال است.', true);
-  const lines = ['نوع ری‌اکشن را انتخاب کن:', ''], rows = [];
-  if (on) { lines.push(`👍 <b>ری‌اکشن معمولی</b> — هر ۱۰ تا <b>${money(await price10('normal'))}💎</b>`, `👑 <b>ری‌اکشن پرمیوم</b> — هر ۱۰ تا <b>${money(await price10('premium'))}💎</b>`); rows.push([B('👍 ری‌اکشن معمولی', 'rx:info:normal', 'primary'), B('👑 ری‌اکشن پرمیوم', 'rx:info:premium', 'success')]); }
-  if (stars) { lines.push('⭐ <b>ری‌اکشن استارز (دونیت)</b> — پاداش هر ⭐ را خودت تعیین می‌کنی'); rows.push([B('⭐ ری‌اکشن استارز', 'star:info', 'danger')]); }
-  rows.push([B('📋 خریدهای ری‌اکشن من', 'rx:mine', 'primary')], [B('🔙 بازگشت', 'order:new', 'danger')]);
-  return C.edit(c.q, P('🛍 خرید ری‌اکشن', ...lines, { hint: 'روی هر کدام بزن تا شرایط، قیمت و قوانینش را ببینی.' }), K(...rows));
+  await answer(c.q);
+  if (!(await rxOn())) return answer(c.q, 'خرید ری‌اکشن فعلاً غیرفعال است.', true);
+  const lines = ['نوع ری‌اکشن را انتخاب کن:', '',
+    `👍 <b>ری‌اکشن معمولی</b> — هر ۱۰ تا <b>${money(await price10('normal'))}💎</b>`,
+    `👑 <b>ری‌اکشن پرمیوم</b> — هر ۱۰ تا <b>${money(await price10('premium'))}💎</b>`];
+  return C.edit(c.q, P('🛍 خرید ری‌اکشن', ...lines, { hint: 'ری‌اکشن‌های پولی Stars در این بخش وجود ندارند.' }),
+    K([B('👍 ری‌اکشن معمولی', 'rx:info:normal', 'primary'), B('👑 ری‌اکشن پرمیوم', 'rx:info:premium', 'success')],
+      [B('📋 خریدهای ری‌اکشن من', 'rx:mine', 'primary')], [B('🔙 بازگشت', 'order:new', 'danger')]));
 }
 async function poolOf(t) { return await rx().pool().catch(() => []); }
 export async function rxInfo(c, t) {
