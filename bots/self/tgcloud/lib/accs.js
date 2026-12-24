@@ -258,7 +258,7 @@ export async function reactAllAccounts(link, emoji) {
 export async function poolReadyInfo() {
   const primary = await accountRow();
   const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
-  return { ready: !!primary?.ready || rows.length > 0, count: rows.length + (primary?.ready ? 1 : 0) };
+  return { ready: !!primary?.ready || rows.length > 0, count: rows.length + (primary?.ready ? 1 : 0), slots: [...(primary?.ready ? ['main'] : []), ...rows.map(a => String(a.aid))] };
 }
 
 /** خواندن واکنش‌های موجود پست از هر نشست در دسترس؛ نتیجهٔ اولین نشست موفق کافی است. */
@@ -277,19 +277,18 @@ export async function probePoolAccounts(chat, msg) {
 }
 
 /** اجرای یک واکنش از حساب اصلی و تمام اکانت‌های متصل؛ custom فقط شناسهٔ ایموجی موجود روی پست است. */
-export async function reactPoolAccounts(chat, msg, reaction) {
+export async function reactPoolAccounts(chat, msg, reaction, slot = '') {
   const args = { chat: String(chat), msg: Number(msg), ...(reaction?.custom ? { custom: String(reaction.custom) } : { emoji: String(reaction?.emoji || '') }) };
   const rows = await all("SELECT * FROM accs WHERE ready=1 AND session<>'' ORDER BY aid");
   const primary = await accountRow(), ok = [], failed = [];
-  if (primary?.ready) {
+  if ((!slot || slot === 'main') && primary?.ready) {
     const r = await useAccount('react', args);
     (r.ok ? ok : failed).push({ aid: 'main', error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
-    await reactionDelay(1200);
   }
   for (const a of rows) {
+    if (slot && slot !== String(a.aid)) continue;
     const r = await viaSub(a, 'react', args);
     (r.ok ? ok : failed).push({ aid: a.aid, error: r.ok ? '' : String(r.error || 'ERROR').slice(0, 100) });
-    await reactionDelay(1200);
   }
   return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
 }
