@@ -604,7 +604,7 @@ export async function deliver(p) {
   if (p.acct) { const out = await useAccount(String(p.acct.op), p.acct.args || {}); return out.ok ? { ok: true, r: out.r } : { ok: false, error: out.error }; }
   if (p.pool) {
     const pool = await poolReadyInfo();
-    return { ready: pool.ready, count: pool.count, share: (await getS('rx_pool', '1')) !== '0' };
+    return { ready: pool.ready, count: pool.count, slots: pool.slots, share: (await getS('rx_pool', '1')) !== '0' };
   }
   if (p.probe) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
@@ -613,7 +613,7 @@ export async function deliver(p) {
   }
   if (p.react) {
     if ((await getS('rx_pool', '1')) === '0') throw new Error('POOL_OFF');
-    const out = await reactPoolAccounts(String(p.react.chat), Number(p.react.msg), p.react);
+    const out = await reactPoolAccounts(String(p.react.chat), Number(p.react.msg), p.react, String(p.react.slot || ''));
     if (!out.ok.length) throw new Error(out.failed?.[0]?.error || 'REACTION_FAILED');
     return { ok: true, success: out.ok.length, failed: out.failed.length };
   }
