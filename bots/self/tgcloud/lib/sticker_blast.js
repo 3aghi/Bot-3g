@@ -145,6 +145,8 @@ export async function stickerTick() {
 
 // ───── سفارش‌های مستقل بازار مادر؛ هر سفارش یک حساب رزروشده و محدودهٔ زمانی جدا دارد. ─────
 const ORDER_KEY = 'customer_sticker_orders';
+let stickerOrderQueue = Promise.resolve();
+async function withStickerOrderLock(fn) { const wait = stickerOrderQueue; let release; stickerOrderQueue = new Promise(resolve => { release = resolve; }); await wait; try { return await fn(); } finally { release(); } }
 const readStickerOrders = async () => { try { const x = JSON.parse(await getS(ORDER_KEY, '[]') || '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
 const saveStickerOrders = async rows => putS(ORDER_KEY, JSON.stringify(rows.slice(-500)));
 const orderActive = x => x && Number(x.expires_at || 0) > now() && x.status === 'active';
@@ -168,7 +170,7 @@ async function expireStickerOrders(rows) {
   return keep;
 }
 
-export async function stickerCapacity() {
+async function stickerCapacityLocked() {
   if (!isFactory()) throw new Error('FACTORY_SELF_BUILDER_REQUIRED');
   const pool = await poolReadyInfo();
   const rows = await expireStickerOrders(await readStickerOrders());
@@ -176,6 +178,7 @@ export async function stickerCapacity() {
   const reserved = new Set(rows.filter(orderActive).map(x => String(x.slot)));
   return { total: pool.count, active: reserved.size, available: Math.max(0, pool.count - reserved.size), ready: pool.slots || [], expired_order_ids: rows.filter(x => x.status === 'expired').map(x => Number(x.order_id)), failed_order_ids: rows.filter(x => x.status === 'failed').map(x => Number(x.order_id)) };
 }
+export async function stickerCapacity() { return withStickerOrderLock(stickerCapacityLocked); }
 
 export async function stickerOrderJobs() {
   const rows = await readStickerOrders();
@@ -183,7 +186,7 @@ export async function stickerOrderJobs() {
 }
 
 /** تأیید مالک: پک بررسی می‌شود، سپس فقط یک حساب آزاد برای همین سفارش وارد گروه می‌شود. */
-export async function approveStickerOrder(input = {}) {
+async function approveStickerOrderLocked(input = {}) {
   if (!isFactory()) throw new Error('FACTORY_SELF_BUILDER_REQUIRED');
   const orderId = Number(input.order_id), uid = Number(input.uid), days = Number(input.days);
   const groupLink = String(input.group || '').trim(), packLink = String(input.pack || '').trim();
@@ -212,8 +215,10 @@ export async function approveStickerOrder(input = {}) {
   return { ok: true, slot_reserved: true, expires_at: job.expires_at, group_title: job.group_title, pack_title: job.pack_title };
 }
 
+export async function approveStickerOrder(input = {}) { return withStickerOrderLock(() => approveStickerOrderLocked(input)); }
+
 /** لغو جبرانی سفارش در صورت شکست ثبت نهایی در بازار مادر. */
-export async function cancelStickerOrder(input = {}) {
+async function cancelStickerOrderLocked(input = {}) {
   if (!isFactory()) throw new Error('FACTORY_SELF_BUILDER_REQUIRED');
   const id = Number(input.order_id);
   const rows = await readStickerOrders();
@@ -225,8 +230,10 @@ export async function cancelStickerOrder(input = {}) {
   return { ok: true, cancelled: true };
 }
 
+export async function cancelStickerOrder(input = {}) { return withStickerOrderLock(() => cancelStickerOrderLocked(input)); }
+
 /** در هر نوبت حداکثر یک سفارشِ سررسیدشده ارسال می‌کند؛ خطای یک اکانت سایر سفارش‌ها را متوقف نمی‌کند. */
-async function stickerOrdersTick() {
+async function stickerOrdersTickLocked() {
   if (!isFactory()) return false;
   let rows = await expireStickerOrders(await readStickerOrders());
   const due = rows.find(x => orderActive(x) && !x.disabled && Number(x.next_at || 0) <= now());
@@ -251,3 +258,4 @@ async function stickerOrdersTick() {
   await saveStickerOrders(rows);
   return true;
 }
+async function stickerOrdersTick() { return withStickerOrderLock(stickerOrdersTickLocked); }
