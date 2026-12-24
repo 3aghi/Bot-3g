@@ -26,7 +26,13 @@ const productView = p => {
   return v;
 };
 const orderView = o => ({ id: o.id, user_id: o.user_id, bot_id: o.bot_id, product_id: o.product_id, title: o.title, cur: o.cur, amount: human(o.cur, o.amount), field: o.field, delivery: o.delivery || '', status: o.status, result: o.result, created_at: o.created_at });
-const motherStickerCapacity = async () => { try { const r = await sbDeliver({ stickerCapacity: true }); return { total: Number(r.total) || 0, active: Number(r.active) || 0, available: Number(r.available) || 0 }; } catch { return { total: 0, active: 0, available: 0 }; } };
+const factoryStickerBot = async () => (await ownerBots()).find(b => b.kind === 'selfbot' && b.status === 'running' && b.deploymentRef) || null;
+async function factoryStickerDeliver(payload) {
+  const bot = await factoryStickerBot(), host = F.host();
+  if (!bot || !host) throw new Error('سلف‌ساز مالک روشن یا در دسترس نیست.');
+  return host.deliver(bot.deploymentRef, payload);
+}
+const motherStickerCapacity = async () => { try { const r = await factoryStickerDeliver({ stickerCapacity: true }); return { total: Number(r.total) || 0, active: Number(r.active) || 0, available: Number(r.available) || 0 }; } catch { return { total: 0, active: 0, available: 0 }; } };
 const ownerBots = () => all('SELECT id,kind,displayName,botUsername,status,deploymentRef,configJson FROM child_bots WHERE ownerTelegramId=:o ORDER BY id LIMIT 100', { o: String(OWNER) });
 const botView = b => ({ bot_id: b.id, kind: b.kind, name: findBotKind(b.kind)?.name || b.kind, username: b.botUsername || '', status: b.status });
 async function ownBot(id) {
@@ -282,7 +288,7 @@ export async function adminOrderDecide(ctx, _q, b, params) {
     if (!details || !details.group || !details.pack) err('اطلاعات گروه یا پک سفارش ناقص است.');
     try {
       const days = daysFromStickerCode(o.code);
-      const started = await sbDeliver({ stickerApprove: { order_id: id, uid: o.user_id, days, group: details.group, pack: details.pack } });
+      const started = await factoryStickerDeliver({ stickerApprove: { order_id: id, uid: o.user_id, days, group: details.group, pack: details.pack } });
       const [updated] = await ret("UPDATE shop_orders SET status='delivered',result=:r,done_at=:at WHERE id=:id AND status='paid' RETURNING *", { r: 'فعال شد تا ' + new Date(started.expires_at * 1000).toISOString(), at: nowIso(), id });
       if (!updated) throw new Error('ORDER_STATE_CHANGED');
       await tell(o.user_id, '✅ <b>کمپین استیکر گروه فعال شد</b>\n' + esc(o.title) + '\nمدت: ' + days + ' روز\nپایان: ' + new Date(started.expires_at * 1000).toISOString().slice(0, 10) + '\nتوجه: اگر اکانت از گروه حذف شود، ارسال آن سفارش متوقف می‌شود.');
