@@ -5,7 +5,7 @@ import { api } from 'sdk';
 import { ret, nowIso } from '../wallet/sql.js';
 
 const wrap = async fn => { try { return await fn(); } catch (e) { if (e instanceof LD.LdError) err(e.message); throw e; } };
-const pub = c => ({ on: c.on === '1', targets: (c.chats || []).map(x => ({ id: String(x.id), title: x.title || '', type: x.type || '', link: x.link || '', theme: x.theme === 'm' ? 'm' : (x.theme === 'f' ? 'f' : c.theme) })), max: LD.MAX_TARGETS, theme: c.theme, ton: Number(c.ton) || 0, stars: Number(c.stars) || 0, g3: Number(c.g3) || 0, inv: Number(c.inv) || 0, gate: (c.gate || []).map(g => ({ id: String(g.id), title: g.title || '', link: g.link || '' })) });
+const pub = c => ({ on: c.on === '1', targets: (c.chats || []).map(x => ({ id: String(x.id), title: x.title || '', type: x.type || '', link: x.link || '', theme: x.theme === 'm' ? 'm' : (x.theme === 'f' ? 'f' : c.theme) })), max: LD.MAX_TARGETS, theme: c.theme, ton: Number(c.ton) || 0, stars: Number(c.stars) || 0, g3: Number(c.g3) || 0, inv: Number(c.inv) || 0, pct: Number(c.pct) || 0, gate: (c.gate || []).map(g => ({ id: String(g.id), title: g.title || '', link: g.link || '' })) });
 
 /** کاربر: پیکربندی عمومی + ثبت‌های خودش. */
 export async function ldGet(ctx) {
@@ -28,7 +28,7 @@ export async function ldAdminGet(ctx) { const { uid } = await guard(ctx); ownerO
 export async function ldAdminSave(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const patch = {};
-  for (const k of ['on', 'theme', 'ton', 'stars', 'g3', 'inv']) if (k in b) patch[k] = b[k];
+  for (const k of ['on', 'theme', 'ton', 'stars', 'g3', 'inv', 'pct']) if (k in b) patch[k] = b[k];
   await wrap(() => LD.saveCfg(patch)); // اول تنظیمات؛ تم پیش‌فرض برای مقصد تازه
   if (b.add) await wrap(() => LD.addTarget(b.add));
   if (b.settheme) await wrap(() => LD.setTargetTheme(b.settheme.id, b.settheme.theme));

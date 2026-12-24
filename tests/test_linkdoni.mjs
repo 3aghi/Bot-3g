@@ -18,7 +18,7 @@ setApi(async (m, p) => {
     if (String(p.chat_id) === '-100200002') return { id: -100200002, type: 'supergroup', title: 'خصوصی' };
     throw new Error('chat not found');
   }
-  if (m === 'getChatMember') { if (['-1020', '-1030'].includes(String(p.chat_id))) return { status: p.user_id === 555 ? 'administrator' : (String(p.chat_id) === '-1030' ? 'administrator' : (gateJoined ? 'member' : 'left')) }; if (p.user_id === 555 || p.user_id === U) return { status: p.user_id === U ? (userAdmin ? 'administrator' : 'member') : (botAdmin || p.chat_id === -1009 ? 'administrator' : 'member') }; return { status: 'member' }; }
+  if (m === 'getChatMember') { if (['-1020', '-1030'].includes(String(p.chat_id))) return { status: p.user_id === 555 ? 'administrator' : (String(p.chat_id) === '-1030' ? 'administrator' : (gateJoined ? 'member' : 'left')) }; if (p.user_id === 555 || p.user_id === U || p.user_id === 700002) return { status: (p.user_id === U || p.user_id === 700002) ? (userAdmin ? 'administrator' : 'member') : (botAdmin || p.chat_id === -1009 ? 'administrator' : 'member') }; return { status: 'member' }; }
   if (m === 'getChatMemberCount') return 1234;
   if (m === 'createChatInviteLink') return { invite_link: 'https://t.me/+abc' };
   if (m === 'getStickerSet') return { stickers: [{ emoji: '🌟', custom_emoji_id: '111' }, { emoji: '👥', custom_emoji_id: '222' }, { emoji: '🔗', custom_emoji_id: '333' }, { emoji: '❤️', custom_emoji_id: '444' }] };
@@ -177,5 +177,10 @@ console.log('Linkdoni private OK');
   await call(INV, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'g3' });
   const pm = calls.find(x => x.m === 'sendMessage' && String(x.p.chat_id) === '-1030').p;
   assert.ok(!(pm.entities || []).some(e => e.type === 'custom_emoji') && pm.text.includes('🌺') && pm.text.includes('🍫'));
+  // سهم ۱۰٪ دعوت‌کننده از پرداخت استارزی دعوت‌شده
+  await W.deposit(NEW, 'stars', 100, 'ld-comm-1'); await call(OWNER, 'POST', '/api/mini/admin/linkdoni', { stars: '50' });
+  const b0 = Number((await W.balances(INV)).stars);
+  await call(NEW, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'stars' });
+  assert.equal(Number((await W.balances(INV)).stars) - b0, 5);
   console.log('linkdoni invite/3G/channel emoji OK');
 }

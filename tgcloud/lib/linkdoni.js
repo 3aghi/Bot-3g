@@ -13,7 +13,7 @@ export class LdError extends Error {}
 export class PublishError extends Error {}
 const bad = m => { throw new LdError(m); };
 
-export const DEFAULTS = { 'ld:on': '0', 'ld:chat': '', 'ld:name': 'لینکدونی', 'ld:link': '', 'ld:theme': 'f', 'ld:ton': '0.05', 'ld:stars': '10', 'ld:g3': '0', 'ld:inv': '0' };
+export const DEFAULTS = { 'ld:on': '0', 'ld:chat': '', 'ld:name': 'لینکدونی', 'ld:link': '', 'ld:theme': 'f', 'ld:ton': '0.05', 'ld:stars': '10', 'ld:g3': '0', 'ld:inv': '0', 'ld:pct': '10' };
 export const PACKS = { f: 'CuteeeEmoji_by_TgEmodziBot', m: 'psycho_nft' };
 export const THEME_FA = { f: 'زنانه 🌸', m: 'مردانه 🖤' };
 
@@ -35,7 +35,7 @@ export async function saveCfg(patch) {
   if ('name' in patch) out['ld:name'] = String(patch.name || '').trim().slice(0, 40) || 'لینکدونی';
   if ('link' in patch) out['ld:link'] = String(patch.link || '').trim().slice(0, 200);
   if ('theme' in patch) out['ld:theme'] = patch.theme === 'm' ? 'm' : 'f';
-  for (const k of ['g3', 'inv']) if (k in patch) {
+  for (const k of ['g3', 'inv', 'pct']) if (k in patch) {
     const v = String(patch[k] ?? '').trim().replace(',', '.');
     if (v !== '' && !(Number(v) >= 0)) bad('عدد نامعتبر است.');
     out['ld:' + k] = v === '' ? '0' : String(Math.floor(Number(v)));
@@ -288,6 +288,17 @@ export async function register(uid, ref, cur) {
   try {
     const pub = await publish(c, info), msgId = pub.id;
     await run('INSERT INTO ld_posts(chat_id,user_id,title,members,link,msg_id,created_at) VALUES(:c,:u,:t,:m,:l,:id,:at)', { c: info.id, u: uid, t: info.title.slice(0, 120), m: info.members, l: info.link, id: msgId, at: nowIso() });
+    // سهم دعوت‌کننده (پیش‌فرض ۱۰٪) از پرداخت تونی/استارزی؛ پرداخت با 3G سهم ندارد.
+    if (!isG3 && price > 0) {
+      try {
+        const inviter = Number(await W.setting(`ldi:${uid}`, '') || 0), pc = Math.min(50, Number(await W.setting('ld:pct', '10')) || 0);
+        const share = Math.floor(price * pc / 100);
+        if (inviter && inviter !== uid && share > 0) {
+          await W.adminAdjust(inviter, cur, share, 0);
+          try { await api.sendMessage({ chat_id: inviter, text: `💰 سهم ${pc}٪ دعوت لینکدونی: ${W.human(cur, share)} به کیف پولت اضافه شد.` }); } catch { /* بسته */ }
+        }
+      } catch (e) { console.error('ld commission', e?.message || e); }
+    }
     return { chat_id: info.id, title: info.title, members: info.members, paid: price, posted: pub.ok, total: pub.total };
   } catch (e) {
     if (used) { try { if (isG3) await g3Add(uid, price); else await W.refund(uid, cur, used); } catch { /* مالک دستی */ } }
