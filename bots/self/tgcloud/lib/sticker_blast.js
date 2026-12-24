@@ -24,7 +24,7 @@ export async function stickerPanel() {
     job?.pack ? `پک: <b>${esc(job.pack_title || job.pack)}</b> · ${job.pack_count || '?'} استیکر` : 'پک: تنظیم نشده',
     job?.group ? `گروه: <code>${esc(job.group)}</code>` : 'گروه: تنظیم نشده',
     `وضعیت: <b>${job?.enabled ? '🟢 روشن' : '⚪ خاموش'}</b>`,
-    job?.enabled ? `ارسال‌شده: <b>${Number(job.sent || 0)}</b> · یک استیکر تصادفی از یک اکانت تصادفی، هر ۴ تا ۹ دقیقه ارسال می‌شود؛ اکانت قبلی تا جای ممکن تکرار نمی‌شود.` : ''
+    job?.enabled ? `ارسال‌شده: <b>${Number(job.sent || 0)}</b> · یک استیکر تصادفی از یک اکانت تصادفی، هر ۴ تا ۹ دقیقه ارسال می‌شود؛ اکانت قبلی تا جای ممکن تکرار نمی‌شود.\nارسال بعدی: <b>${Math.max(0, Number(job.next_at || now()) - now())} ثانیهٔ دیگر</b>${job.last_error ? `\n⚠️ آخرین خطا: <code>${esc(job.last_error)}</code>` : ''}` : (job?.last_error ? `⚠️ آخرین خطا: <code>${esc(job.last_error)}</code>` : '')
   ];
   return [panel('🎨 ارسال زمان‌بندی‌شدهٔ استیکر', lines), kb(
     [btn('➕ ثبت پک و گروه', 's:sticker:add', 'success')],
