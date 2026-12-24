@@ -42,8 +42,9 @@ async function factoryStickerDeliver(payload) {
 const motherStickerCapacity = async () => {
   try {
     const r = await factoryStickerDeliver({ stickerCapacity: true });
-    for (const id of (r.expired_order_ids || [])) await run(\"UPDATE shop_orders SET status='expired',result='مدت سفارش تمام شد',done_at=:at WHERE id=:id AND status='delivered'\", { id: Number(id), at: nowIso() });
-    const reserved = await get(\"SELECT COUNT(*) AS n FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')\");
+    for (const id of (r.expired_order_ids || [])) await run("UPDATE shop_orders SET status='expired',result='مدت سفارش تمام شد',done_at=:at WHERE id=:id AND status='delivered'", { id: Number(id), at: nowIso() });
+    for (const id of (r.failed_order_ids || [])) await run("UPDATE shop_orders SET status='failed',result='اکانت از گروه خارج شده؛ ارسال متوقف شد',done_at=:at WHERE id=:id AND status='delivered'", { id: Number(id), at: nowIso() });
+    const reserved = await get("SELECT COUNT(*) AS n FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')");
     const total = Number(r.total) || 0;
     return { total, active: Number(r.active) || 0, available: Math.min(Number(r.available) || 0, Math.max(0, total - Number(reserved?.n || 0))) };
   } catch { return { total: 0, active: 0, available: 0 }; }
