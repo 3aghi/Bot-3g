@@ -250,14 +250,14 @@ export async function reactAllAccounts(link, reactionInput) {
     const r = await useAccount('reactLink', { link: target, ...(custom ? { custom } : { emoji: reaction }) });
     if (r.ok) ok.push({ aid: 'main', label: String(primary.phone || 'اکانت اصلی') });
     else failed.push({ aid: 'main', label: String(primary.phone || 'اکانت اصلی'), error: String(r.error || 'خطای نامشخص').slice(0, 100) });
-    await reactionDelay(1200);
+    if (!slot) await reactionDelay(1200);
   }
   for (const a of rows) {
     const label = String(a.phone || a.aid);
     const r = await viaSub(a, 'reactLink', { link: target, ...(custom ? { custom } : { emoji: reaction }) });
     if (r.ok) ok.push({ aid: a.aid, label });
     else failed.push({ aid: a.aid, label, error: String(r.error || 'خطای نامشخص').slice(0, 100) });
-    await reactionDelay(1200);
+    if (!slot) await reactionDelay(1200);
   }
   return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
 }
