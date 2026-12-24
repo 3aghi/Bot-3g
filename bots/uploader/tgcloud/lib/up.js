@@ -452,7 +452,7 @@ export async function onCallback(c) {
     await answer(c, '🗑 حذف شد'); return show(...(await linksPanel(0, uid)));
   }
   if (d === 'cf' || d.startsWith('cf:') || d.startsWith('fjr:')) {
-    if (await factoryManaged() && (d.startsWith('fjr:') || ['fj','ad_text','ad_btn'].includes(d.slice(6)))) { await answer(q, 'این تنظیمات آپلودر رایگان از مدیریت بازار ربات مادر کنترل می‌شود.', true); return true; }
+    if (await factoryManaged() && (d.startsWith('fjr:') || ['fj','ad_text','ad_btn'].includes(d.slice(6)))) { await answer(c, 'این تنظیمات آپلودر رایگان از مدیریت بازار ربات مادر کنترل می‌شود.', true); return true; }
     if (!p.has('cfg')) return answer(c, 'دسترسی ندارید.', true);
     if (d.startsWith('cf:t:') && ['captcha', 'protect', 'wide_on'].includes(d.slice(5))) await toggle(d.slice(5), DEF[d.slice(5)]);
     else if (d.startsWith('cf:ad:') && /^\d+$/.test(d.slice(6)) && AUTODEL.includes(Number(d.slice(6)))) await putS('autodel', d.slice(6));

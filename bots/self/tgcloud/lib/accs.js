@@ -2,7 +2,7 @@
 // «کد ورود» و «فهرست همهٔ اکانت‌ها» فقط برای سلف‌سازِ ساختهٔ مالک اصلی کارخانه فعال است (globalThis.__saghiFactory).
 import { account } from 'sdk';
 import { ownerId, all, get, run, now, esc, btn, kb, panel, edit, answer, send, tg, kvGet, kvSet, kvDel, toEn, putS } from './kit.js';
-import { price, bal, debit, COIN, PRICE_DAYS } from './gram.js';
+import { price, bal, debit, credit, COIN, PRICE_DAYS } from './gram.js';
 import { accountRow, useAccount } from './account.js';
 
 export const MAX_ACCS = Infinity; // مالک: بدون سقف
@@ -211,22 +211,27 @@ export async function accsMessage(m) {
 
 async function finish(uid, st) {
   const owner = isOwner(uid), cost = owner ? 0 : await price(st.tier, st.days, 'n');
-  if (!owner && (!cost || await debit(uid, cost, 'acct', `${st.tier}:${st.days}`) === null)) {
-    try { await account('logout', { ...(await cred()), session: st.session }); } catch { /* نادیده */ }
-    return restart(uid, `❌ موجودی ${COIN} کافی نبود؛ ورود لغو شد.`);
-  }
-  // هویت اکانت = آیدی عددی تلگرام (نه شماره/یوزرنیم): اکانت تکراری با هر شماره‌ای رد می‌شود
+  const logout = async () => { try { await account('logout', { ...(await cred()), session: st.session }); } catch { /* نادیده */ } };
+  if (!owner && !cost) { await logout(); return restart(uid, '❌ قیمت این پلن ثبت نشده؛ ورود لغو شد.'); }
+  // هویت اکانت = آیدی عددی تلگرام (نه شماره/یوزرنیم): اکانت تکراری با هر شماره‌ای رد می‌شود. بررسی پیش از کسر هزینه.
   let tgid = 0;
   try { const me = await account('me', { ...(await cred()), session: st.session }); tgid = Number(me?.id || me?.r?.id || 0); } catch { /* بدون آیدی هم ادامه */ }
-  if (tgid) for (const o of await all('SELECT aid FROM accs WHERE ready=1')) if (Number(await kvGet(`accid:${o.aid}`) || 0) === tgid) { try { await account('logout', { ...(await cred()), session: st.session }); } catch { /* */ } return restart(uid, '❌ این اکانت (با همین آیدی عددی) قبلاً اضافه شده است.'); }
+  if (tgid) for (const o of await all('SELECT aid FROM accs WHERE ready=1')) if (Number(await kvGet(`accid:${o.aid}`) || 0) === tgid) { await logout(); return restart(uid, '❌ این اکانت (با همین آیدی عددی) قبلاً اضافه شده است.'); }
+  if (!owner && await debit(uid, cost, 'acct', `${st.tier}:${st.days}`) === null) { await logout(); return restart(uid, `❌ موجودی ${COIN} کافی نبود؛ ورود لغو شد.`); }
   const until = st.days ? now() + st.days * DAY : 0, sess = st.session ? JSON.stringify(st.session) : '';
-  const row = await get('INSERT INTO accs(uid,phone,session,ready,tier,until,by_owner,ts) VALUES(:u,:p,:s,1,:t,:un,:b,:n) RETURNING aid', { u: uid, p: st.phone, s: sess, t: st.tier, un: until, b: owner ? 1 : 0, n: now() });
+  let row;
+  try { row = await get('INSERT INTO accs(uid,phone,session,ready,tier,until,by_owner,ts) VALUES(:u,:p,:s,1,:t,:un,:b,:n) RETURNING aid', { u: uid, p: st.phone, s: sess, t: st.tier, un: until, b: owner ? 1 : 0, n: now() }); } catch (e) { row = null; console.error('accs insert', e?.message || e); }
+  if (!row) {
+    if (!owner) await credit(uid, cost, 'acct_refund', `${uid}:${now()}`);
+    await logout();
+    return restart(uid, '❌ ذخیرهٔ اکانت ناموفق بود' + (owner ? '.' : `؛ ${cost} ${COIN} برگشت.`));
+  }
   if (tgid) await kvSet(`accid:${row.aid}`, tgid, 31536000 * 5);
   // اشتراک این اکانت فقط در accs است (جدا از «سلف بدون ورود» که در users می‌ماند)
   // موتور مستقل همین اکانت (تنظیمات، گروه‌ها، پاسخ‌ها و پنل خودش)
-  if (row) { const na = await get('SELECT * FROM accs WHERE aid=:i', { i: row.aid }); if (na) await startSub(na); }
+  { const na = await get('SELECT * FROM accs WHERE aid=:i', { i: row.aid }); if (na) await startSub(na); }
   await kvDel(`ad:${uid}`);
-  await send(uid, `✅ اکانت ${esc(st.phone)} وصل و سلف ${NAME[st.tier]} (${dayTxt(st.days)}) فعال شد${owner ? ' (رایگان، مالک)' : ` — ${cost} ${COIN} کسر شد`}.${row ? `\nشناسه: ${row.aid}` : ''}`, kb([btn('🏠 منو', owner ? 's:own' : 's:home')]));
+  await send(uid, `✅ اکانت ${esc(st.phone)} وصل و سلف ${NAME[st.tier]} (${dayTxt(st.days)}) فعال شد${owner ? ' (رایگان، مالک)' : ` — ${cost} ${COIN} کسر شد`}.\nشناسه: ${row.aid}`, kb([btn('🏠 منو', owner ? 's:own' : 's:home')]));
 }
 const reactionDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
 

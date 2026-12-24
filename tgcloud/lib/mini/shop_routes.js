@@ -85,7 +85,7 @@ export async function marketGet(ctx) {
   for (const w of windows) { const cfgId = w.bot_id === 'sticker' ? -1 : (parseInt(w.bot_id, 10) || 0); const c = await winCfg(cfgId); if (c.hide) continue; if (c.title) w.name = c.title; if (c.descr) w.descr = c.descr; shown.push(w); }
   const orders = await all('SELECT shop_orders.*,shop_products.delivery AS delivery FROM shop_orders LEFT JOIN shop_products ON shop_products.id=shop_orders.product_id WHERE shop_orders.user_id=:u ORDER BY shop_orders.id DESC LIMIT 30', { u: uid });
   const bal = await W.balances(uid);
-  return { windows: shown, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars, usd: bal.usd }, tiers: { order: TIERS, fa: TIER_FA }, days: DAYS, sticker_capacity: stickerCapacity };
+  return { windows: shown, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars, usd: bal.usd / 1000000 }, tiers: { order: TIERS, fa: TIER_FA }, days: DAYS, sticker_capacity: stickerCapacity };
 }
 
 const daysFromStickerCode = code => Number(String(code || '').split(':')[1]) || 1;
@@ -167,7 +167,7 @@ export async function marketBuy(ctx, _q, b) {
     await tell(uid, `✅ <b>خرید انجام شد</b>\n${esc(p.title)}`);
     await tell(OWNER, `🛒 فروش خودکار: ${esc(p.title)} · ${W.human(cur, price)} · <code>${uid}</code>`);
     const bal0 = await W.balances(uid);
-    return { ok: true, order: orderView(order), wallet: { ton: bal0.ton / W.NANO, stars: bal0.stars } };
+    return { ok: true, order: orderView(order), wallet: { ton: bal0.ton / W.NANO, stars: bal0.stars, usd: bal0.usd / 1000000 } };
   }
   if (stickerOrder) {
     await tell(OWNER, `🎨 <b>درخواست کمپین استیکر گروه</b> #${order.id}\n👤 <code>${uid}</code> · ${daysFromStickerCode(p.code)} روز · <b>${quantity} حساب</b>\nمبلغ: ${W.human(cur, price)}\nگروه: ${esc(stickerInput.group)}\nپک: ${esc(stickerInput.pack)}\n⚠️ پک را از نظر محتوای نامناسب بررسی کن؛ فقط در صورت تأیید، سفارش را تأیید کن.`);
@@ -328,12 +328,15 @@ export async function adminOrderDecide(ctx, _q, b, params) {
         try { await factoryStickerDeliver({ stickerCancel: { order_id: id } }); }
         catch (ce) { await notice('error', 'لغو کمپین استیکر', 'سفارش #' + id + ' فعال شد اما لغو جبرانی ناموفق بود: ' + String(ce?.message || ce)); }
       }
+      // ادعای اتمیک: فقط یک مسیر (رد/لغو هم‌زمان یا همین مسیر) حق بازگشت وجه دارد؛ جلوگیری از بازگشت دوباره.
+      const [claimed] = await ret("UPDATE shop_orders SET status='refunded',result=:r,done_at=:at WHERE id=:id AND status='paid' RETURNING id", { r: String(startError?.message || startError).slice(0, 200), at: nowIso(), id });
+      if (!claimed) return { ok: true, state: await adminState() };
       try { await W.refund(o.user_id, o.cur, JSON.parse(o.trace || '[]')); }
       catch (rf) {
-        await notice('error', 'بازگشت وجه کمپین استیکر', 'سفارش #' + id + ' فعال نشد و بازگشت وجه انجام نشد؛ سفارش برای بررسی دستی باز مانده است: ' + String(rf?.message || rf));
+        await run("UPDATE shop_orders SET status='paid',done_at=NULL WHERE id=:id AND status='refunded'", { id });
+        await notice('error', 'بازگشت وجه کمپین استیکر', 'سفارش #' + id + ' فعال نشد و بازگشت وجه انجام نشد؛ سفارش برای بررسی دوباره باز ماند: ' + String(rf?.message || rf));
         throw rf;
       }
-      await run("UPDATE shop_orders SET status='refunded',result=:r,done_at=:at WHERE id=:id AND status='paid'", { r: String(startError?.message || startError).slice(0, 200), at: nowIso(), id });
       await tell(o.user_id, '↩️ پک یا گروه تأیید نشد/قابل استفاده نبود؛ مبلغ سفارش به کیف پولت برگشت.');
       return { ok: true, state: await adminState() };
     }
@@ -354,7 +357,7 @@ export async function adminOrderDecide(ctx, _q, b, params) {
 
 export async function adminOrders(ctx, query) {
   const { uid } = await guard(ctx); ownerOnly(uid);
-  const status = ['paid', 'delivered', 'refunded'].includes(query.status) ? query.status : '';
+  const status = ['paid', 'delivered', 'refunded', 'expired', 'failed'].includes(query.status) ? query.status : '';
   const user = /^\d{1,15}$/.test(String(query.user || '')) ? Number(query.user) : 0;
   const rows = await all("SELECT shop_orders.*,shop_products.delivery AS delivery FROM shop_orders LEFT JOIN shop_products ON shop_products.id=shop_orders.product_id WHERE (:s='' OR shop_orders.status=:s) AND (:u=0 OR shop_orders.user_id=:u) ORDER BY shop_orders.id DESC LIMIT 100", { s: status, u: user });
   return { orders: rows.map(orderView) };

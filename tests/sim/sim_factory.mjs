@@ -18,7 +18,7 @@ let tokSeq = 0;
 M.setApi(async (m, p) => {
   if (m === 'getMe') return { id: 1, username: 'SaghiFactoryBot', can_manage_bots: true };
   if (m === 'createInvoiceLink') return 'https://t.me/$inv';
-  if (m === 'sendDocument') { docs.push(p); return { message_id: 1 }; }
+  if (m === 'sendDocument') { docs.push({ ...p, document: { name: p.document?.filename || p.document?.name, content: p.document?.data ? new TextDecoder().decode(p.document.data) : (p.document?.content || '') } }); return { message_id: 1 }; }
   if (m === 'getManagedBotToken') return { token: `${p.user_id}:SECRETTOKEN_${'x'.repeat(30)}` };
   if (m === 'getChat') return { id: -1001, title: 'c' };
   if (m === 'getChatMember') return { status: 'administrator' };

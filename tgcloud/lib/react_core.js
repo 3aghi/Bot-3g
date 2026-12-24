@@ -43,7 +43,7 @@ export async function runReact(accs, count, reaction) {
     if (i + 1 < selected.length) await new Promise(resolve => setTimeout(resolve, 1200));
   }
   const want = selected.length;
-  if (ok < want) await notice('warn', 'ری‌اکشن', `${ok} از ${want} ری‌اکشن زده شد${lastErr ? ': ' + lastErr : ''}`);
+  if (ok < want) await notice('warn', 'ری‌اکشن', `${ok} از ${want} ری‌اکشن زده شد${lastErr ? ': ' + lastErr : ''}`).catch(() => {});
   return ok;
 }
 

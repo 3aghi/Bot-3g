@@ -123,7 +123,7 @@ export async function onChannelPost(post) {
     if (!claimed) continue;
     const accs = await R.pool();
     const ok = accs.length ? await R.runReact(accs, o.per_post, { chat: o.username, msg: post.message_id, emoji: o.emoji }) : 0;
-    const back = Math.min(Math.floor(o.paid * (o.per_post - ok) / (o.posts_total * o.per_post)), Math.max(0, o.paid - o.refunded));
+    const back = Math.min(Math.floor(o.paid * (o.per_post - ok) / (o.posts_total * o.per_post)), Math.max(0, claimed.paid - claimed.refunded));
     const trace = JSON.parse(claimed.trace || '[]');
     if (back > 0) { try { await W.refund(o.user_id, o.cur, R.takeFrom(trace, back)); await ret('UPDATE rx_auto SET refunded=refunded+:b, trace=:t WHERE id=:id RETURNING id', { b: back, t: JSON.stringify(R.remainder(trace, back)), id: o.id }); } catch { /* مالک دستی */ } }
     await ret('UPDATE rx_auto SET done_reacts=done_reacts+:k WHERE id=:id RETURNING id', { k: ok, id: o.id });
