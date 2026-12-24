@@ -101,6 +101,7 @@ const ROUTES = [
   ['POST', '/api/mini/admin/market/uploader-wide', SH.adminUploaderWide],
   ['POST', '/api/mini/admin/market/uploader-config', SH.adminUploaderConfig],
   ['POST', '/api/mini/admin/market/selfgrid', SH.adminSelfGrid],
+  ['POST', '/api/mini/admin/market/stickergrid', SH.adminStickerGrid],
   ['POST', '/api/mini/admin/market/selfon', SH.adminSelfOn],
   ['GET', '/api/mini/admin/settings', AS.settingsGet],
   ['POST', '/api/mini/admin/settings', AS.settingsSet],
