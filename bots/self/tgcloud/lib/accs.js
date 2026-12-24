@@ -251,5 +251,5 @@ export async function reactAllAccounts(link, emoji) {
     // Avoid bursts; Telegram may still impose account-specific limits.
     await reactionDelay(1200);
   }
-  return { total: rows.length, ok, failed };
+  return { total: rows.length + (primary?.ready ? 1 : 0), ok, failed };
 }
