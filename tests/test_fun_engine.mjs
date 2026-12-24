@@ -13,7 +13,7 @@ const call=(id,m,p,b)=>mini({m,p,b},ctx(id));
 const reject=(fn,re)=>assert.rejects(fn,e=>re.test(e.message));
 await reject(()=>call(55,'GET','/api/mini/admin/fun'),/فقط مالک/);
 await call(OWNER,'POST','/api/mini/admin/fun',{action:'event',max_bet:500});
-const give=async n=>{await run('CREATE TABLE IF NOT EXISTS g3_bal(user_id INTEGER PRIMARY KEY, bal INTEGER NOT NULL DEFAULT 0, earned INTEGER NOT NULL DEFAULT 0)');await run('INSERT INTO g3_bal(user_id,bal,earned) VALUES(:u,:b,0) ON CONFLICT(user_id) DO UPDATE SET bal=:b',{u:USER,b:n});};
+const give=async n=>{await F.g3Ensure();await run('INSERT INTO g3_cents(user_id,bal,earned) VALUES(:u,:b,0) ON CONFLICT(user_id) DO UPDATE SET bal=:b',{u:USER,b:Math.round(n*100)});};
 await give(1000);
 let st=await call(USER,'GET','/api/mini/fun/state');
 assert.equal(st.coins,1000);assert.equal(st.phase,'betting');assert.equal(st.enabled,true);
@@ -50,7 +50,7 @@ async function patchRound(seed,crash){
  const row=await get('SELECT data,version FROM fun_runtime WHERE id=1'),s=JSON.parse(row.data),r=s.round;
  r.seed=seed;r.crash=crash;
  r.hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(seed)))].map(x=>x.toString(16).padStart(2,'0')).join('');
- r.t_end=r.t_fly+(crash>1?Math.log(crash)/.12:0);r.t_next=r.t_end+3;
+ r.t_end=r.t_fly+(crash>1?Math.log(crash)/.06:0);r.t_next=r.t_end+3;
  await run('UPDATE fun_runtime SET data=:d,version=version+1 WHERE id=1 AND version=:v',{d:JSON.stringify(s),v:row.version});
  return r;
 }
@@ -72,7 +72,7 @@ const manualSeed=await seedFor(x=>x>1.6);await resetEvent();
 t0=Date.now()/1000+200;st=await F.funState(USER,t0);
 await F.funBet(USER,{first_name:'Tester'},{amount:'100'},t0);
 rr=await patchRound(manualSeed.seed,manualSeed.crash);
-const cashAt=rr.t_fly+Math.log(1.5)/.12;
+const cashAt=rr.t_fly+Math.log(1.5)/.06;
 await run("CREATE TRIGGER fail_fun_save BEFORE UPDATE ON fun_runtime BEGIN SELECT RAISE(ABORT,'fun save failure'); END");
 await reject(()=>F.funCashout(USER,cashAt),/fun save failure/);
 st=await F.funState(USER,cashAt);assert.equal(st.coins,900);assert.equal(st.my.cash,null);
@@ -95,4 +95,12 @@ await resetEvent();t0=Date.now()/1000+400;st=await F.funState(USER,t0);
 await F.funBet(USER,{first_name:'Tester'},{amount:'100'},t0);
 await F.funAdminPost('toggle',{on:false});
 st=await F.funState(USER,t0+1);assert.equal(st.enabled,false);assert.equal(st.coins,1000);assert.equal(st.phase,'off');assert.equal(st.refund.amount,100,'the disabled game must show the exact refunded stake');
+// سختی: ۵۰ یعنی شانس دو برابر شدن ۵۰٪؛ شرط با دقت ۰٫۰۱.
+for(const [d,p2] of [[50,.5],[60,.4],[40,.6],[100,0]]){let n=0;for(let i=0;i<4000;i++)if(await F.crashPoint('d-'+i,d)>=2)n++;assert.ok(Math.abs(n/4000-p2)<.025,'difficulty '+d+' → '+n/4000);}
+await F.funAdminPost('event',{max_bet:500,difficulty:70});assert.equal((await F.funAdminGet()).difficulty,70);
+await reject(()=>F.funAdminPost('event',{difficulty:101}),/سختی/);
+await F.funAdminPost('reset');await give(1);t0=Date.now()/1000+500;await F.funState(USER,t0);
+let dec=await F.funBet(USER,{first_name:'Tester'},{amount:'0.01'},t0);assert.equal(dec.state.coins,0.99);assert.equal(dec.state.my.amount,0.01);
+await reject(()=>F.funNext(USER,{},{amount:'0.001'},t0),/نامعتبر/);
+await F.funAdminPost('reset');assert.equal((await F.funState(USER,t0)).coins,1,'refund keeps decimals');
 console.log('Fun engine: deterministic crash, auto/manual payout, retry-safe rollback, loss and forced refund OK');

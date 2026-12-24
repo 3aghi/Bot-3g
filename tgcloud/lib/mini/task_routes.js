@@ -6,6 +6,7 @@ import * as F from '../factory.js';
 import { HOST_URL } from '../host_remote.js';
 import { all, get, run, ret, epoch, nowIso } from '../wallet/sql.js';
 import { guard, ownerOnly, err, audit, tell, esc, OWNER } from './guard.js';
+import { g3Balance, g3Credit, g3Debit, g3Totals } from './fun_engine.js';
 
 export const WAIT = 15;
 export const DEFAULT_DESC = 'ربات را با لینک زیر باز کن و Start بزن. بعد از چند ثانیه برگرد و جایزه‌ات را بگیر.';
@@ -180,7 +181,7 @@ export async function g3Get(ctx) {
   await g3Seed();
   const rows = await all('SELECT * FROM g3_tasks WHERE active=1 ORDER BY id LIMIT 100');
   const done = new Set((await all('SELECT key FROM g3_claims WHERE user_id=:u AND (key LIKE :d OR key LIKE :o)', { u: uid, d: '%:' + g3Day(), o: '%:once' })).map(r => r.key.split(':').slice(0, 2).join(':')));
-  const f = await g3Facts(uid), bal = await get('SELECT bal,earned FROM g3_bal WHERE user_id=:u', { u: uid });
+  const f = await g3Facts(uid), bal = await g3Balance(uid);
   const items = [];
   for (const t of rows) {
     const d = done.has(`${t.id}:${uid}`), left = Number(t.cap) > 0 ? Math.max(0, Number(t.cap) - Number(t.paid_n)) : null;
@@ -199,14 +200,14 @@ export async function g3Claim(ctx, _q, d) {
   if (!(await ret('UPDATE g3_tasks SET paid_n=paid_n+1 WHERE id=:i AND active=1 AND (cap=0 OR paid_n<cap) RETURNING id', { i: t.id })).length) err('ظرفیت این تسک تمام شده است.');
   const got = await ret('INSERT OR IGNORE INTO g3_claims(key,task_id,user_id,reward,ts) VALUES(:k,:t,:u,:r,:n) RETURNING key', { k, t: t.id, u: uid, r: t.reward, n: epoch() });
   if (!got.length) { await run('UPDATE g3_tasks SET paid_n=MAX(paid_n-1,0) WHERE id=:i', { i: t.id }); err('این تسک را قبلاً گرفته‌ای.'); }
-  await run('INSERT INTO g3_bal(user_id,bal,earned) VALUES(:u,:r,:r) ON CONFLICT(user_id) DO UPDATE SET bal=bal+:r,earned=earned+:r', { u: uid, r: t.reward });
-  return { ok: true, reward: t.reward, bal: Number((await get('SELECT bal FROM g3_bal WHERE user_id=:u', { u: uid }))?.bal || 0) };
+  await g3Credit(uid, t.reward);
+  return { ok: true, reward: t.reward, bal: (await g3Balance(uid)).bal };
 }
 export async function g3AdminGet(ctx) {
   const { uid } = await guard(ctx); ownerOnly(uid);
   await g3Seed();
   return { on: await g3On(), kinds: G3_KINDS, items: await all('SELECT * FROM g3_tasks ORDER BY id DESC LIMIT 200'),
-    total: Number((await get('SELECT COALESCE(SUM(bal),0) AS s FROM g3_bal'))?.s || 0), holders: Number((await get('SELECT COUNT(*) AS n FROM g3_bal WHERE bal>0'))?.n || 0) };
+    ...(await g3Totals()) };
 }
 export async function g3AdminPost(ctx, q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
@@ -215,9 +216,9 @@ export async function g3AdminPost(ctx, q, b) {
   else if (a === 'toggle') await run('UPDATE g3_tasks SET active=1-active WHERE id=:i', { i: Number(b.id) || 0 });
   else if (a === 'delete') await run('DELETE FROM g3_tasks WHERE id=:i', { i: Number(b.id) || 0 });
   else if (a === 'grant') {
-    const to = Number(b.user), amt = Math.trunc(Number(b.amount));
-    if (!to || !Number.isSafeInteger(amt) || amt === 0 || Math.abs(amt) > 1e9) err('آیدی یا مقدار نامعتبر است.');
-    await run('INSERT INTO g3_bal(user_id,bal,earned) VALUES(:u,MAX(:r,0),MAX(:r,0)) ON CONFLICT(user_id) DO UPDATE SET bal=MAX(bal+:r,0),earned=earned+MAX(:r,0)', { u: to, r: amt });
+    const to = Number(b.user), amt = Math.round(Number(b.amount) * 100) / 100;
+    if (!to || !Number.isFinite(amt) || amt === 0 || Math.abs(amt) > 1e9) err('آیدی یا مقدار نامعتبر است.');
+    if (amt > 0) await g3Credit(to, amt); else { const have = (await g3Balance(to)).bal; if (have > 0) await g3Debit(to, Math.min(have, -amt)); }
   } else if (a === 'save') {
     const title = clip(b.title, 60), descr = clip(b.descr, 300), kind = String(b.kind || ''), period = b.period === 'daily' ? 'daily' : 'once';
     if (!title) err('عنوان تسک را بنویس.');

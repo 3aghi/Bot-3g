@@ -120,13 +120,23 @@ input.rtl{direction:rtl;text-align:right}
 /* ───── v28: سرگرمی (انفجار) ───── */
 .funcard{display:flex;align-items:center;gap:12px;padding:14px;border-radius:20px;background:linear-gradient(135deg,#4a2bd0,#e0436b);color:#fff;margin:14px 0;box-shadow:0 12px 30px rgba(120,50,200,.35)}
 .funcard b{font-size:16px}.funcard small{opacity:.9;display:block}.funcard .ic{width:34px;height:34px}.funcard .btn{margin-inline-start:auto;background:#fff;color:#3a1fb0}
-.crash{position:relative;height:230px;border-radius:24px;overflow:hidden;background:radial-gradient(600px 220px at 50% 110%,rgba(120,80,255,.35),transparent 70%),#0b1226;border:1px solid var(--line);display:grid;place-items:center;direction:ltr}
-:root[data-theme=light] .crash{background:radial-gradient(600px 220px at 50% 110%,rgba(120,80,255,.25),transparent 70%),#1a2146}
-.crash .mult{font-size:56px;font-weight:800;color:#fff;letter-spacing:-1px;font-variant-numeric:tabular-nums;z-index:2}
-.crash.bust .mult{color:#ff5b7a}.crash.betting .mult{font-size:30px;color:#cfd8ff}
-.crash .sub2{position:absolute;bottom:12px;left:0;right:0;text-align:center;color:#aeb9e6;font-size:12px;z-index:2}
-.crash .rk{position:absolute;font-size:34px;z-index:1;transition:none;left:6%;bottom:6%;filter:drop-shadow(0 0 12px rgba(255,160,60,.8))}
-.crash.bust .rk{filter:none}
+.crash{position:relative;height:260px;border-radius:24px;overflow:hidden;background:radial-gradient(420px 240px at 8% 108%,rgba(123,92,255,.45),transparent 70%),radial-gradient(300px 200px at 100% 0,rgba(58,160,255,.22),transparent 70%),linear-gradient(180deg,#070b1c,#111a3d);border:1px solid var(--line);direction:ltr}
+.crash .scene{position:absolute;inset:0;width:100%;height:100%}
+.crash .grid{fill:none;stroke:rgba(160,175,255,.13);stroke-width:1}
+.crash .trail{stroke-width:4;stroke-linecap:round;filter:drop-shadow(0 0 6px rgba(160,110,255,.9))}
+.crash.bust .trail{stroke:#ff5b7a;filter:drop-shadow(0 0 6px rgba(255,91,122,.9))}
+.crash .stars{position:absolute;inset:0;opacity:.7;background-image:radial-gradient(1.5px 1.5px at 20px 30px,#fff,transparent),radial-gradient(1px 1px at 90px 80px,#cfd8ff,transparent),radial-gradient(1px 1px at 150px 20px,#fff,transparent),radial-gradient(2px 2px at 60px 130px,#aeb9ff,transparent),radial-gradient(1px 1px at 170px 110px,#fff,transparent);background-size:190px 160px}
+.crash.flying .stars{animation:fstars 3s linear infinite}@keyframes fstars{to{background-position:-190px 160px}}
+.crash .flame{animation:fflame .12s ease-in-out infinite alternate;transform-origin:-17px 0}@keyframes fflame{to{transform:scaleX(.6)}}
+.crash.betting .flame{display:none}
+.crash .boom{animation:fboom .55s ease-out both}@keyframes fboom{from{transform:scale(.2);opacity:0}60%{transform:scale(1.35);opacity:1}to{transform:scale(1)}}
+.crash.bust{animation:fshake .4s}@keyframes fshake{25%{transform:translateX(-6px)}50%{transform:translateX(5px)}75%{transform:translateX(-3px)}}
+.crash .mult{position:absolute;top:34px;left:0;right:0;text-align:center;font-size:54px;font-weight:900;color:#fff;letter-spacing:-1px;font-variant-numeric:tabular-nums;text-shadow:0 0 22px rgba(140,120,255,.85)}
+.crash[data-lv="2"] .mult{color:#ffd166;text-shadow:0 0 24px rgba(255,190,60,.8)}.crash[data-lv="3"] .mult{color:#4dffc3;text-shadow:0 0 26px rgba(60,255,190,.8)}
+.crash.bust .mult{color:#ff5b7a;text-shadow:0 0 24px rgba(255,91,122,.8)}.crash.betting .mult{font-size:64px;color:#cfd8ff}
+.crash .sub2{position:absolute;bottom:8px;left:0;right:0;text-align:center;color:#c5ceff;font-size:12px}
+.crash .bar{position:absolute;top:0;left:0;right:0;height:5px;background:rgba(255,255,255,.08)}.crash .bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#7b5cff,#ffb02e)}
+@media (prefers-reduced-motion:reduce){.crash,.crash .stars,.crash .flame,.crash .boom{animation:none!important}}
 .hist{display:flex;gap:6px;overflow-x:auto;padding:10px 0;direction:ltr}
 .hist span{flex:none;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(255,91,122,.18);color:#ff7a93;font-variant-numeric:tabular-nums}
 .hist span.hi{background:rgba(48,209,160,.18);color:#30d1a0}.hist span.mid{background:rgba(255,201,77,.2);color:#ffc94d}
@@ -169,7 +179,6 @@ input.rtl{direction:rtl;text-align:right}
 .brandline{display:flex;justify-content:center;align-items:center;gap:6px;margin:18px 0 4px;color:var(--muted);font-weight:800;letter-spacing:1px}.brandtag{display:inline-flex;gap:4px;align-items:center;color:var(--muted);font-weight:800;font-size:12px}
 .card.result{text-align:center;padding:18px}.card.result .ric{color:var(--muted)}.card.result.win .ric{color:var(--warn)}.card.result.lose .ric{color:var(--bad)}.card.result.burn .ric{color:#ff8a3d}
 .prize{display:flex;gap:10px;justify-content:center;font-size:19px;margin-top:8px}.pc{display:inline-flex;gap:4px;align-items:center}
-.crash .rk .ic{width:44px;height:44px;color:#ffb36b}.crash.bust .rk .ic{color:#ff5b7a}
 
 /* ───── v30.2: پد صلیبی، شطرنج طلایی/مرواریدی، کاور بازی‌ها ───── */
 .pad{position:relative;width:156px;height:156px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);gap:4px;touch-action:none;flex:none;direction:ltr}
@@ -868,7 +877,7 @@ else if(!d.ton_address)h='<div class="card muted">شارژ با گرام هنو�
 else{const conn=!!(S.tcAddr||S.me.ton_wallet);h='<div class="field"><label>مقدار گرام (حداقل '+esc(d.min_ton)+')</label><input id="f_amt" type="number" inputmode="decimal" step="0.01" placeholder="1.5"></div>'+
 (conn?'<button class="btn full" data-a="payTon">'+I("link")+'پرداخت از کیف پول متصل</button><small class="muted" style="display:block;margin-top:8px">کیف پول متصل: '+esc(short(S.tcAddr||S.me.ton_wallet))+' — بعد از تأیید، موجودی خودکار اضافه می‌شود.</small>':'<button class="btn full" data-a="connectPay">'+I("link")+'اتصال کیف پول و پرداخت</button><small class="muted" style="display:block;margin-top:8px">هر کیف پول گرام (کیف پول تلگرام، Tonkeeper، …): بعد از اتصال، تأیید پرداخت خودکار باز می‌شود.</small>')+
 '<div class="flex" style="gap:8px;margin-top:8px"><button class="btn sm ghost" data-a="manualDep">پرداخت دستی</button><button class="btn sm ghost" data-a="chkDep">🔄 بررسی شارژ</button></div>'+(S.tcFail?note("اتصال به کیف پول از این اینترنت باز نشد؛ فیلترشکن را روشن کن و دوباره امتحان کن.",true):"")}
-h+='<small class="muted" style="display:block;margin-top:10px;text-align:center;opacity:.6">نسخهٔ مینی‌اپ: 1223-2259 · کیف پول: '+esc(S.tcApp||"-")+'</small>';$("#depBody").innerHTML=h}
+h+='<small class="muted" style="display:block;margin-top:10px;text-align:center;opacity:.6">نسخهٔ مینی‌اپ: 1224-0633 · کیف پول: '+esc(S.tcApp||"-")+'</small>';$("#depBody").innerHTML=h}
 function curChips(act,cur){return '<div class="chips" style="margin:8px 0"><button class="chip '+(cur==="ton"?"on":"")+'" data-a="'+act+'" data-v="ton">'+curI("ton")+'گرام</button><button class="chip '+(cur==="stars"?"on":"")+'" data-a="'+act+'" data-v="stars">'+curI("star")+'استارز</button></div>'}
 function xferSheet(cur){cur=cur||"ton";const l=(S.wallet||{}).limits||{};sheet(I("swap")+"انتقال به کاربر دیگر",curChips("xcur",cur)+'<div class="field"><label>آیدی عددی تلگرام یا «کد کیف پول» گیرنده</label><input id="f_to" placeholder="123456789 یا SBF-XXXXXX" autocomplete="off"></div><div class="field"><label>مقدار ('+CN[cur]+')</label><input id="f_amt" type="number" inputmode="decimal" placeholder="1"></div><small class="muted">کمیسیون: '+fa(l["xf_fee_"+cur]||0)+'٪ · حداقل: '+esc(l["min_xf_"+cur]||1)+'<br>کد کیف پول تو: <b>'+esc((S.wallet&&S.wallet.memo)||"")+'</b></small><button class="btn full" style="margin-top:12px" data-a="doXfer" data-v="'+cur+'">ارسال</button>')}
 function cvSheet(to){to=to||"ton";const l=(S.wallet||{}).limits||{};const w=S.me.wallet||{};
@@ -1615,30 +1624,40 @@ function stopAllFun(){const m=pvMe();if(pvActive()&&m&&m.status==="queued"){try{
 function funStart(){funStop();funPoll();FUN_T=setInterval(funPoll,1000);FUN_RAF=requestAnimationFrame(funFrame)}
 function funStop(){if(FUN_T){clearInterval(FUN_T);FUN_T=null}if(FUN_RAF){cancelAnimationFrame(FUN_RAF);FUN_RAF=0}}
 async function funPoll(){if(!(S.tab==="fun"&&S.game==="crash")){funStop();return}try{const t0=Date.now();const r=await api("/api/mini/fun/state");FUN_OFF=r.now-(t0+Date.now())/2;const sig=JSON.stringify([r.phase,r.round,r.bets,r.coins,r.my,r.next,r.history&&r.history[0]]);if(r.note)toast(r.note,1);S.fun=r;if(sig!==FUN_LAST){FUN_LAST=sig;const a=document.activeElement;if(a&&a.id&&a.id.indexOf("fun_")===0){const ctl=document.getElementById("fnext");}render()}}catch(e){}}
-function funMult(r){if(!r)return 1;if(r.phase==="crashed")return r.crash||r.mult||1;if(r.phase!=="flying")return 1;const t=(Date.now()+FUN_OFF-r.fly_start)/1000;return Math.floor(Math.exp(0.12*Math.max(0,t))*100)/100}
+function funMult(r){if(!r)return 1;if(r.phase==="crashed")return r.crash||r.mult||1;if(r.phase!=="flying")return 1;const t=(Date.now()+FUN_OFF-r.fly_start)/1000;return Math.floor(Math.exp(0.06*Math.max(0,t))*100)/100}
 function funFrame(){FUN_RAF=requestAnimationFrame(funFrame);const r=S.fun;if(!(S.tab==="fun"&&S.game==="crash")||!r)return;const el=document.getElementById("fm");if(!el)return;
  let m=funMult(r);if(r.phase==="flying"&&r.crash&&m>=r.crash)m=r.crash;
- if(r.phase==="betting"){const left=Math.max(0,(r.bet_end-(Date.now()+FUN_OFF))/1000);el.textContent="شروع تا "+fa(Math.ceil(left))+" ثانیه"}else el.textContent="×"+m.toFixed(2);
- const rk=document.getElementById("frk");if(rk){const p=r.phase==="betting"?0:Math.min(1,Math.log(m)/Math.log(50));rk.style.left=(6+p*76)+"%";rk.style.bottom=(6+p*58)+"%";const want=r.phase==="crashed"?"b":"r";if(rk.dataset.k!==want){rk.dataset.k=want;rk.innerHTML=I(want==="b"?"burst":"rocket","xl")}}
- const mb=document.getElementById("fbtn");if(mb&&r.my&&r.phase==="flying"&&r.my.cash==null){mb.textContent="برداشت  ×"+m.toFixed(2)+"  ("+fa(Math.floor(r.my.amount*m))+" سکه)"}}
-function betFields(id){return '<div class="betbar"><input id="'+id+'amt" inputmode="numeric" placeholder="مبلغ شرط (سکه)" value="'+esc(S.funAmt||"")+'"><input id="'+id+'auto" inputmode="decimal" dir="ltr" placeholder="برداشت خودکار ×" value="'+esc(S.funAuto||"")+'" style="width:130px"></div><div class="chips">'+[10,50,100,500].map(x=>'<button class="chip" data-a="funAmt" data-v="'+x+'">'+fa(x)+'</button>').join("")+'<button class="chip" data-a="funAmt" data-v="max">همه</button></div>'}
+ const box=el.parentNode,left=Math.max(0,(r.bet_end-(Date.now()+FUN_OFF))/1000);
+ if(r.phase==="betting"){el.textContent=fa(Math.ceil(left));const bar=document.getElementById("fbar");if(bar)bar.style.width=Math.min(100,left*20)+"%"}else el.textContent="×"+m.toFixed(2);
+ if(r.phase==="flying")box.dataset.lv=m>=10?"3":m>=2?"2":"1";
+ /* مسیر موشک: منحنی از سکوی پرتاب تا موقعیت فعلی */
+ const t=r.phase==="betting"?0:Math.log(Math.max(1,m))/0.06,p=1-Math.exp(-t/11),x=34+262*p,y=196-138*Math.pow(p,1.6),cx=(34+x)/2;
+ const d="M34 196 Q"+cx+" 196 "+x+" "+y,tr=document.getElementById("ftr"),ar=document.getElementById("far"),rk=document.getElementById("frk");
+ if(tr)tr.setAttribute("d",d);if(ar)ar.setAttribute("d",d+" L"+x+" 196Z");
+ if(rk){if(r.phase==="crashed"){rk.setAttribute("transform","translate("+x+" "+y+")");return}const ang=r.phase==="betting"?-45:Math.atan2(y-196,Math.max(1,x-cx))*180/Math.PI;rk.setAttribute("transform","translate("+(r.phase==="betting"?x+6:x)+" "+(r.phase==="betting"?y-22:y)+") rotate("+ang+")")}
+ const mb=document.getElementById("fbtn");if(mb&&r.my&&r.phase==="flying"&&r.my.cash==null){mb.textContent="برداشت  ×"+m.toFixed(2)+"  ("+n3(Math.floor(Math.round(r.my.amount*100)*Math.round(m*100)/100)/100)+" 3G)"}}
+function crashScene(ph){
+ const rocket='<g id="frk" transform="translate(34 196) rotate(-45)"><g class="flame"><path d="M-17 -6 Q-40 0 -17 6Z" fill="#ff8a2a"/><path d="M-17 -3 Q-30 0 -17 3Z" fill="#ffe27a"/></g><path d="M-10 -7 L-20 -15 L-15 -3Z M-10 7 L-20 15 L-15 3Z" fill="#ff4d6d"/><path d="M-17 -7 H4 Q18 -6 23 0 Q18 6 4 7 H-17Z" fill="url(#fbody)"/><path d="M11 -5.6 Q19 -4 23 0 Q19 4 11 5.6Z" fill="#ff4d6d"/><circle cx="3" cy="0" r="4" fill="#63d8ff" stroke="#27306b" stroke-width="1.6"/></g>';
+ const boom='<g id="frk" transform="translate(34 196)"><g class="boom"><circle r="30" fill="#ff8a2a" opacity=".35"/><path d="M0 -30 L7 -10 L27 -17 L14 0 L30 13 L9 11 L7 31 L-3 13 L-22 24 L-13 4 L-31 -6 L-10 -9 L-15 -28 L-2 -13Z" fill="#ffb02e"/><path d="M0 -15 L5 -4 L16 -3 L7 4 L10 15 L0 9 L-10 15 L-7 4 L-16 -3 L-5 -4Z" fill="#fff3b0"/></g></g>';
+ return '<svg class="scene" viewBox="0 0 320 220" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="fline" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7b5cff"/><stop offset="1" stop-color="#ffb02e"/></linearGradient><linearGradient id="ffill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8f6bff" stop-opacity=".45"/><stop offset="1" stop-color="#8f6bff" stop-opacity="0"/></linearGradient><linearGradient id="fbody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#9fb0e8"/></linearGradient></defs><path class="grid" d="M34 12V196H310M34 150H310M34 104H310M34 58H310M103 12V196M172 12V196M241 12V196"/><path id="far" fill="url(#ffill)"/><path id="ftr" class="trail" fill="none" stroke="url(#fline)"/>'+(ph==="crashed"?boom:rocket)+'</svg>'}
+function betFields(id){return '<div class="betbar"><input id="'+id+'amt" inputmode="decimal" dir="ltr" placeholder="مبلغ شرط (از 0.01)" value="'+esc(S.funAmt||"")+'"><input id="'+id+'auto" inputmode="decimal" dir="ltr" placeholder="برداشت خودکار ×" value="'+esc(S.funAuto||"")+'" style="width:130px"></div><div class="chips">'+[0.1,1,10,100].map(x=>'<button class="chip" data-a="funAmt" data-v="'+x+'">'+n3(x)+'</button>').join("")+'<button class="chip" data-a="funAmt" data-v="max">همه</button></div>'}
 function vCrash(){const r=S.fun;if(!r){funStart();return hero("انفجار","در حال اتصال…",false,"burst")+skel(3)}
  if(!FUN_T)funStart();
  if(!r.enabled)return hero("سرگرمی","فعلاً خاموش است؛ به‌زودی دوباره باز می‌شود.",false,"burst")+'<div class="card">'+empty("burst","انفجار الان فعال نیست.")+'</div>';
  const ph=r.phase,my=r.my;
- let h='<div class="flex" style="justify-content:space-between;margin:6px 0"><b style="font-size:18px">'+I("burst")+' انفجار</b><span class="coins">'+I("coins")+fa(r.coins||0)+' 3G</span></div>';
- h+='<div class="crash '+ph+(ph==="crashed"?" bust":"")+'"><div class="rk" id="frk" data-k="'+(ph==="crashed"?"b":"r")+'">'+I(ph==="crashed"?"burst":"rocket","xl")+'</div><div class="mult" id="fm">×1.00</div><div class="sub2">'+(ph==="betting"?"شرط‌بندی باز است":ph==="flying"?"موشک در حال پرواز":"ترکید! راند بعدی به‌زودی")+'</div></div>';
+ let h='<div class="flex" style="justify-content:space-between;margin:6px 0"><b style="font-size:18px">'+I("burst")+' انفجار</b><span class="coins">'+I("coins")+n3(r.coins||0)+' 3G</span></div>';
+ h+='<div class="crash '+ph+(ph==="crashed"?" bust":"")+'"><div class="stars"></div>'+crashScene(ph)+'<div class="mult" id="fm">×1.00</div><div class="sub2">'+(ph==="betting"?"ثانیه تا پرتاب · شرط‌بندی باز است":ph==="flying"?"موشک در حال پرواز":"ترکید! راند بعدی به‌زودی")+'</div>'+(ph==="betting"?'<div class="bar"><i id="fbar"></i></div>':'')+'</div>';
  h+='<div class="hist">'+(r.history||[]).map(x=>'<span class="'+(x>=10?"hi":x>=2?"mid":"")+'">×'+x.toFixed(2)+'</span>').join("")+'</div>';
  let ctl="";
- if(ph==="betting"){ctl=my?note("شرطت ثبت شد: "+fa(my.amount)+" 3G"+(my.auto?" · برداشت خودکار ×"+my.auto:"")+"؛ منتظر شروع پرواز…",0,"check-c"):
-  '<div class="field"><label>مبلغ شرط — حداکثر '+fa(r.max_bet)+' سکهٔ 3G</label>'+betFields("fun_")+'</div><button class="btn full" data-a="funBet">'+I("burst")+'شرط می‌بندم</button>'}
+ if(ph==="betting"){ctl=my?note("شرطت ثبت شد: "+n3(my.amount)+" 3G"+(my.auto?" · برداشت خودکار ×"+my.auto:"")+"؛ منتظر شروع پرواز…",0,"check-c"):
+  '<div class="field"><label>مبلغ شرط — حداکثر '+n3(r.max_bet)+' سکهٔ 3G</label>'+betFields("fun_")+'</div><button class="btn full" data-a="funBet">'+I("burst")+'شرط می‌بندم</button>'}
  else if(ph==="flying"){ctl=my&&my.cash==null?'<button class="btn full" id="fbtn" data-a="funCash">برداشت</button>':note(my?(my.cash!=null?"برداشت کردی: ×"+my.cash:""):"این راند شرط نبستی؛ برای راند بعد همین حالا شرط بگذار.",0,"info")}
- else{const w=my&&my.cash!=null;ctl=my?note(w?"برنده شدی: ×"+my.cash+" (+"+fa(Math.floor(my.amount*my.cash)-my.amount)+" 3G)":"موشک ترکید و شرطت سوخت.",!w,w?"check-c":"warn"):note("راند تمام شد؛ شرط بعدی تا چند لحظه دیگر باز می‌شود.",0,"info")}
+ else{const w=my&&my.cash!=null;ctl=my?note(w?"برنده شدی: ×"+my.cash+" (+"+n3(Math.floor(Math.round(my.amount*100)*Math.round(my.cash*100)/100)/100-my.amount)+" 3G)":"موشک ترکید و شرطت سوخت.",!w,w?"check-c":"warn"):note("راند تمام شد؛ شرط بعدی تا چند لحظه دیگر باز می‌شود.",0,"info")}
  h+=ctl;
  if(ph!=="betting"||my){h+='<div class="card" id="fnext" style="margin-top:12px"><div class="row" style="padding-top:0"><b>'+I("clock")+' شرط راند بعد</b>'+(r.next?pillF("ثبت شد","on"):"")+'</div>'+
-  (r.next?'<div class="row"><span>مبلغ</span><b>'+fa(r.next.amount)+' 3G'+(r.next.auto?' · ×'+r.next.auto:'')+'</b></div><button class="btn sm ghost" data-a="funNextX">لغو شرط راند بعد</button>':
+  (r.next?'<div class="row"><span>مبلغ</span><b>'+n3(r.next.amount)+' 3G'+(r.next.auto?' · ×'+r.next.auto:'')+'</b></div><button class="btn sm ghost" data-a="funNextX">لغو شرط راند بعد</button>':
   '<small class="muted" style="display:block;margin-bottom:8px">همین حالا شرط راند بعد را تنظیم کن؛ با شروع راند بعدی خودکار ثبت می‌شود.</small>'+betFields("fun_n")+'<button class="btn full" style="margin-top:10px" data-a="funNext">'+I("check-c")+'ثبت برای راند بعد</button>')+'</div>'}
- h+='<div class="card bets" style="margin-top:12px"><div class="row" style="padding-top:0"><b>شرط‌بندهای این راند</b><small class="muted">'+fa(r.bettors||0)+' نفر</small></div>'+((r.bets||[]).length?r.bets.map(b=>'<div class="row '+(b.me?"me":"")+'"><span>'+(b.me?"تو":esc(b.name))+'</span><span>'+fa(b.amount)+' 3G</span><b class="'+(b.status==="won"?"win":b.status==="lost"?"lose":"")+'">'+(b.status==="won"?"×"+b.cash+"  +"+fa(b.profit):b.status==="lost"?fa(b.profit):"…")+'</b></div>').join(""):'<small class="muted">هنوز کسی شرط نبسته.</small>')+'</div>';
+ h+='<div class="card bets" style="margin-top:12px"><div class="row" style="padding-top:0"><b>شرط‌بندهای این راند</b><small class="muted">'+fa(r.bettors||0)+' نفر</small></div>'+((r.bets||[]).length?r.bets.map(b=>'<div class="row '+(b.me?"me":"")+'"><span>'+(b.me?"تو":esc(b.name))+'</span><span>'+n3(b.amount)+' 3G</span><b class="'+(b.status==="won"?"win":b.status==="lost"?"lose":"")+'">'+(b.status==="won"?"×"+b.cash+"  +"+n3(b.profit):b.status==="lost"?n3(b.profit):"…")+'</b></div>').join(""):'<small class="muted">هنوز کسی شرط نبسته.</small>')+'</div>';
  return h}
 Object.assign(ACT,{
  funAmt:(v)=>{const r=S.fun||{};const x=v==="max"?Math.min(r.coins||0,r.max_bet||0):Number(v);S.funAmt=String(x);document.querySelectorAll('[id$="amt"][id^="fun_"]').forEach(i=>i.value=S.funAmt)},
@@ -1646,7 +1665,7 @@ Object.assign(ACT,{
  funNext:(v,b)=>run(b,async()=>{const amt=fv("fun_namt").trim(),auto=fv("fun_nauto").trim();S.funAmt=amt;S.funAuto=auto;const r=await api("/api/mini/fun/next",{amount:amt,auto:auto||null});S.fun=r.state;FUN_LAST=null;toast("برای راند بعد ثبت شد");render()}),
  funNextX:(v,b)=>run(b,async()=>{const r=await api("/api/mini/fun/next",{cancel:true});S.fun=r.state;FUN_LAST=null;render()}),
  funCash:(v,b)=>run(b,async()=>{const r=await api("/api/mini/fun/cashout",{});S.fun=r.state;FUN_LAST=null;toast("برداشت شد: ×"+r.mult);render()}),
- funAdm:(v,b)=>run(b,async()=>{const body={action:v};if(v==="event"){body.max_bet=fv("fa_max")}if(v==="toggle")body.on=!(S.funadm&&S.funadm.enabled);S.funadm=await api("/api/mini/admin/fun",body);S.fun=null;S._lfunh=0;toast("انجام شد");render()}),
+ funAdm:(v,b)=>run(b,async()=>{const body={action:v};if(v==="event"){body.max_bet=fv("fa_max");body.difficulty=fv("fa_diff")}if(v==="toggle")body.on=!(S.funadm&&S.funadm.enabled);S.funadm=await api("/api/mini/admin/fun",body);S.fun=null;S._lfunh=0;toast("انجام شد");render()}),
  funReset:(v,b)=>ask("راند و تاریخچه پاک شود؟ شرط‌های باز برمی‌گردد و سکهٔ کاربران دست نمی‌خورد.",()=>run(b,async()=>{S.funadm=await api("/api/mini/admin/fun",{action:"reset"});S.fun=null;toast("پاک شد");render()}))});
 
 /* ───── هاب ───── */
@@ -1692,6 +1711,8 @@ function vFunAdmin(){LOAD.funadm();const f=S.funadm;let h='<div class="card" sty
  h+='<small class="muted" style="display:block;margin-bottom:10px">بازی با سکهٔ 3G کاربران است (همان سکهٔ مأموریت‌ها).</small>'+
  '<div class="row"><span>دارندگان 3G</span><b>'+fa(f.players)+'</b></div><div class="row"><span>مجموع 3G کاربران</span><b>'+fa(f.circulation)+'</b></div>'+
  '<div class="field"><label>سقف شرط (3G)</label><input id="fa_max" inputmode="numeric" value="'+esc(f.max_bet)+'"></div>'+
+ '<div class="field"><label>درصد سختی (۱ تا ۱۰۰)</label><input id="fa_diff" inputmode="numeric" value="'+esc(f.difficulty)+'"></div>'+
+ '<small class="muted" style="display:block;margin-bottom:10px">یعنی کسی که می‌خواهد سکه‌اش دو برابر شود، چند درصد احتمال باخت دارد. ۵۰ = شانس برابر (سکه به‌طور میانگین نه زیاد می‌شود نه کم). بالای ۵۰ سکه‌ها کم می‌شوند؛ زیر ۵۰ سکهٔ تازه زیاد تولید می‌شود. از راند بعد اعمال می‌شود.</small>'+
  '<button class="btn full" data-a="funAdm" data-v="event">ذخیره و روشن کردن</button><div class="flex" style="margin-top:8px"><button class="btn sm ghost" data-a="funAdm" data-v="toggle">'+(f.enabled?"خاموش کردن":"روشن کردن")+'</button><button class="btn sm ghost" data-a="funReset">'+I("undo")+'پاک کردن راندها</button></div></div>';return h}
 let _padm=0;
 function vPvpAdmin(){const A=S.pvAdm;if(!A){if(!_padm){_padm=1;api("/api/mini/admin/pvp").then(r=>{S.pvAdm=r;_padm=0;render()}).catch(()=>{_padm=0})}return '<div class="card" style="margin-top:14px">'+skel(3)+'</div>'}
@@ -2443,7 +2464,7 @@ Object.assign(ACT,{
  gUnlist:v=>{const o=gId(v);gPost({action:"unlist",...o}).then(()=>toast("از لیست برداشته شد")).catch(e=>toast(e.message,1))},
  gWd:v=>{const f=(S.gifts||{}).fees||{};window.__gcur="stars";sheet("برداشت گیفت",'<div class="muted">درخواست ثبت می‌شود و مالک گیفت را دستی به اکانت تلگرام خودت می‌فرستد (یوزرنیم لازم است). هزینهٔ برداشت: <b>'+starF(f.wd_stars)+' ⭐ یا '+tonF(f.wd_ton)+' GRAM</b></div>'+gPay()+'<button class="btn full" style="margin-top:12px" data-a="gWdGo" data-v="'+esc(v)+'">برداشت</button>')},
  gWdGo:(v,b)=>run(b,async()=>{await gPost({action:"withdraw",id:Number(v),cur:window.__gcur||"stars"});closeSheet();toast("درخواست برداشت ثبت شد؛ مالک دستی می‌فرستد")}),
- gConv:v=>{const o=gId(v);ask("گیفت به استارز تبدیل شود؟ (استارزِ حاصل تا پایان قفل قابل برداشت نیست)",()=>gPost({action:"convert",...o}).then(()=>toast("درخواست تبدیل ثبت شد")).catch(e=>toast(e.message,1)))},
+ gConv:v=>{const o=gId(v);ask("گیفت به استارز تبدیل شود؟",()=>gPost({action:"convert",...o}).then(()=>toast("درخواست تبدیل ثبت شد")).catch(e=>toast(e.message,1)))},
  gList:v=>{window.__gcur="stars";sheet("قیمت‌گذاری گیفت",gPay()+'<div class="field"><label>قیمت</label><input id="g_price" inputmode="decimal" placeholder="500"></div><button class="btn full" style="margin-top:12px" data-a="gListGo" data-v="'+esc(v)+'">لیست کن</button>')},
  gCur:v=>{window.__gcur=v;document.querySelectorAll(".sheet .chip").forEach(c=>c.classList.toggle("on",c.dataset.v===v))},
  gListGo:(v,b)=>run(b,async()=>{const o=gId(v);await gPost({action:"list",...o,cur:window.__gcur||"stars",price:(document.getElementById("g_price")||{}).value});closeSheet();toast("لیست شد")}),

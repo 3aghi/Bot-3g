@@ -126,6 +126,7 @@ export const g3Tasks = table('g3_tasks', {
   reward: integer().notNull(), period: text().notNull().default('once'), active: integer().notNull().default(1), cap: integer().notNull().default(0), paid_n: integer().notNull().default(0), created_at: text().notNull()
 });
 export const g3Claims = table('g3_claims', { key: text().primaryKey(), task_id: integer().notNull(), user_id: integer().notNull(), reward: integer().notNull(), ts: integer().notNull() });
+export const g3Cents = table('g3_cents', { user_id: integer().primaryKey(), bal: integer().notNull().default(0), earned: integer().notNull().default(0) });
 export const g3Bal = table('g3_bal', { user_id: integer().primaryKey(), bal: integer().notNull().default(0), earned: integer().notNull().default(0) });
 export const mkBoostOrders = table('mk_boost_orders', {
   id: integer().primaryKey({ autoIncrement: true }), user_id: integer().notNull(), chat_id: text().notNull(), chat_user: text().notNull(), chat_title: text().notNull(),

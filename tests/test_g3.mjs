@@ -42,5 +42,5 @@ a = await call(OWNER, 'POST', '/api/mini/admin/g3', { action: 'grant', user: U, 
 const p = by('free_spin'); await run('INSERT OR IGNORE INTO mk_wheel_state(user_id) VALUES(:u)', { u: U + 5 }); await run('UPDATE mk_wheel_state SET spins=2 WHERE user_id=:u', { u: U + 5 });
 const res = await Promise.allSettled([1, 2, 3].map(() => call(U + 5, 'POST', '/api/mini/g3/claim', { id: p.id })));
 assert.equal(res.filter(x => x.status === 'fulfilled').length, 1);
-assert.equal((await get('SELECT bal FROM g3_bal WHERE user_id=:u', { u: U + 5 })).bal, p.reward);
+assert.equal((await get('SELECT bal FROM g3_cents WHERE user_id=:u', { u: U + 5 })).bal, p.reward * 100);
 console.log('3G tasks OK');

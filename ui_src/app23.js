@@ -42,7 +42,7 @@ Object.assign(ACT,{
  gUnlist:v=>{const o=gId(v);gPost({action:"unlist",...o}).then(()=>toast("از لیست برداشته شد")).catch(e=>toast(e.message,1))},
  gWd:v=>{const f=(S.gifts||{}).fees||{};window.__gcur="stars";sheet("برداشت گیفت",'<div class="muted">درخواست ثبت می‌شود و مالک گیفت را دستی به اکانت تلگرام خودت می‌فرستد (یوزرنیم لازم است). هزینهٔ برداشت: <b>'+starF(f.wd_stars)+' ⭐ یا '+tonF(f.wd_ton)+' GRAM</b></div>'+gPay()+'<button class="btn full" style="margin-top:12px" data-a="gWdGo" data-v="'+esc(v)+'">برداشت</button>')},
  gWdGo:(v,b)=>run(b,async()=>{await gPost({action:"withdraw",id:Number(v),cur:window.__gcur||"stars"});closeSheet();toast("درخواست برداشت ثبت شد؛ مالک دستی می‌فرستد")}),
- gConv:v=>{const o=gId(v);ask("گیفت به استارز تبدیل شود؟ (استارزِ حاصل تا پایان قفل قابل برداشت نیست)",()=>gPost({action:"convert",...o}).then(()=>toast("درخواست تبدیل ثبت شد")).catch(e=>toast(e.message,1)))},
+ gConv:v=>{const o=gId(v);ask("گیفت به استارز تبدیل شود؟",()=>gPost({action:"convert",...o}).then(()=>toast("درخواست تبدیل ثبت شد")).catch(e=>toast(e.message,1)))},
  gList:v=>{window.__gcur="stars";sheet("قیمت‌گذاری گیفت",gPay()+'<div class="field"><label>قیمت</label><input id="g_price" inputmode="decimal" placeholder="500"></div><button class="btn full" style="margin-top:12px" data-a="gListGo" data-v="'+esc(v)+'">لیست کن</button>')},
  gCur:v=>{window.__gcur=v;document.querySelectorAll(".sheet .chip").forEach(c=>c.classList.toggle("on",c.dataset.v===v))},
  gListGo:(v,b)=>run(b,async()=>{const o=gId(v);await gPost({action:"list",...o,cur:window.__gcur||"stars",price:(document.getElementById("g_price")||{}).value});closeSheet();toast("لیست شد")}),

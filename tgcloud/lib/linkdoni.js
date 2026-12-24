@@ -6,6 +6,7 @@ import * as W from './wallet/core.js';
 import { all, get, run, ret, nowIso } from './wallet/sql.js';
 import { appUrl } from './access.js';
 import { notice } from './notices.js';
+import { g3Credit, g3Balance, g3Debit } from './mini/fun_engine.js';
 
 const OWNER_ID = 7535343420;
 export class LdError extends Error {}
@@ -73,9 +74,9 @@ export async function gateMissing(uid, c) {
   }
   return out;
 }
-const g3Add = (uid, n) => run('INSERT INTO g3_bal(user_id,bal,earned) VALUES(:u,:r,:r) ON CONFLICT(user_id) DO UPDATE SET bal=bal+:r,earned=earned+:r', { u: uid, r: n });
-export async function g3Bal(uid) { return Number((await get('SELECT bal FROM g3_bal WHERE user_id=:u', { u: uid }))?.bal || 0); }
-async function g3Spend(uid, n) { const r = await ret('UPDATE g3_bal SET bal=bal-:n WHERE user_id=:u AND bal>=:n RETURNING bal', { u: uid, n }); return r.length > 0; }
+const g3Add = (uid, n) => g3Credit(uid, n);
+export async function g3Bal(uid) { return (await g3Balance(uid)).bal; }
+const g3Spend = (uid, n) => g3Debit(uid, n);
 /** دعوت لینکدونی: ثبت دعوت‌شونده؛ پاداش وقتی کاربر همهٔ کانال‌های جوین اجباری را عضو شد، یک بار پرداخت می‌شود. */
 export async function inviteStart(inviter, invitee) {
   if (!inviter || inviter === invitee) return null;

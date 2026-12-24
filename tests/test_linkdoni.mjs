@@ -168,7 +168,7 @@ console.log('Linkdoni private OK');
   assert.equal(await LDm.g3Bal(INV), 3);
   // پرداخت با 3G: موجودی کم ⇒ خطا؛ بعد از شارژ ⇒ کم می‌شود
   await assert.rejects(() => call(INV, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'g3' }), /3G کافی نیست/);
-  await run('UPDATE g3_bal SET bal=bal+10 WHERE user_id=:u', { u: INV });
+  await run('UPDATE g3_cents SET bal=bal+1000 WHERE user_id=:u', { u: INV });
   await call(INV, 'POST', '/api/mini/linkdoni/register', { ref: '@mygroup', cur: 'g3' }).catch(e => { throw e; });
   assert.equal(await LDm.g3Bal(INV), 8);
   // کانال: بدون ایموجی پرمیوم، با ایموجی ساده

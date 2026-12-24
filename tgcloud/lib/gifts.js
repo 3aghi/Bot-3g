@@ -3,7 +3,7 @@
  *  ۱) shop: گیفت‌های استارزی تلگرام؛ کاربر با ⭐ یا 💎 می‌خرد و ربات با استارز خودش sendGift می‌زند.
  *     قیمت ⭐ = star_count × (۱+markup٪)؛ قیمت 💎 از همان مقدار با نرخ لحظه‌ای. شکست ارسال ← بازگشت کامل.
  *  ۲) coll: گیفت‌های یکتا در اکانت Business (vault). لیست با قیمت ⭐ یا 💎، خرید، برداشت (کارمزد ⭐ یا 💎)،
- *     گیفت معمولی ← تبدیل به ⭐ (با قفل). کارمزد معامله از فروشنده کم و به مالک می‌رسد.
+ *     گیفت معمولی ← تبدیل به ⭐ (بدون قفل). کارمزد معامله از فروشنده کم و به مالک می‌رسد.
  * امنیت: خرید گیفت با استارز فقط با استارز آزاد (قفل ۲۱روزه دور زده نشود)؛ هر تغییر وضعیت اتمیک؛ بازیابی در giftTick.
  * تصمیم مالک: هر چیزی که از اکانت گیفت یا استارز ربات خارج می‌شود (خرید فروشگاه، برداشت، تبدیل) «درخواست» می‌شود و
  * فقط با دکمهٔ تأیید مالک (مدیریت ← برداشت‌ها) انجام می‌شود. سرور خودش هیچ گیفتی را منتقل یا تبدیل نمی‌کند.
@@ -244,11 +244,11 @@ async function withdrawShop(uid, g, username) {
   catch (e) { await run("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='out'", { i: g.id }); throw new Error('ثبت درخواست ناموفق بود.'); }
   return { fee: 0, pending: true };
 }
-/** تبدیل به استارز ربات: چیزی از اکانت خارج نمی‌شود، پس فوری است؛ استارز حاصل ۲۱ روز قفل است. */
+/** تبدیل به استارز ربات: چیزی از اکانت خارج نمی‌شود، پس فوری است؛ استارز حاصل قفل نمی‌شود (دستور مالک). */
 async function convertShop(uid, g) {
   const stars = Math.floor(j(g.meta).stars || 0);
   const c = await all("UPDATE mk_gifts SET status='converted' WHERE id=:i AND owner_uid=:u AND status='held' RETURNING id", { i: g.id, u: uid }); if (!c.length || !(stars > 0)) throw new Error('این گیفت قابل تبدیل نیست.');
-  try { await W.wideCredit(uid, 'stars', stars, 'gift', `convert #${g.id}`, 'gift_convert', true); }
+  try { await W.wideCredit(uid, 'stars', stars, 'gift', `convert #${g.id}`, 'gift_convert'); }
   catch (e) { await run("UPDATE mk_gifts SET status='held' WHERE id=:i AND status='converted'", { i: g.id }); throw new Error('تبدیل ناموفق بود؛ دوباره تلاش کن.'); }
   await glog(g.id, 'converted', uid, { stars }); return { stars };
 }
@@ -378,7 +378,7 @@ async function finishConv(id, to) {
   const g = await get('SELECT meta FROM mk_gifts WHERE id=:i', { i: id });
   const ok = await all("UPDATE mk_gifts SET status='converted' WHERE id=:i AND status='conv' RETURNING id", { i: id }); if (!ok.length) return { stars: 0 };
   const stars = Math.floor(j(g.meta).convert || 0);
-  if (stars > 0) await W.wideCredit(to, 'stars', stars, 'gift', `convert #${id}`, 'gift_convert', true); // با قفل ۲۱روزه
+  if (stars > 0) await W.wideCredit(to, 'stars', stars, 'gift', `convert #${id}`, 'gift_convert'); // دستور مالک: بدون قفل
   await glog(id, 'converted', to, { stars }); return { stars };
 }
 /** بازیابی خریدهای نیمه‌کاره (قطع در میانهٔ خرید) */
