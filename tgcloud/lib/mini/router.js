@@ -98,6 +98,7 @@ const ROUTES = [
   ['POST', '/api/mini/market/buy', SH.marketBuy],
   ['GET', '/api/mini/admin/market', SH.adminMarketGet],
   ['POST', '/api/mini/admin/market/product', SH.adminProduct],
+  ['POST', '/api/mini/admin/market/uploader-wide', SH.adminUploaderWide],
   ['POST', '/api/mini/admin/market/selfgrid', SH.adminSelfGrid],
   ['POST', '/api/mini/admin/market/selfon', SH.adminSelfOn],
   ['GET', '/api/mini/admin/settings', AS.settingsGet],
