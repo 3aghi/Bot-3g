@@ -185,22 +185,41 @@ const OPS = {
   },
   // ری‌اکشن روی یک پست کانال/گروه عمومی: { chat: یوزرنیم بدون @، msg, emoji | custom(شناسهٔ ایموجی پرمیوم) }
   async react(tg, a) {
-    const ch = await resolveChannel(tg, a.chat);
+    const link = String(a.chat).startsWith('-100')
+      ? `https://t.me/c/${String(a.chat).slice(4)}/${Number(a.msg)}`
+      : `https://t.me/${String(a.chat).replace(/^@/, '')}/${Number(a.msg)}`;
+    const { peer, msgId } = await resolveReactionLink(tg, link);
     const reaction = a.custom ? { _: 'reactionCustomEmoji', documentId: L(a.custom) } : { _: 'reactionEmoji', emoticon: String(a.emoji) };
-    await tg.call({ _: 'messages.sendReaction', peer: { _: 'inputPeerChannel', channelId: ch.id, accessHash: ch.accessHash }, msgId: Number(a.msg), reaction: [reaction] });
+    await tg.call({ _: 'messages.sendReaction', peer, msgId, reaction: [reaction] });
     return {};
   },
   // ری‌اکشن‌های موجود روی یک پست: { plain: [{e,count}], custom: [{id,count}] }
   async reactions(tg, a) {
-    const ch = await resolveChannel(tg, a.chat);
-    const r = await tg.call({ _: 'channels.getMessages', channel: { _: 'inputChannel', channelId: ch.id, accessHash: ch.accessHash }, id: [{ _: 'inputMessageID', id: Number(a.msg) }] });
+    const link = String(a.chat).startsWith('-100')
+      ? `https://t.me/c/${String(a.chat).slice(4)}/${Number(a.msg)}`
+      : `https://t.me/${String(a.chat).replace(/^@/, '')}/${Number(a.msg)}`;
+    const { peer, msgId } = await resolveReactionLink(tg, link);
+    const r = peer._ === 'inputPeerChannel'
+      ? await tg.call({ _: 'channels.getMessages', channel: { _: 'inputChannel', channelId: peer.channelId, accessHash: peer.accessHash }, id: [{ _: 'inputMessageID', id: msgId }] })
+      : await tg.call({ _: 'messages.getMessages', id: [{ _: 'inputMessageID', id: msgId }] });
     const m = (r.messages || [])[0];
     if (!m || m._ === 'messageEmpty') throw new Error('MESSAGE_NOT_FOUND');
     const plain = [], custom = [];
     for (const x of (m.reactions && m.reactions.results) || []) {
       const re = x.reaction || {};
       if (re._ === 'reactionEmoji') plain.push({ e: re.emoticon, count: num(x.count) });
-      else if (re._ === 'reactionCustomEmoji') custom.push({ id: String(re.documentId), count: num(x.count) });
+      else if (re._ === 'reactionCustomEmoji') custom.push({ id: String(re.documentId), count: num(x.count), alt: '' });
+    }
+    if (custom.length) {
+      try {
+        const docs = await tg.call({ _: 'messages.getCustomEmojiDocuments', documentId: custom.map(x => L(x.id)) });
+        const alt = new Map();
+        for (const d of docs || []) {
+          const attr = (d.attributes || []).find(x => x._ === 'documentAttributeSticker' || x._ === 'documentAttributeCustomEmoji');
+          if (attr?.alt) alt.set(String(num(d.id)), String(attr.alt));
+        }
+        for (const x of custom) x.alt = alt.get(x.id) || '';
+      } catch { /* alt فقط برای نمایش است؛ شناسهٔ واکنش حفظ می‌شود */ }
     }
     return { plain, custom };
   },
