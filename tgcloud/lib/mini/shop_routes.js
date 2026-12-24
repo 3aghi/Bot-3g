@@ -111,7 +111,7 @@ export async function marketBuy(ctx, _q, b) {
   const unitPrice = Number(cur === 'ton' ? p.ton : p.stars);
   if (!(unitPrice > 0)) err('این محصول با این ارز فروخته نمی‌شود.');
   const quantity = stickerOrder ? Number(b.quantity || 1) : 1;
-  if (stickerOrder && (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100000)) err('تعداد باید عدد صحیح و حداقل ۱ باشد.');
+  if (stickerOrder && (!Number.isSafeInteger(quantity) || quantity < 1)) err('تعداد باید یک عدد صحیح مثبت باشد.');
   const price = unitPrice * quantity;
   if (!Number.isSafeInteger(price) || price <= 0 || price > 1e15) err('مبلغ کل سفارش از محدودهٔ مجاز خارج است.');
   let field = clip(b.field, 600);
@@ -401,6 +401,7 @@ export async function adminStickerGrid(ctx, _q, b) {
     const [ton, stars] = cell(item);
     const usd = String(item.usd ?? '').trim() ? Number(item.usd) : 0;
     if (!Number.isFinite(usd) || usd < 0 || usd > 1000000) err('قیمت دلاری نامعتبر است.');
+    if (!ton && !stars && usd) err('برای فروش آنلاین باید قیمت TON یا Stars هم تعیین شود؛ دلار فعلاً فقط نرخ اعلامی است.');
     if (usd) usdGrid[String(d)] = Math.round(usd * 10000) / 10000;
     await upsertCoded(0, 'sticker:' + d, 'sticker_order', 'کمپین استیکر گروه · ' + d + ' روز',
       'قیمت درج‌شده برای هر حساب است. تعداد حساب را خود مشتری انتخاب می‌کند؛ حساب‌های سفارش با هم وارد گروه می‌شوند و پس از پایان مدت خارج می‌شوند. فقط گروهی را ثبت کن که اجازهٔ مدیر برای ارسال در آن داری. پک پیش از شروع توسط مالک بررسی می‌شود.',
