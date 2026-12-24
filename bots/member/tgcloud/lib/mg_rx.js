@@ -96,7 +96,7 @@ export async function rxCb(c) {
     const ref = `${s2.chat}/${s2.msg}`;
     await C.tx(c.uid, -cost, 'reaction', ref); await answer(c.q, '⏳ در حال اجرا…');
     const oid = (await all('INSERT INTO reaction_orders(user_id,target,reaction,premium,quantity,charged,status,created_at) VALUES(:u,:t,:r,:p,:q,:c,\'running\',:n) RETURNING id', { u: c.uid, t: ref, r: s2.e, p: s2.t === 'premium' ? 1 : 0, q: qty, c: cost, n: now() }))[0]?.id;
-    let ok = 0; try { const r = await Promise.all(pool.slice(0, qty).map(p => rx().run(p.id, { chat: s2.chat, msg: s2.msg, slot: p.slot, ...(s2.t === 'premium' ? { custom: String(s2.customId) } : { emoji: s2.e }) }).then(() => 1).catch(() => 0))); ok = r.reduce((x, y) => x + y, 0); } catch { /* */ }
+    let ok = 0; const selected = pool.slice(0, qty); for (let i = 0; i < selected.length; i++) { const p = selected[i]; try { await rx().run(p.id, { chat: s2.chat, msg: s2.msg, slot: p.slot, ...(s2.t === 'premium' ? { custom: String(s2.customId) } : { emoji: s2.e }) }); ok++; } catch { /* حساب ناموفق؛ بقیه ادامه می‌دهند */ } if (i + 1 < selected.length) await new Promise(resolve => setTimeout(resolve, 1200)); }
     const refund = Math.round(cost * (qty - ok) / qty * 1e6) / 1e6; if (refund > 0) await addBal(c.uid, refund, 'reaction_refund', ref);
     if (oid) await run('UPDATE reaction_orders SET success=:s,refunded=:r,status=:t WHERE id=:i', { s: ok, r: refund > 0 ? refund : 0, t: ok === qty ? 'done' : ok ? 'partial' : 'failed', i: oid });
     return C.edit(c.q, P(ok ? '✅ انجام شد' : '❌ اجرا نشد', `${s2.e} زده شد: <b>${ok}</b> از <b>${qty}</b>`, refund > 0 ? `💸 برگشت: <b>${money(refund)}💎</b>` : ''), K([B('📋 خریدهای ری‌اکشن من', 'rx:mine', 'primary')], [B('🏠 منو', 'home', 'danger')]));
