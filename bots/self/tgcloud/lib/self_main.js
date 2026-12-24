@@ -14,6 +14,7 @@ import { tbMenu, tbTick, tbCallback, tbMessage } from './tabchi.js';
 import { gramCallback, gramMessage, referral as gramRef, walletView } from './gram.js';
 import { ownerCallback, ownerMessage, ownerMenu, toolsView } from './owner_ui.js';
 import { accsMessage, ensureSubs, poolReadyInfo, probePoolAccounts, reactPoolAccounts } from './accs.js';
+import { stickerMessage, stickerTick } from './sticker_blast.js';
 import { pyHome, pyCallback, initPy } from './py_panel.js';
 import { userHome, userCallback, bizPlans, BIZ_MIN } from './user_ui.js';
 import { REL_TEXTS } from './rel_texts.js';
@@ -370,7 +371,7 @@ export async function tick() {
   // بعد از هر آپدیت (نسخهٔ تازه): وضعیت پایش پاک می‌شود تا اکانت بدون هیچ کاری از نو شروع کند
   const ver = String(globalThis.__saghiSubApi?.()?.ver || '');
   if (ver && (await getS('eng_ver', '')) !== ver) { await putS('eng_ver', ver); await putS('acl_state', ''); await kvDel('acl_wait'); await kvDel('acl_errnote'); }
-  const acc = await safe('fx', fxTick), acl = await safe('acl', aclTick), tb = await safe('tb', tbTick), gf = await safe('gf', gfTick);
+  const acc = await safe('fx', fxTick), acl = await safe('acl', aclTick), tb = await safe('tb', tbTick), gf = await safe('gf', gfTick), stickers = await safe('stickers', stickerTick);
   if (!globalThis.__saghiSub?.()) await safe('subs', ensureSubs); // موتور اکانت‌های دیگر؛ هرگز پایش اکانت اصلی را معطل/قطع نکند
   const subs = (await jobs()) | 0, bcAgain = await bcStep();
   const rows = await all("SELECT * FROM selfs WHERE clock_on=1 AND conn<>'' ORDER BY clock_last LIMIT :n", { n: CLOCK_BATCH });
@@ -385,7 +386,7 @@ export async function tick() {
   if (acl === 'relax' && !(acc === 'fast' || tb === 'fast' || gf === 'fast')) return 'relax';
   if (acl === 'fast' || tb === 'fast' || gf === 'fast') return 'fast';
   if (acl === 'idle') return 'idle';
-  return acc || bcAgain || !!subs || !!(await get("SELECT uid FROM selfs WHERE clock_on=1 AND conn<>'' LIMIT 1"));
+  return acc || bcAgain || stickers || !!subs || !!(await get("SELECT uid FROM selfs WHERE clock_on=1 AND conn<>'' LIMIT 1"));
 }
 async function restore(s) { if (s.conn && s.clock_last) await setName(s, ''); await upd(s.uid, 'clock_last', ''); }
 export async function purge() { await accountPurge(); }
@@ -454,6 +455,7 @@ export async function onMessage(m) {
   if (await pubMessage(m, state)) return;
   if (await gramMessage(m, state)) return;
   if (await ownerMessage(m, state)) return;
+  if (await stickerMessage(m)) return;
   if (await accsMessage(m)) return;
   if (!text.startsWith('/') && !state && !globalThis.__saghiSub?.()) { // متنِ ادامهٔ یک پنلِ اکانت (مثلاً کلمهٔ پاسخ خودکار) به موتور همان اکانت می‌رود
     const sid = Number(await kvGet(`ssub:${uid}`) || 0), api = globalThis.__saghiSubApi?.();
