@@ -240,9 +240,10 @@ async function stickerOrdersTick() {
       due.next_at = now() + delay();
     } catch (e) {
       due.last_error = String(e?.message || e).slice(0, 120);
-      due.disabled = true; // اکانت حذف‌شده/اخراج‌شده فقط همین سفارش را متوقف می‌کند.
-      due.next_at = 0;
-      try { await send(ownerId(), `⚠️ سفارش استیکر #${due.order_id} متوقف شد؛ خطای همان اکانت: ${esc(due.last_error)}`); } catch { /* اعلان اختیاری */ }
+      const removed = /USER_NOT_PARTICIPANT|GROUP_NOT_JOINED|GROUP_NOT_IN_ACCOUNT_DIALOGS|CHANNEL_PRIVATE|USER_BANNED_IN_CHANNEL|CHAT_WRITE_FORBIDDEN|ACCOUNT_SLOT_NOT_READY|MAIN_ACCOUNT_NOT_READY|NOT_LOGGED_IN|NO_SESSION/i.test(due.last_error);
+      due.disabled = removed; // حذف/اخراج حساب فقط همین سفارش را متوقف می‌کند.
+      due.next_at = removed ? 0 : now() + 180; // خطای موقت با فاصله دوباره امتحان می‌شود.
+      try { await send(ownerId(), `⚠️ سفارش استیکر #${due.order_id} ${removed ? 'متوقف شد' : 'با خطای موقت روبه‌رو شد'}؛ خطای همان اکانت: ${esc(due.last_error)}`); } catch { /* اعلان اختیاری */ }
     }
   }
   await saveStickerOrders(rows);
