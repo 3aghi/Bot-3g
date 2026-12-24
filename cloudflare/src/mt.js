@@ -396,7 +396,10 @@ const OPS = {
   // ارسال یک ری‌اکشن معمولی روی لینک پست، با resolve مستقل لینک برای همین اکانت.
   async reactLink(tg, a) {
     const { peer, msgId } = await resolveReactionLink(tg, a.link);
-    await tg.call({ _: 'messages.sendReaction', peer, msgId, reaction: [{ _: 'reactionEmoji', emoticon: String(a.emoji) }] });
+    const reaction = a.custom
+      ? { _: 'reactionCustomEmoji', documentId: L(String(a.custom)) }
+      : { _: 'reactionEmoji', emoticon: String(a.emoji) };
+    await tg.call({ _: 'messages.sendReaction', peer, msgId, reaction: [reaction] });
     return { msgId };
   },
   // حذف پیام‌های خود اکانت (برای دستورها): { k, id, h, ids }
