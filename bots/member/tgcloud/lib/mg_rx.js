@@ -29,7 +29,7 @@ async function poolOf(t) { return await rx().pool().catch(() => []); }
 export async function rxInfo(c, t) {
   await answer(c.q); const n = (await poolOf(t)).length, prem = t === 'premium';
   return C.edit(c.q, P(prem ? '👑 ری‌اکشن پرمیوم' : '👍 ری‌اکشن معمولی', `هر <b>۱۰</b> ری‌اکشن = <b>${money(await price10(t))}💎</b>`, `🟢 حساب‌های آنلاین: <b>${n}</b>`, '', '<b>📋 شرایط و قوانین</b>',
-    '• ری‌اکشن‌ها را حساب‌های واقعی خودکار می‌زنند؛ لازم نیست کاری بکنی.', '• هر حساب روی هر پست فقط یک ری‌اکشن می‌زند؛ پس بیشترین تعداد هر سفارش برابر تعداد حساب‌های آنلاین است.', '• پست باید در کانال/گروه <b>عمومی</b> باشد؛ لینک مستقیم پست را می‌فرستی (مثل <code>https://t.me/channelname/123</code>).', ...(prem ? ['• فقط ایموجی سفارشی‌ای انتخاب می‌شود که از قبل روی همین پست وجود دارد؛ حساب‌های عادی هم برای ثبت آن امتحان می‌شوند.'] : []),
+    '• ری‌اکشن‌ها را حساب‌های واقعی خودکار می‌زنند؛ لازم نیست کاری بکنی.', '• هر حساب روی هر پست فقط یک ری‌اکشن می‌زند؛ پس بیشترین تعداد هر سفارش برابر تعداد حساب‌های آنلاین است.', '• لینک پست عمومی یا خصوصیِ قابل‌دسترسی برای یکی از اکانت‌های سلف را بفرست.', ...(prem ? ['• فقط ایموجی سفارشی‌ای انتخاب می‌شود که از قبل روی همین پست وجود دارد؛ حساب‌های عادی هم برای ثبت آن امتحان می‌شوند.'] : []),
     '• هزینه موقع تأیید کم می‌شود؛ ری‌اکشن‌های ناموفق خودکار برمی‌گردد.'), K([B('✅ ادامه و ثبت سفارش', `rx:start:${t}`, 'success')], [B('🔙 بازگشت', 'rx:menu', 'danger')]));
 }
 async function rxMenu(c, t) {
@@ -43,16 +43,19 @@ export async function rxText(c, m) {
   if (s.s === 'link') {
     const l = text.match(LINK); if (!l) { await send(c.chat, '❌ لینک پست درست نیست. نمونه: t.me/channel/12 یا t.me/c/123456/12', back); return true; }
     const chat = l[1] ? '-100' + l[1] : l[2], msg = Number(l[3]);
+    let probe; try { probe = await rx().probe(chat, msg); } catch (e) { await send(c.chat, `❌ نتوانستم ری‌اکشن‌های پست را بخوانم: ${esc(e?.message || e)}`, back); return true; }
     if (s.t === 'premium') {
-      let probe; try { probe = await rx().probe(chat, msg); } catch (e) { await send(c.chat, `❌ نتوانستم ری‌اکشن‌های پست را بخوانم: ${esc(e?.message || e)}`, back); return true; }
       const custom = (probe?.custom || []).filter(x => x.id);
-      if (!custom.length) { await send(c.chat, '❌ روی این پست ری‌اکشن سفارشی/پرمیومیِ فعالی پیدا نشد؛ برای سفارش پرمیوم باید همان ایموجی از قبل روی پست وجود داشته باشد.', back); return true; }
+      if (!custom.length) { await send(c.chat, '❌ این پست ری‌اکشن سفارشیِ قابل‌استفاده ندارد؛ باید دست‌کم یک ایموجی سفارشی روی پست موجود/مجاز باشد.', back); return true; }
       await stSet(c.uid, { s: 'pemoji', t: s.t, chat, msg, custom });
       const rows = custom.slice(0, 20).map((x, i) => [B(`👑 ${String(x.alt || 'ایموجی سفارشی').slice(0, 18)} · ${x.count || 0}`, `rx:pc:${i}`)]);
-      await send(c.chat, P('👑 انتخاب ری‌اکشن پرمیوم', 'یکی از ایموجی‌های سفارشیِ موجود روی همین پست را انتخاب کن.'), K(...rows, [B('🔙 بازگشت', 'rx:info:premium', 'danger')]));
+      await send(c.chat, P('👑 انتخاب ری‌اکشن پرمیوم', 'یکی از ایموجی‌های سفارشیِ موجود یا مجاز روی همین پست را انتخاب کن.'), K(...rows, [B('🔙 بازگشت', 'rx:info:premium', 'danger')]));
       return true;
     }
-    await stSet(c.uid, { s: 'qty', t: s.t, chat, msg }); await send(c.chat, P('🔢 تعداد', `بین <b>۱</b> و <b>${await maxQty()}</b> بفرستید.`), back); return true;
+    const plain = (probe?.plain || []).filter(x => x.e);
+    if (!plain.length) { await send(c.chat, '❌ برای این پست ری‌اکشن معمولیِ مجازی پیدا نشد.', back); return true; }
+    await stSet(c.uid, { s: 'qty', t: s.t, chat, msg, plain });
+    await send(c.chat, P('🔢 تعداد', `بین <b>۱</b> و <b>${await maxQty()}</b> بفرستید.`), back); return true;
   }
   if (s.s === 'qty') {
     const n = /^\d{1,6}$/.test(text) ? Number(text) : 0, mx = Math.min(await maxQty(), (await poolOf(s.t)).length); if (n < 1 || n > mx) { await send(c.chat, `❌ عدد بین ۱ و ${mx} (به‌اندازهٔ حساب‌های آنلاین).`, back); return true; }
@@ -61,7 +64,9 @@ export async function rxText(c, m) {
       await stSet(c.uid, { ...s, s: 'ok', qty: n, cost });
       return send(c.chat, P('🧾 تأیید ری‌اکشن پرمیوم', `ایموجی: <b>${esc(s.e || 'ایموجی سفارشی')}</b>`, `تعداد: <b>${n}</b>`, `هزینه: <b>${money(cost)}💎</b>`), K([B('🟢 تأیید و اجرا', 'rx:go', 'success')], [B('🔴 لغو', 'home', 'danger')]));
     }
-    await stSet(c.uid, { ...s, s: 'emoji', qty: n, cost }); await send(c.chat, P('😀 ری‌اکشن', `هزینه: <b>${money(cost)}💎</b>`), K(EMOJI.slice(0, 4).map((e, i) => B(e, `rx:e:${i}`)), EMOJI.slice(4).map((e, i) => B(e, `rx:e:${i + 4}`)), [B('🔙 بازگشت', 'order:new', 'danger')])); return true;
+    await stSet(c.uid, { ...s, s: 'emoji', qty: n, cost }); const opts = (s.plain || []).slice(0, 32);
+    const rows = []; for (let i = 0; i < opts.length; i += 4) rows.push(opts.slice(i, i + 4).map((x, j) => B(x.e, `rx:e:${i + j}`)));
+    await send(c.chat, P('😀 انتخاب ری‌اکشن', `هزینه: <b>${money(cost)}💎</b>`, 'فقط گزینه‌های مجاز همین پست نمایش داده شده‌اند.'), K(...rows, [B('🔙 بازگشت', 'order:new', 'danger')])); return true;
   }
   return false;
 }
@@ -96,8 +101,8 @@ export async function rxCb(c) {
     return C.edit(c.q, P(ok ? '✅ انجام شد' : '❌ اجرا نشد', `${s2.e} زده شد: <b>${ok}</b> از <b>${qty}</b>`, refund > 0 ? `💸 برگشت: <b>${money(refund)}💎</b>` : ''), K([B('📋 خریدهای ری‌اکشن من', 'rx:mine', 'primary')], [B('🏠 منو', 'home', 'danger')]));
   }
   const s = await st(c.uid), a = d.split(':');
-  if (a[1] === 'e' && s?.s === 'emoji' && EMOJI[Number(a[2])]) {
-    const e = EMOJI[Number(a[2])]; await stSet(c.uid, { ...s, s: 'ok', e }); await answer(c.q);
+  if (a[1] === 'e' && s?.s === 'emoji' && s.plain?.[Number(a[2])]?.e) {
+    const e = s.plain[Number(a[2])].e; await stSet(c.uid, { ...s, s: 'ok', e }); await answer(c.q);
     return C.edit(c.q, P('🧾 تأیید', `پست: <b>${esc(s.chat)}/${s.msg}</b>`, `${e} × <b>${s.qty}</b>`, `💰 <b>${money(await costOf(s.qty, s.t))}💎</b>`), K([B('🟢 تأیید و اجرا', 'rx:go', 'success'), B('🔴 لغو', 'home', 'danger')]));
   }
   await answer(c.q); return true;
