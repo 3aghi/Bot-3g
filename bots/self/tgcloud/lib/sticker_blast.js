@@ -22,7 +22,7 @@ export async function stickerPanel() {
     'این قابلیت فقط برای سلف‌ساز اختصاصی مالک کارخانه فعال است.',
     `اکانت‌های متصل و آماده: <b>${pool.count}</b>`,
     job?.pack ? `پک: <b>${esc(job.pack_title || job.pack)}</b> · ${job.pack_count || '?'} استیکر` : 'پک: تنظیم نشده',
-    job?.group ? `گروه: <code>${esc(job.group)}</code>` : 'گروه: تنظیم نشده',
+    job?.group ? `گروه: <b>${esc(job.group_title || 'گروه ثبت‌شده')}</b> · <code>${esc(job.group)}</code>` : 'گروه: تنظیم نشده',
     `وضعیت: <b>${job?.enabled ? '🟢 روشن' : '⚪ خاموش'}</b>`,
     job?.enabled ? `ارسال‌شده: <b>${Number(job.sent || 0)}</b> · یک استیکر تصادفی از یک اکانت تصادفی، هر ۴ تا ۹ دقیقه ارسال می‌شود؛ اکانت قبلی تا جای ممکن تکرار نمی‌شود.\nارسال بعدی: <b>${Math.max(0, Number(job.next_at || now()) - now())} ثانیهٔ دیگر</b>${job.last_error ? `\n⚠️ آخرین خطا: <code>${esc(job.last_error)}</code>` : ''}` : (job?.last_error ? `⚠️ آخرین خطا: <code>${esc(job.last_error)}</code>` : '')
   ];
@@ -92,11 +92,11 @@ export async function stickerMessage(m) {
     }
     const job = {
       pack: state.pack, pack_title: state.pack_title, pack_count: state.pack_count,
-      group: text, enabled: true, last_slot: '', next_at: now() + 120 + Math.floor(Math.random() * 120),
+      group: String(joined.ok.find(x => x.chat_id)?.chat_id || text), group_title: String(joined.ok.find(x => x.title)?.title || ''), enabled: true, last_slot: '', next_at: now() + 120 + Math.floor(Math.random() * 120),
       sent: 0, last_error: ''
     };
     await saveJob(job); await kvDel(STATE);
-    await send(m.chat.id, `✅ تنظیمات ذخیره شد. تمام ${joined.total} اکانت وارد گروه شدند.\nاولین استیکر به‌زودی ارسال می‌شود؛ بعد از آن فاصلهٔ ارسال‌ها به‌صورت تصادفی بین ۴ تا ۹ دقیقه خواهد بود.\n\n${report(joined)}`);
+    await send(m.chat.id, `✅ تنظیمات ذخیره شد. تمام ${joined.total} اکانت وارد گروه «${esc(joined.ok.find(x => x.title)?.title || 'مقصد')}» شدند.\nاولین استیکر به‌زودی ارسال می‌شود؛ بعد از آن فاصلهٔ ارسال‌ها به‌صورت تصادفی بین ۴ تا ۹ دقیقه خواهد بود.\n\n${report(joined)}`);
     return true;
   }
   return false;
