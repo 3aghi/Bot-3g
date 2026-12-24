@@ -215,7 +215,8 @@ export async function cfgPanel() {
   const rows = [[btn('🤖 کپچا', 'cf:t:captcha', await st('captcha')), btn('🔒 محافظت', 'cf:t:protect', await st('protect'))],
     AUTODEL.slice(0, 3).map(s => btn((sec === s ? '✅ ' : '') + (s ? fmtSec(s) : 'خاموش'), `cf:ad:${s}`)),
     AUTODEL.slice(3).map(s => btn((sec === s ? '✅ ' : '') + fmtSec(s), `cf:ad:${s}`)),
-    ...(managed ? [] : [[btn('➕ کانال جوین اجباری', 'cf:in:fj', 'success')])]];
+    ...(managed ? [] : [[btn('➕ کانال جوین اجباری', 'cf:in:fj', 'success')]])
+  ];
   if (fj.length && !managed) rows.push(fj.slice(0, 4).map((x, i) => btn(`🗑 ${x.title || x.chat_id}`.slice(0, 28), `fjr:${i}`, 'danger')));
   if (!managed) rows.push([btn('📝 متن تبلیغ', 'cf:in:ad_text'), btn('🔘 دکمهٔ تبلیغ', 'cf:in:ad_btn')]);
   rows.push([btn('👋 متن خوشامد', 'cf:in:welcome'), btn('🌐 گسترده', 'cf:t:wide_on', await st('wide_on'))], [btn('📢 کانال منبع', 'cf:in:src_ch'), btn('💬 متن تایمر', 'cf:in:timer_txt')], [btn('📣 ارسال همگانی به کاربران', 'cf:in:bcast')], [btn('🔙 پنل', 'pn', 'danger')]);
