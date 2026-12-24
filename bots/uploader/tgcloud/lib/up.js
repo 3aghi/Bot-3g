@@ -466,3 +466,14 @@ export async function onCallback(c) {
   }
   return answer(c);
 }
+
+
+/** فرمان محدود میزبان کارخانه برای مدیریت شبکهٔ آپلودرهای گسترده. */
+export async function deliver(p = {}) {
+  if (p.adminWideState) return { wide_on: (await S('wide_on')) === '1' };
+  if (Object.prototype.hasOwnProperty.call(p, 'adminWideSet')) {
+    await putS('wide_on', p.adminWideSet ? '1' : '0');
+    return { wide_on: (await S('wide_on')) === '1' };
+  }
+  throw new Error('BAD_UPLOADER_DELIVERY');
+}
