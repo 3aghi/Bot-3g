@@ -93,8 +93,8 @@ const rbal = (await call(BUYER, 'GET', '/api/mini/market')).wallet.stars;
 await assert.rejects(() => call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 2, cur: 'stars', emoji: '👍' }), /حداکثر 1/);
 reactFail = true; await assert.rejects(() => call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '👍' }), /برگشت/); reactFail = false;
 assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, rbal);
-const ro = await call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '🔥' });
-assert.equal(ro.done, 1); assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 5, emoji: '🔥' }); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, rbal - 1);
+const ro = await call(BUYER, 'POST', '/api/mini/react/order', { mode: 'normal', target: 'https://t.me/x_chan/5', count: 1, cur: 'stars', emoji: '👍' });
+assert.equal(ro.done, 1); assert.deepEqual(reacted.at(-1), { chat: 'x_chan', msg: 5, emoji: '👍' }); assert.equal((await call(BUYER, 'GET', '/api/mini/market')).wallet.stars, rbal - 1);
 console.log('React pool order OK');
 
 // پرمیوم: probe و سفارش؛ فقط با اکانت پرمیوم
