@@ -2,6 +2,7 @@
 // تحویل: «selfbot» (اشتراک سلف، خودکار داخل ربات سلفِ مالک)، «coin» (ارز ♥️ ربات ناشناس، خودکار) و «manual» (با تأیید مالک؛ مثل مدیریت گروه و ممبر).
 // تفاوت صادقانه با v32: اکانت سلف فعلاً «خودِ کاربر تلگرام» (Business) است نه اکانت با شمارهٔ ورود؛ فعال‌سازی خودکار مدیریت گروه هنوز نیست (دستی).
 import { notice } from '../notices.js';
+import { api } from 'sdk';
 import * as W from '../wallet/core.js';
 import { all, get, run, ret, nowIso } from '../wallet/sql.js';
 import { findBotKind } from '../catalog.js';
@@ -24,7 +25,7 @@ const productView = p => {
   return v;
 };
 const orderView = o => ({ id: o.id, user_id: o.user_id, bot_id: o.bot_id, product_id: o.product_id, title: o.title, cur: o.cur, amount: human(o.cur, o.amount), field: o.field, status: o.status, result: o.result, created_at: o.created_at });
-const ownerBots = () => all('SELECT id,kind,displayName,botUsername,status,deploymentRef FROM child_bots WHERE ownerTelegramId=:o ORDER BY id LIMIT 100', { o: String(OWNER) });
+const ownerBots = () => all('SELECT id,kind,displayName,botUsername,status,deploymentRef,configJson FROM child_bots WHERE ownerTelegramId=:o ORDER BY id LIMIT 100', { o: String(OWNER) });
 const botView = b => ({ bot_id: b.id, kind: b.kind, name: findBotKind(b.kind)?.name || b.kind, username: b.botUsername || '', status: b.status });
 async function ownBot(id) {
   const row = await get('SELECT id FROM child_bots WHERE id=:id AND ownerTelegramId=:o', { id: Number(id) || 0, o: String(OWNER) });
@@ -114,6 +115,20 @@ export async function marketBuy(ctx, _q, b) {
 }
 
 // ───── مالک ─────
+const uploaderTier = b => { try { return JSON.parse(b.configJson || '{}').tier || 'normal'; } catch { return 'normal'; } };
+async function uploaderConfig() {
+  let fj = []; try { fj = JSON.parse(await W.setting('up:fj', '[]')) || []; } catch { fj = []; }
+  return { ad_text: await W.setting('up:ad_text', ''), ad_btn: await W.setting('up:ad_btn', ''), ad_url: await W.setting('up:ad_url', ''), fj: Array.isArray(fj) ? fj : [] };
+}
+async function pushUploaderConfig(cfg) {
+  const host = F.host(); if (!host) return { applied: 0, failed: ['HOST_UNAVAILABLE'] };
+  const free = (await ownerBots()).filter(b => b.kind === 'uploader' && uploaderTier(b) === 'normal' && b.status === 'running' && b.deploymentRef);
+  const results = await Promise.all(free.map(async b => {
+    try { await host.deliver(b.deploymentRef, { adminGlobalConfig: cfg }); return { ok: true, id: b.id }; }
+    catch (e) { return { ok: false, id: b.id, error: String(e?.message || e).slice(0, 100) }; }
+  }));
+  return { applied: results.filter(x => x.ok).length, failed: results.filter(x => !x.ok) };
+}
 async function adminState() {
   const products = await all('SELECT * FROM shop_products ORDER BY id LIMIT 800');
   const mine0 = products.filter(p => p.bot_id === 0 && p.delivery === 'mselfbot'), grid0 = {};
@@ -133,25 +148,65 @@ async function adminState() {
   const host = F.host();
   const uploaders = await Promise.all(owned.filter(b => b.kind === 'uploader').map(async b => {
     let wide_on = false;
-    try { if (host && b.deploymentRef) wide_on = !!(await host.deliver(b.deploymentRef, { adminWideState: 1 })).wide_on; } catch { /* ربات خاموش یا میزبان در دسترس نیست */ }
-    return { bot_id: b.id, name: b.displayName || 'آپلودر', username: b.botUsername || '', status: b.status, wide_on };
+    try { if (host && b.deploymentRef && b.status === 'running') wide_on = !!(await host.deliver(b.deploymentRef, { adminWideState: 1 })).wide_on; } catch { /* ربات خاموش یا میزبان در دسترس نیست */ }
+    return { bot_id: b.id, name: b.displayName || 'آپلودر', username: b.botUsername || '', status: b.status, wide_on, free: uploaderTier(b) === 'normal', tier: uploaderTier(b) };
   }));
   const orders = await all("SELECT * FROM shop_orders WHERE status='paid' ORDER BY id LIMIT 50");
   for (const b of bots) b.win = await winCfg(b.bot_id);
-  return { sb_on: (await sbGet('sb_on', '1')) === '1', bots, uploaders, orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS };
+  return { sb_on: (await sbGet('sb_on', '1')) === '1', bots, uploaders, upCfg: await uploaderConfig(), orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS };
 }
 export async function adminMarketGet(ctx) { const { uid } = await guard(ctx); ownerOnly(uid); return adminState(); }
 
 export async function adminUploaderWide(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
-  const bot = await get("SELECT id,deploymentRef,status FROM child_bots WHERE id=:id AND ownerTelegramId=:o AND kind='uploader'", { id: Number(b.bot_id) || 0, o: String(OWNER) });
+  const bot = await get("SELECT id,deploymentRef,status,configJson FROM child_bots WHERE id=:id AND ownerTelegramId=:o AND kind='uploader'", { id: Number(b.bot_id) || 0, o: String(OWNER) });
   if (!bot) err('آپلودر متعلق به مالک پیدا نشد.');
+  if (uploaderTier(bot) !== 'normal') err('مدیریت شبکهٔ آپلودر رایگان فقط روی نسخهٔ رایگان اعمال می‌شود.');
   if (!bot.deploymentRef || !F.host()) err('میزبان آپلودر در دسترس نیست.');
   if (bot.status !== 'running') err('اول آپلودر را روشن کن.');
   try { await F.host().deliver(bot.deploymentRef, { adminWideSet: b.on === true }); }
   catch (e) { err('تنظیم آپلودر ذخیره نشد: ' + String(e?.message || e).slice(0, 100)); }
   await audit(uid, 'market_uploader_wide', bot.id, b.on ? 'on' : 'off');
   return { state: await adminState() };
+}
+
+export async function adminUploaderConfig(ctx, _q, b) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const action = String(b.action || '');
+  let cfg = await uploaderConfig();
+  if (action === 'save') {
+    cfg.ad_text = clip(b.ad_text, 500);
+    cfg.ad_btn = clip(b.ad_btn, 40);
+    cfg.ad_url = clip(b.ad_url, 300);
+    if (!!cfg.ad_btn !== !!cfg.ad_url) err('متن دکمه و لینک باید هر دو وارد شوند یا هر دو خالی باشند.');
+    if (cfg.ad_url && !/^https?:\/\//i.test(cfg.ad_url)) err('لینک دکمه باید با http:// یا https:// شروع شود.');
+    await W.setSetting('up:ad_text', cfg.ad_text);
+    await W.setSetting('up:ad_btn', cfg.ad_btn);
+    await W.setSetting('up:ad_url', cfg.ad_url);
+  } else if (action === 'fj_add') {
+    const raw = clip(b.ref, 160);
+    const ref = /^-?\d{5,16}$/.test(raw) ? Number(raw) : /^@?[A-Za-z]\w{4,31}$/.test(raw) ? '@' + raw.replace(/^@/, '') : /^https?:\/\/t\.me\/[A-Za-z]\w{4,31}\/?$/i.test(raw) ? '@' + raw.split('/').filter(Boolean).pop() : null;
+    if (ref === null) err('@username، لینک عمومی t.me/نام یا آیدی عددی کانال را وارد کن.');
+    if (cfg.fj.length >= 5) err('حداکثر ۵ کانال جوین اجباری.');
+    let info, url;
+    try {
+      info = await api.getChat({ chat_id: ref });
+      const me = await api.getMe(), member = await api.getChatMember({ chat_id: info.id, user_id: me.id });
+      const status = typeof member.status === 'object' ? (member.status.value || '') : member.status;
+      if (!['administrator', 'creator'].includes(status)) err('ربات مادر باید در کانال ادمین باشد.');
+      url = info.username ? `https://t.me/${info.username}` : info.invite_link || (await api.createChatInviteLink({ chat_id: info.id, name: 'factory-uploader-fj' })).invite_link;
+    } catch (e) { if (e?.status || String(e?.message || '').includes('ادمین')) throw e; err('کانال پیدا نشد یا ربات مادر دسترسی لازم ندارد.'); }
+    if (cfg.fj.some(x => String(x.chat_id) === String(info.id))) err('این کانال قبلاً اضافه شده.');
+    cfg.fj.push({ chat_id: info.id, title: info.title || String(info.id), url });
+    await W.setSetting('up:fj', JSON.stringify(cfg.fj));
+  } else if (action === 'fj_del') {
+    cfg.fj = cfg.fj.filter(x => String(x.chat_id) !== String(b.chat_id));
+    await W.setSetting('up:fj', JSON.stringify(cfg.fj));
+  } else err('عملیات تنظیمات آپلودر نامعتبر است.');
+  cfg = await uploaderConfig();
+  const pushed = await pushUploaderConfig(cfg);
+  await audit(uid, 'market_uploader_config', 0, { action, applied: pushed.applied, failed: pushed.failed.length });
+  return { state: await adminState(), applied: pushed.applied, failed: pushed.failed };
 }
 
 export async function adminProduct(ctx, _q, b) {
