@@ -21,10 +21,12 @@ const productView = p => {
   const delivery = p.delivery || 'manual', code = p.code || '', parts = code.split(':');
   const v = { id: p.id, bot_id: p.bot_id, title: p.title, descr: p.descr, prompt: p.prompt, active: p.active, ton: p.ton / W.NANO, stars: p.stars, delivery, code };
   if ((delivery === 'selfbot' || delivery === 'mselfbot') && parts.length === 3) { v.tier = parts[1]; v.days = Number(parts[2]); }
+  if (delivery === 'sticker_order' && parts.length === 2) v.days = Number(parts[1]);
   if (delivery === 'coin') v.coin = Number(parts[1]) || 0;
   return v;
 };
-const orderView = o => ({ id: o.id, user_id: o.user_id, bot_id: o.bot_id, product_id: o.product_id, title: o.title, cur: o.cur, amount: human(o.cur, o.amount), field: o.field, status: o.status, result: o.result, created_at: o.created_at });
+const orderView = o => ({ id: o.id, user_id: o.user_id, bot_id: o.bot_id, product_id: o.product_id, title: o.title, cur: o.cur, amount: human(o.cur, o.amount), field: o.field, delivery: o.delivery || '', status: o.status, result: o.result, created_at: o.created_at });
+const motherStickerCapacity = async () => { try { const r = await sbDeliver({ stickerCapacity: true }); return { total: Number(r.total) || 0, active: Number(r.active) || 0, available: Number(r.available) || 0 }; } catch { return { total: 0, active: 0, available: 0 }; } };
 const ownerBots = () => all('SELECT id,kind,displayName,botUsername,status,deploymentRef,configJson FROM child_bots WHERE ownerTelegramId=:o ORDER BY id LIMIT 100', { o: String(OWNER) });
 const botView = b => ({ bot_id: b.id, kind: b.kind, name: findBotKind(b.kind)?.name || b.kind, username: b.botUsername || '', status: b.status });
 async function ownBot(id) {
@@ -37,11 +39,14 @@ export async function marketGet(ctx) {
   const { uid } = await guard(ctx);
   await ensureMotherSelf();
   const products = await all('SELECT * FROM shop_products WHERE active=1 ORDER BY id LIMIT 500');
+  const stickerCapacity = await motherStickerCapacity();
   const sbOn = (await sbGet('sb_on', '1')) === '1', mu = await motherUsername().catch(() => '');
   const windows = [];
   // سلف هوشمند (Business) مستقیم روی خود ربات مادر؛ بدون نیاز به ربات سلف‌ساز (محصولات با bot_id=0)
   const motherBiz = products.filter(p => p.bot_id === 0 && p.delivery === 'mselfbot');
   if (sbOn && motherBiz.length) windows.push({ bot_id: '0m', kind: 'selfbot', model: 'biz', name: 'سلف هوشمند (بدون ورود اکانت)', username: mu, status: 'running', products: motherBiz.map(productView) });
+  const stickerProducts = products.filter(p => Number(p.bot_id) === 0 && p.delivery === 'sticker_order');
+  if (stickerProducts.length) windows.push({ bot_id: 'sticker', kind: 'sticker_order', model: 'sticker', name: 'کمپین استیکر گروه', status: stickerCapacity.available > 0 ? 'running' : 'capacity_full', capacity: stickerCapacity.available, products: stickerProducts.map(productView) });
   for (const b of await ownerBots()) {
     const mine = products.filter(p => p.bot_id === b.id);
     windows.push({ ...botView(b), products: mine.filter(p => p.delivery !== 'mselfbot').map(productView),
@@ -52,10 +57,12 @@ export async function marketGet(ctx) {
   }
   const shown = [];
   for (const w of windows) { const c = await winCfg(parseInt(w.bot_id, 10) || 0); if (c.hide) continue; if (c.title) w.name = c.title; if (c.descr) w.descr = c.descr; shown.push(w); }
-  const orders = await all('SELECT * FROM shop_orders WHERE user_id=:u ORDER BY id DESC LIMIT 30', { u: uid });
+  const orders = await all('SELECT shop_orders.*,shop_products.delivery AS delivery FROM shop_orders LEFT JOIN shop_products ON shop_products.id=shop_orders.product_id WHERE shop_orders.user_id=:u ORDER BY shop_orders.id DESC LIMIT 30', { u: uid });
   const bal = await W.balances(uid);
-  return { windows: shown, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars }, tiers: { order: TIERS, fa: TIER_FA }, days: DAYS };
+  return { windows: shown, orders: orders.map(orderView), wallet: { ton: bal.ton / W.NANO, stars: bal.stars }, tiers: { order: TIERS, fa: TIER_FA }, days: DAYS, sticker_capacity: stickerCapacity };
 }
+
+const daysFromStickerCode = code => Number(String(code || '').split(':')[1]) || 1;
 
 export async function marketBuy(ctx, _q, b) {
   const { u, uid } = await guard(ctx, true);
@@ -64,7 +71,8 @@ export async function marketBuy(ctx, _q, b) {
   const p = await get('SELECT * FROM shop_products WHERE id=:id AND active=1', { id: Number(b.product_id) || 0 });
   if (!p) err('این محصول در دسترس نیست.');
   const local = p.delivery === 'mselfbot';
-  const bot = (local && p.bot_id === 0) ? { id: 0, kind: 'mother', status: 'running' } : await get('SELECT id,kind,deploymentRef,status FROM child_bots WHERE id=:id AND ownerTelegramId=:o', { id: p.bot_id, o: String(OWNER) });
+  const stickerOrder = p.delivery === 'sticker_order' && Number(p.bot_id) === 0;
+  const bot = ((local || stickerOrder) && Number(p.bot_id) === 0) ? { id: 0, kind: 'mother', status: 'running' } : await get('SELECT id,kind,deploymentRef,status FROM child_bots WHERE id=:id AND ownerTelegramId=:o', { id: p.bot_id, o: String(OWNER) });
   if (!bot) err('این ربات در بازار نیست.');
   const auto = p.delivery === 'selfbot' || p.delivery === 'coin' || p.delivery === 'groupmgr';
   const parts = String(p.code || '').split(':');
@@ -77,14 +85,34 @@ export async function marketBuy(ctx, _q, b) {
   }
   const price = Number(cur === 'ton' ? p.ton : p.stars);
   if (!(price > 0)) err('این محصول با این ارز فروخته نمی‌شود.');
-  const field = clip(b.field, 300);
+  let field = clip(b.field, 600);
+  let stickerInput = null;
+  if (stickerOrder) {
+    const partsField = field.includes('|') ? field.split('|') : field.split(/\r?\n/);
+    const group = clip(partsField[0], 300), pack = clip(partsField[1], 300);
+    if (!group || !pack || (!/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:\+|joinchat\/|[A-Za-z][A-Za-z0-9_]{3,31}\/?)$/i.test(group) && !/^@[A-Za-z][A-Za-z0-9_]{3,31}$/.test(group))) err('لینک گروه معتبر نیست.');
+    if (!/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/(?:addstickers|addemoji)\/[A-Za-z0-9_]{4,64}$/i.test(pack)) err('لینک پک استیکر معتبر نیست.');
+    stickerInput = { group, pack }; field = JSON.stringify(stickerInput);
+  }
   if (p.prompt && !field) err(`«${p.prompt}» را وارد کن.`);
+  let stickerCap = null;
+  if (stickerOrder) {
+    stickerCap = await motherStickerCapacity();
+    const reserved = await get("SELECT COUNT(*) AS n FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')");
+    const freeByOrders = Math.max(0, stickerCap.total - Number(reserved?.n || 0));
+    if (!stickerCap.total || Math.min(stickerCap.available, freeByOrders) < 1) err('ظرفیت فعلاً تکمیل است؛ بعداً دوباره بررسی کن.');
+  }
   const used = await W.spend(uid, cur, price, `بازار: ${p.title}`, `shop:${p.id}`);
   if (!used) err(`موجودی کافی نیست؛ ${W.human(cur, price)} لازم است.`);
   let order;
   try {
-    [order] = await ret("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at) VALUES(:u,:b,:p,:t,:c,:a,:f,'paid','',:tr,:at) RETURNING *",
-      { u: uid, b: p.bot_id, p: p.id, t: p.title, c: cur, a: price, f: field, tr: JSON.stringify(used), at: nowIso() });
+    if (stickerOrder) {
+      [order] = await ret("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at) SELECT :u,:b,:p,:t,:c,:a,:f,'paid','',:tr,:at WHERE (SELECT COUNT(*) FROM shop_orders o JOIN shop_products sp ON sp.id=o.product_id WHERE sp.delivery='sticker_order' AND o.status IN ('paid','delivered')) < :cap RETURNING *",
+        { u: uid, b: p.bot_id, p: p.id, t: p.title, c: cur, a: price, f: field, tr: JSON.stringify(used), at: nowIso(), cap: stickerCap.total });
+    } else {
+      [order] = await ret("INSERT INTO shop_orders(user_id,bot_id,product_id,title,cur,amount,field,status,result,trace,created_at) VALUES(:u,:b,:p,:t,:c,:a,:f,'paid','',:tr,:at) RETURNING *",
+        { u: uid, b: p.bot_id, p: p.id, t: p.title, c: cur, a: price, f: field, tr: JSON.stringify(used), at: nowIso() });
+    }
     if (!order) throw new Error('order not stored');
   } catch (e) {
     await W.refund(uid, cur, used);
@@ -109,7 +137,11 @@ export async function marketBuy(ctx, _q, b) {
     const bal0 = await W.balances(uid);
     return { ok: true, order: orderView(order), wallet: { ton: bal0.ton / W.NANO, stars: bal0.stars } };
   }
-  await tell(OWNER, `🛒 <b>سفارش جدید</b>\n${esc(p.title)}\n👤 ${esc(u.first_name || '')} (<code>${uid}</code>)${field ? `\n📝 ${esc(field)}` : ''}\n💰 ${W.human(cur, price)}\n\nاز مینی‌اپ ← مدیریت ← بازار تحویل بده.`);
+  if (stickerOrder) {
+    await tell(OWNER, `🎨 <b>درخواست کمپین استیکر گروه</b> #${order.id}\n👤 <code>${uid}</code> · ${daysFromStickerCode(p.code)} روز\nگروه: ${esc(stickerInput.group)}\nپک: ${esc(stickerInput.pack)}\n⚠️ پک را از نظر محتوای نامناسب بررسی کن؛ فقط در صورت تأیید، سفارش را تأیید کن.`);
+  } else {
+    await tell(OWNER, `🛒 <b>سفارش جدید</b>\n${esc(p.title)}\n👤 ${esc(u.first_name || '')} (<code>${uid}</code>)${field ? `\n📝 ${esc(field)}` : ''}\n💰 ${W.human(cur, price)}\n\nاز مینی‌اپ ← مدیریت ← بازار تحویل بده.`);
+  }
   const bal = await W.balances(uid);
   return { ok: true, order: orderView(order), wallet: { ton: bal.ton / W.NANO, stars: bal.stars } };
 }
@@ -132,9 +164,10 @@ async function pushUploaderConfig(cfg) {
 }
 async function adminState() {
   const products = await all('SELECT * FROM shop_products ORDER BY id LIMIT 800');
-  const mine0 = products.filter(p => p.bot_id === 0 && p.delivery === 'mselfbot'), grid0 = {};
+  const mine0 = products.filter(p => p.bot_id === 0 && p.delivery === 'mselfbot'), grid0 = {}, stickerGrid = {};
+  for (const p of products.filter(x => Number(x.bot_id) === 0 && x.delivery === 'sticker_order')) { const d = Number(String(p.code || '').split(':')[1]); if (d) stickerGrid[d] = { ton: p.ton / W.NANO, stars: p.stars }; }
   for (const p of mine0) { const c = String(p.code || '').split(':'); if (c.length === 3) grid0[c[1] + ':' + c[2]] = { ton: p.ton / W.NANO, stars: p.stars }; }
-  const mother = { bot_id: 0, kind: 'selfbot', name: 'سلف هوشمند (ربات مادر)', username: '', status: 'running', products: [], grid: grid0, mgrid: grid0, snow: {}, vip_allowed: true, mother: true };
+  const mother = { bot_id: 0, kind: 'selfbot', name: 'سلف هوشمند (ربات مادر)', username: '', status: 'running', products: [], grid: grid0, mgrid: grid0, sticker_grid: stickerGrid, snow: {}, vip_allowed: true, mother: true };
   const owned = await ownerBots();
   const bots = [...owned.map(b => {
     const mine = products.filter(p => p.bot_id === b.id), grid = {}, mgrid = {}, gm = {};
@@ -154,9 +187,10 @@ async function adminState() {
     try { if (host && b.deploymentRef && b.status === 'running') wide_on = !!(await host.deliver(b.deploymentRef, { adminWideState: 1 })).wide_on; } catch { /* ربات خاموش یا میزبان در دسترس نیست */ }
     return { bot_id: b.id, name: b.displayName || 'آپلودر', username: b.botUsername || '', status: b.status, wide_on, free: uploaderTier(b) === 'normal', tier: uploaderTier(b) };
   }));
-  const orders = await all("SELECT * FROM shop_orders WHERE status='paid' ORDER BY id LIMIT 50");
+  const orders = await all("SELECT shop_orders.*,shop_products.delivery AS delivery,shop_products.code AS code FROM shop_orders LEFT JOIN shop_products ON shop_products.id=shop_orders.product_id WHERE shop_orders.status='paid' ORDER BY shop_orders.id LIMIT 50");
   for (const b of bots) b.win = await winCfg(b.bot_id);
-  return { sb_on: (await sbGet('sb_on', '1')) === '1', bots, uploaders, upCfg, uploaderSync, orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS };
+  const stickerCapacity = await motherStickerCapacity();
+  return { sb_on: (await sbGet('sb_on', '1')) === '1', bots, uploaders, upCfg, uploaderSync, orders: orders.map(orderView), tiers: TIERS, tier_fa: TIER_FA, days: DAYS, gm_days: GM_DAYS, sticker_capacity: stickerCapacity };
 }
 export async function adminMarketGet(ctx) { const { uid } = await guard(ctx); ownerOnly(uid); return adminState(); }
 
@@ -241,9 +275,29 @@ export async function adminProduct(ctx, _q, b) {
 export async function adminOrderDecide(ctx, _q, b, params) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
   const id = Number(params.oid) || 0, done = b.done === true;
-  // فقط یک‌بار: شرط status='paid' در خود UPDATE
-  const [o] = await ret("UPDATE shop_orders SET status=:s,done_at=:at WHERE id=:id AND status='paid' RETURNING *", { s: done ? 'delivered' : 'refunded', at: nowIso(), id });
+  const o = await get("SELECT shop_orders.*,shop_products.delivery AS delivery,shop_products.code AS code FROM shop_orders LEFT JOIN shop_products ON shop_products.id=shop_orders.product_id WHERE shop_orders.id=:id AND shop_orders.status='paid'", { id });
   if (!o) err('این سفارش قبلاً تعیین تکلیف شده.');
+  if (o.delivery === 'sticker_order' && done) {
+    let details; try { details = JSON.parse(o.field || '{}'); } catch { details = null; }
+    if (!details || !details.group || !details.pack) err('اطلاعات گروه یا پک سفارش ناقص است.');
+    try {
+      const days = daysFromStickerCode(o.code);
+      const started = await sbDeliver({ stickerApprove: { order_id: id, uid: o.user_id, days, group: details.group, pack: details.pack } });
+      const [updated] = await ret("UPDATE shop_orders SET status='delivered',result=:r,done_at=:at WHERE id=:id AND status='paid' RETURNING *", { r: 'فعال شد تا ' + new Date(started.expires_at * 1000).toISOString(), at: nowIso(), id });
+      if (!updated) throw new Error('ORDER_STATE_CHANGED');
+      await tell(o.user_id, '✅ <b>کمپین استیکر گروه فعال شد</b>\n' + esc(o.title) + '\nمدت: ' + days + ' روز\nپایان: ' + new Date(started.expires_at * 1000).toISOString().slice(0, 10) + '\nتوجه: اگر اکانت از گروه حذف شود، ارسال آن سفارش متوقف می‌شود.');
+      await audit(uid, 'shop_sticker_order_start', o.bot_id, String(id));
+      return { ok: true, state: await adminState() };
+    } catch (e) {
+      try { await W.refund(o.user_id, o.cur, JSON.parse(o.trace || '[]')); }
+      catch (rf) { await notice('error', 'بازگشت وجه کمپین استیکر', 'سفارش #' + id + ' فعال نشد و بازگشت وجه نیازمند بررسی دستی است: ' + String(rf?.message || rf)); }
+      await run("UPDATE shop_orders SET status='refunded',result=:r,done_at=:at WHERE id=:id AND status='paid'", { r: String(e?.message || e).slice(0, 200), at: nowIso(), id });
+      await tell(o.user_id, '↩️ پک یا گروه تأیید نشد/قابل استفاده نبود؛ مبلغ سفارش به کیف پولت برگشت.');
+      return { ok: true, state: await adminState() };
+    }
+  }
+  const [updated] = await ret("UPDATE shop_orders SET status=:s,done_at=:at WHERE id=:id AND status='paid' RETURNING *", { s: done ? 'delivered' : 'refunded', at: nowIso(), id });
+  if (!updated) err('این سفارش قبلاً تعیین تکلیف شده.');
   if (!done) {
     try { await W.refund(o.user_id, o.cur, JSON.parse(o.trace || '[]')); }
     catch (e) { await run("UPDATE shop_orders SET status='paid',done_at=NULL WHERE id=:id", { id }); throw e; }
@@ -301,6 +355,20 @@ export async function adminSelfGrid(ctx, _q, b) {
   await audit(uid, 'shop_self_grid', botId, '');
   return { ok: true, state: await adminState() };
 }
+/** قیمت چهار مدت کمپین استیکر گروه روی ربات مادر؛ هر سفارش یک حساب از ظرفیت را رزرو می‌کند. */
+export async function adminStickerGrid(ctx, _q, b) {
+  const { uid } = await guard(ctx, true); ownerOnly(uid);
+  const grid = b.grid || {};
+  for (const d of [1, 7, 15, 30]) {
+    const [ton, stars] = cell(grid[String(d)] || {});
+    await upsertCoded(0, 'sticker:' + d, 'sticker_order', 'کمپین استیکر گروه · ' + d + ' روز',
+      'ارسال استیکر از یک اکانت تخصیص‌یافته به گروه؛ این سرویس عضو انسانی واقعی اضافه نمی‌کند. پک پیش از شروع توسط مالک بررسی می‌شود.',
+      'لینک گروه | لینک پک استیکر (با علامت | جدا کن)', ton, stars);
+  }
+  await audit(uid, 'shop_sticker_grid', 0, '');
+  return { ok: true, state: await adminState() };
+}
+
 /** جدول مدت‌های اشتراک ربات مدیریت گروه (تحویل خودکار): grid = { days: {ton, stars} } */
 export async function adminDaysGrid(ctx, _q, b) {
   const { uid } = await guard(ctx, true); ownerOnly(uid);
